@@ -11,7 +11,8 @@
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-REPO="$SCRIPT_DIR/.."
+REPO="$SCRIPT_DIR/../plugins/craft"
+REPO_ROOT="$SCRIPT_DIR/.."
 
 PASS_COUNT=0; FAIL_COUNT=0; TOTAL=0
 pass() { PASS_COUNT=$((PASS_COUNT+1)); TOTAL=$((TOTAL+1)); echo "  PASS: $1"; }
@@ -101,7 +102,7 @@ done
 grep -qF "$NOTICE_CMD --quiet" "$REPO/commands/references/dial-inline.md" && pass "dial marks the notice quietly" || fail "dial marks the notice quietly" "$NOTICE_CMD --quiet" "absent"
 
 COPY_HITS=""
-for f in commands/references/annotate-inline.md commands/references/dial-inline.md commands/references/mockup-inline.md skills/adhoc/references/tweak.md skills/adhoc/references/fix.md README.md; do
+for f in commands/references/annotate-inline.md commands/references/dial-inline.md commands/references/mockup-inline.md skills/adhoc/references/tweak.md skills/adhoc/references/fix.md ../../README.md; do
   grep -qF "gets a fresh window" "$REPO/$f" && COPY_HITS="$COPY_HITS $f"
 done
 [ -z "$COPY_HITS" ] && pass "no flow or README retypes the fallback copy" || fail "no flow or README retypes the fallback copy" "none" "$COPY_HITS"
@@ -117,8 +118,8 @@ for f in commands/references/dial-inline.md commands/references/mockup-inline.md
   if grep -q 'chrome-devtools' "$REPO/$f" || grep -q '—' "$REPO/$f"; then fail "$f has no chrome-devtools string or em dash" "neither" "found"; else pass "$f has no chrome-devtools string or em dash"; fi
 done
 
-grep -qF "devtools-launch.cjs" "$REPO/DESIGN.md" && pass "DESIGN lists the launcher" || fail "DESIGN lists the launcher" "devtools-launch.cjs" "absent"
-README_MCP=$(awk '/^## MCP Integration/{f=1;next} /^## /{f=0} f' "$REPO/README.md")
+grep -qF "devtools-launch.cjs" "$REPO_ROOT/DESIGN.md" && pass "DESIGN lists the launcher" || fail "DESIGN lists the launcher" "devtools-launch.cjs" "absent"
+README_MCP=$(awk '/^## MCP Integration/{f=1;next} /^## /{f=0} f' "$REPO_ROOT/README.md")
 echo "$README_MCP" | grep -qi "saved browser profile" && echo "$README_MCP" | grep -qi "pinned" && pass "README describes the shared profile and pinned server" || fail "README describes the shared profile and pinned server" "profile and pinned paragraph" "absent"
 
 # --- append new sections above this line ---

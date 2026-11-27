@@ -49,8 +49,8 @@ set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
-RUN_SH="$ROOT/hooks/scripts/annotate-run.sh"
-CHANNEL_PY="$ROOT/hooks/scripts/annotate-channel.py"
+RUN_SH="$ROOT/plugins/craft/hooks/scripts/annotate-run.sh"
+CHANNEL_PY="$ROOT/plugins/craft/hooks/scripts/annotate-channel.py"
 
 find_chrome() {
   if [ -n "${CRAFT_CI_CHROME:-}" ]; then

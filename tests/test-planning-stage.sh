@@ -6,7 +6,7 @@
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-REPO="$SCRIPT_DIR/.."
+REPO="$SCRIPT_DIR/../plugins/craft"
 STAGE="$REPO/hooks/scripts/planning-stage.sh"
 UPDATE="$REPO/hooks/scripts/update-story-status.sh"
 STDOUT_FIXTURE="$SCRIPT_DIR/fixtures/planning-stage-stdout.ts"

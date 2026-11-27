@@ -27,7 +27,7 @@ echo ""
 
 # Find all test files (tests/ plus the hook-script tests beside the code they cover)
 FILES=()
-for test_file in "$TESTS_DIR"/test-*.sh "$TESTS_DIR/../hooks/scripts/__tests__"/*.test.sh; do
+for test_file in "$TESTS_DIR"/test-*.sh "$TESTS_DIR/../plugins/craft/hooks/scripts/__tests__"/*.test.sh; do
   [ -f "$test_file" ] && FILES+=("$test_file")
 done
 

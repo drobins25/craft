@@ -9,7 +9,7 @@ source "$SCRIPT_DIR/test_helper.sh"
 
 READ_KEY_SH="$SCRIPTS_DIR/read-key.sh"
 WRITER="$SCRIPTS_DIR/cycle_values.py"
-DASH_ROOT="$SCRIPT_DIR/../scripts/dashboard"
+DASH_ROOT="$SCRIPT_DIR/../plugins/craft/scripts/dashboard"
 
 echo "=== test-cycle-values.sh ==="
 echo ""
@@ -313,7 +313,7 @@ fi
 echo ""
 
 begin_test "cycle-design Step 6b writes focus and goals through the script"
-STEP=$(awk '/^\*\*6b\./{f=1} /^\*\*6d\./{f=0} f' "$SCRIPT_DIR/../commands/references/cycle-design/default-mode.md")
+STEP=$(awk '/^\*\*6b\./{f=1} /^\*\*6d\./{f=0} f' "$SCRIPT_DIR/../plugins/craft/commands/references/cycle-design/default-mode.md")
 case "$STEP" in *'cycle_values.py'*) assert_eq "names the writer" "yes" "yes" ;; *) assert_eq "names the writer" "yes" "no" ;; esac
 case "$STEP" in *'s/^focus:'*) assert_eq "no typed focus sed" "absent" "present" ;; *) assert_eq "no typed focus sed" "absent" "absent" ;; esac
 echo ""

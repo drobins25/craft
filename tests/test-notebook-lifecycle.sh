@@ -3,9 +3,9 @@
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-CAP="$SCRIPT_DIR/../hooks/scripts/notebook-capture.sh"
-GRAD="$SCRIPT_DIR/../hooks/scripts/notebook-graduate-mark.sh"
-DONE="$SCRIPT_DIR/../hooks/scripts/notebook-done.sh"
+CAP="$SCRIPT_DIR/../plugins/craft/hooks/scripts/notebook-capture.sh"
+GRAD="$SCRIPT_DIR/../plugins/craft/hooks/scripts/notebook-graduate-mark.sh"
+DONE="$SCRIPT_DIR/../plugins/craft/hooks/scripts/notebook-done.sh"
 
 PASS_COUNT=0; FAIL_COUNT=0; TOTAL=0
 pass() { PASS_COUNT=$((PASS_COUNT+1)); TOTAL=$((TOTAL+1)); echo "  PASS: $1"; }

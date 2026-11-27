@@ -190,7 +190,7 @@ assert_eq "reference has no dated slug" "0" "$(grep -cE '20[0-9][0-9]-[0-9][0-9]
 assert_eq "annotate reference has no dated slug" "0" "$(grep -cE '20[0-9][0-9]-[0-9][0-9]-[0-9][0-9]-[a-z]' "$ANNOTATE_REF" || true)"
 
 begin_test "DESIGN.md lists the reference"
-assert_contains_literal "tree line" "story-from-craft-designs.md" "$(cat "$REPO/DESIGN.md")"
+assert_contains_literal "tree line" "story-from-craft-designs.md" "$(cat "$REPO_ROOT/DESIGN.md")"
 
 # --- Text: story-new Step 2.5 ---
 
@@ -316,7 +316,7 @@ begin_test "annotate never promises a cut-short run to a later story"
 assert_eq "no later-story promise" "0" "$(grep -c "for a later story" "$REPO/commands/references/annotate-inline.md" || true)"
 
 begin_test "the changelog history line is untouched"
-assert_eq "history line kept" "1" "$(grep -cF -- '- Changed story creation: the source question now also offers "From mockup" when converged mockup records exist' "$REPO/CHANGELOG.md" || true)"
+assert_eq "history line kept" "1" "$(grep -cF -- '- Changed story creation: the source question now also offers "From mockup" when converged mockup records exist' "$REPO_ROOT/CHANGELOG.md" || true)"
 
 # Full Design, Step 9: five sections, each its own Edit to the story file, one
 # question after the fifth. A tweak once folded the five steps into a single

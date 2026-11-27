@@ -12,11 +12,11 @@ set -e
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$SCRIPT_DIR/test_helper.sh"
 
-TASTE_MD="$SCRIPT_DIR/../commands/references/taste-pass.md"
-DISABLE_MD="$SCRIPT_DIR/../commands/references/taste-pass-disable.md"
-MOCKUP_MD="$SCRIPT_DIR/../commands/references/mockup-inline.md"
-STORY_MD="$SCRIPT_DIR/../commands/references/story-from-mockup.md"
-TWEAK_MD="$SCRIPT_DIR/../skills/adhoc/references/tweak.md"
+TASTE_MD="$SCRIPT_DIR/../plugins/craft/commands/references/taste-pass.md"
+DISABLE_MD="$SCRIPT_DIR/../plugins/craft/commands/references/taste-pass-disable.md"
+MOCKUP_MD="$SCRIPT_DIR/../plugins/craft/commands/references/mockup-inline.md"
+STORY_MD="$SCRIPT_DIR/../plugins/craft/commands/references/story-from-mockup.md"
+TWEAK_MD="$SCRIPT_DIR/../plugins/craft/skills/adhoc/references/tweak.md"
 
 echo "=== test-taste-pass.sh ==="
 echo ""

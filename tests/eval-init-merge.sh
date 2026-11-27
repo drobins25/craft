@@ -27,7 +27,7 @@ set -e
 
 RUNS="${1:-1}"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-PLUGIN_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
+PLUGIN_ROOT="$(cd "$SCRIPT_DIR/../plugins/craft" && pwd)"
 MERGE="$PLUGIN_ROOT/hooks/scripts/merge-tokens.py"
 
 command -v claude >/dev/null || { echo "SKIP: claude CLI not on PATH"; exit 0; }

@@ -90,7 +90,7 @@ assert_file_contains "refine-never-silently-converges rule intact" 'converging t
 assert_file_contains "refine convergence confirm is conversational" 'One converged take this round, or options again?' "$MOCKUP"
 assert_file_contains "muse option unmarked and listed last (Story 20)" 'the muse option stays unmarked, listed last' "$MOCKUP"
 
-DESIGN="$PLUGIN_ROOT/DESIGN.md"
+DESIGN="$REPO_ROOT/DESIGN.md"
 
 begin_test "DESIGN reference tree and riff section list both shared technique files"
 assert_file_contains "tree lists calibration-loop.md" 'calibration-loop.md' "$DESIGN"
@@ -105,7 +105,7 @@ begin_test "story-from-mockup pulls voice from verbatim lines only"
 assert_file_contains "verbatim-only voice rule present" 'verbatim reaction lines only' "$STORY_FROM_MOCKUP"
 assert_file_contains "Settled lines are context, not voice" 'never quoted as the user'"'"'s words' "$STORY_FROM_MOCKUP"
 
-README_FILE="$PLUGIN_ROOT/README.md"
+README_FILE="$REPO_ROOT/README.md"
 
 begin_test "README funnel section carries the settle line"
 assert_file_contains "user-facing settle line present" 'riffs the fuzzy reaction into a sharp direction' "$README_FILE"

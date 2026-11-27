@@ -11,7 +11,7 @@ set -e
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$SCRIPT_DIR/test_helper.sh"
 
-SIGNALS_SH="$SCRIPT_DIR/../hooks/scripts/gate-signals.sh"
+SIGNALS_SH="$SCRIPT_DIR/../plugins/craft/hooks/scripts/gate-signals.sh"
 
 echo "=== test-gate-signals.sh ==="
 echo ""

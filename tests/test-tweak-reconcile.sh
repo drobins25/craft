@@ -20,8 +20,8 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$SCRIPT_DIR/test_helper.sh"
 
 # Working-tree files - guards THIS repo's edits, not the installed plugin copy
-TWEAK_MD="$SCRIPT_DIR/../skills/adhoc/references/tweak.md"
-LOCK_DECISION_MD="$SCRIPT_DIR/../skills/lock-decision/SKILL.md"
+TWEAK_MD="$SCRIPT_DIR/../plugins/craft/skills/adhoc/references/tweak.md"
+LOCK_DECISION_MD="$SCRIPT_DIR/../plugins/craft/skills/lock-decision/SKILL.md"
 
 # Prints a ## section's body (heading to next ## heading or EOF).
 # ### subsections stay inside the section - they don't match /^## /.

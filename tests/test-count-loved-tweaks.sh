@@ -11,7 +11,7 @@ set -e
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$SCRIPT_DIR/test_helper.sh"
 
-COUNTER="$SCRIPT_DIR/../hooks/scripts/count-loved-tweaks.sh"
+COUNTER="$SCRIPT_DIR/../plugins/craft/hooks/scripts/count-loved-tweaks.sh"
 
 echo "=== test-count-loved-tweaks.sh ==="
 echo ""

@@ -7,7 +7,8 @@
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-REPO="$(cd "$SCRIPT_DIR/.." && pwd)"
+REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
+REPO="$REPO_ROOT/plugins/craft"
 LAUNCH="$REPO/hooks/scripts/devtools-launch.cjs"
 
 PASS_COUNT=0; FAIL_COUNT=0; TOTAL=0
@@ -225,7 +226,7 @@ expect_eq "FALLBACK_NOTICE is the ruled copy" "$N2" "$COPY"
 # launched: CRAFT_DEVTOOLS_SERVER swaps it for the fixture, and every path the
 # launcher or the fixture touches lives in a test-owned dir.
 # =====================================================================
-FAKE="$REPO/tests/fixtures/devtools-fake-server.cjs"
+FAKE="$REPO_ROOT/tests/fixtures/devtools-fake-server.cjs"
 export CRAFT_DEVTOOLS_SERVER="$FAKE"
 echo ""
 echo "serve mode (fake server)"

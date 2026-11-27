@@ -15,7 +15,8 @@
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-REPO="$SCRIPT_DIR/.."
+REPO="$SCRIPT_DIR/../plugins/craft"
+REPO_ROOT="$SCRIPT_DIR/.."
 HOOKS_JSON="$REPO/hooks/hooks.json"
 PLUGIN_JSON="$REPO/.claude-plugin/plugin.json"
 MODULE="$REPO/hooks/register.tsx"
@@ -56,7 +57,7 @@ echo "=== plugin.json names the types contract and the file exists ==="
 TYPES_REF=$(jq -r '.types // empty' "$PLUGIN_JSON" 2>/dev/null || true)
 if [ "$TYPES_REF" = "./types/index.d.ts" ]; then pass "plugin.json types points at ./types/index.d.ts"; else fail "plugin.json types points at ./types/index.d.ts" "./types/index.d.ts" "$TYPES_REF"; fi
 if [ -f "$TYPES" ] && grep -q 'PluginState' "$TYPES"; then pass "types/index.d.ts exists and declares PluginState"; else fail "types/index.d.ts exists and declares PluginState"; fi
-TSCONFIG=$(jq -r '.extends // empty' "$REPO/tsconfig.json" 2>/dev/null || true)
+TSCONFIG=$(jq -r '.extends // empty' "$REPO_ROOT/tsconfig.json" 2>/dev/null || true)
 if [ "$TSCONFIG" = "./.claude-plugin/types/tsconfig.json" ]; then pass "tsconfig.json extends the engine-written base"; else fail "tsconfig.json extends the engine-written base" "./.claude-plugin/types/tsconfig.json" "$TSCONFIG"; fi
 
 echo "=== the module registers craft-progress ==="
@@ -160,7 +161,7 @@ for agent in chunk-validator claims-auditor; do
 done
 
 echo "=== the README names the version the band needs ==="
-README="$REPO/README.md"
+README="$REPO_ROOT/README.md"
 NOTE="> The progress band above the prompt and its \`/craft-progress\` toggle need Claude Code 2.1.287 or later (the ready row's button needs 2.1.295); everything else in craft works on 2.1."
 NOTE_COUNT=$(grep -cF -- "$NOTE" "$README" || true)
 if [ "$NOTE_COUNT" -eq 1 ]; then pass "README carries the 2.1.287 sentence once"; else fail "README carries the 2.1.287 sentence once" "1 occurrence" "$NOTE_COUNT"; fi

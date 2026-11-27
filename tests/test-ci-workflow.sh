@@ -19,7 +19,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 WF="$ROOT/.github/workflows/ci.yml"
 RUNNER="$ROOT/scripts/ci/run-suite-group.sh"
-RUNBOOK="$ROOT/docs/ci-branch-protection.md"
+RUNBOOK="$ROOT/plugins/craft/docs/ci-branch-protection.md"
 
 PASS_COUNT=0; FAIL_COUNT=0; TOTAL=0
 pass() { PASS_COUNT=$((PASS_COUNT+1)); TOTAL=$((TOTAL+1)); echo "  PASS: $1"; }

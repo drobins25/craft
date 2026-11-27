@@ -848,8 +848,8 @@ echo ""
 
 # Test: build loop wiring
 begin_test "the build loop's passed-chunk call passes the flag, and manual validation's calls do not"
-IMPL_CMD="$SCRIPT_DIR/../commands/craft-story-implement.md"
-VALIDATE_SKILL="$SCRIPT_DIR/../skills/validate-chunk/SKILL.md"
+IMPL_CMD="$SCRIPT_DIR/../plugins/craft/commands/craft-story-implement.md"
+VALIDATE_SKILL="$SCRIPT_DIR/../plugins/craft/skills/validate-chunk/SKILL.md"
 assert_contains "build loop uses the flag" "complete-chunk.sh --not-done" "$(cat "$IMPL_CMD")"
 LOOP_CALLS=$(grep -c 'bash .*complete-chunk\.sh' "$IMPL_CMD" || true)
 LOOP_FLAGGED=$(grep 'bash .*complete-chunk\.sh' "$IMPL_CMD" | grep -c -- '--not-done' || true)

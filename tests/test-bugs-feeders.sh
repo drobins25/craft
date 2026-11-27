@@ -106,7 +106,7 @@ assert_not_contains "layer no longer bans the capture flags" 'Never pass `--laye
 QA_AGENT_TEXT="$(cat "$REPO/agents/qa-analyzer.md")"
 assert_not_contains "qa-analyzer output rules match the layer (files-too)" 'Needs Verification findings are filed too' "$QA_AGENT_TEXT"
 assert_not_contains "qa-analyzer output rules match the layer (every finding)" 'Every finding is filed as a bug record' "$QA_AGENT_TEXT"
-README_TEXT="$(cat "$REPO/README.md")"
+README_TEXT="$(cat "$REPO_ROOT/README.md")"
 assert_not_contains "README no longer promises unverified findings file" 'Needs Verification included' "$README_TEXT"
 
 begin_test "a Needs Verification QA finding is named, never filed"
@@ -207,7 +207,7 @@ assert_contains_literal "Step 5 Bugs filed line" 'Bugs filed: <N>' "$CC_TEXT"
 assert_contains_literal "Remember line" 'The walkthrough files bugs and never fixes; bug then /craft:adhoc is the fix path.' "$CC_TEXT"
 
 begin_test "no shipped file names a retired queue"
-RETIRED_HITS="$(cd "$REPO" && grep -rlE 'qa\.yaml|walkthrough\.yaml' commands agents skills docs DESIGN.md README.md scripts hooks templates 2>/dev/null || true)"
+RETIRED_HITS="$(cd "$REPO" && grep -rlE 'qa\.yaml|walkthrough\.yaml' commands agents skills docs "$REPO_ROOT/DESIGN.md" "$REPO_ROOT/README.md" scripts "$REPO_ROOT/scripts" hooks templates 2>/dev/null || true)"
 assert_eq "no shipped file names qa.yaml or walkthrough.yaml" "" "$RETIRED_HITS"
 
 begin_test "agent-catalog drops the quick-fix exception"

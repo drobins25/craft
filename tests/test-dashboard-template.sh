@@ -9,7 +9,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$SCRIPT_DIR/test_helper.sh"
 
 TEMPLATE="$PLUGIN_ROOT/scripts/dashboard/template/index.html"
-MOCKUP="$PLUGIN_ROOT/.craft/mockups/2026-08-29-cluster-anchored-insight-layer/mockup.html"
+MOCKUP="$REPO_ROOT/.craft/mockups/2026-08-29-cluster-anchored-insight-layer/mockup.html"
 
 echo "=== test-dashboard-template.sh ==="
 echo ""

@@ -22,7 +22,7 @@ echo ""
 # tests/run-all.sh iterates.
 GLOB=$( (
   cd "$ROOT"
-  for f in tests/test-*.sh hooks/scripts/__tests__/*.test.sh; do
+  for f in tests/test-*.sh plugins/craft/hooks/scripts/__tests__/*.test.sh; do
     [ -f "$f" ] && echo "$f"
   done
 ) | sort )
@@ -68,7 +68,7 @@ else
 fi
 
 # Test 4: the hooks group is exactly the hook-script tests
-HOOKS_GLOB=$( (cd "$ROOT" && for f in hooks/scripts/__tests__/*.test.sh; do [ -f "$f" ] && echo "$f"; done) | sort )
+HOOKS_GLOB=$( (cd "$ROOT" && for f in plugins/craft/hooks/scripts/__tests__/*.test.sh; do [ -f "$f" ] && echo "$f"; done) | sort )
 HOOKS_LIST=$(bash "$RUNNER" --list hooks | sort)
 if [ "$HOOKS_LIST" = "$HOOKS_GLOB" ]; then
   pass "hooks group holds only the hook-script tests ($(echo "$HOOKS_GLOB" | wc -l | tr -d ' ') files)"

@@ -223,7 +223,6 @@ echo ""
 # --- Test 11: real corpus smoke - count, timing, idempotent second run ---
 begin_test "real corpus: node count matches filesystem, <2000ms, second run writes zero"
 
-REPO_ROOT="$PLUGIN_ROOT"
 if [ -d "$REPO_ROOT/.craft" ]; then
   # Expected count computed with the SAME predicates the builder's registry
   # uses - never a hardcoded constant.

@@ -129,7 +129,7 @@ assert_eq "no em dash in the Step 2.5 block" "0" "$(step25 | grep -c '—' || tr
 assert_file_not_contains "no dated decision slug in the reference" '20[0-9][0-9]-[0-9][0-9]-[0-9][0-9]-[a-z]' "$REF"
 
 begin_test "hygiene: vocabulary scan exits 0"
-bash "$REPO/tests/check-vocabulary-prose-drift.sh" >/dev/null 2>&1
+bash "$REPO_ROOT/tests/check-vocabulary-prose-drift.sh" >/dev/null 2>&1
 assert_eq "vocab scan exit" "0" "$?"
 
 finish_tests "test-annotate-graduation"

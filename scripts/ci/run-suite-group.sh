@@ -35,7 +35,7 @@ usage() {
 # The group a single file belongs to. Path is repo-relative.
 group_for() {
   case "$1" in
-    hooks/scripts/__tests__/*.test.sh) echo "hooks"; return 0 ;;
+    plugins/craft/hooks/scripts/__tests__/*.test.sh) echo "hooks"; return 0 ;;
   esac
   case "$(basename "$1")" in
     test-dashboard*) echo "dashboard" ;;
@@ -57,7 +57,7 @@ group_for() {
 universe() {
   (
     cd "$ROOT" || exit 1
-    for f in tests/test-*.sh hooks/scripts/__tests__/*.test.sh; do
+    for f in tests/test-*.sh plugins/craft/hooks/scripts/__tests__/*.test.sh; do
       [ -f "$f" ] && echo "$f"
     done
   ) | sort

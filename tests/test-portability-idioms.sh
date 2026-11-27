@@ -47,7 +47,7 @@ SED_BAD = "sed -i '" + "'"  # split so this scanner never matches its own source
 # later on the same line. The || can never fire, so the fallback is dead.
 PIPED_MD5 = re.compile(r"(?<!\|)\|(?!\|)\s*md5\b")
 violations = []
-for sub in ("tests", "hooks", "scripts"):
+for sub in ("tests", "plugins/craft/hooks", "scripts", "plugins/craft/scripts"):
     base = os.path.join(root, sub)
     if not os.path.isdir(base):
         continue

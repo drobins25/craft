@@ -133,8 +133,8 @@ assert_contains_literal "Withdrawn label" "**Withdrawn.**" "$REVIEWER_TEXT"
 
 begin_test "vocabulary prose check is clean with review-record.md in scope"
 VOCAB_RC=0
-bash "$PLUGIN_ROOT/tests/test-vocabulary-prose.sh" >/dev/null 2>&1 || VOCAB_RC=$?
+bash "$REPO_ROOT/tests/test-vocabulary-prose.sh" >/dev/null 2>&1 || VOCAB_RC=$?
 assert_eq "test-vocabulary-prose.sh exits 0" "0" "$VOCAB_RC"
-assert_contains_literal "review-record.md is in the prose scope" "commands/references/review-record.md" "$(cat "$PLUGIN_ROOT/tests/check-vocabulary-prose-drift.sh")"
+assert_contains_literal "review-record.md is in the prose scope" "commands/references/review-record.md" "$(cat "$REPO_ROOT/tests/check-vocabulary-prose-drift.sh")"
 
 finish_tests test-review-wiring

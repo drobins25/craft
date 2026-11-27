@@ -16,9 +16,10 @@ set -e
 
 # --- Paths ---
 TEST_HELPER_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-SCRIPTS_DIR="$TEST_HELPER_DIR/../hooks/scripts"
-TEMPLATES_DIR="$TEST_HELPER_DIR/../templates"
-PLUGIN_ROOT="$TEST_HELPER_DIR/.."
+SCRIPTS_DIR="$TEST_HELPER_DIR/../plugins/craft/hooks/scripts"
+TEMPLATES_DIR="$TEST_HELPER_DIR/../plugins/craft/templates"
+REPO_ROOT="$(cd "$TEST_HELPER_DIR/.." && pwd)"
+PLUGIN_ROOT="$REPO_ROOT/plugins/craft"
 
 # --- Session identity ---
 # One fixed fake session id for every test. CI has no CLAUDE_CODE_SESSION_ID and a
