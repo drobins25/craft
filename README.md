@@ -413,7 +413,7 @@ You rarely type these. Craft routes plain English to the right one - this table 
 | `/craft:cycle-complete` | Complete a cycle, trigger reflection |
 | `/craft:analyze` | Run QA, UX, Creative, Style, or Walkthrough analysis |
 | `/craft:review` | PR-style code review - branch, story, or project audit. `--maze` flag enables perpendicular review via maze-architect. Every run on your own work leaves a record, clean or not, and every finding gets a proposed door; reviewing someone else's PR leaves nothing in your project |
-| `/craft:reflect` | Improve the harness based on learnings |
+| `/craft:reflect` | Turn what craft learned into your project's own Claude setup. After you approve, it writes conventions to `.claude/CLAUDE.md`, rules, skills and commands under `.claude/`, and automation hooks to `.claude/settings.local.json` |
 | `/craft:update-docs` | Re-scan project, update documentation |
 | `/craft:docs` | Generate or update docs using the crystallized doc-writer agent (two-pass: brief then generate) |
 | `/craft:become` | Crystallize a tool, role, or person into a portable 9-section agent with beliefs and scar tissue |
