@@ -145,7 +145,7 @@ every_line_has_flag "workflow-run's unanswered-question line" "$WFRUN" 'run the 
 echo ""
 
 begin_test "the SessionEnd hook is wired and the script is the only thing it runs"
-assert_eq "SessionEnd runs session-end.sh" "1" "$(jq '[.hooks.SessionEnd[].hooks[] | select(.command | endswith("/hooks/scripts/session-end.sh"))] | length' "$REPO/hooks/hooks.json")"
+assert_eq "SessionEnd runs session-end.sh" "1" "$(jq '[.hooks.SessionEnd[].hooks[] | select(.command | endswith("/hooks/scripts/session-end.sh\""))] | length' "$REPO/hooks/hooks.json")"
 lacks_text "session-end never runs discover-projects or the dashboard" "$REPO/hooks/scripts/session-end.sh" 'discover-projects.sh"'
 lacks_text "session-end never sources session-start" "$REPO/hooks/scripts/session-end.sh" 'source "$SCRIPT_DIR/session-start.sh"'
 echo ""

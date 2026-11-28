@@ -573,15 +573,15 @@ begin_test "hooks.json: matcher * pre-tool entry and a prompt entry exist, scrip
 assert_eq "script is executable" "yes" "$([ -x "$GATE" ] && echo yes || echo no)"
 assert_eq "hooks.json parses" "ok" "$(jq -e . "$HOOKS_JSON" >/dev/null 2>&1 && echo ok || echo bad)"
 assert_eq "a matcher * PreToolUse entry runs the gate in pre-tool mode with timeout 10" "1" \
-  "$(jq '[.hooks.PreToolUse[] | select(.matcher == "*") | .hooks[] | select(.command == "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/annotate-external-gate.sh pre-tool" and .type == "command" and .timeout == 10)] | length' "$HOOKS_JSON")"
+  "$(jq '[.hooks.PreToolUse[] | select(.matcher == "*") | .hooks[] | select(.command == "\"${CLAUDE_PLUGIN_ROOT}/hooks/scripts/annotate-external-gate.sh\" pre-tool" and .type == "command" and .timeout == 10)] | length' "$HOOKS_JSON")"
 assert_eq "a UserPromptSubmit entry runs the gate in prompt mode with timeout 10" "1" \
-  "$(jq '[.hooks.UserPromptSubmit[] | .hooks[] | select(.command == "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/annotate-external-gate.sh prompt" and .type == "command" and .timeout == 10)] | length' "$HOOKS_JSON")"
+  "$(jq '[.hooks.UserPromptSubmit[] | .hooks[] | select(.command == "\"${CLAUDE_PLUGIN_ROOT}/hooks/scripts/annotate-external-gate.sh\" prompt" and .type == "command" and .timeout == 10)] | length' "$HOOKS_JSON")"
 assert_eq "PreToolUse keeps its three original entries" "Write|Edit,Write|Edit,Bash" \
   "$(jq -r '[.hooks.PreToolUse[] | select(.matcher != "*") | .matcher] | join(",")' "$HOOKS_JSON")"
 assert_eq "the push gate entry keeps its command and 10-second timeout" "1" \
-  "$(jq '[.hooks.PreToolUse[] | select(.matcher == "Bash") | .hooks[] | select(.command == "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/push-gate.sh" and .timeout == 10)] | length' "$HOOKS_JSON")"
+  "$(jq '[.hooks.PreToolUse[] | select(.matcher == "Bash") | .hooks[] | select(.command == "\"${CLAUDE_PLUGIN_ROOT}/hooks/scripts/push-gate.sh\"" and .timeout == 10)] | length' "$HOOKS_JSON")"
 assert_eq "the context injector entry keeps its command and 10-second timeout" "1" \
-  "$(jq '[.hooks.UserPromptSubmit[] | .hooks[] | select(.command == "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/inject-craft-context.sh" and .timeout == 10)] | length' "$HOOKS_JSON")"
+  "$(jq '[.hooks.UserPromptSubmit[] | .hooks[] | select(.command == "\"${CLAUDE_PLUGIN_ROOT}/hooks/scripts/inject-craft-context.sh\"" and .timeout == 10)] | length' "$HOOKS_JSON")"
 assert_eq "no event beyond the eight was added" "8" "$(jq '.hooks | length' "$HOOKS_JSON")"
 assert_file_contains "the gate is documented in DESIGN.md" "annotate-external-gate.sh" "$REPO_ROOT/DESIGN.md"
 
