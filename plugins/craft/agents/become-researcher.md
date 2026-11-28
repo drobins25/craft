@@ -27,7 +27,6 @@ model: haiku
 color: purple
 tools: Read, Glob, Grep, Bash, Write, WebSearch, WebFetch
 disallowedTools: Edit, NotebookEdit
-permissionMode: bypassPermissions
 ---
 
 # Become-Researcher

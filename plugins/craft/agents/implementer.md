@@ -23,7 +23,6 @@ description: |
 model: sonnet
 color: green
 tools: Read, Write, Edit, Bash, Glob, Grep
-permissionMode: bypassPermissions
 ---
 
 # Implementer

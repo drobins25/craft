@@ -20,7 +20,6 @@ model: sonnet
 color: yellow
 tools: Read, Glob, Grep, Write
 disallowedTools: Edit, NotebookEdit, Bash
-permissionMode: bypassPermissions
 ---
 
 # Practitioner Reviewer Agent

@@ -26,7 +26,6 @@ model: opus
 color: blue
 tools: Read, Glob, Grep, Bash, WebSearch, WebFetch, Write
 disallowedTools: Edit, NotebookEdit
-permissionMode: bypassPermissions
 ---
 
 # Plan-Chunks Agent

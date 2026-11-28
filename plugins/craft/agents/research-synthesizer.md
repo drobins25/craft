@@ -28,7 +28,6 @@ model: sonnet
 color: cyan
 tools: Read, Glob, Grep, Write, Bash
 disallowedTools: Edit, NotebookEdit, WebSearch, WebFetch
-permissionMode: bypassPermissions
 ---
 
 <!--

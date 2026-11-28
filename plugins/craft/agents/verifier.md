@@ -21,7 +21,6 @@ model: haiku
 color: red
 tools: Read, Glob, Grep, Bash, Write, WebSearch, WebFetch
 disallowedTools: Edit, NotebookEdit
-permissionMode: bypassPermissions
 ---
 
 # Verifier Agent

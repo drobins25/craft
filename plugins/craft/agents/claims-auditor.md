@@ -29,7 +29,6 @@ tools:
   - Glob
   - Grep
   - Bash
-permissionMode: bypassPermissions
 ---
 
 # Claims Auditor

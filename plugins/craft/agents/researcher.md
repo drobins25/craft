@@ -29,7 +29,6 @@ model: haiku
 color: cyan
 tools: Read, Glob, Grep, Bash, Write, WebSearch, WebFetch
 disallowedTools: Edit, NotebookEdit
-permissionMode: bypassPermissions
 ---
 
 # Researcher Agent

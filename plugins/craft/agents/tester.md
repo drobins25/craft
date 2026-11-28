@@ -25,7 +25,6 @@ description: |
 model: sonnet
 color: yellow
 tools: Read, Write, Edit, Bash, Glob, Grep
-permissionMode: bypassPermissions
 ---
 
 # Tester Agent

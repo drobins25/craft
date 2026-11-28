@@ -16,7 +16,6 @@ model: haiku
 color: cyan
 tools: Bash
 disallowedTools: Read, Write, Edit, Glob, Grep, NotebookEdit
-permissionMode: bypassPermissions
 ---
 
 # Maze Architect

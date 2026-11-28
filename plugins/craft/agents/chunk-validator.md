@@ -29,7 +29,6 @@ tools:
   - Read
   - Glob
   - Grep
-permissionMode: bypassPermissions
 ---
 
 # Chunk Validator
