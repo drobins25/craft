@@ -669,6 +669,19 @@ Not for new features or for choosing between creative directions; adding somethi
 |-------|------|
 | `guide` | Read-only help agent - explains how craft works and diagnoses your `.craft/` setup; the craft analog of Claude Code's docs agent. Auto-triggers, or reach it via `/craft:guide` |
 
+## Living Map
+
+Craft's agents start already knowing your code. The Living Map is a structural map of your codebase that agents and `/craft:status` read, so they don't re-read the same files every run. You never set it up.
+
+- **Faster starts, fewer tokens.** A real parser pulls out files, symbols and signatures, so agents spend their tokens on your work, not on rediscovering your code.
+- **Built on demand.** It maps a folder the first time an agent needs it. Huge repos are never indexed up front.
+- **Always fresh.** Edit a file or switch branches and the next read picks up the change.
+- **Says less before it guesses.** If the parser isn't sure about a name, that file is mapped as a plain file instead. `/craft:status` shows how many files are mapped that way.
+- **Local only.** It runs on your machine with no network calls, using `rg` to list files and git to read your current commit, and keeps the map in `.craft/map/`.
+- **Off with one line.** Set `map: enabled: false` in `.craft/settings.yaml` and agents read your code directly.
+
+The parsers ship inside craft as WebAssembly: web-tree-sitter 0.24.7 and the grammars from tree-sitter-wasms 0.1.13 (C#, Java, JavaScript, Python, TypeScript, TSX), bundled into a prebuilt `runner.js`. More in [the map reference](plugins/craft/commands/references/map.md).
+
 ## How craft work flows
 
 > A kitchen has prep, line, and pass - three stations, same kitchen, different work as the dish comes together.
