@@ -6,8 +6,8 @@
   "type": "commonjs",
   "scripts": {
     "build": "node esbuild.config.mjs",
-    "grammar-check": "node grammar-currency/currency-check.js",
-    "test": "node --test \"__tests__/**/*.test.js\""
+    "grammar-check": "node ../../tests/plugin/map/grammar-currency/currency-check.js",
+    "test": "node --test \"../../tests/plugin/map/__tests__/**/*.test.js\""
   },
   "dependencies": {
     "web-tree-sitter": "0.24.7",

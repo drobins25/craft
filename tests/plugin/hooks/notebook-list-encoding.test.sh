@@ -1,7 +1,7 @@
 #!/bin/bash
 # notebook-list-encoding.test.sh - A note that isn't valid UTF-8 never hides the pile
 #
-# Usage: bash hooks/scripts/__tests__/notebook-list-encoding.test.sh
+# Usage: bash tests/plugin/hooks/notebook-list-encoding.test.sh
 #
 # Runs the real notebook-list.sh against three open todos where the middle
 # one holds a Latin-1 byte, asserting every todo is still listed (the bad one
@@ -14,7 +14,7 @@ FAIL_COUNT=0
 TOTAL=0
 
 TESTS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-SCRIPTS_DIR="$(dirname "$TESTS_DIR")"
+SCRIPTS_DIR="$(cd "$TESTS_DIR/../../../plugins/craft/hooks/scripts" && pwd)"
 LIST="$SCRIPTS_DIR/notebook-list.sh"
 
 # ── Helpers ──────────────────────────────────────────────────────

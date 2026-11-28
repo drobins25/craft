@@ -17,7 +17,7 @@
 
 const fs = require('fs');
 const path = require('path');
-const lib = require('../runner.js');
+const lib = require(path.join(__dirname, '..', '..', '..', '..', 'plugins', 'craft', 'scripts', 'map', 'runner.js'));
 
 const MAP_DIR = path.join(__dirname, '..');
 const CLEAN_DIR = path.join(MAP_DIR, '__fixtures__');

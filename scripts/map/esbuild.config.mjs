@@ -9,8 +9,12 @@ import { copyFileSync, mkdirSync } from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 
+// DIR holds this config, package.json and the build-time node_modules (repo-root
+// scripts/map/). The shipped map lives in the plugin: its src/ is the bundle
+// entry, and runner.js + grammars/ are written back there.
 const DIR = path.dirname(fileURLToPath(import.meta.url));
-const GRAMMAR_DIR = path.join(DIR, 'grammars');
+const PLUGIN_MAP = path.join(DIR, '..', '..', 'plugins', 'craft', 'scripts', 'map');
+const GRAMMAR_DIR = path.join(PLUGIN_MAP, 'grammars');
 
 // 1. Vendor the wasm data assets from build-time node_modules into grammars/.
 mkdirSync(GRAMMAR_DIR, { recursive: true });
@@ -31,8 +35,13 @@ for (const [src, dest] of WASM) {
 //    (default for platform node); web-tree-sitter is inlined and loads its wasm
 //    at runtime via the locateFile override in the source.
 await esbuild.build({
-  entryPoints: [path.join(DIR, 'src/cli.js')],
-  outfile: path.join(DIR, 'runner.js'),
+  entryPoints: [path.join(PLUGIN_MAP, 'src/cli.js')],
+  outfile: path.join(PLUGIN_MAP, 'runner.js'),
+  // Module ids and source comments in the bundle are relative to the working
+  // dir; pin it to the plugin map so the bundle reads the same as before.
+  absWorkingDir: PLUGIN_MAP,
+  // src/ sits outside this folder, so point bare imports at the build deps here.
+  nodePaths: [path.join(DIR, 'node_modules')],
   bundle: true,
   platform: 'node',
   format: 'cjs',

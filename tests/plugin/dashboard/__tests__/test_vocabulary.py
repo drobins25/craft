@@ -15,7 +15,8 @@ import unittest
 from pathlib import Path
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
-sys.path.insert(0, os.path.dirname(_HERE))
+_DASHBOARD = os.path.normpath(os.path.join(_HERE, "..", "..", "..", "..", "plugins", "craft", "scripts", "dashboard"))
+sys.path.insert(0, _DASHBOARD)
 sys.path.insert(0, _HERE)
 
 from src import vocabulary
@@ -403,7 +404,7 @@ class TestStatusProseDrift(unittest.TestCase):
     what this scope cannot reach.
     """
 
-    _REPO_ROOT = Path(__file__).resolve().parents[3]
+    _REPO_ROOT = Path(__file__).resolve().parents[4] / "plugins" / "craft"
 
     # (path relative to repo root, reason it writes a literal status onto a
     # path that DOES classify as a record under registry._RULES). The

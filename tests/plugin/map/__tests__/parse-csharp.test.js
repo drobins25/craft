@@ -8,8 +8,9 @@ const path = require('node:path');
 const { execFileSync } = require('node:child_process');
 
 // Validate the committed bundle, not the source - this is the artifact the user ships.
-const runner = require('../runner.js');
-const MAP_RUN = path.join(__dirname, '..', 'map-run.sh');
+const PLUGIN_MAP = path.join(__dirname, '..', '..', '..', '..', 'plugins', 'craft', 'scripts', 'map');
+const runner = require(path.join(PLUGIN_MAP, 'runner.js'));
+const MAP_RUN = path.join(PLUGIN_MAP, 'map-run.sh');
 const CSHARP_FIXTURE = path.join(__dirname, '..', '__fixtures__', 'Sample.cs');
 
 test('loads the bundled web-tree-sitter + C# grammar and parses clean', async () => {

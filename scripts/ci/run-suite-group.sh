@@ -9,7 +9,7 @@
 #   run-suite-group.sh --list-all     print "<group> <path>" for every file
 #
 # The universe is computed at run time - tests/test-*.sh plus
-# hooks/scripts/__tests__/*.test.sh, the exact glob tests/run-all.sh iterates.
+# tests/plugin/hooks/*.test.sh, the exact glob tests/run-all.sh iterates.
 # Never a stored list: a hardcoded manifest would itself drift, which is the
 # exact bug this partition guards against (see scripts/check-doc-drift.sh's
 # iron rule). Four groups match on filename prefix; `misc` is defined by
@@ -35,7 +35,7 @@ usage() {
 # The group a single file belongs to. Path is repo-relative.
 group_for() {
   case "$1" in
-    plugins/craft/hooks/scripts/__tests__/*.test.sh) echo "hooks"; return 0 ;;
+    tests/plugin/hooks/*.test.sh) echo "hooks"; return 0 ;;
   esac
   case "$(basename "$1")" in
     test-dashboard*) echo "dashboard" ;;
@@ -57,7 +57,7 @@ group_for() {
 universe() {
   (
     cd "$ROOT" || exit 1
-    for f in tests/test-*.sh plugins/craft/hooks/scripts/__tests__/*.test.sh; do
+    for f in tests/test-*.sh tests/plugin/hooks/*.test.sh; do
       [ -f "$f" ] && echo "$f"
     done
   ) | sort

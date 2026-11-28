@@ -9,7 +9,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$SCRIPT_DIR/test_helper.sh"
 
 WRAPPER="$PLUGIN_ROOT/scripts/dashboard/dashboard-run.sh"
-CORPUS="$PLUGIN_ROOT/scripts/dashboard/__fixtures__/corpus"
+CORPUS="$REPO_ROOT/tests/plugin/dashboard/__fixtures__/corpus"
 
 echo "=== test-dashboard-wrapper.sh ==="
 echo ""

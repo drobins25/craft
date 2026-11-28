@@ -1,7 +1,7 @@
 #!/bin/bash
 # notebook-cold.test.sh — Behavioral tests for cold notebook capture and list
 #
-# Usage: bash hooks/scripts/__tests__/notebook-cold.test.sh
+# Usage: bash tests/plugin/hooks/notebook-cold.test.sh
 #
 # Runs the real notebook-capture.sh / notebook-list.sh in temp dirs with no
 # initialized project, asserting the cold anchor (git toplevel, else PWD,
@@ -15,7 +15,7 @@ FAIL_COUNT=0
 TOTAL=0
 
 TESTS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-SCRIPTS_DIR="$(dirname "$TESTS_DIR")"
+SCRIPTS_DIR="$(cd "$TESTS_DIR/../../../plugins/craft/hooks/scripts" && pwd)"
 CAPTURE="$SCRIPTS_DIR/notebook-capture.sh"
 LIST="$SCRIPTS_DIR/notebook-list.sh"
 GATE="$SCRIPTS_DIR/check-write-permission.py"

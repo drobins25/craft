@@ -131,7 +131,7 @@ cleanup() {
 trap cleanup EXIT
 
 echo "building fixture page in $TMP"
-cp -R "$ROOT/plugins/craft/scripts/dashboard/__fixtures__/corpus" "$TMP/.craft"
+cp -R "$ROOT/tests/plugin/dashboard/__fixtures__/corpus" "$TMP/.craft"
 # The corpus can carry an untracked local .craft/ from someone once building
 # with the corpus dir itself as root; a clean CI checkout will not have it.
 # Remove it so local and CI builds agree.

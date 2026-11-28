@@ -7,9 +7,10 @@ const os = require('node:os');
 const path = require('node:path');
 const { execFileSync } = require('node:child_process');
 
-const lib = require('../runner.js');
-const MAP_FRESHNESS = path.join(__dirname, '..', 'map-freshness.sh');
-const MAP_RUN = path.join(__dirname, '..', 'map-run.sh');
+const PLUGIN_MAP = path.join(__dirname, '..', '..', '..', '..', 'plugins', 'craft', 'scripts', 'map');
+const lib = require(path.join(PLUGIN_MAP, 'runner.js'));
+const MAP_FRESHNESS = path.join(PLUGIN_MAP, 'map-freshness.sh');
+const MAP_RUN = path.join(PLUGIN_MAP, 'map-run.sh');
 
 function tmpProject() {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'craftmap-area-'));

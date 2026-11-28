@@ -1,7 +1,7 @@
 #!/bin/bash
 # validate-chunk.test.sh — Output contract tests for the chunk-validator agent
 #
-# Usage: bash hooks/scripts/__tests__/validate-chunk.test.sh
+# Usage: bash tests/plugin/hooks/validate-chunk.test.sh
 #
 # These tests validate that the chunk-validator agent's output format
 # matches the contract expected by the validate-chunk skill. Tests use

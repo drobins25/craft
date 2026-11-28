@@ -7,8 +7,9 @@ const os = require('node:os');
 const path = require('node:path');
 const { execFileSync } = require('node:child_process');
 
-const lib = require('../runner.js');
-const TAGS_DIR = path.join(__dirname, '..', 'tags');
+const PLUGIN_MAP = path.join(__dirname, '..', '..', '..', '..', 'plugins', 'craft', 'scripts', 'map');
+const lib = require(path.join(PLUGIN_MAP, 'runner.js'));
+const TAGS_DIR = path.join(PLUGIN_MAP, 'tags');
 const FIX = path.join(__dirname, '..', '__fixtures__');
 const CURRENCY = path.join(__dirname, '..', 'grammar-currency');
 
@@ -60,7 +61,7 @@ test('ref/out modifier DOES distinguish the overload', async () => {
 });
 
 test('shell yields path#name; a grammarless-nesting language floors to file-level', async () => {
-  const sh = await lib.extract(path.join(__dirname, '..', 'map-run.sh'));
+  const sh = await lib.extract(path.join(PLUGIN_MAP, 'map-run.sh'));
   assert.strictEqual(sh.tier, 'floor-flat');
   assert.ok(sh.anchors.some((a) => /#\w/.test(a.anchor)), 'shell function gets a path#name anchor');
 
@@ -137,7 +138,7 @@ test('last markdown heading spans to EOF (fixture ends in a trailing newline)', 
 });
 
 test('shell emits startLine and null endLine (never-lie floor for spans)', async () => {
-  const sh = await lib.extract(path.join(__dirname, '..', 'map-run.sh'));
+  const sh = await lib.extract(path.join(PLUGIN_MAP, 'map-run.sh'));
   const fn = sh.anchors[0];
   assert.ok(Number.isInteger(fn.startLine) && fn.startLine >= 1, 'shell function carries a real startLine');
   assert.strictEqual(fn.endLine, null, 'no reliable end without a grammar');

@@ -1,7 +1,7 @@
 #!/bin/bash
 # dials-list-encoding.test.sh - A dial record that isn't valid UTF-8 never hides the dials after it
 #
-# Usage: bash hooks/scripts/__tests__/dials-list-encoding.test.sh
+# Usage: bash tests/plugin/hooks/dials-list-encoding.test.sh
 #
 # Runs the real dials-list.sh against three dial records where the middle
 # one holds a Latin-1 byte, asserting every dial is still listed (the bad one
@@ -14,7 +14,7 @@ FAIL_COUNT=0
 TOTAL=0
 
 TESTS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-SCRIPTS_DIR="$(dirname "$TESTS_DIR")"
+SCRIPTS_DIR="$(cd "$TESTS_DIR/../../../plugins/craft/hooks/scripts" && pwd)"
 LIST="$SCRIPTS_DIR/dials-list.sh"
 
 # ── Helpers ──────────────────────────────────────────────────────

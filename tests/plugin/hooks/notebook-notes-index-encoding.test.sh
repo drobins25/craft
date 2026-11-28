@@ -1,7 +1,7 @@
 #!/bin/bash
 # notebook-notes-index-encoding.test.sh - A note that isn't valid UTF-8 never blanks the notes index
 #
-# Usage: bash hooks/scripts/__tests__/notebook-notes-index-encoding.test.sh
+# Usage: bash tests/plugin/hooks/notebook-notes-index-encoding.test.sh
 #
 # Runs the real notebook-notes-index.sh against three notes where the middle
 # one holds a Latin-1 byte. Session start shows this index in every session,
@@ -14,7 +14,7 @@ FAIL_COUNT=0
 TOTAL=0
 
 TESTS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-SCRIPTS_DIR="$(dirname "$TESTS_DIR")"
+SCRIPTS_DIR="$(cd "$TESTS_DIR/../../../plugins/craft/hooks/scripts" && pwd)"
 LIST="$SCRIPTS_DIR/notebook-notes-index.sh"
 
 # ── Helpers ──────────────────────────────────────────────────────

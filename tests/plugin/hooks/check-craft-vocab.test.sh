@@ -1,7 +1,7 @@
 #!/bin/bash
 # check-craft-vocab.test.sh — Behavioral tests for the citation guard hook
 #
-# Usage: bash hooks/scripts/__tests__/check-craft-vocab.test.sh
+# Usage: bash tests/plugin/hooks/check-craft-vocab.test.sh
 #
 # Pipes real PreToolUse JSON payloads to the real script in temp dirs
 # (outside the exempt plugin repo), covering deny, pass, exemption,
@@ -14,7 +14,7 @@ FAIL_COUNT=0
 TOTAL=0
 
 TESTS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-HOOK="$(dirname "$TESTS_DIR")/check-craft-vocab.py"
+HOOK="$(cd "$TESTS_DIR/../../../plugins/craft/hooks/scripts" && pwd)/check-craft-vocab.py"
 
 # ── Helpers ──────────────────────────────────────────────────────
 

@@ -3,7 +3,10 @@ import sys
 import tempfile
 import unittest
 
-sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+_DASHBOARD = os.path.normpath(
+    os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "..", "plugins", "craft", "scripts", "dashboard")
+)
+sys.path.insert(0, _DASHBOARD)
 
 from src import frontmatter
 

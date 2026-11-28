@@ -1,7 +1,7 @@
 #!/bin/bash
 # cold-start-index.test.sh — Behavioral tests for the inject hook's cold path
 #
-# Usage: bash hooks/scripts/__tests__/cold-start-index.test.sh
+# Usage: bash tests/plugin/hooks/cold-start-index.test.sh
 #
 # Runs the real inject-craft-context.sh in temp dirs covering three states:
 # cold (no .craft/), bare .craft/ (dirs but no state files), and warm
@@ -15,7 +15,7 @@ FAIL_COUNT=0
 TOTAL=0
 
 TESTS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-HOOK="$(dirname "$TESTS_DIR")/inject-craft-context.sh"
+HOOK="$(cd "$TESTS_DIR/../../../plugins/craft/hooks/scripts" && pwd)/inject-craft-context.sh"
 
 # ── Helpers ──────────────────────────────────────────────────────
 

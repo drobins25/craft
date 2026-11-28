@@ -1,7 +1,7 @@
 #!/bin/bash
 # decisions-list-encoding.test.sh - A record that isn't valid UTF-8 never hides the Shelf
 #
-# Usage: bash hooks/scripts/__tests__/decisions-list-encoding.test.sh
+# Usage: bash tests/plugin/hooks/decisions-list-encoding.test.sh
 #
 # Runs the real decisions-list.sh against three pending records where the
 # middle one holds a Latin-1 byte, asserting every record is still listed
@@ -14,7 +14,7 @@ FAIL_COUNT=0
 TOTAL=0
 
 TESTS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-SCRIPTS_DIR="$(dirname "$TESTS_DIR")"
+SCRIPTS_DIR="$(cd "$TESTS_DIR/../../../plugins/craft/hooks/scripts" && pwd)"
 LIST="$SCRIPTS_DIR/decisions-list.sh"
 
 # ── Helpers ──────────────────────────────────────────────────────

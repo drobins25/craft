@@ -7,10 +7,11 @@ const os = require('node:os');
 const path = require('node:path');
 const { execFileSync } = require('node:child_process');
 
-const lib = require('../runner.js');
-const MAP_CAP = path.join(__dirname, '..', 'map-capability.sh');
-const MAP_DIR = path.join(__dirname, '..');
-const REPO_ROOT = path.join(__dirname, '..', '..', '..');
+const PLUGIN_MAP = path.join(__dirname, '..', '..', '..', '..', 'plugins', 'craft', 'scripts', 'map');
+const lib = require(path.join(PLUGIN_MAP, 'runner.js'));
+const MAP_CAP = path.join(PLUGIN_MAP, 'map-capability.sh');
+const MAP_DIR = PLUGIN_MAP;
+const REPO_ROOT = path.join(PLUGIN_MAP, '..', '..');
 
 function tmpProject() {
   return fs.mkdtempSync(path.join(os.tmpdir(), 'craftmap-ux-'));

@@ -3,7 +3,8 @@ import sys
 import unittest
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
-sys.path.insert(0, os.path.dirname(_HERE))
+_DASHBOARD = os.path.normpath(os.path.join(_HERE, "..", "..", "..", "..", "plugins", "craft", "scripts", "dashboard"))
+sys.path.insert(0, _DASHBOARD)
 sys.path.insert(0, _HERE)
 
 from src import registry, summary, vocabulary
