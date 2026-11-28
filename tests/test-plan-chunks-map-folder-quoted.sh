@@ -61,9 +61,8 @@ all_quoted() {
   if printf '%s\n' "$1" | grep -qE "$QUOTED_FORM"; then echo yes; else echo no; fi
 }
 
-# Every map command under plugins/craft, quoted or not. map-for-agents.md is
-# left out: it is being removed and is not a planning instruction.
-HITS="$(grep -rnE 'map-run\.sh"?[[:space:]]+assemble' "$PLUGIN_ROOT" --exclude=map-for-agents.md)"
+# Every map command under plugins/craft, quoted or not.
+HITS="$(grep -rnE 'map-run\.sh"?[[:space:]]+assemble' "$PLUGIN_ROOT")"
 
 count_in() { printf '%s\n' "$HITS" | grep -c "^$PLUGIN_ROOT/$1:"; }
 

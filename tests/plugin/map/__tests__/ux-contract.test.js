@@ -107,50 +107,8 @@ test('the reference doc and status surface exist', () => {
   assert.match(status, /pulled here, never pushed/i, 'status is pull-only by contract');
 });
 
-const AGENT_DOC = path.join(REPO_ROOT, 'commands', 'references', 'map-for-agents.md');
-
-test('agent-facing map doc exists and teaches the four behaviors + kill switch', () => {
-  assert.ok(fs.existsSync(AGENT_DOC), 'commands/references/map-for-agents.md present');
-  const doc = fs.readFileSync(AGENT_DOC, 'utf8');
-  // pull-only invocation
-  assert.match(doc, /map-run\.sh assemble/, 'teaches the pull invocation');
-  assert.match(doc, /--root/, 'teaches passing the derived root');
-  // concept -> directory translation
-  assert.match(doc, /concept into director/i, 'teaches concept->directory translation');
-  // orientation, not search
-  assert.match(doc, /not a search engine/i, 'positions the map as orientation, not search');
-  // kill switch
-  assert.match(doc, /[Kk]ill switch/, 'states the kill switch (remove the pointer)');
-});
-
-test('the slice-read rule is a POSITIVE ranged-read procedure with all load-bearing elements', () => {
-  const doc = fs.readFileSync(AGENT_DOC, 'utf8');
-  assert.match(doc, /thin slice is not a missing map/i, 'a thin slice is explicitly not a missing map');
-  assert.match(doc, /\[off=N,lim=M\]/, 'names the paste-ready annotation');
-  assert.match(doc, /offset=N, limit=M/, 'shows the concrete ranged Read call verbatim');
-  assert.match(doc, /NARROWEST span/i, 'biases to the narrowest span (a class span can be the whole file)');
-  assert.match(doc, /ADJACENT span, never the whole file/i, 'escalation = adjacent span, never whole-file');
-  assert.match(doc, /offset=1, limit=/, 'allows the bounded header read for imports');
-  assert.match(doc, /no reliable span/i, 'floor: only unspanned symbols fall back to whole-file reads');
-});
-
-test('the directory ceiling routes the scattered remainder to normal research, not a common ancestor', () => {
-  const doc = fs.readFileSync(AGENT_DOC, 'utf8');
-  assert.match(doc, /do NOT widen to a common-ancestor/i, 'forbids widening to a common-ancestor slice');
-  assert.match(doc, /scattered remainder the normal way/i, 'routes the over-scattered remainder to normal research');
-});
-
-test('an empty or floored slice degrades to today behavior with no retry, no block', () => {
-  const doc = fs.readFileSync(AGENT_DOC, 'utf8');
-  assert.match(doc, /empty or floored slice/i, 'names the empty/floored non-result');
-  assert.match(doc, /[Dd]o not retry, do not block/, 'no retry, no block on a non-result');
-});
-
-test('the agent-facing doc is distinct from the user-facing map.md', () => {
-  const agentDoc = fs.readFileSync(AGENT_DOC, 'utf8');
+test('the user-facing map.md carries no agent procedure', () => {
   const userDoc = fs.readFileSync(path.join(REPO_ROOT, 'commands', 'references', 'map.md'), 'utf8');
-  // The agent doc carries procedure the user doc does not.
-  assert.match(agentDoc, /assemble <directory>/, 'agent doc has the assemble procedure');
   assert.ok(!/--root/.test(userDoc), 'user-facing map.md carries no agent procedure (--root)');
 });
 
