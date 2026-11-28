@@ -557,7 +557,7 @@ Craft sorts every request into one of two flavors and runs the matching path:
 - **Only your reaction closes a tweak.** Each attempt ends with "How does it look?" Your answer is recorded word for word. "Not quite" is the brief for the next attempt. Passing tests never close one.
 - **Everything leaves a record.** Fixes in `.craft/fixes/`, with the workflow lesson if you say there was one, read by `/craft:reflect`'s rule pass. Tweaks in `.craft/tweaks/`, counted toward the taste pass that spreads a loved look to other surfaces.
 - **It closes todos, never silently.** If the change does what an open notebook todo asked, craft names the todo and asks before closing it.
-- **It stays small.** Around five files, craft stops and asks whether to make it a story. Each validated fix and each tweak attempt is committed with only the files it touched, prefixed `fix:` or `tweak:`.
+- **It stays small.** Around five files, craft stops and asks whether to make it a story. Each validated fix and each tweak attempt is committed with only the files it touched, prefixed `fix:` or `tweak:`. Like a story's commit, only these skip git hooks (`--no-verify`).
 
 Not for new features or for choosing between creative directions; adding something that wasn't there is a story. Mid-story, craft warns first. [`/craft:bugs`](#bugs) records something broken to fix later.
 
@@ -780,7 +780,7 @@ These can't be unit-tested - they need an agent reading the UI like a person. Th
 
 - **`ux-analyzer`** - loading states (skeletons, not spinners), error handling and recovery, empty states, keyboard navigation, and WCAG 2.1 AA accessibility. Evaluates against Nielsen's heuristics.
 - **`style-analyzer`** - design token compliance (colors, spacing, type scale), responsive consistency, and animation styling. Catches drift from `tokens.yaml` and `locked.md`.
-- **`walkthrough-analyzer`** - first-time-user simulation: clicks every element, checks console and network for errors, presses each keyboard binding, captures mobile/tablet/desktop screenshots, and verifies the live experience matches the design intent.
+- **`walkthrough-analyzer`** - first-time-user simulation: clicks every element, checks console and network for errors, presses each keyboard binding, captures mobile/tablet/desktop screenshots, and verifies the live experience matches the design intent. It restarts your dev server first, stopping whatever is running on that port.
 
 The chunk-validator confirms code health. The analyzers confirm the experience. Both run; neither replaces the other.
 
@@ -812,7 +812,7 @@ Craft uses `chrome-devtools` MCP for the Analysis Phase, and for `/craft:mockup`
 - Console log capture
 - Performance tracing
 
-The browser server is launched through a small craft launcher. One saved browser profile is shared across sessions, so your logins persist. When another session already has that profile open, a session gets its own fresh window and may need to sign in there. Usage statistics and CrUX lookups are off, and the server version is pinned and bumped deliberately.
+The browser server is launched through a small craft launcher. One saved browser profile is shared across sessions, so your logins persist. When another session already has that profile open, a session gets its own fresh window and may need to sign in there. Usage statistics and CrUX lookups are off, and the server version is pinned and bumped deliberately. The launcher fetches it from npm with `npx`.
 
 The `browser` skill (`/craft:browser`) uses `playwright-cli` as an alternative to Chrome DevTools MCP. Playwright saves accessibility snapshots to disk as YAML files (~27k tokens per task) rather than streaming them into context (~114k tokens per task) - approximately 4x cheaper in token cost. It also supports persistent named sessions steerable via SendMessage. Both tools coexist; playwright-cli is purely additive.
 
@@ -833,7 +833,7 @@ A batch of related stories shipped together. Has its own state, learnings, and c
 A focused unit of work that owns one outcome. Has a spark, design decisions, an implementation plan, and a completion state.
 
 ### chunk
-An implementable unit inside a story with a rollback boundary. Each chunk is checkpointed before it starts; failures roll back to that checkpoint. The git commit happens once, at story completion.
+An implementable unit inside a story with a rollback boundary. Each chunk is checkpointed before it starts; failures roll back to that checkpoint. The git commit happens once, at story completion. Only that commit skips git hooks (`--no-verify`), so a hook can't block or change it mid-flow. Your own commits, and your hooks, work as normal.
 
 ### spark
 The creative seed of a story before it's been researched or planned. Captured first; everything else expands outward from it.
