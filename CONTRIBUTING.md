@@ -111,7 +111,7 @@ Run before opening a PR. All commits should pass.
 The hooks module (`plugins/craft/hooks/register.tsx`) has local-only checks. None of them run in CI:
 
 - `claude plugin validate .` - exits 0 when the manifest is sound; the output should include a `hooks:` line naming the module.
-- `claude plugin test plugins/craft` - runs the module's kit tests (`plugins/craft/tests/progress-band.test.ts`) with no network or sign-in. It collects every `*.test.ts` under the folder it runs in, so run it where no dependency folder holds test files.
+- `claude plugin test plugins/craft` from the repo root - runs the module's kit tests (`plugins/craft/tests/progress-band.test.ts`) with no network or sign-in. It collects every `*.test.ts` under the folder it runs in, so run it where no dependency folder holds test files.
 - `tsc -p plugins/craft` - type-checks the module and its kit tests against the engine-written `plugins/craft/.claude-plugin/types/`. Only a session that loads the folder with `--plugin-dir` writes that folder (git ignores it); `claude plugin validate plugins/craft` and `claude plugin test plugins/craft` do not. So type-check in a separate checkout: launch it once with `claude --plugin-dir <checkout>/plugins/craft` under its own `CLAUDE_CONFIG_DIR`, then run `tsc -p plugins/craft` inside that checkout. Never launch this working tree with `--plugin-dir`. Without the folder, `tsc -p plugins/craft` only reports errors; `noEmit` in `plugins/craft/tsconfig.json` keeps it from writing `.js` files into the tree.
 
 CI covers the module through `tests/test-progress-band-wiring.sh`, which stays network-free and package-free.
