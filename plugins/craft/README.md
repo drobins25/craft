@@ -772,7 +772,7 @@ The built-ins auto-detect npm-shaped projects. For everything else, .NET, Go, Py
 - **Only verified commands run.** The result lands in `quality.yaml` with a `verified:` date. A command without the stamp is inert. Write and verify one by hand and it's honored the same way.
 - **Rot is a warning, not a failure.** If a verified command stops starting, the report warns and offers to re-verify. A gate that can't start never fails your chunk and never goes silent.
 
-Two things worth knowing: `quality.yaml` commands run in your shell, so treat a cloned `.craft/` the way you treat package.json scripts. And declined signals live in `.craft/.gate-signals`, per machine, so on projects that gitignore `.craft/` each teammate is asked once.
+Two things worth knowing: `quality.yaml` commands run in your shell, and craft's hooks load `.craft/.global-state` and each cycle's `.state` as shell scripts, so treat a cloned `.craft/` the way you treat package.json scripts. And declined signals live in `.craft/.gate-signals`, per machine, so on projects that gitignore `.craft/` each teammate is asked once.
 
 ### Reviewer-enforced polish
 
