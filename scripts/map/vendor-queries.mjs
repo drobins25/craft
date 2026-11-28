@@ -5,8 +5,9 @@
 //
 // This is the "reuse a catalog, cherry-pick where weak" path: we never hand-author
 // extraction, we keep exactly the upstream patterns this grammar version supports.
-// Run with `node tags/vendor-queries.mjs` after a grammar bump. Needs network +
-// the build-time node_modules; output (tags/*.scm) is committed, the user clones it.
+// Run with `node vendor-queries.mjs` from repo-root scripts/map/ after a grammar
+// bump. Needs network + the build-time node_modules beside this file; output
+// (plugins/craft/scripts/map/tags/*.scm) is committed, the user clones it.
 
 import Parser from 'web-tree-sitter';
 import { writeFileSync } from 'fs';
@@ -14,7 +15,8 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 
 const DIR = path.dirname(fileURLToPath(import.meta.url));
-const MAP_DIR = path.join(DIR, '..');
+const MAP_DIR = path.join(DIR, '..', '..', 'plugins', 'craft', 'scripts', 'map');
+const TAGS_DIR = path.join(MAP_DIR, 'tags');
 const GRAMMAR_DIR = path.join(MAP_DIR, 'grammars');
 
 // languageId -> { wasm, urls[] }. TypeScript and TSX inherit JavaScript's tags
@@ -104,7 +106,7 @@ async function main() {
     const body = kept.join('\n\n');
     lang.query(body);
     const header = `; Vendored from:\n${urls.map((u) => '; ' + u).join('\n')}\n; Pruned to the patterns this grammar version supports (${kept.length} kept, ${dropped} dropped).\n; Regenerate with: node tags/vendor-queries.mjs\n\n`;
-    writeFileSync(path.join(DIR, `${langId}.scm`), header + body + '\n');
+    writeFileSync(path.join(TAGS_DIR, `${langId}.scm`), header + body + '\n');
     const defs = kept.filter((p) => /@definition\./.test(p)).length;
     summary.push({ langId, kept: kept.length, dropped, definitions: defs });
   }
