@@ -90,7 +90,7 @@ Write stage `planner` (every launch, including re-launches). Invoke the Task too
 - A FIRST ACTION block when the story names files (Likely Files, `KEY_FILES:`, Scope): one ready-to-run line per relevant directory, resolved, so the agent orients from the map before opening files:
   ```
   **FIRST ACTION - before reading any source file, pull your read plan:**
-  [PLUGIN_ROOT]/scripts/map/map-run.sh assemble [dir] --root [project root]
+  [PLUGIN_ROOT]/scripts/map/map-run.sh assemble "[dir]" --root [project root]
   Each slice line ends in [off=N,lim=M] - issue those ranged Reads. An empty slice means orient that area normally.
   ```
 - Sibling context, the cycle goal, and the story's Content Direction text if present.
