@@ -57,7 +57,7 @@ echo "=== plugin.json names the types contract and the file exists ==="
 TYPES_REF=$(jq -r '.types // empty' "$PLUGIN_JSON" 2>/dev/null || true)
 if [ "$TYPES_REF" = "./types/index.d.ts" ]; then pass "plugin.json types points at ./types/index.d.ts"; else fail "plugin.json types points at ./types/index.d.ts" "./types/index.d.ts" "$TYPES_REF"; fi
 if [ -f "$TYPES" ] && grep -q 'PluginState' "$TYPES"; then pass "types/index.d.ts exists and declares PluginState"; else fail "types/index.d.ts exists and declares PluginState"; fi
-TSCONFIG=$(jq -r '.extends // empty' "$REPO_ROOT/tsconfig.json" 2>/dev/null || true)
+TSCONFIG=$(jq -r '.extends // empty' "$REPO/tsconfig.json" 2>/dev/null || true)
 if [ "$TSCONFIG" = "./.claude-plugin/types/tsconfig.json" ]; then pass "tsconfig.json extends the engine-written base"; else fail "tsconfig.json extends the engine-written base" "./.claude-plugin/types/tsconfig.json" "$TSCONFIG"; fi
 
 echo "=== the module registers craft-progress ==="

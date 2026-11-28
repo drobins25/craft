@@ -13,9 +13,9 @@ import {
   stateField,
   take,
   whoHolds,
-} from '../plugins/craft/hooks/take'
-import type { BuildingFacts, DiskFacts, SessionFlags, StagedStory } from '../plugins/craft/hooks/take'
-import type { Choice, ProgressSnapshot } from '../plugins/craft/types'
+} from '../hooks/take'
+import type { BuildingFacts, DiskFacts, SessionFlags, StagedStory } from '../hooks/take'
+import type { Choice, ProgressSnapshot } from '../types'
 import { CLEARED_LINE, SET_LINE } from './fixtures/planning-stage-stdout'
 
 const IDLE: SessionFlags = { waiting: 0, validating: false }
