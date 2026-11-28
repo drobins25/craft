@@ -174,7 +174,7 @@ A page that isn't localhost, 127.0.0.1 or a local file is outside the project. T
 
 ## Where It Doesn't Fit
 
-- **A visual-value question** ("is this gap too loose?") belongs to [`/craft:dial`](../README.md#commands), which puts lettered candidates on the page.
+- **A visual-value question** ("is this gap too loose?") belongs to [`/craft:dial`](https://github.com/drobins25/craft#commands), which puts lettered candidates on the page.
 - **A page that doesn't exist yet** belongs to `/craft:mockup`.
 - **A pin never writes files.** A pin that says "update the source" gets the change shown live. Files change only at the exits above.
 
@@ -182,5 +182,5 @@ A page that isn't localhost, 127.0.0.1 or a local file is outside the project. T
 
 ## More
 
-- [README: Annotate](../README.md#annotate) - the short version.
+- [README: Annotate](https://github.com/drobins25/craft#annotate) - the short version.
 - [Annotate Flow in the decision tree](decision-tree.md#annotate-flow-craftannotate) - every route as a flowchart.

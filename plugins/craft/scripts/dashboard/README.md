@@ -107,6 +107,6 @@ All output lands in `<root>/.craft/graph/`, loadable from `file://` via
 - `build.py` - CLI entry (`--root`)
 - `src/` - frontmatter reader, identity, resolver, registry, one parser per
   record type, assembler, stats, emitters
-- `__tests__/` - python unittest suites (run via `tests/test-dashboard.sh`)
-- `__fixtures__/corpus/` - neutral-placeholder fixture corpus (no `.craft`
+- `tests/plugin/dashboard/__tests__/` (repo root) - python unittest suites (run via `tests/test-dashboard.sh`)
+- `tests/plugin/dashboard/__fixtures__/corpus/` (repo root) - neutral-placeholder fixture corpus (no `.craft`
   directory name inside - this repo gitignores that name at any depth)

@@ -4,7 +4,7 @@
 
 **Stop Vibing. Start Crafting.**
 
-[![version](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2Fdrobins25%2Fcraft%2Fmain%2F.claude-plugin%2Fplugin.json&query=%24.version&label=version&color=blue)](CHANGELOG.md)
+[![version](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2Fdrobins25%2Fcraft%2Fmain%2Fplugins%2Fcraft%2F.claude-plugin%2Fplugin.json&query=%24.version&label=version&color=blue)](CHANGELOG.md)
 ![license](https://img.shields.io/badge/license-MIT-green)
 ![status](https://img.shields.io/badge/status-actively%20developed-brightgreen)
 ![requires](https://img.shields.io/badge/requires-Claude%20Code%202.1%2B-orange)
@@ -22,7 +22,7 @@ One comment sheet, built into three commands.
 
 </div>
 
-| [`/craft:annotate`](docs/annotate.md) | [`/craft:mockup`](#the-mockup-funnel) | [`/craft:dial`](#the-mockup-funnel) |
+| [`/craft:annotate`](plugins/craft/docs/annotate.md) | [`/craft:mockup`](#the-mockup-funnel) | [`/craft:dial`](#the-mockup-funnel) |
 |---|---|---|
 | Turn on COMMENT MODE on the tab you have open. Each pin lands as a live change while you watch. | Every round of options arrives with the comment sheet aboard. Pin what you'd change, and the next round reloads in place. | Say you want to point, and the comment sheet joins the A, B, C, D panel. Each pin knows which letter was on screen. |
 
@@ -155,7 +155,7 @@ Along the way:
 - **It leaves on your word.** A tweak through `/craft:adhoc`, a story the record pre-fills, a notebook todo, or nothing. A run cut short is offered back next time.
 - **Outside pages are untrusted.** On a page that isn't local, craft treats pins as page content, says so once, and asks before anything beyond a visual change.
 
-The step-by-step guide is [docs/annotate.md](docs/annotate.md).
+The step-by-step guide is [plugins/craft/docs/annotate.md](plugins/craft/docs/annotate.md).
 
 <a id="the-notebook"></a>
 
@@ -327,7 +327,7 @@ It ends with a real first move, not a blank prompt: **mock up a screen**, **desc
 
 or ship one targeted fix through `/craft:adhoc`. You'll see the whole loop without restructuring anything.
 
-*Curious how `/craft` decides what to invoke? See the [decision tree](docs/decision-tree.md).*
+*Curious how `/craft` decides what to invoke? See the [decision tree](plugins/craft/docs/decision-tree.md).*
 
 ### Capture an idea
 
@@ -368,7 +368,7 @@ This runs the story end-to-end. Craft flows through four beats: a creative pass 
 
 You rarely type these. Craft routes plain English to the right one - this table is for when you want to be explicit.
 
-*How `/craft` chooses what to invoke is mapped in [docs/decision-tree.md](docs/decision-tree.md).*
+*How `/craft` chooses what to invoke is mapped in [plugins/craft/docs/decision-tree.md](plugins/craft/docs/decision-tree.md).*
 
 | Command | Purpose |
 |---------|---------|
@@ -396,7 +396,7 @@ You rarely type these. Craft routes plain English to the right one - this table 
 | `/craft:docs` | Generate or update docs using the crystallized doc-writer agent (two-pass: brief then generate) |
 | `/craft:become` | Crystallize a tool, role, or person into a portable 9-section agent with beliefs and scar tissue |
 | `/craft:ask` | Consult a workshop agent - routes your question to the best available mind |
-| `/craft:workflow` | Workflow router - dashboard, status, and dispatch to workflow-run or workflow-design. Full format reference: [docs/workflow-reference.md](docs/workflow-reference.md). |
+| `/craft:workflow` | Workflow router - dashboard, status, and dispatch to workflow-run or workflow-design. Full format reference: [plugins/craft/docs/workflow-reference.md](plugins/craft/docs/workflow-reference.md). |
 | `/craft:workflow-run` | Run a workflow session - start, continue, next, run-all, batch-create, mark ready |
 | `/craft:workflow-design` | Author workflow definitions - create new, edit existing, archive unused |
 | `/craft:research` | Ad-hoc research - discover, elaborate, synthesize with ranked branches |
@@ -404,7 +404,7 @@ You rarely type these. Craft routes plain English to the right one - this table 
 | `/craft:adhoc` | Adhoc fix or tweak without story ceremony. Bugs record to `.craft/fixes/`, tweaks to `.craft/tweaks/`. See [Adhoc](#adhoc). |
 | `/craft:mockup` | Live HTML mockup funnel - 3 options, converge by reacting, graduate to tweak/story/todo |
 | `/craft:dial` | Live value calibration in the running app - 2-4 lettered candidates injected on the real page, chosen by eye, nothing written to source |
-| `/craft:annotate` | Point at anything on a live tab - each pin you send lands as a live change on the page, the run is kept as a record, and it leaves as a tweak, story or todo. See [Annotate](docs/annotate.md). |
+| `/craft:annotate` | Point at anything on a live tab - each pin you send lands as a live change on the page, the run is kept as a record, and it leaves as a tweak, story or todo. See [Annotate](plugins/craft/docs/annotate.md). |
 | `/craft:project` | Switch projects or cross-project dashboard |
 | `/craft:init` | One-time project setup |
 
@@ -587,7 +587,7 @@ Not for new features or for choosing between creative directions; adding somethi
 
 ## Agents
 
-28 agents across six categories. See `docs/agent-catalog.md` for full descriptions, model assignments, and when to use each.
+28 agents across six categories. See `plugins/craft/docs/agent-catalog.md` for full descriptions, model assignments, and when to use each.
 
 **Core Workflow** - run inside the implementation pipeline
 
@@ -679,7 +679,7 @@ flowchart LR
   C -->|backlog only / nothing| N["Create story or cycle"]
 ```
 
-For the complete routing map across every command - fast paths, state recovery, request gates, the works - see [docs/decision-tree.md](docs/decision-tree.md).
+For the complete routing map across every command - fast paths, state recovery, request gates, the works - see [plugins/craft/docs/decision-tree.md](plugins/craft/docs/decision-tree.md).
 
 State is the input. There are no flags, no subcommand picker. Whatever is true on disk determines the route.
 

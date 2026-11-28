@@ -147,23 +147,43 @@ plugins/craft/
 │   └── workflow-reference.md
 ├── scripts/                   ← Self-contained toolchains outside hooks/
 │   ├── map/                   ← Living Map structural generator (Node; seam: map-run.sh)
-│   ├── dashboard/             ← Dashboard graph data builder (python stdlib; seams: dashboard-run.sh builds the graph data, dashboard-page.sh delivers the page template; parse_annotation.py reads annotate records for it; output: .craft/graph/, .craft/dashboard.html)
+│   └── dashboard/             ← Dashboard graph data builder (python stdlib; seams: dashboard-run.sh builds the graph data, dashboard-page.sh delivers the page template; parse_annotation.py reads annotate records for it; output: .craft/graph/, .craft/dashboard.html)
+├── tests/                     ← The progress band's kit tests (`claude plugin test plugins/craft`)
+│   ├── fixtures/
+│   ├── progress-band.test.ts
+│   └── take.test.ts
+├── LICENSE                    ← Copy of the root LICENSE (scripts/sync-plugin-docs.sh)
+└── README.md                  ← Copy of the root README.md (scripts/sync-plugin-docs.sh)
+```
+
+The repository root around the plugin:
+
+```
+./
+├── .claude-plugin/
+│   └── marketplace.json       ← Marketplace manifest; craft's source is ./plugins/craft
+├── plugins/craft/             ← The plugin (above)
+├── scripts/
+│   ├── map/                   ← Map build tooling: package.json, esbuild.config.mjs, vendor-queries.mjs
 │   ├── ci/                    ← CI helpers: run-suite-group.sh, annotate-check.sh + annotate-probe.mjs (real-browser annotate check), browser-check.sh + browser-probe.mjs (dashboard page check), check-template-stamp.sh
-│   └── check-doc-drift.sh     ← Doc drift check (changelog vs plugin.json, feat push gate)
+│   ├── check-doc-drift.sh     ← Doc drift check (changelog vs plugin.json, feat push gate)
+│   └── sync-plugin-docs.sh    ← Copies README.md and LICENSE into plugins/craft/
 ├── tests/                     ← Bash test suite (30+ bash tests)
 │   ├── run-all.sh
 │   ├── test_helper.sh
 │   ├── fixtures/
+│   ├── plugin/                ← Hook, dashboard and map tests for files under plugins/craft/
 │   └── test-*.sh
 ├── CHANGELOG.md               ← User-facing release notes (notable changes only)
 ├── CLAUDE.md                  ← Auto-loaded every session
 ├── DESIGN.md                  ← This file (reference only)
+├── LICENSE
 └── README.md                  ← Human-facing docs
 ```
 
 ### Map subsystem boundary (Cycle 10, planned)
 
-The Living Map's structural generator lives in a dedicated top-level `scripts/map/` - craft's first Node toolchain. It is **self-contained and invoked only via `scripts/map/map-run.sh`**: nothing else in craft sources or imports `scripts/map/` internals (the `/craft:status` renderer, agent cold-start push, and pull-on-demand all go through `map-run.sh` and nowhere else). Distribution is a bundled single-file `runner.js` (esbuild, no shipped `node_modules`) plus committed grammar `.wasm` data assets under `scripts/map/grammars/`; `node_modules/` is gitignored (build-time only) and a maintainer build step regenerates `runner.js`. The map stays in craft core (not a companion plugin), but this single-seam boundary keeps a future extraction a mechanical move rather than a rethink.
+The Living Map's structural generator lives in a dedicated `plugins/craft/scripts/map/` - craft's first Node toolchain. It is **self-contained and invoked only via `scripts/map/map-run.sh`**: nothing else in craft sources or imports `scripts/map/` internals (the `/craft:status` renderer, agent cold-start push, and pull-on-demand all go through `map-run.sh` and nowhere else). Distribution is a bundled single-file `runner.js` (esbuild, no shipped `node_modules`) plus committed grammar `.wasm` data assets under `scripts/map/grammars/`; `node_modules/` is gitignored (build-time only) and a maintainer build step in the repo-root `scripts/map/` regenerates `runner.js`. The map stays in craft core (not a companion plugin), but this single-seam boundary keeps a future extraction a mechanical move rather than a rethink.
 
 ---
 
@@ -211,7 +231,7 @@ Two escape valves keep the autonomy honest: the planner may stop mid-flight only
 
 ## Workflow Formats
 
-*Full format reference: [docs/workflow-reference.md](docs/workflow-reference.md).*
+*Full format reference: [plugins/craft/docs/workflow-reference.md](plugins/craft/docs/workflow-reference.md).*
 
 The workflow command supports two formats detected by checking for a `stages/` directory.
 
@@ -220,7 +240,7 @@ The workflow command supports two formats detected by checking for a `stages/` d
 
 Artifact handoff replaces relying on conversation memory across compaction boundaries. Stage 5 can reliably read Stage 1's output by declaring it in `consumes:` - the orchestrator reads the artifact file at dispatch time regardless of whether the original context is still present.
 
-See `docs/workflow-reference.md` for the full format spec and examples.
+See `plugins/craft/docs/workflow-reference.md` for the full format spec and examples.
 
 ---
 

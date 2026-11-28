@@ -25,7 +25,7 @@
 # check anywhere that RUNS the dashboard page over file://.
 #
 # Job ids are also the check names branch protection is given - see
-# docs/ci-branch-protection.md before editing any id here.
+# plugins/craft/docs/ci-branch-protection.md before editing any id here.
 
 name: CI
 
