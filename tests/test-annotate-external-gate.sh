@@ -183,8 +183,12 @@ for t in ToolSearch TaskOutput TaskStop; do
   assert_eq "$t" "silent" "$(verdict "$(pre "$t" '{}')")"
 done
 assert_eq "Read of a plugin file" "silent" "$(verdict "$(pre Read "$(jq -n --arg p "$ROOT_LOGICAL/commands/craft-annotate.md" '{file_path: $p}')")")"
-ALLOWS="$( { bash_call "bash $RS status"; pre Read "$(jq -n --arg p "$ROOT_LOGICAL/README.md" '{file_path: $p}')"; } | grep -c allow || true)"
+ALLOWS="$( { bash_call "bash $RS status"; pre Read "$(jq -n --arg p "$ROOT_LOGICAL/.claude-plugin/plugin.json" '{file_path: $p}')"; } | grep -c allow || true)"
 assert_eq "never an allow" "0" "$ALLOWS"
+# plugins/craft/README.md is a symlink to the repo-root README. realpath puts it
+# outside the plugin root, so in a repo checkout the gate denies it. Installs get
+# a real file (Claude Code dereferences in-marketplace links), so this is repo-only.
+assert_eq "README symlink read is denied in a repo checkout" "deny" "$(verdict "$(pre Read "$(jq -n --arg p "$ROOT_LOGICAL/README.md" '{file_path: $p}')")")"
 
 begin_test "external session, no lift: take_snapshot and take_screenshot that save to a filePath are denied, inline ones stay silent"
 fake_session f1
