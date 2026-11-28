@@ -30,7 +30,6 @@ model: sonnet
 color: blue
 tools: Bash, Read, Glob, Grep
 disallowedTools: Write, Edit, NotebookEdit, WebSearch, WebFetch
-permissionMode: plan
 ---
 
 # Playwright Browser Agent

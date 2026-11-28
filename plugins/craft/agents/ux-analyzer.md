@@ -28,7 +28,6 @@ tools: Read, Glob, Grep, WebFetch, Bash, ToolSearch, mcp__plugin_craft_chrome-de
 disallowedTools: Write, Edit, NotebookEdit
 mcpServers:
   - chrome-devtools
-permissionMode: plan
 ---
 
 # UX Analyzer Agent

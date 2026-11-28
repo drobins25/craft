@@ -28,7 +28,6 @@ tools: Read, Glob, Grep, Bash, ToolSearch, mcp__plugin_craft_chrome-devtools__*
 disallowedTools: Write, Edit, NotebookEdit
 mcpServers:
   - chrome-devtools
-permissionMode: plan
 ---
 
 # Style Analyzer Agent

@@ -30,7 +30,6 @@ color: green
 disallowedTools: Read, Write, Edit, Glob, Grep, NotebookEdit, WebSearch, WebFetch
 mcpServers:
   - chrome-devtools
-permissionMode: plan
 ---
 
 # Walkthrough Analyzer Agent

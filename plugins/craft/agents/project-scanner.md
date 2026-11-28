@@ -26,7 +26,6 @@ model: opus
 color: blue
 tools: Read, Glob, Grep, Bash
 disallowedTools: Write, Edit, NotebookEdit
-permissionMode: plan
 ---
 
 # Project Scanner Agent
