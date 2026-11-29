@@ -23,7 +23,7 @@ fi
 # Convert relative paths to absolute
 if [[ "$CYCLE_DIR" != /* ]]; then
   # Walk up from PWD to find the cycle directory
-  _dir="$PWD"
+  _dir="$(pwd)"
   _found=""
   while [ "$_dir" != "/" ]; do
     if [ -d "$_dir/$CYCLE_DIR" ]; then
@@ -32,7 +32,7 @@ if [[ "$CYCLE_DIR" != /* ]]; then
     fi
     _dir=$(dirname "$_dir")
   done
-  CYCLE_DIR="${_found:-$PWD/$CYCLE_DIR}"
+  CYCLE_DIR="${_found:-$(pwd)/$CYCLE_DIR}"
 fi
 
 # Find cycle directory if name provided instead of path

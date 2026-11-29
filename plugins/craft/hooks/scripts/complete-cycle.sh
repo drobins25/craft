@@ -53,7 +53,7 @@ DATE=$(date +%Y-%m-%d)
 # A cycle that sits in no project gives an empty root, which builds nothing.
 _DASH_ABS="$CYCLE_DIR"
 if [[ "$_DASH_ABS" != /* ]]; then
-  _DASH_ABS="$PWD/$_DASH_ABS"
+  _DASH_ABS="$(pwd)/$_DASH_ABS"
 fi
 DASHBOARD_ROOT=$(echo "$_DASH_ABS" | sed 's|/.craft/.*||')
 if [ ! -d "$DASHBOARD_ROOT/.craft" ]; then

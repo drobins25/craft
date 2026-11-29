@@ -21,7 +21,7 @@ fi
 
 # Convert relative paths to absolute — walk up to find actual file
 if [[ "$STORY_FILE" != /* ]]; then
-  _dir="$PWD"
+  _dir="$(pwd)"
   _found=""
   while [ "$_dir" != "/" ]; do
     if [ -f "$_dir/$STORY_FILE" ]; then
@@ -30,7 +30,7 @@ if [[ "$STORY_FILE" != /* ]]; then
     fi
     _dir=$(dirname "$_dir")
   done
-  STORY_FILE="${_found:-$PWD/}${STORY_FILE}"
+  STORY_FILE="${_found:-$(pwd)/}${STORY_FILE}"
 fi
 
 if [ ! -f "$STORY_FILE" ]; then

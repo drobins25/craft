@@ -34,7 +34,7 @@ esac
 
 # Convert relative paths to absolute using PWD
 if [[ "$STORY_FILE" != /* ]]; then
-  STORY_FILE="$PWD/$STORY_FILE"
+  STORY_FILE="$(pwd)/$STORY_FILE"
 fi
 
 if [ ! -f "$STORY_FILE" ]; then

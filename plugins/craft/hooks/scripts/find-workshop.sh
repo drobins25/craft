@@ -19,7 +19,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 # Walk up from PWD to find nearest .craft/ directory
 _find_nearest_craft() {
-  local dir="$PWD"
+  local dir="$(pwd)"
   # Prefer .craft/.global-state (fully initialized project)
   while [ "$dir" != "/" ]; do
     if [ -f "$dir/.craft/.global-state" ]; then
@@ -30,7 +30,7 @@ _find_nearest_craft() {
   done
   # Fallback: .craft/ directory with project.md (but no .global-state)
   # Bare .craft/ directories (created by accident) are NOT valid project roots
-  dir="$PWD"
+  dir="$(pwd)"
   while [ "$dir" != "/" ]; do
     if [ -d "$dir/.craft" ] && [ -f "$dir/.craft/project.md" ]; then
       echo "$dir/"
@@ -152,7 +152,7 @@ craft_before_init_root() {
       root="$top"
       from="git"
     else
-      root="$PWD"
+      root="$(pwd)"
       from="folder"
     fi
   fi

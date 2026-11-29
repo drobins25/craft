@@ -21,7 +21,7 @@ fi
 
 # Resolve relative paths
 if [[ "$SESSION_DIR" != /* ]]; then
-  SESSION_DIR="$PWD/$SESSION_DIR"
+  SESSION_DIR="$(pwd)/$SESSION_DIR"
 fi
 
 SESSION_FILE="$SESSION_DIR/session.md"

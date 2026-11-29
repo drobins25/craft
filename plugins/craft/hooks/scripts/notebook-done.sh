@@ -85,7 +85,7 @@ mv "$TODO_FILE" "$DEST"
 # callers in the caller's own spelling and must not be rewritten.
 _DASH_ABS="$DEST"
 if [[ "$_DASH_ABS" != /* ]]; then
-  _DASH_ABS="$PWD/$_DASH_ABS"
+  _DASH_ABS="$(pwd)/$_DASH_ABS"
 fi
 DASHBOARD_ROOT=$(echo "$_DASH_ABS" | sed 's|/.craft/.*||')
 if [ ! -d "$DASHBOARD_ROOT/.craft" ]; then

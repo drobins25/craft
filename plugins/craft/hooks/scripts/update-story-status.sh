@@ -22,7 +22,7 @@ fi
 
 # Convert relative paths to absolute using PWD
 if [[ "$STORY_FILE" != /* ]]; then
-  STORY_FILE="$PWD/$STORY_FILE"
+  STORY_FILE="$(pwd)/$STORY_FILE"
 fi
 
 if [ ! -f "$STORY_FILE" ]; then
@@ -62,7 +62,7 @@ rm -f "$STORY_FILE.bak"
 # callers in the caller's own spelling and must not be rewritten.
 _DASH_ABS="$STORY_FILE"
 if [[ "$_DASH_ABS" != /* ]]; then
-  _DASH_ABS="$PWD/$_DASH_ABS"
+  _DASH_ABS="$(pwd)/$_DASH_ABS"
 fi
 DASHBOARD_ROOT=$(echo "$_DASH_ABS" | sed 's|/.craft/.*||')
 if [ ! -d "$DASHBOARD_ROOT/.craft" ]; then

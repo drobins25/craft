@@ -31,7 +31,7 @@ CYCLE_DIR="${1:-}"
 
 # Convert relative paths to absolute using PWD
 if [ -n "$CYCLE_DIR" ] && [[ "$CYCLE_DIR" != /* ]]; then
-  CYCLE_DIR="$PWD/$CYCLE_DIR"
+  CYCLE_DIR="$(pwd)/$CYCLE_DIR"
 fi
 
 # If cycle provided, derive PROJECT_ROOT from it

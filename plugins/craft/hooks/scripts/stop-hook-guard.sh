@@ -19,9 +19,9 @@ fi
 # Linux-tool-first with an empty-check fallback: a piped fallback after || can
 # never fire (a pipeline's exit status is its last command's), so md5-less
 # machines would silently get an empty SESSION_ID.
-SESSION_ID=$(echo "$PWD" | md5sum 2>/dev/null | cut -c1-8)
+SESSION_ID=$(echo "$(pwd)" | md5sum 2>/dev/null | cut -c1-8)
 if [ -z "$SESSION_ID" ]; then
-  SESSION_ID=$(echo "$PWD" | md5 2>/dev/null | cut -c1-8)
+  SESSION_ID=$(echo "$(pwd)" | md5 2>/dev/null | cut -c1-8)
 fi
 
 # File mtime, portable. Linux-tool-first with an empty-check fallback: GNU's

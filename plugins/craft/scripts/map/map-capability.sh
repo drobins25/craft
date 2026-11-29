@@ -7,7 +7,7 @@
 set -u
 
 SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-ROOT="${1:-$PWD}"
+ROOT="${1:-$(pwd)}"
 CACHE="$ROOT/.craft/map/capability.json"
 SETTINGS="$ROOT/.craft/settings.yaml"
 

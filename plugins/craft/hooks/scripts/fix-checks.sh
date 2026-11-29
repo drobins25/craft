@@ -62,7 +62,7 @@ ROOT="${2:-}"
 RECORD="${4:-}"
 case "$RECORD" in
   ""|/*) ;;
-  *) RECORD="$PWD/$RECORD" ;;
+  *) RECORD="$(pwd)/$RECORD" ;;
 esac
 
 ROOT_GIVEN="${ROOT%/}"
