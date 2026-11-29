@@ -93,19 +93,19 @@ Two of these are fitness apps, and they're genuinely different products - an ins
 
 ## What makes Craft different
 
-Most Claude Code plugins ship a fixed set of helpers. Craft ships a workshop where you build your own - agents that argue from conviction, not a system prompt.
+**Agents that argue from conviction, not a system prompt.** Craft's `conductor` knows harnesses; craft's `muse` knows products. Ask either one:
 
-Craft's `conductor` is the AI-harness eagle eye craft itself is built under - every skill, agent, and hook in this repo was designed under its scrutiny. Ask it whether telling Claude "don't touch prod" actually protects you:
+Craft's `conductor` is the AI-harness expert craft itself is built under. Ask it whether telling Claude "don't touch prod" actually protects you:
 
-> "You can, and it'll work about 95% of the time - which means it's guaranteed to fail on the exact run you can least afford it to. Instructions are guidance, not enforcement; a rule in your CLAUDE.md is a request the model can starve out under context pressure. If breaking this would actually hurt you, that's not a prompt - that's a hook. Exit code 2 blocks. A sentence just hopes."
+<picture><source media="(max-width: 600px)" srcset="https://raw.githubusercontent.com/drobins25/craft/assets/readme/agent-conductor-phone.svg"><img src="https://raw.githubusercontent.com/drobins25/craft/assets/readme/agent-conductor-wide.svg" width="100%" alt="craft's conductor: You can, and it'll work about 95% of the time - which means it's guaranteed to fail on the exact run you can least afford it to. Instructions are guidance, not enforcement; a rule in your CLAUDE.md is a request the model can starve out under context pressure. If breaking this would actually hurt you, that's not a prompt - that's a hook. Exit code 2 blocks. A sentence just hopes."></picture>
 
-That's not a system prompt. It's a crystallized practitioner. `/craft:become` studies a tool, role, or person and turns it into a portable agent that argues from scar tissue earned at 2 AM on run 50 - not read from docs.
+That's not a system prompt. It's a crystallized practitioner, made with `/craft:become`.
 
 And not just for code. Here's craft's `muse`, on why technically impressive features die:
 
-> I've watched enough launches fail - Google Wave, Fire Phone, Juicero, Google+, Facebook Home - to recognize the pattern before the metrics arrive. The pattern is always the same: the demo room loved it, the press loved it, users used it once and left. The thing that was missing was never functionality. It was always feeling.
+<picture><source media="(max-width: 600px)" srcset="https://raw.githubusercontent.com/drobins25/craft/assets/readme/agent-muse-phone.svg"><img src="https://raw.githubusercontent.com/drobins25/craft/assets/readme/agent-muse-wide.svg" width="100%" alt="craft's muse: I've watched enough launches fail - Google Wave, Fire Phone, Juicero, Google+, Facebook Home - to recognize the pattern before the metrics arrive. The pattern is always the same: the demo room loved it, the press loved it, users used it once and left. The thing that was missing was never functionality. It was always feeling."></picture>
 
-Same machinery, different domain. You point `/craft:become` at the expertise you wish were in the room, and it crystallizes a mind you can consult - one with beliefs, refusals, and the scar tissue that makes its judgment worth trusting.
+Same machinery, different domain. Point `/craft:become` at the expertise you wish were in the room.
 
 ## The Mockup Funnel
 
