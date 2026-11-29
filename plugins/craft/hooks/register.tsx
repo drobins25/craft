@@ -6,7 +6,7 @@ import type { Chooser } from '../types'
 import { draw, drawChooser, FRAME_MS, FRAMES, moves } from './draw'
 import type { ChooserActions } from './draw'
 import { compose, findRoot, parseStageLines, readChoices, take, whyNotStart } from './take'
-import type { DiskFacts, ScanEntry } from './take'
+import type { Disk, DiskFacts, ScanEntry } from './take'
 
 // The band's session-only values: whether the user hid it, the snapshot it
 // draws, the planning stories this session owns, and the sheen's frame. Nothing
@@ -63,6 +63,20 @@ let readsBegan = false
 let again = false
 let publishing: Promise<void> = Promise.resolve()
 
+// The engine calls take.ts makes, each written as a plain $.noun.method(...) here,
+// so take.ts gets these five and never the engine object.
+function disk($: EngineInterface): Disk {
+  return {
+    fs: {
+      read: path => $.fs.read(path),
+      list: path => $.fs.list(path),
+      exists: path => $.fs.exists(path),
+    },
+    projectRoot: () => $.env.get('CRAFT_PROJECT_ROOT'),
+    session: { root: () => $.session.root() },
+  }
+}
+
 // Stores the composed snapshot only when it changed, since every write redraws
 // the band. Publishes queue, so the last one always carries the latest flags.
 async function publishNow($: EngineInterface): Promise<void> {
@@ -94,7 +108,7 @@ async function pass($: EngineInterface): Promise<void> {
     const held = await read($, progress)
     const own = await read($, ownPlanning)
     readsBegan = true
-    lastFacts = await take($, { held, own, cache })
+    lastFacts = await take(disk($), { held, own, cache })
     await publish($)
   } catch {
     // A failed read leaves the band as it was; the next tick tries again.
@@ -169,9 +183,9 @@ async function openChooser($: EngineInterface): Promise<void> {
   try {
     const snap = await read($, progress)
     if (!snap || snap.stage !== 'ready' || snap.slotHolder !== '') return
-    const root = lastFacts?.root || (await findRoot($))
+    const root = lastFacts?.root || (await findRoot(disk($)))
     if (!root) return
-    const choices = await readChoices($, root, snap.path)
+    const choices = await readChoices(disk($), root, snap.path)
     if (choices.length === 0) return
     await update($, chooser, (): Chooser => ({ mode: 'list', own: snap.path, choices, picked: 0, start: 0, earlier: [], reason: '' }))
   } catch {
@@ -193,16 +207,16 @@ async function startChosen($: EngineInterface): Promise<void> {
   try {
     const held = await read($, chooser)
     const choice = held.mode === 'confirm' ? held.choices[held.picked] : undefined
-    const root = lastFacts?.root || (await findRoot($))
+    const root = lastFacts?.root || (await findRoot(disk($)))
     if (!choice || !root || !choice.path.startsWith(`${root}/`)) {
       pressLocked = false
       return
     }
-    const reason = await whyNotStart($, root, held.own, choice)
+    const reason = await whyNotStart(disk($), root, held.own, choice)
     if (reason) {
       // Nothing runs: the list is read again from page one so it shows what is startable now.
       // A chooser the user closed during the check stays closed.
-      const choices = await readChoices($, root, held.own)
+      const choices = await readChoices(disk($), root, held.own)
       await update($, chooser, (v): Chooser =>
         v.mode === '' ? v : { mode: 'list', own: held.own, choices, picked: 0, start: 0, earlier: [], reason },
       )
@@ -218,7 +232,7 @@ async function startChosen($: EngineInterface): Promise<void> {
       // A chooser the user cancelled during the check, one open again by now, and a new session's are left as they are.
       pressLocked = false
       if (cancelled || began !== session) return
-      const choices = await readChoices($, root, held.own)
+      const choices = await readChoices(disk($), root, held.own)
       const reason = `${choice.label} didn't start, try again`
       await update($, chooser, (v): Chooser =>
         v.mode !== '' ? v : { mode: 'list', own: held.own, choices, picked: 0, start: 0, earlier: [], reason },
@@ -232,21 +246,23 @@ async function startChosen($: EngineInterface): Promise<void> {
   }
 }
 
-const chooserActions = ($: EngineInterface): ChooserActions => ({
-  pick: index => void update($, chooser, (v): Chooser => ({ ...v, mode: 'confirm', picked: index, reason: '' })),
-  page: start => void update($, chooser, (v): Chooser => ({ ...v, start, earlier: [...v.earlier, v.start] })),
-  earlier: () =>
-    void update($, chooser, (v): Chooser => ({ ...v, start: v.earlier[v.earlier.length - 1] ?? 0, earlier: v.earlier.slice(0, -1) })),
-  cancel: () => void update($, chooser, () => CLOSED),
-  back: () => void update($, chooser, (v): Chooser => ({ ...v, mode: 'list' })),
-  start: () => void startChosen($),
-})
+function chooserActions($: EngineInterface): ChooserActions {
+  return {
+    pick: index => void update($, chooser, (v): Chooser => ({ ...v, mode: 'confirm', picked: index, reason: '' })),
+    page: start => void update($, chooser, (v): Chooser => ({ ...v, start, earlier: [...v.earlier, v.start] })),
+    earlier: () =>
+      void update($, chooser, (v): Chooser => ({ ...v, start: v.earlier[v.earlier.length - 1] ?? 0, earlier: v.earlier.slice(0, -1) })),
+    cancel: () => void update($, chooser, () => CLOSED),
+    back: () => void update($, chooser, (v): Chooser => ({ ...v, mode: 'list' })),
+    start: () => void startChosen($),
+  }
+}
 
 // Remembers the stories the planning-stage script names, so the band knows which
 // are this session's. The set is written only when it changes.
 async function rememberOwn($: EngineInterface, stdout: string): Promise<void> {
   const { set, cleared } = parseStageLines(stdout)
-  const root = lastFacts?.root || (await findRoot($))
+  const root = lastFacts?.root || (await findRoot(disk($)))
   if (!root) return
   const inProject = (path: string) => path.startsWith(`${root}/.craft/`)
   const was = await read($, ownPlanning)
@@ -256,19 +272,28 @@ async function rememberOwn($: EngineInterface, stdout: string): Promise<void> {
   await requestRefresh($)
 }
 
-const refreshTick = ($: EngineInterface) => async () => {
-  await dropEndedValidators($)
-  await requestRefresh($)
+function refreshTick($: EngineInterface): () => Promise<void> {
+  return async () => {
+    await dropEndedValidators($)
+    await requestRefresh($)
+  }
 }
 
-const frameTick = ($: EngineInterface) => async () => {
-  const snap = await read($, progress)
-  if (!snap || !moves(snap) || (await read($, progressHidden))) return
-  await update($, progressFrame, n => (n + 1) % FRAMES)
+function frameTick($: EngineInterface): () => Promise<void> {
+  return async () => {
+    const snap = await read($, progress)
+    if (!snap || !moves(snap) || (await read($, progressHidden))) return
+    await update($, progressFrame, n => (n + 1) % FRAMES)
+  }
 }
 
-const startRefresh = ($: EngineInterface) => start($, refreshTicker, REFRESH_MS, refreshTick($))
-const startFrames = ($: EngineInterface) => start($, frameTicker, FRAME_MS, frameTick($))
+function startRefresh($: EngineInterface): Promise<void> {
+  return start($, refreshTicker, REFRESH_MS, refreshTick($))
+}
+
+function startFrames($: EngineInterface): Promise<void> {
+  return start($, frameTicker, FRAME_MS, frameTick($))
+}
 
 // Called first by every event hook: a timer the engine refused a period of has
 // ended for good, and a session that goes on has to bring it back.

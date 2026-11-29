@@ -2,6 +2,19 @@ import type { EngineInterface } from 'claude-code'
 
 import type { Choice, PlanStage, ProgressChunk, ProgressSnapshot } from '../types'
 
+// The five engine calls this file makes. register.tsx builds one from the engine
+// object, so the engine object itself never leaves that file.
+export type Disk = {
+  fs: {
+    read(path: string): Promise<string>
+    list(path: string): ReturnType<EngineInterface['fs']['list']>
+    exists(path: string): ReturnType<EngineInterface['fs']['exists']>
+  }
+  // The CRAFT_PROJECT_ROOT variable; the engine wants the variable's name written out at the call.
+  projectRoot(): ReturnType<EngineInterface['env']['get']>
+  session: { root(): ReturnType<EngineInterface['session']['root']> }
+}
+
 const MAX_CHUNKS = 99
 
 // What a story file says about the build it is part of.
@@ -70,7 +83,7 @@ export function motionOn(settings: string): boolean {
   return field(settings, 'progress_band_motion').replace(/\s+#.*$/, '').replace(/^["']|["']$/g, '') !== 'false'
 }
 
-async function readOr($: EngineInterface, path: string): Promise<string> {
+async function readOr($: Disk, path: string): Promise<string> {
   try {
     return await $.fs.read(path)
   } catch {
@@ -78,7 +91,7 @@ async function readOr($: EngineInterface, path: string): Promise<string> {
   }
 }
 
-async function listOr($: EngineInterface, path: string): Promise<string[]> {
+async function listOr($: Disk, path: string): Promise<string[]> {
   try {
     return (await $.fs.list(path)).map(entry => entry.name)
   } catch {
@@ -109,7 +122,7 @@ export function parseStageLines(stdout: string): { set: string[]; cleared: strin
 
 // The nearest folder up from `start` holding craft's state: an initialized
 // project first, then a folder with a project description.
-async function nearestCraftFolder($: EngineInterface, start: string): Promise<string> {
+async function nearestCraftFolder($: Disk, start: string): Promise<string> {
   for (const marker of ['/.craft/.global-state', '/.craft/project.md']) {
     for (let dir = start; dir && dir !== '/'; dir = dir.slice(0, dir.lastIndexOf('/'))) {
       if (await $.fs.exists(dir + marker)) return dir
@@ -123,8 +136,8 @@ async function nearestCraftFolder($: EngineInterface, start: string): Promise<st
 // state. At a monorepo top with registered sub-projects, the pinned project,
 // else the one sub-project with an active cycle, else the top itself. Craft
 // also requires that top to be the repository root; a registry stands for it here.
-export async function findRoot($: EngineInterface): Promise<string> {
-  const fromEnv = trimSlashes((await $.env.get('CRAFT_PROJECT_ROOT')) ?? '')
+export async function findRoot($: Disk): Promise<string> {
+  const fromEnv = trimSlashes((await $.projectRoot()) ?? '')
   if (fromEnv && (await $.fs.exists(`${fromEnv}/.craft`))) return fromEnv
 
   const top = await nearestCraftFolder($, trimSlashes(await $.session.root()))
@@ -150,7 +163,7 @@ export async function findRoot($: EngineInterface): Promise<string> {
 
 // The story's file: named exactly by the cycle's current story, else the first
 // story file whose name contains it (the way craft's own scripts find it).
-async function findStoryFile($: EngineInterface, storiesDir: string, current: string): Promise<string> {
+async function findStoryFile($: Disk, storiesDir: string, current: string): Promise<string> {
   const exact = `${storiesDir}/${current}.md`
   if (await readOr($, exact)) return exact
   const match = (await listOr($, storiesDir)).sort().find(name => name.endsWith('.md') && name.includes(current))
@@ -206,7 +219,7 @@ const byFileName = (a: { path: string }, b: { path: string }): number => {
 // The session's own stories that still carry a stage. A path whose file lost its
 // field or cannot be read is left out; the session's own set forgets it only
 // when the planning-stage script says so.
-async function readOwn($: EngineInterface, paths: readonly string[]): Promise<StagedStory[]> {
+async function readOwn($: Disk, paths: readonly string[]): Promise<StagedStory[]> {
   const stories: StagedStory[] = []
   for (const path of new Set(paths)) {
     const text = await readOr($, path)
@@ -219,7 +232,7 @@ async function readOwn($: EngineInterface, paths: readonly string[]): Promise<St
 // The story this session planned, read again after its stage left: it is a ready
 // row only while the file carries no stage and reads ready.
 async function readHeldReady(
-  $: EngineInterface,
+  $: Disk,
   held: ProgressSnapshot | null,
   own: readonly string[],
 ): Promise<DiskFacts['heldReady']> {
@@ -232,7 +245,7 @@ async function readHeldReady(
 
 // Every story in the cycle that carries a stage. A file is read again only when
 // its modified time or size changed since the cache saw it.
-async function scanStaged($: EngineInterface, dir: string, cache: Map<string, ScanEntry>): Promise<StagedStory[]> {
+async function scanStaged($: Disk, dir: string, cache: Map<string, ScanEntry>): Promise<StagedStory[]> {
   let listing
   try {
     listing = await $.fs.list(dir)
@@ -263,7 +276,7 @@ async function scanStaged($: EngineInterface, dir: string, cache: Map<string, Sc
 // When craft has cleared its current story, a story that was finished keeps its
 // complete row; anything else, or a file that cannot be read, draws nothing.
 async function holdFinished(
-  $: EngineInterface,
+  $: Disk,
   root: string,
   held: ProgressSnapshot | null,
 ): Promise<BuildingFacts | null> {
@@ -274,7 +287,7 @@ async function holdFinished(
 }
 
 // The cycle's raw current-story value, read fresh; '' when free or unreadable.
-export async function readSlot($: EngineInterface, known?: string): Promise<string> {
+export async function readSlot($: Disk, known?: string): Promise<string> {
   const root = known || (await findRoot($))
   if (!root) return ''
   const cycleName = stateField(await readOr($, `${root}/.craft/.global-state`), 'ACTIVE_CYCLE')
@@ -320,18 +333,18 @@ export function orderChoices(own: Choice | null, others: Choice[]): Choice[] {
   return own ? [own, ...rest] : rest
 }
 
-async function activeCycle($: EngineInterface, root: string): Promise<string> {
+async function activeCycle($: Disk, root: string): Promise<string> {
   return stateField(await readOr($, `${root}/.craft/.global-state`), 'ACTIVE_CYCLE')
 }
 
-async function cycleStoriesDir($: EngineInterface, root: string): Promise<string> {
+async function cycleStoriesDir($: Disk, root: string): Promise<string> {
   const cycle = await activeCycle($, root)
   return cycle ? `${root}/.craft/cycles/${cycle}/stories` : ''
 }
 
 // The stories the chooser offers: the row's own story when it still reads ready,
 // then every ready story in the active cycle. Read only when the person asks.
-export async function readChoices($: EngineInterface, root: string, ownPath: string): Promise<Choice[]> {
+export async function readChoices($: Disk, root: string, ownPath: string): Promise<Choice[]> {
   const ownText = await readOr($, ownPath)
   const own = ownText && readyToStart(ownText) ? describeChoice(ownPath, ownText) : null
   const dir = await cycleStoriesDir($, root)
@@ -359,7 +372,7 @@ export function blockReason(choice: Choice, text: string, ownPath: string, cycle
   return ''
 }
 
-export async function whyNotStart($: EngineInterface, root: string, ownPath: string, choice: Choice): Promise<string> {
+export async function whyNotStart($: Disk, root: string, ownPath: string, choice: Choice): Promise<string> {
   const slot = await readSlot($, root)
   const cycleStories = await cycleStoriesDir($, root)
   const text = await readOr($, choice.path)
@@ -373,7 +386,7 @@ export async function whyNotStart($: EngineInterface, root: string, ownPath: str
 // planned from the backlog still draws. Only a named current story whose file
 // cannot be read draws an error.
 export async function take(
-  $: EngineInterface,
+  $: Disk,
   input: { held: ProgressSnapshot | null; own: readonly string[]; cache: Map<string, ScanEntry> },
 ): Promise<DiskFacts | null> {
   const root = await findRoot($)

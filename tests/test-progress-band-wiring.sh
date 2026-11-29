@@ -104,7 +104,7 @@ if ! grep -nE '\b(weight|size|mono|tabular)=' $BAND_FILES >/dev/null; then
 else
   fail "no weight/size/mono/tabular prop in the module's files" "none" "$(grep -nE '\b(weight|size|mono|tabular)=' $BAND_FILES | head -3)"
 fi
-if [ -f "$TAKE" ] && grep -q "\$.env.get('CRAFT_PROJECT_ROOT')" "$TAKE"; then
+if [ -f "$MODULE" ] && grep -q "\$.env.get('CRAFT_PROJECT_ROOT')" "$MODULE"; then
   pass "module reads CRAFT_PROJECT_ROOT as a literal"
 else
   fail "module reads CRAFT_PROJECT_ROOT as a literal"
