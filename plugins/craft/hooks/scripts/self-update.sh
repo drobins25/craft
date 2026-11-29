@@ -39,7 +39,12 @@ set -uo pipefail
 
 MODE="${1:-}"
 DATA="${CLAUDE_PLUGIN_DATA:-}"
-ROOT="${CLAUDE_PLUGIN_ROOT:-}"
+# This copy is the marketplace install when this script sits under the
+# marketplace cache. The path is spelled out from the plugin folder; set -u is
+# paused for it so an unset folder still reads as not-the-install.
+set +u
+SELF_PATH="${CLAUDE_PLUGIN_ROOT}/hooks/scripts/self-update.sh"
+set -u
 INTERVAL="${CRAFT_SELF_UPDATE_INTERVAL:-86400}"
 PLUGIN_ID="craft@craft"
 
@@ -63,7 +68,7 @@ esac
 [ -n "$DATA" ] || exit 0
 [ -f "$DATA/no-auto-update" ] && exit 0
 command -v claude >/dev/null 2>&1 || exit 0
-case "$ROOT" in
+case "$SELF_PATH" in
   */plugins/cache/craft/craft/*) ;;
   *) exit 0 ;;
 esac

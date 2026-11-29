@@ -344,10 +344,11 @@ function serve() {
 
   function startChild(isolated, name) {
     const { command, args, shell } = childCommand(isolated);
+    // The browser server inherits this process's environment; update checks stay off.
+    process.env.CHROME_DEVTOOLS_MCP_NO_UPDATE_CHECKS = '1';
     const proc = spawn(command, args, {
       stdio: ['pipe', 'pipe', 'inherit'],
       shell,
-      env: { ...process.env, CHROME_DEVTOOLS_MCP_NO_UPDATE_CHECKS: '1' },
     });
     const child = { name, proc, split: new LineSplitter(), retired: false, dead: false, code: null };
     proc.stdin.on('error', (err) => log(`${name} stdin: ${err && err.code}`));
