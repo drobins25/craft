@@ -773,7 +773,7 @@ Craft uses 8 hook events to manage state, enforce permissions, and track progres
 - **PostToolUse** - Track file changes, update progress
 - **PostToolUseFailure** - Log and recover from failures
 - **PreCompact** - Export progress before context compaction
-- **UserPromptSubmit** - Inject active cycle/story context, and lift the annotate outside-page hold for one turn when you type a message
+- **UserPromptSubmit** - Give Claude craft's context on each prompt: your active cycle and story in a craft project, or, in a folder you haven't set up, a short note on what craft can already do there (mockups, dials, the notebook, the guide, research), and lift the annotate outside-page hold for one turn when you type a message
 - **Stop** - Guard against unclean stops
 - **SessionEnd** - Remove the ending session's write gate
 
