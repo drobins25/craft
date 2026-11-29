@@ -65,8 +65,8 @@ CREATED=$(date -u +%Y-%m-%dT%H:%M:%SZ)
 CRAFT_VERSION="$CRAFT_VERSION_OVERRIDE"
 if [ -z "$CRAFT_VERSION" ]; then
   PLUGIN_JSON=""
-  if [ -n "$CLAUDE_PLUGIN_ROOT" ] && [ -f "$CLAUDE_PLUGIN_ROOT/.claude-plugin/plugin.json" ]; then
-    PLUGIN_JSON="$CLAUDE_PLUGIN_ROOT/.claude-plugin/plugin.json"
+  if [ -f "${CLAUDE_PLUGIN_ROOT}/.claude-plugin/plugin.json" ]; then
+    PLUGIN_JSON="${CLAUDE_PLUGIN_ROOT}/.claude-plugin/plugin.json"
   elif [ -f "${SCRIPT_DIR%/hooks/scripts}/.claude-plugin/plugin.json" ]; then
     PLUGIN_JSON="${SCRIPT_DIR%/hooks/scripts}/.claude-plugin/plugin.json"
   fi
