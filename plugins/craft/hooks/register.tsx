@@ -135,7 +135,7 @@ function requestRefresh($: EngineInterface): Promise<void> {
   return inFlight
 }
 
-async function start($: EngineInterface, ticker: Ticker, ms: number, tick: () => Promise<void>): Promise<void> {
+async function runTicker($: EngineInterface, ticker: Ticker, ms: number, tick: () => Promise<void>): Promise<void> {
   ticker.timer?.cancel()
   ticker.timer = null
   const generation = (ticker.generation += 1)
@@ -289,12 +289,12 @@ function frameTick($: EngineInterface): () => Promise<void> {
 
 function startRefresh($: EngineInterface): Promise<void> {
   const tick = refreshTick($)
-  return start($, refreshTicker, REFRESH_MS, tick)
+  return runTicker($, refreshTicker, REFRESH_MS, tick)
 }
 
 function startFrames($: EngineInterface): Promise<void> {
   const tick = frameTick($)
-  return start($, frameTicker, FRAME_MS, tick)
+  return runTicker($, frameTicker, FRAME_MS, tick)
 }
 
 // Called first by every event hook: a timer the engine refused a period of has
