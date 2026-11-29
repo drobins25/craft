@@ -52,7 +52,8 @@ def exempt(path):
         return True
     d = os.path.dirname(os.path.abspath(path))
     while d != os.path.dirname(d):
-        if os.path.isfile(os.path.join(d, ".claude-plugin", "plugin.json")):
+        if any(os.path.isfile(os.path.join(d, ".claude-plugin", n))
+               for n in ("plugin.json", "marketplace.json")):
             return True
         d = os.path.dirname(d)
     return False

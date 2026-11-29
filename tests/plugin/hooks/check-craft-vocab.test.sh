@@ -152,6 +152,11 @@ mkdir -p "$PLUGREPO/.claude-plugin" "$PLUGREPO/src"
 echo '{}' > "$PLUGREPO/.claude-plugin/plugin.json"
 output=$(run_hook "$(write_payload "$PLUGREPO/src/agent.ts" '// Chunk 3\nx')")
 assert_empty "$output" "plugin repo exempt (plugin.json ancestor)"
+MKTREPO="$WORK/mkt"
+mkdir -p "$MKTREPO/.claude-plugin" "$MKTREPO/tests"
+echo '{}' > "$MKTREPO/.claude-plugin/marketplace.json"
+output=$(run_hook "$(write_payload "$MKTREPO/tests/new-x.sh" '# Chunk 3\nx')")
+assert_empty "$output" "marketplace repo exempt (marketplace.json ancestor, no plugin.json)"
 
 # ── Test 7: Fail open on garbage ──────────────────────────────────
 
