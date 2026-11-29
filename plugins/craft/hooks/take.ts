@@ -6,9 +6,9 @@ import type { Choice, PlanStage, ProgressChunk, ProgressSnapshot } from '../type
 // object, so the engine object itself never leaves that file.
 export type Disk = {
   fs: {
-    read(path: string): Promise<string>
-    list(path: string): ReturnType<EngineInterface['fs']['list']>
-    exists(path: string): ReturnType<EngineInterface['fs']['exists']>
+    text(path: string): Promise<string>
+    entries(path: string): ReturnType<EngineInterface['fs']['list']>
+    has(path: string): ReturnType<EngineInterface['fs']['exists']>
   }
   // The CRAFT_PROJECT_ROOT variable; the engine wants the variable's name written out at the call.
   projectRoot(): ReturnType<EngineInterface['env']['get']>
@@ -85,7 +85,7 @@ export function motionOn(settings: string): boolean {
 
 async function readOr($: Disk, path: string): Promise<string> {
   try {
-    return await $.fs.read(path)
+    return await $.fs.text(path)
   } catch {
     return ''
   }
@@ -93,7 +93,7 @@ async function readOr($: Disk, path: string): Promise<string> {
 
 async function listOr($: Disk, path: string): Promise<string[]> {
   try {
-    return (await $.fs.list(path)).map(entry => entry.name)
+    return (await $.fs.entries(path)).map(entry => entry.name)
   } catch {
     return []
   }
@@ -125,7 +125,7 @@ export function parseStageLines(stdout: string): { set: string[]; cleared: strin
 async function nearestCraftFolder($: Disk, start: string): Promise<string> {
   for (const marker of ['/.craft/.global-state', '/.craft/project.md']) {
     for (let dir = start; dir && dir !== '/'; dir = dir.slice(0, dir.lastIndexOf('/'))) {
-      if (await $.fs.exists(dir + marker)) return dir
+      if (await $.fs.has(dir + marker)) return dir
     }
   }
   return ''
@@ -138,7 +138,7 @@ async function nearestCraftFolder($: Disk, start: string): Promise<string> {
 // also requires that top to be the repository root; a registry stands for it here.
 export async function findRoot($: Disk): Promise<string> {
   const fromEnv = trimSlashes((await $.projectRoot()) ?? '')
-  if (fromEnv && (await $.fs.exists(`${fromEnv}/.craft`))) return fromEnv
+  if (fromEnv && (await $.fs.has(`${fromEnv}/.craft`))) return fromEnv
 
   const top = await nearestCraftFolder($, trimSlashes(await $.session.root()))
   if (!top) return ''
@@ -147,12 +147,12 @@ export async function findRoot($: Disk): Promise<string> {
   for (const name of await listOr($, `${top}/.craft/projects`)) {
     if (!name.endsWith('.md')) continue
     const relative = trimSlashes(field(frontmatter(await readOr($, `${top}/.craft/projects/${name}`)), 'path'))
-    if (relative && (await $.fs.exists(`${top}/${relative}/.craft`))) subProjects.push(`${top}/${relative}`)
+    if (relative && (await $.fs.has(`${top}/${relative}/.craft`))) subProjects.push(`${top}/${relative}`)
   }
   if (subProjects.length === 0) return top
 
   const pinned = trimSlashes(((await readOr($, `${top}/.craft/.pinned-project`)).split('\n')[0] ?? '').trim())
-  if (pinned && (await $.fs.exists(`${pinned}/.craft`))) return pinned
+  if (pinned && (await $.fs.has(`${pinned}/.craft`))) return pinned
 
   const active: string[] = []
   for (const sub of subProjects) {
@@ -248,7 +248,7 @@ async function readHeldReady(
 async function scanStaged($: Disk, dir: string, cache: Map<string, ScanEntry>): Promise<StagedStory[]> {
   let listing
   try {
-    listing = await $.fs.list(dir)
+    listing = await $.fs.entries(dir)
   } catch {
     return []
   }
@@ -350,7 +350,7 @@ export async function readChoices($: Disk, root: string, ownPath: string): Promi
   const dir = await cycleStoriesDir($, root)
   const others: Choice[] = []
   if (dir) {
-    const listing = await $.fs.list(dir).catch(() => [])
+    const listing = await $.fs.entries(dir).catch(() => [])
     for (const entry of listing) {
       if (entry.kind !== 'file' || !entry.name.endsWith('.md')) continue
       const path = `${dir}/${entry.name}`

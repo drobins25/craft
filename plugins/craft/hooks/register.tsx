@@ -68,9 +68,9 @@ let publishing: Promise<void> = Promise.resolve()
 function disk($: EngineInterface): Disk {
   return {
     fs: {
-      read: path => $.fs.read(path),
-      list: path => $.fs.list(path),
-      exists: path => $.fs.exists(path),
+      text: path => $.fs.read(path),
+      entries: path => $.fs.list(path),
+      has: path => $.fs.exists(path),
     },
     projectRoot: () => $.env.get('CRAFT_PROJECT_ROOT'),
     session: { root: () => $.session.root() },
@@ -288,11 +288,13 @@ function frameTick($: EngineInterface): () => Promise<void> {
 }
 
 function startRefresh($: EngineInterface): Promise<void> {
-  return start($, refreshTicker, REFRESH_MS, refreshTick($))
+  const tick = refreshTick($)
+  return start($, refreshTicker, REFRESH_MS, tick)
 }
 
 function startFrames($: EngineInterface): Promise<void> {
-  return start($, frameTicker, FRAME_MS, frameTick($))
+  const tick = frameTick($)
+  return start($, frameTicker, FRAME_MS, tick)
 }
 
 // Called first by every event hook: a timer the engine refused a period of has
