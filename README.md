@@ -789,7 +789,7 @@ Run by the `chunk-validator` agent after every chunk:
 2. **Lint** - the project's lint script must pass.
 3. **No Any Types** - no `any` annotations in production source (test files exempted).
 4. **Build** - story-final only. The project's build script must succeed.
-5. **Tests + Coverage** - story-final only. Affected tests must pass.
+5. **Tests + Coverage** - story-final only. Affected tests must pass. In a Vitest project craft runs `npx vitest run`; if Vitest isn't installed yet, npx downloads it from npm first.
 6. **Design Tokens** - hardcoded values in UI code that should reference `tokens.yaml` get flagged.
 7. **Visual Binding Assignment** - when a chunk's contract names the token a visual element must use, the element must carry that token, not merely some valid one. Best-effort: a mismatch warns.
 8. **Citation Scan** - story-final only. Code comments citing craft planning artifacts ("Chunk 3", "Story 4", tokens.yaml key paths) get flagged - comments should say why, not which planning step wrote them.
