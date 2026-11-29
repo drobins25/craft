@@ -771,7 +771,7 @@ Craft uses 8 hook events to manage state, enforce permissions, and track progres
 - **SessionStart** - Load context, set status line
 - **PreToolUse** - Gate writes by the session's own write gate (`.craft/.gate/<session id>`; `.craft/`, `.claude/` and `dev_mode` pass), keep craft's planning references, like "Chunk 3" or `cycle.yaml`, out of your code comments wherever craft is installed (in a craft project, say "turn off the citation guard" to turn it off), run the push gate on Bash, and hold tool calls outside a short allowlist while an annotate session is on a page outside the project
 - **PostToolUse** - Track file changes, update progress
-- **PostToolUseFailure** - Log and recover from failures
+- **PostToolUseFailure** - While a story is being built, log each tool failure, with its full error text, to the cycle's `.craft/` folder, so `/craft:reflect` can turn repeated mistakes into project rules. The log stays on your machine.
 - **PreCompact** - Export progress before context compaction
 - **UserPromptSubmit** - Give Claude craft's context on each prompt: your active cycle and story in a craft project, or, in a folder you haven't set up, a short note on what craft can already do there (mockups, dials, the notebook, the guide, research), and lift the annotate outside-page hold for one turn when you type a message
 - **Stop** - Guard against unclean stops
