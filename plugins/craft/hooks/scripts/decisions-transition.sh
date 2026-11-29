@@ -153,15 +153,7 @@ if [ -n "$STDIN_FLAG" ]; then
     echo "Error: --stdin and --quote= are two ways to give the same answer - use one" >&2
     exit 1
   fi
-  QUOTE=$(python3 -c '
-import sys
-lines = sys.stdin.buffer.read().decode("utf-8").split("\n")
-while lines and not lines[0].strip():
-    lines.pop(0)
-while lines and not lines[-1].strip():
-    lines.pop()
-sys.stdout.buffer.write("\n".join(lines).encode("utf-8"))
-')
+  QUOTE=$(python3 "$SCRIPT_DIR/trim-blank-edge-lines.py")
 fi
 
 # ── retag: any room, any status, no card, no quote, no approval line. ────

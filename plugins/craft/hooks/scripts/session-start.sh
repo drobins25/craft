@@ -310,7 +310,7 @@ if printf '%s' "$bugs_header" | grep -qE '^Bugs: [1-9][0-9]* open$'; then
 fi
 
 # Report orchestration index status (one-time, SessionStart only)
-ORCH_INDEX="$(dirname "$SCRIPT_DIR")/../reference/orchestration-index.min"
+ORCH_INDEX="${SCRIPT_DIR%/hooks/scripts}/reference/orchestration-index.min"
 if [ -f "$ORCH_INDEX" ]; then
   IDX_SIZE=$(wc -c < "$ORCH_INDEX" | tr -d ' ')
   context="$context | Routing index: loaded (${IDX_SIZE} bytes)"

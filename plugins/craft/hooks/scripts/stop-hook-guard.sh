@@ -57,13 +57,7 @@ fi
 # here once: a quote, a backslash or a control character would otherwise break
 # the message a hook must print as valid JSON.
 json_text() { # stdin, less one trailing newline -> escaped for the inside of a JSON string
-  python3 -c '
-import json, sys
-text = sys.stdin.read()
-if text.endswith("\n"):
-    text = text[:-1]
-sys.stdout.write(json.dumps(text, ensure_ascii=False)[1:-1])
-'
+  python3 "$SCRIPT_DIR/json-escape-stdin.py"
 }
 CYCLE_TITLE=$(printf '%s' "$CYCLE_TITLE" | json_text)
 
@@ -95,15 +89,7 @@ crafting_prefix() {
 # Write gate: this session's own file, .craft/.gate/<session id>. The id comes
 # from the stdin JSON through a parser - the input can quote hook text, so a
 # pattern match on the raw text could pick up a quoted id.
-CC_SESSION_ID=$(printf '%s' "$INPUT" | python3 -c '
-import json, re, sys
-try:
-    sid = json.load(sys.stdin).get("session_id")
-except Exception:
-    sid = None
-if isinstance(sid, str) and re.fullmatch(r"[A-Za-z0-9_-]{1,128}", sid):
-    sys.stdout.write(sid)
-' 2>/dev/null) || CC_SESSION_ID=""
+CC_SESSION_ID=$(printf '%s' "$INPUT" | python3 "$SCRIPT_DIR/read-valid-session-id.py" 2>/dev/null) || CC_SESSION_ID=""
 
 # The gate file lives under the root the opener resolved, which may differ from
 # this hook's root in a monorepo: try this root, the git top level, then each

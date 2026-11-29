@@ -53,10 +53,10 @@ begin_test "every former copy calls write_atomic"
 calls() { { grep 'annotate_write\.write_atomic(' "$SCRIPTS_DIR/$1" || true; } | { grep -v '^[[:space:]]*#' || true; } | grep -c . || true; }
 calls_it() { if [ "$(calls "$1")" -ge 1 ]; then echo yes; else echo no; fi; }
 assert_eq "annotate-run.sh calls it: write_text, begin, the sheet, the watch cursor" "yes" "$(calls_it annotate-run.sh)"
-assert_eq "annotate-resolve.sh calls it: the resolutions cache" "yes" "$(calls_it annotate-resolve.sh)"
-assert_eq "annotate-external-gate.sh calls it: the lift" "yes" "$(calls_it annotate-external-gate.sh)"
+assert_eq "annotate-resolve.sh calls it: the resolutions cache" "yes" "$(calls_it annotate-resolve.py)"
+assert_eq "annotate-external-gate.py calls it: the lift" "yes" "$(calls_it annotate-external-gate.py)"
 assert_eq "annotate-channel.py calls it: replace_json, the token and the port" "yes" "$(calls_it annotate-channel.py)"
-assert_eq "annotate-record.sh calls it: the graduate rewrite" "yes" "$(calls_it annotate-record.sh)"
+assert_eq "annotate-frontmatter.py (run by annotate-record.sh) calls it: the graduate rewrite" "yes" "$(calls_it annotate-frontmatter.py)"
 
 # --- what each site did, kept ---------------------------------------------
 begin_test "a plain write: same folder, <name>.<random>.tmp, mode 600, no fsync, temp gone"

@@ -16,20 +16,7 @@ INPUT=$(cat 2>/dev/null) || INPUT=""
 # never a pattern match: the input can quote text that looks like an id. Line 1
 # is the id when it is valid (1 to 128 of A-Za-z0-9_-, so it can never name a
 # path), the rest is the folder.
-PARSED=$(printf '%s' "$INPUT" | python3 -c '
-import json, re, sys
-try:
-    data = json.load(sys.stdin)
-except Exception:
-    sys.exit(0)
-if not isinstance(data, dict):
-    sys.exit(0)
-sid = data.get("session_id")
-if not (isinstance(sid, str) and re.fullmatch(r"[A-Za-z0-9_-]{1,128}", sid)):
-    sys.exit(0)
-cwd = data.get("cwd")
-sys.stdout.write(sid + "\n" + (cwd if isinstance(cwd, str) else ""))
-' 2>/dev/null) || PARSED=""
+PARSED=$(printf '%s' "$INPUT" | python3 "$SCRIPT_DIR/read-session-end-input.py" 2>/dev/null) || PARSED=""
 
 SID="${PARSED%%$'\n'*}"
 [ -n "$SID" ] || exit 0

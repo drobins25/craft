@@ -80,8 +80,8 @@ if [ -z "$CRAFT_VERSION" ]; then
   PLUGIN_JSON=""
   if [ -n "$CLAUDE_PLUGIN_ROOT" ] && [ -f "$CLAUDE_PLUGIN_ROOT/.claude-plugin/plugin.json" ]; then
     PLUGIN_JSON="$CLAUDE_PLUGIN_ROOT/.claude-plugin/plugin.json"
-  elif [ -f "$SCRIPT_DIR/../../.claude-plugin/plugin.json" ]; then
-    PLUGIN_JSON="$SCRIPT_DIR/../../.claude-plugin/plugin.json"
+  elif [ -f "${SCRIPT_DIR%/hooks/scripts}/.claude-plugin/plugin.json" ]; then
+    PLUGIN_JSON="${SCRIPT_DIR%/hooks/scripts}/.claude-plugin/plugin.json"
   fi
   if [ -n "$PLUGIN_JSON" ]; then
     CRAFT_VERSION=$(grep '"version"' "$PLUGIN_JSON" 2>/dev/null | head -1 \

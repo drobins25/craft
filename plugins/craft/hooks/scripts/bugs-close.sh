@@ -259,7 +259,7 @@ if ! rm "$SRC"; then
   exit 1
 fi
 
-bash "$SCRIPT_DIR/../../scripts/dashboard/dashboard-run.sh" --root "$ROOT" >/dev/null 2>&1 || true
+bash "${SCRIPT_DIR%/hooks/scripts}/scripts/dashboard/dashboard-run.sh" --root "$ROOT" >/dev/null 2>&1 || true
 
 echo "TITLE=$(cat "$WORK_DIR/title.txt")"
 echo "$DEST"

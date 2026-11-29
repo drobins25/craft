@@ -42,7 +42,7 @@
 STORY="${1:-}"
 ROLE="${2:-}"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-PLUGIN="$(cd "$SCRIPT_DIR/../.." && pwd)"
+PLUGIN="${SCRIPT_DIR%/hooks/scripts}"
 # STORY_RULES_DIR lets the tests point at a rules folder with a file missing.
 REFS="${STORY_RULES_DIR:-$PLUGIN/commands/references}"
 

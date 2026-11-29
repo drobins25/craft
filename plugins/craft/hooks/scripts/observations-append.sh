@@ -67,8 +67,8 @@ if [ -z "$CRAFT_VERSION" ]; then
   PLUGIN_JSON=""
   if [ -n "$CLAUDE_PLUGIN_ROOT" ] && [ -f "$CLAUDE_PLUGIN_ROOT/.claude-plugin/plugin.json" ]; then
     PLUGIN_JSON="$CLAUDE_PLUGIN_ROOT/.claude-plugin/plugin.json"
-  elif [ -f "$SCRIPT_DIR/../../.claude-plugin/plugin.json" ]; then
-    PLUGIN_JSON="$SCRIPT_DIR/../../.claude-plugin/plugin.json"
+  elif [ -f "${SCRIPT_DIR%/hooks/scripts}/.claude-plugin/plugin.json" ]; then
+    PLUGIN_JSON="${SCRIPT_DIR%/hooks/scripts}/.claude-plugin/plugin.json"
   fi
   if [ -n "$PLUGIN_JSON" ]; then
     CRAFT_VERSION=$(grep '"version"' "$PLUGIN_JSON" 2>/dev/null | head -1 \
@@ -84,7 +84,7 @@ SIDECAR="$OBS_DIR/${STORY_NAME}.yaml"
 
 # YAML-escape scalars as double-quoted strings. json.dumps output is a valid YAML
 # flow scalar for these values; python3 is already a plugin dependency.
-esc() { python3 -c 'import json,sys; sys.stdout.write(json.dumps(sys.argv[1]))' "$1"; }
+esc() { python3 "$SCRIPT_DIR/json-quote-arg.py" "$1"; }
 STORY_Y=$(esc "$STORY_NAME")
 GRADE_Y=$(esc "$GRADE")
 SEVERITY_Y=$(esc "$SEVERITY")

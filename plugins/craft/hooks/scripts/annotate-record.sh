@@ -419,7 +419,7 @@ PYEOF
 
   # The picked-up record is continued, not thrown away: it graduates to this one.
   if [ -n "$resumes" ]; then
-    python3 -c "$FRONTMATTER_PY" "$ANN_DIR/$resumes/record.md" "open" "status=graduated" "graduated_to=$(basename "$(dirname "$path")")" >/dev/null 2>&1 \
+    python3 "$FRONTMATTER_PY" "$ANN_DIR/$resumes/record.md" "open" "status=graduated" "graduated_to=$(basename "$(dirname "$path")")" >/dev/null 2>&1 \
       || echo "annotate-record: could not mark $resumes graduated; it stays as it is" >&2
   fi
 }
@@ -429,72 +429,7 @@ PYEOF
 # Exit 3, nothing written, when only-if-status is given and the record reads
 # another status. Prints the path on success. The one atomic write the three
 # writers (graduate, close, lineage) share.
-read -r -d '' FRONTMATTER_PY <<'PYEOF' || true
-import json
-import os
-import re
-import sys
-
-sys.path.insert(0, os.environ["CRAFT_ANNOTATE_SCRIPTS_DIR"])
-import annotate_write
-del sys.path[0]
-
-path, only_if = sys.argv[1], sys.argv[2]
-with open(path, "r", encoding="utf-8") as handle:
-    lines = handle.read().split("\n")
-
-
-def one_line(text):
-    return " ".join(str(text).split())
-
-
-def scalar(text):
-    """A frontmatter value: plain when safe, a JSON string when YAML would misread it."""
-    text = one_line(text)
-    if re.search(r"(^[-?:,\[\]{}#&*!|>'\"%@`])|(: )|( #)|(:$)", text):
-        return json.dumps(text)
-    return text
-
-
-wanted = {}
-for pair in sys.argv[3:]:
-    key, _, value = pair.partition("=")
-    wanted[key] = scalar(value)
-
-if only_if:
-    fences = 0
-    current = None
-    for line in lines:
-        if line == "---":
-            fences += 1
-            if fences == 2:
-                break
-            continue
-        found = re.match(r"status: *(.*)$", line)
-        if fences == 1 and found:
-            current = found.group(1).strip()
-            break
-    if current != only_if:
-        sys.exit(3)
-
-fences = 0
-for index, line in enumerate(lines):
-    if line == "---":
-        fences += 1
-        if fences == 2:
-            break
-        continue
-    found = re.match(r"([a-z_]+):", line)
-    if fences == 1 and found and found.group(1) in wanted:
-        lines[index] = "%s: %s" % (found.group(1), wanted[found.group(1)])
-
-# A temp of this writer's own, so two writers at once never share one; it
-# gets the mode a newly created file gets, the mode the filer gave record.md.
-umask = os.umask(0)
-os.umask(umask)
-annotate_write.write_atomic(path, "\n".join(lines), mode=0o666 & ~umask)
-print(path)
-PYEOF
+FRONTMATTER_PY="$SCRIPT_DIR/annotate-frontmatter.py"
 
 # frontmatter_value <record.md> <key> - the key's raw value from the first frontmatter block
 frontmatter_value() {
@@ -514,7 +449,7 @@ cmd_graduate() {
   file="$ANN_DIR/$RECORD/record.md"
   [ -n "$ROOT" ] && [ -f "$file" ] || die "no such record: $RECORD"
 
-  python3 -c "$FRONTMATTER_PY" "$file" "" "status=graduated" "graduated_to=$TO" "outcome=${OUTCOME:-story}"
+  python3 "$FRONTMATTER_PY" "$file" "" "status=graduated" "graduated_to=$TO" "outcome=${OUTCOME:-story}"
 }
 
 cmd_close() {
@@ -530,7 +465,7 @@ cmd_close() {
     abandoned) echo "$file"; return 0 ;;
     graduated) die "record $RECORD is graduated, so it stays as it is" ;;
   esac
-  python3 -c "$FRONTMATTER_PY" "$file" "" "status=abandoned"
+  python3 "$FRONTMATTER_PY" "$file" "" "status=abandoned"
 }
 
 # One line per cut-short record (status open, outcome error), newest first.
@@ -589,4 +524,4 @@ esac
 
 # Refresh the dashboard graph data. Silenced so callers still read this
 # script's own final line; guarded so a missing wrapper never fails a flow.
-bash "$SCRIPT_DIR/../../scripts/dashboard/dashboard-run.sh" --root "$ROOT" >/dev/null 2>&1 || true
+bash "${SCRIPT_DIR%/hooks/scripts}/scripts/dashboard/dashboard-run.sh" --root "$ROOT" >/dev/null 2>&1 || true
