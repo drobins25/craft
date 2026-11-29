@@ -11,6 +11,7 @@
   "repository": "https://github.com/drobins25/craft",
   "license": "MIT",
   "types": "./types/index.d.ts",
+  "hooks": "./mod/modules.json",
   "keywords": [
     "claude-code",
     "development",

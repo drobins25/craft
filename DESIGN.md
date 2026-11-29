@@ -97,11 +97,13 @@ plugins/craft/
 │   ├── validate-chunk/        ← Validation via git diff (not spec file list)
 │   ├── refine-chunk/          ← Targeted fixes for validation failures
 │   └── test-fix/              ← Triage failing tests, fix the right thing
-├── hooks/
-│   ├── hooks.json             ← Hook event definitions
+├── mod/                       ← The progress band, kept apart from every script so none can point into it
+│   ├── modules.json           ← Names the module; plugin.json's `hooks` points here
 │   ├── register.tsx           ← Hooks module (Claude Code 2.1.287+): the progress band and `/craft-progress`
 │   ├── take.ts                ← Reads craft's files and decides what the band shows
-│   ├── draw.tsx               ← Turns the snapshot into the band's two lines
+│   └── draw.tsx               ← Turns the snapshot into the band's two lines
+├── hooks/
+│   ├── hooks.json             ← Hook event definitions
 │   └── scripts/               ← 45+ bash/python hook scripts
 │       ├── annotate-run.sh        ← Single entry seam for the annotation channel (arm / listen / ready / status / wait / clear / announce / begin / watch / sheet / apply / stamp / kind / loader / bake / strip / ensure / send / review-clear / sweep / disarm / style; arm --background prepares the session, listen execs the listener so it can run as a Claude Code background command, ready waits for its port, and plain arm keeps the detached launch; style prints a read-only computed-style lookup for evaluate_script)
 │       ├── devtools-launch.cjs    ← Browser server launcher: pinned chrome-devtools-mcp, statistics off, shared profile or isolated window decided at the first browser call
@@ -303,7 +305,7 @@ All hooks defined in `hooks/hooks.json`. Scripts in `hooks/scripts/`.
 - **`stop-hook-guard.sh`** - Guards against unclean session stops, ensures state consistency
 
 ### Hooks module
-`hooks/register.tsx`, listed under `modules` in `hooks/hooks.json`, runs on Claude Code 2.1.287 and later; older versions skip it and the rest of craft is unaffected (the ready row's button needs 2.1.295). It draws one progress band above the prompt with two views, planning and building, and registers one command. The module is split three ways along the I/O line: `register.tsx` wires the hooks and holds the session state, `take.ts` reads craft's files and decides what the band shows, and `draw.tsx` turns that into the two lines.
+`mod/register.tsx`, listed under `modules` in `mod/modules.json` (which `plugin.json` names under `hooks`), runs on Claude Code 2.1.287 and later; older versions skip it and the rest of craft is unaffected (the ready row's button needs 2.1.295). It draws one progress band above the prompt with two views, planning and building, and registers one command. The module is split three ways along the I/O line: `register.tsx` wires the hooks and holds the session state, `take.ts` reads craft's files and decides what the band shows, and `draw.tsx` turns that into the two lines.
 
 - **`session.start`** - Reads craft's state and starts a three-second refresh and a frame timer for the sheen; a non-interactive run (`-p` or the SDK) has nothing to draw on, so it reads nothing and starts no timer
 - **`command.run` for `craft-progress`** - Hides or shows the whole band, in either view

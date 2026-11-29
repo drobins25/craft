@@ -13,8 +13,8 @@ import {
   stateField,
   take,
   whoHolds,
-} from '../hooks/take'
-import type { BuildingFacts, DiskFacts, SessionFlags, StagedStory } from '../hooks/take'
+} from '../mod/take'
+import type { BuildingFacts, DiskFacts, SessionFlags, StagedStory } from '../mod/take'
 import type { Choice, ProgressSnapshot } from '../types'
 import { CLEARED_LINE, SET_LINE } from './fixtures/planning-stage-stdout'
 

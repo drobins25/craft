@@ -108,7 +108,7 @@ The bash test suite covers hook scripts, state management, and lifecycle operati
 
 Run before opening a PR. All commits should pass.
 
-The hooks module (`plugins/craft/hooks/register.tsx`) has local-only checks. None of them run in CI:
+The hooks module (`plugins/craft/mod/register.tsx`) has local-only checks. None of them run in CI:
 
 - `claude plugin validate .` - exits 0 when the manifest is sound; the output should include a `hooks:` line naming the module.
 - `claude plugin test plugins/craft` from the repo root - runs the module's kit tests (`plugins/craft/tests/progress-band.test.ts`) with no network or sign-in. It collects every `*.test.ts` under the folder it runs in, so run it where no dependency folder holds test files.

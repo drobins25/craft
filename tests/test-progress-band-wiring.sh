@@ -19,9 +19,9 @@ REPO="$SCRIPT_DIR/../plugins/craft"
 REPO_ROOT="$SCRIPT_DIR/.."
 HOOKS_JSON="$REPO/hooks/hooks.json"
 PLUGIN_JSON="$REPO/.claude-plugin/plugin.json"
-MODULE="$REPO/hooks/register.tsx"
-TAKE="$REPO/hooks/take.ts"
-DRAW="$REPO/hooks/draw.tsx"
+MODULE="$REPO/mod/register.tsx"
+TAKE="$REPO/mod/take.ts"
+DRAW="$REPO/mod/draw.tsx"
 BAND_FILES="$MODULE $TAKE $DRAW"
 TYPES="$REPO/types/index.d.ts"
 GATE="$REPO/hooks/scripts/check-craft-vocab.py"
@@ -47,11 +47,16 @@ PY
 
 echo "=== hooks.json keeps eight events and names the module ==="
 if jq -e . "$HOOKS_JSON" >/dev/null 2>&1; then pass "hooks.json parses"; else fail "hooks.json parses"; fi
-MODULES=$(jq -c '.modules' "$HOOKS_JSON" 2>/dev/null || echo "invalid")
-if [ "$MODULES" = '["./register.tsx"]' ]; then pass "modules names ./register.tsx"; else fail "modules names ./register.tsx" '["./register.tsx"]' "$MODULES"; fi
 EVENTS=$(jq '.hooks | length' "$HOOKS_JSON" 2>/dev/null || echo "invalid")
 if [ "$EVENTS" = "8" ]; then pass "hooks still holds eight events"; else fail "hooks still holds eight events" "8" "$EVENTS"; fi
-if [ -f "$MODULE" ]; then pass "hooks/register.tsx exists"; else fail "hooks/register.tsx exists"; fi
+# The band lives in mod/, away from the scripts, and plugin.json points Claude Code at it.
+HOOKS_MODULES=$(jq -c '.modules // empty' "$HOOKS_JSON" 2>/dev/null || echo "invalid")
+if [ -z "$HOOKS_MODULES" ]; then pass "hooks.json names no module"; else fail "hooks.json names no module" "" "$HOOKS_MODULES"; fi
+MOD_HOOKS=$(jq -r '.hooks // empty' "$PLUGIN_JSON" 2>/dev/null || true)
+if [ "$MOD_HOOKS" = "./mod/modules.json" ]; then pass "plugin.json hooks points at ./mod/modules.json"; else fail "plugin.json hooks points at ./mod/modules.json" "./mod/modules.json" "$MOD_HOOKS"; fi
+MODULES=$(jq -c '.modules' "$REPO/mod/modules.json" 2>/dev/null || echo "invalid")
+if [ "$MODULES" = '["./register.tsx"]' ]; then pass "mod/modules.json names ./register.tsx"; else fail "mod/modules.json names ./register.tsx" '["./register.tsx"]' "$MODULES"; fi
+if [ -f "$MODULE" ]; then pass "mod/register.tsx exists"; else fail "mod/register.tsx exists"; fi
 
 echo "=== plugin.json names the types contract and the file exists ==="
 TYPES_REF=$(jq -r '.types // empty' "$PLUGIN_JSON" 2>/dev/null || true)
@@ -118,7 +123,7 @@ fi
 echo "=== the module splits along the I/O line and loads under the engine ==="
 if grep -q "from './take'" "$MODULE" && grep -q "from './draw'" "$MODULE"; then pass "register.tsx imports ./take and ./draw with import declarations"; else fail "register.tsx imports ./take and ./draw with import declarations"; fi
 if grep -nE '\bimport\(' $BAND_FILES >/dev/null; then fail "no dynamic import() in the module's files" "none" "$(grep -nE '\bimport\(' $BAND_FILES | head -3)"; else pass "no dynamic import() in the module's files"; fi
-if ! grep -nE 'EngineInterface|\$\.' "$REPO/hooks/draw.tsx" >/dev/null; then pass "draw.tsx touches no engine call"; else fail "draw.tsx touches no engine call" "none" "$(grep -nE 'EngineInterface|\$\.' "$REPO/hooks/draw.tsx" | head -3)"; fi
+if ! grep -nE 'EngineInterface|\$\.' "$DRAW" >/dev/null; then pass "draw.tsx touches no engine call"; else fail "draw.tsx touches no engine call" "none" "$(grep -nE 'EngineInterface|\$\.' "$DRAW" | head -3)"; fi
 if ! grep -nE '^(let|var) ' "$TAKE" "$DRAW" >/dev/null; then pass "take.ts and draw.tsx hold no module memory"; else fail "take.ts and draw.tsx hold no module memory" "no top-level let or var" "$(grep -nE '^(let|var) ' "$TAKE" "$DRAW" | head -3)"; fi
 SHAPES=$(grep -c "shape: 'progress-2'" "$MODULE" || true)
 if [ "$SHAPES" -eq 2 ]; then pass "progress and ownPlanning both carry shape 'progress-2'"; else fail "progress and ownPlanning both carry shape 'progress-2'" "2" "$SHAPES"; fi
