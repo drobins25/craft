@@ -150,15 +150,18 @@ if grep -q "planning_stage" "$TAKE"; then pass "take.ts reads the planning_stage
 # A step is never chosen from the chunk count, the progress counter or the story's status.
 STAGE_FN=$(sed -n '/^export function stageOf/,/^}/p' "$TAKE")
 if [ -n "$STAGE_FN" ] && ! echo "$STAGE_FN" | grep -qE "chunks_total|chunks_complete|'status'"; then pass "stageOf reads no chunk count and no status"; else fail "stageOf reads no chunk count and no status"; fi
-if grep -qF "\$.command.run({ command: 'craft:story-implement', args:" "$MODULE" && ! grep -qF "command: 'craft:story-implement' })" $BAND_FILES; then pass "start runs /craft:story-implement with the chosen story's path, never bare"; else fail "start runs /craft:story-implement with the chosen story's path, never bare"; fi
+if grep -qF '$.prompt.fill({ text: `/craft:story-implement ${' "$MODULE" && ! grep -qF "story-implement \`" $BAND_FILES && ! grep -qF "story-implement'" $BAND_FILES; then pass "start fills the prompt box with /craft:story-implement and the chosen story's path, never bare"; else fail "start fills the prompt box with /craft:story-implement and the chosen story's path, never bare"; fi
 RUN_CALLS=$(cat $BAND_FILES | grep -c '\$\.command\.run(' || true)
-if [ "$RUN_CALLS" -eq 1 ]; then pass "the band files make exactly one command run"; else fail "the band files make exactly one command run" "1" "$RUN_CALLS"; fi
+if [ "$RUN_CALLS" -eq 0 ]; then pass "the band files run no command themselves"; else fail "the band files run no command themselves" "0" "$RUN_CALLS"; fi
+FILL_CALLS=$(cat $BAND_FILES | grep -c '\$\.prompt\.fill(' || true)
+if [ "$FILL_CALLS" -eq 1 ]; then pass "the band files make exactly one prompt-box fill"; else fail "the band files make exactly one prompt-box fill" "1" "$FILL_CALLS"; fi
+if ! grep -qE '\$\.prompt\.submit\(' $BAND_FILES; then pass "the band files submit no prompt"; else fail "the band files submit no prompt"; fi
 if ! grep -nE "plan-band|'◐'|◐" $BAND_FILES >/dev/null; then pass "no plan-band text and no half circle in the module's files"; else fail "no plan-band text and no half circle in the module's files" "none" "$(grep -nE "plan-band|◐" $BAND_FILES | head -3)"; fi
 if ! grep -nE '\b(autoFocus|action|variant)=|<(Input|Select)\b|ui\.focus' $BAND_FILES >/dev/null; then pass "the band draws no input, select, action, variant or focus call"; else fail "the band draws no input, select, action, variant or focus call" "none" "$(grep -nE '\b(autoFocus|action|variant)=|<(Input|Select)\b|ui\.focus' $BAND_FILES | head -3)"; fi
 HOTKEYS=$(cat $BAND_FILES | grep -oE 'hotkey=[^ ]+' | sort | tr '\n' ' ')
 if [ "$HOTKEYS" = 'hotkey="n" hotkey="x" ' ]; then pass "the chooser's only hotkeys are x (cancel) and n (back), one each"; else fail "the chooser's only hotkeys are x (cancel) and n (back), one each" 'hotkey="n" hotkey="x"' "$HOTKEYS"; fi
 if grep -q "<Button label={READY} plain onPress={onPress}>" "$DRAW"; then pass "the ready control is a plain Button with its label"; else fail "the ready control is a plain Button with its label"; fi
-if grep -q "pressLocked" "$MODULE" && grep -q "starting" "$MODULE" && grep -q "whyNotStart" "$MODULE" && sed -n '/^export async function whyNotStart/,/^}/p' "$TAKE" | grep -q "readSlot"; then pass "start is locked, guarded while it checks, and re-reads the story slot"; else fail "start is locked, guarded while it checks, and re-reads the story slot"; fi
+if grep -q "starting" "$MODULE" && grep -q "whyNotStart" "$MODULE" && grep -q 'prompt\.read()' "$MODULE" && sed -n '/^export async function whyNotStart/,/^}/p' "$TAKE" | grep -q "readSlot"; then pass "start is guarded while it checks, re-reads the story slot, and reads the prompt box before filling it"; else fail "start is guarded while it checks, re-reads the story slot, and reads the prompt box before filling it"; fi
 
 echo "=== the validator agents the band watches exist ==="
 if grep -q 'chunk-validator|claims-auditor' "$MODULE"; then pass "register.tsx names both validator agent types"; else fail "register.tsx names both validator agent types"; fi

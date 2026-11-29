@@ -274,7 +274,7 @@ You don't have to type these commands, by the way - say it in your own words ("m
 >
 > The progress band above the prompt and its `/craft-progress` toggle need Claude Code 2.1.287 or later (the ready row's button needs 2.1.295); everything else in craft works on 2.1.
 >
-> The progress band runs one command itself: when you press start on a ready story in its chooser, it runs `/craft:story-implement` for that story. Its `/craft-progress` command shows or hides the band.
+> The progress band never runs a command for you: when you press start on a ready story in its chooser, it puts `/craft:story-implement` for that story in your prompt box, and you press Enter to run it. Its `/craft-progress` command shows or hides the band.
 
 Two commands from your terminal, then launch Claude Code - about a minute, start to finish.
 

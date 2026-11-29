@@ -25,6 +25,8 @@ export const progressFrame = atom({ plugin: 'craft', key: 'progressFrame' } as c
 // pick, and why the last start was refused. Session memory only, so a stored
 // value an older version left reads as absent.
 const CLOSED: Chooser = { mode: '', own: '', choices: [], picked: 0, start: 0, earlier: [], reason: '' }
+// Line 1 of the confirm view when start finds text in the prompt box.
+const CLEAR_BOX = 'Clear your prompt box, then press start again'
 export const chooser = atom({ plugin: 'craft', key: 'chooser' } as const, CLOSED, { shape: 'chooser-1' })
 
 const REFRESH_MS = 3000
@@ -49,12 +51,7 @@ const validators = new Set<string>()
 // is unknown, so the refresh tick looks them up again.
 const unlisted = new Set<string>()
 let lastFacts: DiskFacts | null = null
-// Set by a press on the chooser's start and cleared when the band next redraws,
-// the main turn the start began ends, or a new session starts, so a double press
-// submits once and a story-implement that ends with no story picked leaves start
-// pressable.
-let pressLocked = false
-// Set while start checks the story and the slot and runs story-implement, cleared
+// Set while start checks the story and the slot and fills the prompt box, cleared
 // only when the start handler returns: a redraw or a turn end during the file
 // reads must not let a second start through.
 let starting = false
@@ -93,7 +90,6 @@ async function publishNow($: EngineInterface): Promise<void> {
     )
     if (JSON.stringify(next) !== JSON.stringify(held)) {
       await update($, progress, () => next)
-      pressLocked = false
     }
   } catch {
     // A failed write leaves the band as it was; the next event or tick publishes again.
@@ -220,24 +216,22 @@ async function openChooser($: EngineInterface): Promise<void> {
 }
 
 // The chooser's start: checks the picked story and the slot against the disk
-// once more, closes the chooser, then runs /craft:story-implement on the
-// story's project-relative path so the command opens that story and no other.
-// A run Claude Code rejects reopens the list saying the story didn't start,
-// unless the user closed the chooser during the check, opened it again since,
-// or a new session began.
+// once more, then puts /craft:story-implement for the story's project-relative
+// path in the prompt box, so the command opens that story and no other once the
+// user presses Enter. The band runs nothing itself. A box that already holds
+// text is left alone: the chooser stays open and line 1 says to clear it. A fill
+// the box refuses reopens the list saying the story didn't start, unless the
+// user closed the chooser during the check, opened it again since, or a new
+// session began.
 async function startChosen($: EngineInterface): Promise<void> {
-  if (starting || pressLocked) return
+  if (starting) return
   starting = true
-  pressLocked = true
   const began = session
   try {
     const held = await read($, chooser)
     const choice = held.mode === 'confirm' ? held.choices[held.picked] : undefined
     const root = lastFacts?.root || (await findRoot(disk($)))
-    if (!choice || !root || !choice.path.startsWith(`${root}/`)) {
-      pressLocked = false
-      return
-    }
+    if (!choice || !root || !choice.path.startsWith(`${root}/`)) return
     const reason = await whyNotStart(disk($), root, held.own, choice)
     if (reason) {
       // Nothing runs: the list is read again from page one so it shows what is startable now.
@@ -246,17 +240,25 @@ async function startChosen($: EngineInterface): Promise<void> {
       await update($, chooser, (v): Chooser =>
         v.mode === '' ? v : { mode: 'list', own: held.own, choices, picked: 0, start: 0, earlier: [], reason },
       )
-      pressLocked = false
+      return
+    }
+    if ((await $.prompt.read()).text.trim() !== '') {
+      // What the user typed stays; the chooser stays open on the same pick, one line telling them what to do.
+      // A chooser the user closed during the check stays closed.
+      await update($, chooser, (v): Chooser => (v.mode === '' ? v : { ...v, reason: CLEAR_BOX }))
       return
     }
     const cancelled = (await read($, chooser)).mode === ''
     await update($, chooser, () => CLOSED)
+    let filled = false
     try {
-      await $.command.run({ command: 'craft:story-implement', args: choice.path.slice(root.length + 1) })
+      filled = (await $.prompt.fill({ text: `/craft:story-implement ${choice.path.slice(root.length + 1)}` })).isFilled
     } catch {
-      // A rejected run reopens the list, read again, with line 1 saying so, and start is pressable again.
+      // A failed fill is a refused one.
+    }
+    if (!filled) {
+      // A refused fill reopens the list, read again, with line 1 saying so, and start is pressable again.
       // A chooser the user cancelled during the check, one open again by now, and a new session's are left as they are.
-      pressLocked = false
       if (cancelled || began !== session) return
       const choices = await readChoices(disk($), root, held.own)
       const reason = `${choice.label} didn't start, try again`
@@ -266,7 +268,6 @@ async function startChosen($: EngineInterface): Promise<void> {
     }
   } catch {
     // A failed read or write leaves start pressable again.
-    pressLocked = false
   } finally {
     starting = false
   }
@@ -279,7 +280,7 @@ function chooserActions($: EngineInterface): ChooserActions {
     earlier: () =>
       void update($, chooser, (v): Chooser => ({ ...v, start: v.earlier[v.earlier.length - 1] ?? 0, earlier: v.earlier.slice(0, -1) })),
     cancel: () => void update($, chooser, () => CLOSED),
-    back: () => void update($, chooser, (v): Chooser => ({ ...v, mode: 'list' })),
+    back: () => void update($, chooser, (v): Chooser => ({ ...v, mode: 'list', reason: '' })),
     start: () => void startChosen($),
   }
 }
@@ -343,7 +344,6 @@ export const register: Register = on => {
     unlisted.clear()
     lastFacts = null
     starting = false
-    pressLocked = false
     session += 1
     stop(refreshTicker)
     stop(frameTicker)
@@ -379,10 +379,7 @@ export const register: Register = on => {
   on('turn.complete', async ($, e, next) => {
     if (!live) return next(e)
     await revive($)
-    if (e.agentId === undefined) {
-      pressLocked = false
-      return next(e)
-    }
+    if (e.agentId === undefined) return next(e)
     validators.delete(e.agentId)
     unlisted.delete(e.agentId)
     await publish($)

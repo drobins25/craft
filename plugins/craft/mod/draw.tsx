@@ -321,21 +321,28 @@ function chooserList(els: ElementTable, chooser: Chooser, bodyColumns: number, a
   )
 }
 
-function chooserConfirm(els: ElementTable, choice: Choice, act: ChooserActions): RenderElement {
+function chooserConfirm(els: ElementTable, choice: Choice, reason: string, act: ChooserActions): RenderElement {
   const { Box, Button, Text } = els
   return (
     <Box flexDirection="column" marginTop={1}>
-      <Box>
-        <Box flexShrink={0}>
+      {reason ? (
+        <Box>
           <Text color={PLAN_BASE} bold>{'✶ '}</Text>
-          <Text color={BUILD_BASE} bold>Start</Text>
-          <Text bold>{` ${choice.label}`}</Text>
+          <Text bold wrap="truncate-end">{reason}</Text>
         </Box>
-        {choice.title ? <Text wrap="truncate-end">{` · ${choice.title}`}</Text> : null}
-        <Box flexShrink={0}>
-          <Text bold>?</Text>
+      ) : (
+        <Box>
+          <Box flexShrink={0}>
+            <Text color={PLAN_BASE} bold>{'✶ '}</Text>
+            <Text color={BUILD_BASE} bold>Start</Text>
+            <Text bold>{` ${choice.label}`}</Text>
+          </Box>
+          {choice.title ? <Text wrap="truncate-end">{` · ${choice.title}`}</Text> : null}
+          <Box flexShrink={0}>
+            <Text bold>?</Text>
+          </Box>
         </Box>
-      </Box>
+      )}
       <Box paddingLeft={2} gap={GAP}>
         <Button key="start" label="start" plain onPress={act.start}>
           <Text color="success" bold>start</Text>
@@ -350,5 +357,5 @@ function chooserConfirm(els: ElementTable, choice: Choice, act: ChooserActions):
 // confirmation of the one picked. Draws whatever the chooser holds and reads nothing.
 export function drawChooser(els: ElementTable, chooser: Chooser, bodyColumns: number, act: ChooserActions): RenderElement {
   const picked = chooser.mode === 'confirm' ? chooser.choices[chooser.picked] : undefined
-  return picked ? chooserConfirm(els, picked, act) : chooserList(els, chooser, bodyColumns, act)
+  return picked ? chooserConfirm(els, picked, chooser.reason, act) : chooserList(els, chooser, bodyColumns, act)
 }
