@@ -308,9 +308,8 @@ All hooks defined in `hooks/hooks.json`. Scripts in `hooks/scripts/`.
 - **`session.start`** - Reads craft's state and starts a three-second refresh and a frame timer for the sheen; a non-interactive run (`-p` or the SDK) has nothing to draw on, so it reads nothing and starts no timer
 - **`command.run` for `craft-progress`** - Hides or shows the whole band, in either view
 - **`ui.render` for `AbovePrompt`** - Draws the planning view or the building view; it yields only to a survey (a question card does not hide it)
-- **`turn.start` / `turn.complete`** - A new main-loop turn clears a question card an aborted turn left open; a validator's turn end returns the state to `building`
+- **`turn.start` / `turn.complete`** - A new main-loop turn clears a question card an aborted turn left open; the first turn of a chunk validator or claims auditor (found by its id in the agent list) moves the building state to `validating`, and its turn end returns the state to `building`
 - **`tool.call`** - A question card up in this session adds `waiting on you` and freezes the sheen; a call to the stage script (`planning-stage.sh`) names the story this session is planning
-- **`agent.spawn`** - The chunk validator or the claims auditor spawning moves the building state to `validating`
 
 Both views read `✶ <View> Story N · <state> · <title>` with the second line indented under the view word. The building view draws one ball per chunk of the story being built (a green ring on the chunk in progress, a filled green ball once it passes) and the state `building`, `validating` or `complete`. The planning view draws one ball per step of the six-step planning flow, `step k of 6`, the minutes since the stage first appeared and `next: <step>`; with several stories mid-planning and none of them this session's it reads `Planning N stories`. Precedence: the story this session is planning, then the building view while a story is current, then any story carrying a stage, then the finished story's complete row, then nothing.
 

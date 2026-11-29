@@ -176,6 +176,19 @@ async function dropEndedValidators($: EngineInterface): Promise<void> {
   }
 }
 
+// A subagent's first turn names it: when the engine lists it as a validator,
+// the band holds on `validating` until its turn ends.
+async function adoptValidator($: EngineInterface, id: string): Promise<void> {
+  try {
+    const mine = (await $.agent.list()).find(a => a.id === id)
+    if (!mine || !VALIDATORS.test(mine.type)) return
+    validators.add(id)
+    await publish($)
+  } catch {
+    // No agent list here: the band stays as it was.
+  }
+}
+
 // The ready row's control: turns the band into the story chooser, listing the
 // row's own story first and then the active cycle's ready stories. It runs
 // nothing; the list is read here, on the press, never on the band's refresh.
@@ -342,6 +355,8 @@ export const register: Register = on => {
       // A new main-loop turn means no card from an earlier one is still open.
       waiting = 0
       await publish($)
+    } else {
+      await adoptValidator($, e.agentId)
     }
     return next(e)
   })
@@ -369,18 +384,6 @@ export const register: Register = on => {
       waiting = Math.max(0, waiting - 1)
       await publish($)
     }
-  }).catch(($, e, next) => next(e))
-
-  on('agent.spawn', async ($, e, next) => {
-    if (!live) return next(e)
-    await revive($)
-    const result = await next(e)
-    const id = result.agentId ?? e.resume?.agentId
-    if (id && VALIDATORS.test(e.subagentType)) {
-      validators.add(id)
-      await publish($)
-    }
-    return result
   }).catch(($, e, next) => next(e))
 
   on('tool.call', { tool: 'Bash' }, async ($, e, next) => {

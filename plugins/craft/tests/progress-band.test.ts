@@ -32,10 +32,17 @@ function stubEngine(on: On) {
 
 // The ids the next spawned subagents get, and the question cards held open:
 // each held card is a call that stays pending until the test releases it.
-function stubAgents(on: On) {
+// A spawned agent is listed as running under the type it was spawned as, the
+// way the engine lists it.
+function stubAgents(on: On, running: string[] = [], types = new Map<string, string>()) {
   const ids: string[] = []
   const cards: (() => void)[] = []
-  on('agent.spawn', () => ({ model: 'm', agentId: ids.shift() ?? 'a1' }))
+  on('agent.spawn', (_, e) => {
+    const agentId = ids.shift() ?? 'a1'
+    types.set(agentId, e.subagentType)
+    if (!running.includes(agentId)) running.push(agentId)
+    return { model: 'm', agentId }
+  })
   on('tool.call', { tool: 'AskUserQuestion' }, () => {
     return new Promise(resolve => {
       cards.push(() => resolve({ result: { questions: [], answers: {} } }))
@@ -168,7 +175,9 @@ async function open(
   stubEngine(on)
   const latch: Latch = { gate: null, active: 0, most: 0 }
   const calls = stubFiles(on, files, options.sessionRoot ?? ROOT, latch)
-  const { ids, cards } = stubAgents(on)
+  const running: string[] = []
+  const types = new Map<string, string>()
+  const { ids, cards } = stubAgents(on, running, types)
   const clock = mock.clock(on)
   mock.env(on, options.env ?? {})
   const writes: string[] = []
@@ -176,9 +185,8 @@ async function open(
     writes.push(e.key)
     return next(e)
   })
-  const running: string[] = []
   on('agent.list', () => ({
-    value: running.map(id => ({ id, description: '', type: 'x', status: 'running' as const })),
+    value: running.map(id => ({ id, description: '', type: types.get(id) ?? 'x', status: 'running' as const })),
   }))
   // Beneath the plugin, standing for the engine's own drawing of the band's place.
   on('ui.render', ($e, e) => {
@@ -239,14 +247,19 @@ const endTurn = ($: Engine, agentId?: string) =>
     turnId: `t${turnCounter}`,
     ...(agentId ? { agentId } : {}),
   })
-const spawn = ($: Engine, subagentType: string) =>
-  $.agent.spawn({
+// A spawn, then the new agent's first turn, which the engine starts as soon as
+// the spawn resolves.
+async function spawn($: Engine, subagentType: string) {
+  const started = await $.agent.spawn({
     tool_use_id: 'u1',
     prompt: 'go',
     description: 'go',
     subagentType,
     provider: { plugin: 'craft', tier: 'plugin' },
   } as unknown as Parameters<Engine['agent']['spawn']>[0])
+  if (started.agentId) await startTurn($, started.agentId)
+  return started
+}
 
 // A question card the test holds open: closing it resolves the pending call.
 function openCard($: Engine, cards: (() => void)[]) {
@@ -831,7 +844,6 @@ test('a validator the agent list no longer reports is dropped on the next period
   buildingWorld(files)
   const world = await open($, on, files)
   world.ids.push('v1')
-  world.running.push('v1')
   await spawn($, 'craft:chunk-validator')
 
   await world.clock.advance(3000)

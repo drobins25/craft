@@ -124,8 +124,9 @@ SHAPES=$(grep -c "shape: 'progress-2'" "$MODULE" || true)
 if [ "$SHAPES" -eq 2 ]; then pass "progress and ownPlanning both carry shape 'progress-2'"; else fail "progress and ownPlanning both carry shape 'progress-2'" "2" "$SHAPES"; fi
 if ! grep -q "progress-1" $BAND_FILES; then pass "the old shape tag is gone from the module's files"; else fail "the old shape tag is gone from the module's files"; fi
 CATCHES=$(grep -c '\.catch((\$, e, next) => next(e))' "$MODULE" || true)
-if [ "$CATCHES" -eq 3 ]; then pass "both tool.call hooks and the agent.spawn hook carry the catch guard"; else fail "both tool.call hooks and the agent.spawn hook carry the catch guard" "3" "$CATCHES"; fi
-if grep -q "on('tool.call'" "$MODULE" && grep -q "on('agent.spawn'" "$MODULE"; then pass "the module hooks tool.call and agent.spawn"; else fail "the module hooks tool.call and agent.spawn"; fi
+if [ "$CATCHES" -eq 2 ]; then pass "both tool.call hooks carry the catch guard"; else fail "both tool.call hooks carry the catch guard" "2" "$CATCHES"; fi
+if grep -q "on('tool.call'" "$MODULE" && grep -q "on('turn.start'" "$MODULE"; then pass "the module hooks tool.call and turn.start"; else fail "the module hooks tool.call and turn.start"; fi
+if ! grep -q "on('agent.spawn'" "$MODULE"; then pass "the module leaves agent.spawn alone"; else fail "the module leaves agent.spawn alone"; fi
 
 echo "=== the look: theme keys, one grammar, no yellow, no hex ==="
 for key in "BUILD_BASE = 'green_FOR_SUBAGENTS_ONLY'" "BUILD_SWEEP = 'success'" "PLAN_BASE = 'claudeBlue_FOR_SYSTEM_SPINNER'" "PLAN_SWEEP = 'claudeBlueShimmer_FOR_SYSTEM_SPINNER'"; do
