@@ -39,33 +39,31 @@ claude plugin install craft@craft
 
 Then start Claude Code and run `/craft` - [full install notes](#install).
 
-## A Write Gate, decision memory, and a taste engine for Claude Code
+## Key Features
 
-### <picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/drobins25/craft/assets/readme/icon-lock-dark.svg"><img src="https://raw.githubusercontent.com/drobins25/craft/assets/readme/icon-lock-light.svg" width="28" height="28" align="absmiddle" alt=""></picture> Nothing writes until you open the gate
+Four highlights from a much larger plugin - [all commands](#commands).
 
-Write and Edit stay shut until your session opens a story, a fix or a tweak. Shell isn't gated - a workflow gate, not a sandbox.
+### <picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/drobins25/craft/assets/readme/icon-lock-dark.svg"><img src="https://raw.githubusercontent.com/drobins25/craft/assets/readme/icon-lock-light.svg" width="28" height="28" align="absmiddle" alt=""></picture> Write Gate
 
 <picture><source media="(max-width: 600px)" srcset="https://raw.githubusercontent.com/drobins25/craft/assets/readme/gate-phone.svg"><img src="https://raw.githubusercontent.com/drobins25/craft/assets/readme/gate-wide.svg" width="100%" alt="Claude Code tries to edit package.json and craft answers: BLOCKED: No active story or workflow session."></picture>
 
-### <picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/drobins25/craft/assets/readme/icon-doc-dark.svg"><img src="https://raw.githubusercontent.com/drobins25/craft/assets/readme/icon-doc-light.svg" width="28" height="28" align="absmiddle" alt=""></picture> Your rulings outlive the chat
+Shell isn't gated - a workflow gate, not a sandbox.
 
-Name them in `/craft:decisions` and list them on a story; its planner reads them first. Waiving a locked one always asks.
+### <picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/drobins25/craft/assets/readme/icon-doc-dark.svg"><img src="https://raw.githubusercontent.com/drobins25/craft/assets/readme/icon-doc-light.svg" width="28" height="28" align="absmiddle" alt=""></picture> Decision Memory
 
 <picture><source media="(max-width: 600px)" srcset="https://raw.githubusercontent.com/drobins25/craft/assets/readme/decisions-phone.svg"><img src="https://raw.githubusercontent.com/drobins25/craft/assets/readme/decisions-wide.svg" width="100%" alt="A craft decision card: Homepage hero is a WebGL field inspired by bioluminescent plankton. 50k GPU particles glow where the cursor moves; scroll lets them settle behind the headline. One lazy-loaded canvas; reduced motion gets a still frame."></picture>
 
-### <picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/drobins25/craft/assets/readme/icon-heart-dark.svg"><img src="https://raw.githubusercontent.com/drobins25/craft/assets/readme/icon-heart-light.svg" width="28" height="28" align="absmiddle" alt=""></picture> Your taste compounds
+Name rulings in `/craft:decisions` and list them on a story.
 
-`/craft:adhoc` tweaks stamp loved or routine. Three loved and craft offers to spread the look.
+### <picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/drobins25/craft/assets/readme/icon-heart-dark.svg"><img src="https://raw.githubusercontent.com/drobins25/craft/assets/readme/icon-heart-light.svg" width="28" height="28" align="absmiddle" alt=""></picture> Taste Engine
 
 <picture><source media="(max-width: 600px)" srcset="https://raw.githubusercontent.com/drobins25/craft/assets/readme/taste-phone.svg"><img src="https://raw.githubusercontent.com/drobins25/craft/assets/readme/taste-wide.svg" width="100%" alt="Craft says: That's 3 loved tweaks now - want a victory lap? I'll look for other surfaces that could use the same taste. Otherwise moving on."></picture>
 
-### <picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/drobins25/craft/assets/readme/icon-bug-dark.svg"><img src="https://raw.githubusercontent.com/drobins25/craft/assets/readme/icon-bug-light.svg" width="28" height="28" align="absmiddle" alt=""></picture> QA files its own bugs
-
-Run `/craft:analyze qa` and a live agent works through your running app like a QA expert trying to break it. Nothing to set up or script: it explores on its own. Whatever breaks or feels off lands in `/craft:bugs`, ready to fix with `/craft:adhoc`.
+### <picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/drobins25/craft/assets/readme/icon-bug-dark.svg"><img src="https://raw.githubusercontent.com/drobins25/craft/assets/readme/icon-bug-light.svg" width="28" height="28" align="absmiddle" alt=""></picture> QA That Files Its Own Bugs
 
 <picture><source media="(max-width: 600px)" srcset="https://raw.githubusercontent.com/drobins25/craft/assets/readme/qa-phone.svg"><img src="https://raw.githubusercontent.com/drobins25/craft/assets/readme/qa-wide.svg" width="100%" alt="A craft bug record: The hero headline is hard to read where the particles glow brightest. Expected the headline to stay readable; where the particles cluster behind it, the white headline fades into the glow."></picture>
 
-Same Claude Code session. Less re-explaining what you already decided, more building on top of it.
+Run `/craft:analyze qa` - no setup; what it finds lands in `/craft:bugs`.
 
 **It steals your best ideas back.** You say "that's it!" after working through a tweak, and craft remembers. It waits, then brings that same taste back on a completely different feature - elevated. Keep going, and you'll catch yourself asking, "how did I do this?"
 
@@ -95,19 +93,19 @@ Two of these are fitness apps, and they're genuinely different products - an ins
 
 ## What makes Craft different
 
-Most Claude Code plugins ship a fixed set of helpers. Craft ships a workshop where you build your own - agents that argue from conviction, not a system prompt.
+**Agents that argue from conviction, not a system prompt.** Craft's `conductor` knows harnesses; craft's `muse` knows products. Ask either one:
 
-Craft's `conductor` is the AI-harness eagle eye craft itself is built under - every skill, agent, and hook in this repo was designed under its scrutiny. Ask it whether telling Claude "don't touch prod" actually protects you:
+Craft's `conductor` is the AI-harness expert craft itself is built under. Ask it whether telling Claude "don't touch prod" actually protects you:
 
-> "You can, and it'll work about 95% of the time - which means it's guaranteed to fail on the exact run you can least afford it to. Instructions are guidance, not enforcement; a rule in your CLAUDE.md is a request the model can starve out under context pressure. If breaking this would actually hurt you, that's not a prompt - that's a hook. Exit code 2 blocks. A sentence just hopes."
+<picture><source media="(max-width: 600px)" srcset="https://raw.githubusercontent.com/drobins25/craft/assets/readme/agent-conductor-phone.svg"><img src="https://raw.githubusercontent.com/drobins25/craft/assets/readme/agent-conductor-wide.svg" width="100%" alt="craft's conductor: You can, and it'll work about 95% of the time - which means it's guaranteed to fail on the exact run you can least afford it to. Instructions are guidance, not enforcement; a rule in your CLAUDE.md is a request the model can starve out under context pressure. If breaking this would actually hurt you, that's not a prompt - that's a hook. Exit code 2 blocks. A sentence just hopes."></picture>
 
-That's not a system prompt. It's a crystallized practitioner. `/craft:become` studies a tool, role, or person and turns it into a portable agent that argues from scar tissue earned at 2 AM on run 50 - not read from docs.
+That's not a system prompt. It's a crystallized practitioner, made with `/craft:become`.
 
 And not just for code. Here's craft's `muse`, on why technically impressive features die:
 
-> I've watched enough launches fail - Google Wave, Fire Phone, Juicero, Google+, Facebook Home - to recognize the pattern before the metrics arrive. The pattern is always the same: the demo room loved it, the press loved it, users used it once and left. The thing that was missing was never functionality. It was always feeling.
+<picture><source media="(max-width: 600px)" srcset="https://raw.githubusercontent.com/drobins25/craft/assets/readme/agent-muse-phone.svg"><img src="https://raw.githubusercontent.com/drobins25/craft/assets/readme/agent-muse-wide.svg" width="100%" alt="craft's muse: I've watched enough launches fail - Google Wave, Fire Phone, Juicero, Google+, Facebook Home - to recognize the pattern before the metrics arrive. The pattern is always the same: the demo room loved it, the press loved it, users used it once and left. The thing that was missing was never functionality. It was always feeling."></picture>
 
-Same machinery, different domain. You point `/craft:become` at the expertise you wish were in the room, and it crystallizes a mind you can consult - one with beliefs, refusals, and the scar tissue that makes its judgment worth trusting.
+Same machinery, different domain. Point `/craft:become` at the expertise you wish were in the room.
 
 ## The Mockup Funnel
 
