@@ -41,11 +41,29 @@ Then start Claude Code and run `/craft` - [full install notes](#install).
 
 ## A Write Gate, decision memory, and a taste engine for Claude Code
 
-| **Write Gate** | **Decision memory** |
-|---|---|
-| Write and Edit stay blocked on every project file until your own session opens a story, an adhoc fix or tweak, the approve skill, or a workflow. Each window holds its own gate, so another window's story never opens writes in yours. Shell isn't gated - a workflow gate, not a sandbox. | Name the rulings a story carries in `/craft:decisions`; the planner reads them first. Waiving a locked decision always asks. |
-| **Taste engine** | **QA that files its own bugs** |
-| `/craft:adhoc` tweaks stamp loved or routine; three loved and craft offers to spread the look. Accepted mockups can become tokens - tokens and locks guide every mockup after. | `/craft:analyze qa` drives a real browser - clicks, forms, console. Confirmed and likely findings file into `/craft:bugs`; repeats add sightings. |
+### <picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/drobins25/craft/assets/readme/icon-lock-dark.svg"><img src="https://raw.githubusercontent.com/drobins25/craft/assets/readme/icon-lock-light.svg" width="28" height="28" align="absmiddle" alt=""></picture> Nothing writes until you open the gate
+
+Write and Edit stay shut until your session opens a story, a fix or a tweak. Shell isn't gated - a workflow gate, not a sandbox.
+
+<picture><source media="(max-width: 600px)" srcset="https://raw.githubusercontent.com/drobins25/craft/assets/readme/gate-phone.svg"><img src="https://raw.githubusercontent.com/drobins25/craft/assets/readme/gate-wide.svg" width="100%" alt="Claude Code tries to edit package.json and craft answers: BLOCKED: No active story or workflow session."></picture>
+
+### <picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/drobins25/craft/assets/readme/icon-doc-dark.svg"><img src="https://raw.githubusercontent.com/drobins25/craft/assets/readme/icon-doc-light.svg" width="28" height="28" align="absmiddle" alt=""></picture> Your rulings outlive the chat
+
+Name them in `/craft:decisions` and list them on a story; its planner reads them first. Waiving a locked one always asks.
+
+<picture><source media="(max-width: 600px)" srcset="https://raw.githubusercontent.com/drobins25/craft/assets/readme/decisions-phone.svg"><img src="https://raw.githubusercontent.com/drobins25/craft/assets/readme/decisions-wide.svg" width="100%" alt="A craft decision card: Homepage hero is a WebGL field inspired by bioluminescent plankton. 50k GPU particles glow where the cursor moves; scroll lets them settle behind the headline. One lazy-loaded canvas; reduced motion gets a still frame."></picture>
+
+### <picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/drobins25/craft/assets/readme/icon-heart-dark.svg"><img src="https://raw.githubusercontent.com/drobins25/craft/assets/readme/icon-heart-light.svg" width="28" height="28" align="absmiddle" alt=""></picture> Your taste compounds
+
+`/craft:adhoc` tweaks stamp loved or routine. Three loved and craft offers to spread the look.
+
+<picture><source media="(max-width: 600px)" srcset="https://raw.githubusercontent.com/drobins25/craft/assets/readme/taste-phone.svg"><img src="https://raw.githubusercontent.com/drobins25/craft/assets/readme/taste-wide.svg" width="100%" alt="Craft says: That's 3 loved tweaks now - want a victory lap? I'll look for other surfaces that could use the same taste. Otherwise moving on."></picture>
+
+### <picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/drobins25/craft/assets/readme/icon-bug-dark.svg"><img src="https://raw.githubusercontent.com/drobins25/craft/assets/readme/icon-bug-light.svg" width="28" height="28" align="absmiddle" alt=""></picture> QA files its own bugs
+
+Run `/craft:analyze qa` and a live agent works through your running app like a QA expert trying to break it. Nothing to set up or script: it explores on its own. Whatever breaks or feels off lands in `/craft:bugs`, ready to fix with `/craft:adhoc`.
+
+<picture><source media="(max-width: 600px)" srcset="https://raw.githubusercontent.com/drobins25/craft/assets/readme/qa-phone.svg"><img src="https://raw.githubusercontent.com/drobins25/craft/assets/readme/qa-wide.svg" width="100%" alt="A craft bug record: The hero headline is hard to read where the particles glow brightest. Expected the headline to stay readable; where the particles cluster behind it, the white headline fades into the glow."></picture>
 
 Same Claude Code session. Less re-explaining what you already decided, more building on top of it.
 
