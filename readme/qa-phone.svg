@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="340" height="566" viewBox="0 0 340 566">
+<rect width="340" height="566" rx="8" fill="#0f1218"/>
+<rect x="0.5" y="0.5" width="339" height="565" rx="7.5" fill="none" stroke="#2b3340"/>
+<line x1="0" y1="26.5" x2="340" y2="26.5" stroke="#232a35"/>
+<circle cx="16.5" cy="13" r="4.5" fill="#3a4250"/>
+<circle cx="31.5" cy="13" r="4.5" fill="#3a4250"/>
+<circle cx="46.5" cy="13" r="4.5" fill="#3a4250"/>
+<text x="70" y="17" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="11" fill="#7d8794">.craft/bugs/…-read-where-the.md</text>
+<g font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="13" xml:space="preserve" style="white-space:pre">
+<text x="14" y="51"><tspan fill="#7d8794">---</tspan></text>
+<text x="14" y="71"><tspan fill="#76e3ea">type:</tspan><tspan fill="#d7dde6"> bug</tspan></text>
+<text x="14" y="91"><tspan fill="#76e3ea">status:</tspan><tspan fill="#d7dde6"> open</tspan></text>
+<text x="14" y="111"><tspan fill="#76e3ea">verdict:</tspan><tspan fill="#d7dde6"> bug</tspan></text>
+<text x="14" y="131"><tspan fill="#76e3ea">found_during:</tspan><tspan fill="#d7dde6"> /craft:analyze qa on</tspan></text>
+<text x="14" y="151"><tspan fill="#d7dde6">  the homepage</tspan></text>
+<text x="14" y="171"><tspan fill="#76e3ea">tags:</tspan><tspan fill="#d7dde6"> [hero]</tspan></text>
+<text x="14" y="191"><tspan fill="#7d8794">---</tspan></text>
+<text x="14" y="211"><tspan fill="#d7dde6">The hero headline is hard to read</tspan></text>
+<text x="14" y="231"><tspan fill="#d7dde6">where the particles glow brightest</tspan></text>
+<text x="14" y="251"><tspan fill="#7d8794"></tspan></text>
+<text x="14" y="271"><tspan fill="#c297ff">## What happened</tspan></text>
+<text x="14" y="291"><tspan fill="#e3b341">**Expected.**</tspan><tspan fill="#d7dde6"> The headline stays</tspan></text>
+<text x="14" y="311"><tspan fill="#d7dde6">readable over the hero.</tspan></text>
+<text x="14" y="331"><tspan fill="#e3b341">**Actual.**</tspan><tspan fill="#d7dde6"> Where the particles</tspan></text>
+<text x="14" y="351"><tspan fill="#d7dde6">cluster behind it, the white</tspan></text>
+<text x="14" y="371"><tspan fill="#d7dde6">headline fades into the glow.</tspan></text>
+<text x="14" y="391"><tspan fill="#7d8794"></tspan></text>
+<text x="14" y="411"><tspan fill="#c297ff">## Consequences</tspan></text>
+<text x="14" y="431"><tspan fill="#d7dde6">The first line every visitor reads</tspan></text>
+<text x="14" y="451"><tspan fill="#d7dde6">is the hardest one to read.</tspan></text>
+<text x="14" y="471"><tspan fill="#7d8794"></tspan></text>
+<text x="14" y="491"><tspan fill="#c297ff">## Blocks my next step</tspan></text>
+<text x="14" y="511"><tspan fill="#d7dde6">no - the rest of the page reads</tspan></text>
+<text x="14" y="531"><tspan fill="#d7dde6">fine.</tspan></text>
+<text x="14" y="551"><tspan fill="#7d8794"></tspan></text>
+</g><defs><linearGradient id="f" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0f1218" stop-opacity="0"/><stop offset="1" stop-color="#0f1218"/></linearGradient></defs><rect x="1" y="536" width="338" height="29" rx="7" fill="url(#f)"/></svg>
