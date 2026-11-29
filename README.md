@@ -297,6 +297,18 @@ To turn self-update off, use any one of these:
 
 With it off, run the command above to update by hand.
 
+**Test and debugging variables.** Craft's tests use these. All are unset by default and stay on your machine.
+
+- `CRAFT_ANNOTATE_BOUNDARY_DIR` - moves annotate's marker files
+- `CRAFT_ANNOTATE_GATE_LOG` - logs each annotate check, with the start of your prompt, to a file you name
+- `CRAFT_DEVTOOLS_FAULT` - makes the browser launcher fail on purpose
+- `CRAFT_DEVTOOLS_KEY` - names a session's browser marker file
+- `CRAFT_DEVTOOLS_PROFILE_DIR` - moves the browser profile
+- `CRAFT_DEVTOOLS_SERVER` - runs a test script as the browser server
+- `CRAFT_DEVTOOLS_STATE_DIR` - moves the browser launcher's marker files
+- `CRAFT_SELF_UPDATE_INTERVAL` - seconds between update checks
+- `CRAFT_SELF_UPDATE_SYNC` - runs self-update in the foreground
+
 ### One setting worth knowing about
 
 In `/craft:mockup`, craft brings the alchemist back after each of your reactions. Claude Code keeps a subagent's context cached for 5 minutes, so if you take longer than that to react, the alchemist's whole context is sent again. If you often sit with a mockup that long, you can stretch the cache to an hour in `~/.claude/settings.json` (Claude Code 2.1.242+):
