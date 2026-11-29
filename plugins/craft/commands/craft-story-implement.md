@@ -45,7 +45,7 @@ Implement a story that's already been designed. This is pure Implement Phase —
 
 ## Project Root
 
-All `.craft/` paths in this command are relative to `$CRAFT_PROJECT_ROOT` (set at session start). Use `${CRAFT_PROJECT_ROOT:-.}` as prefix when constructing paths. Pass the project root to all subagents.
+All `.craft/` paths in this command are relative to `$CRAFT_PROJECT_ROOT` (set at session start). Use `${CRAFT_PROJECT_ROOT:-.}` as prefix when constructing paths. Give every subagent the project root.
 
 ## Prerequisites & Status Guards
 
@@ -736,7 +736,7 @@ After all chunks:
    Continue to the Claims Audit (Step 5.1b). **Do NOT stop here.**
 
    **If FAILED:**
-   > **FAILED path:** Read `${CLAUDE_PLUGIN_ROOT}/commands/references/validate-fix-loop.md` for the error routing loop. Follow its instructions (pass `MODE: story-final` to re-validation). Fix must succeed before story can complete.
+   > **FAILED path:** Read `${CLAUDE_PLUGIN_ROOT}/commands/references/validate-fix-loop.md` for the error routing loop. Follow its instructions (give re-validation `MODE: story-final`). Fix must succeed before story can complete.
 
    **ALL tests must pass before a story completes. No exceptions.**
 
