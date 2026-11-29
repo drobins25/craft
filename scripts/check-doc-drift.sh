@@ -239,6 +239,17 @@ if [ -f "$ROOT/tests/check-vocabulary-prose-drift.sh" ]; then
   fi
 fi
 
+# 11. Plugin-folder README and LICENSE: a git-subdir install ships only
+#     plugins/craft/ and drops symbolic links, so both must be regular files
+#     identical to the root copies people edit.
+for f in README.md LICENSE; do
+  if [ -L "$PLUGIN_DIR/$f" ]; then
+    add "[plugin-docs] plugins/craft/$f is a symbolic link, which a git-subdir install drops - run: bash scripts/sync-plugin-docs.sh"
+  elif ! cmp -s "$ROOT/$f" "$PLUGIN_DIR/$f"; then
+    add "[plugin-docs] plugins/craft/$f is missing or differs from the root $f - run: bash scripts/sync-plugin-docs.sh"
+  fi
+done
+
 # =========================================================================
 # Tier C - DEFERRED (not v1). Intentionally not enforced yet:
 #   - analysis-type parity: assert pending/*.yaml types == the types named in
