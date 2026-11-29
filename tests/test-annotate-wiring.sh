@@ -189,7 +189,7 @@ THEN_PART="$(printf '%s\n' "$SEND_BODY" | awk 'index($0, ".then(res =>") {on=1} 
 assert_eq "RETURNED appears once in the source" "1" "$(count_of "RETURNED" "$SRC")"
 assert_contains_literal "RETURNED sits in the resolved .then region" "RETURNED" "$THEN_PART"
 before "the ok check precedes the stamp" "$(line_of 'res.ok' "$THEN_PART")" "$(line_of 'RETURNED' "$THEN_PART")"
-assert_contains_literal "stamps for delivered pins are applied in the same region" "markSent(set)" "$THEN_PART"
+assert_contains_literal "stamps for delivered pins are applied in the same region" "markSent(pinSet)" "$THEN_PART"
 assert_eq "markSent is called nowhere else" "1" "$(count_of "markSent(" "$SRC" | tr -d ' ')"
 
 begin_test "the NOT ARMED string names its unmet condition on screen"
@@ -975,8 +975,8 @@ assert_contains_literal "persist writes sentRun beside sent" "sentRun: en.sentRu
 
 begin_test "SEND posts the object body when stamped and the array when not; markSent stays once, in the 200 branch"
 SEND_NOW="$(fn_body send)"
-assert_contains_literal "the stamped body carries pins, undos and probes" "{ pins: set, deleted: sentUndo, probes: probeUnsent() }" "$SEND_NOW"
-assert_contains_literal "the unstamped body is the array" ": set;" "$SEND_NOW"
+assert_contains_literal "the stamped body carries pins, undos and probes" "{ pins: pinSet, deleted: sentUndo, probes: probeUnsent() }" "$SEND_NOW"
+assert_contains_literal "the unstamped body is the array" ": pinSet;" "$SEND_NOW"
 assert_contains_literal "an undo alone is worth sending" "undo.length" "$SEND_NOW"
 THEN_NOW="$(printf '%s\n' "$SEND_NOW" | awk 'index($0, ".then(res =>") {on=1} on {print} on && index($0, ".catch(") {exit}')"
 assert_contains_literal "the undo list empties in the 200 branch" "undo = undo.filter(" "$THEN_NOW"
@@ -1013,7 +1013,7 @@ assert_contains_literal "it takes the delivered snapshot" "markSent = delivered"
 assert_contains_literal "an entry is matched by ts" ".ts" "$MARK_SENT"
 assert_contains_literal "an entry is matched by unchanged text" ".text" "$MARK_SENT"
 assert_contains_literal "an entry whose ts or text differs from the request is skipped" "!== en.d.text) return;" "$MARK_SENT"
-assert_contains_literal "the success branch hands it the request's own snapshot" "markSent(set)" "$(fn_body send)"
+assert_contains_literal "the success branch hands it the request's own snapshot" "markSent(pinSet)" "$(fn_body send)"
 
 begin_test "the flow names the did-not-confirm retry and its one line"
 assert_contains_literal "the flow names UNDONE page did not confirm" 'UNDONE <ts> page did not confirm' "$STEP5"

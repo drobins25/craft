@@ -786,15 +786,15 @@ The whole block is one self-invoking expression: served as a script it runs as i
     if (sending) return;
     commitOpenBox();
     settle();
-    const set = currentSet();
+    const pinSet = currentSet();
     const stamped = !!runId();
-    if (!set.length && !(stamped && undo.length)) { say('NOTHING TO SEND'); return; }
+    if (!pinSet.length && !(stamped && undo.length)) { say('NOTHING TO SEND'); return; }
     const root = base();
     if (!root) { say(NOT_ARMED); return; }
     sending = true;
     sendBtn.classList.add('ca-lift');
     const sentUndo = stamped ? undo.slice() : [];
-    const body = stamped ? { pins: set, deleted: sentUndo, probes: probeUnsent() } : set;
+    const body = stamped ? { pins: pinSet, deleted: sentUndo, probes: probeUnsent() } : pinSet;
     fetch(channelUrl('/pins'), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -803,7 +803,7 @@ The whole block is one self-invoking expression: served as a script it runs as i
       sending = false;
       sendBtn.classList.remove('ca-lift');
       if (!res.ok) { say(NOT_ARMED); return; }
-      markSent(set);
+      markSent(pinSet);
       undo = undo.filter(t => sentUndo.indexOf(t) < 0);
       persistUndo();
       paintReadout();
