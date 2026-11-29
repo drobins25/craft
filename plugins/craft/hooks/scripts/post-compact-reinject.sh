@@ -107,10 +107,10 @@ if [ -n "$GO_CYCLE" ]; then
   if [ "$GO_VERDICT" = "answer" ]; then
     GO_STAGE_OUT=$(bash "$SCRIPT_DIR/cycle-stage.sh" "$GO_CYCLE_DIR" 2>/dev/null || true)
     GO_STAGE=$(printf '%s\n' "$GO_STAGE_OUT" | sed -n 's/^stage=//p')
-    GO_KEY=$(printf '%s\n' "$GO_STAGE_OUT" | sed -n 's/^source_issue=//p')
-    if [ -n "$GO_KEY" ] && [ -n "$GO_STAGE" ]; then
+    GO_ISSUE_REF=$(printf '%s\n' "$GO_STAGE_OUT" | sed -n 's/^source_issue=//p')
+    if [ -n "$GO_ISSUE_REF" ] && [ -n "$GO_STAGE" ]; then
       GO_RUN_MD="${SCRIPT_DIR%/hooks/scripts}/commands/references/go-run.md"
-      echo "Go on $GO_KEY: its run rules say Craft answers its own prompts up to stage $GO_STAGE. If this conversation was running that Go, re-read $GO_RUN_MD before the next prompt."
+      echo "Go on $GO_ISSUE_REF: its run rules say Craft answers its own prompts up to stage $GO_STAGE. If this conversation was running that Go, re-read $GO_RUN_MD before the next prompt."
     fi
   fi
 fi

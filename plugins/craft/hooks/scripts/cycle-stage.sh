@@ -28,38 +28,38 @@ if [ -z "$CYCLE_DIR" ] || [ ! -f "$YAML" ]; then
   exit 1
 fi
 
-KEY=$(read_key "$YAML" source_issue)
+ISSUE_REF=$(read_key "$YAML" source_issue)
 STAGE=$(read_key "$YAML" authorized_stage)
-AUTHOR=$(read_key "$YAML" go_author)
+GO_BY=$(read_key "$YAML" go_author)
 
 IMPLEMENT=yes
 SAY=""
 
 # A recorded stage key, even an empty one, is a limit; only its absence is not.
-if [ -n "$KEY" ] && grep -q "^authorized_stage:" "$YAML"; then
+if [ -n "$ISSUE_REF" ] && grep -q "^authorized_stage:" "$YAML"; then
   case "$STAGE" in
     build|"build and open the PR") ;;
     plan)
       IMPLEMENT=no
-      if [ -n "$AUTHOR" ]; then
-        SAY="Stage for $KEY is plan, per the Go from $AUTHOR, so I stop before implementing. Building needs a newer Go on $KEY that says build."
+      if [ -n "$GO_BY" ]; then
+        SAY="Stage for $ISSUE_REF is plan, per the Go from $GO_BY, so I stop before implementing. Building needs a newer Go on $ISSUE_REF that says build."
       else
-        SAY="Stage for $KEY is plan because no readable Go is on record for it, so I stop before implementing. Building needs a Go on $KEY that says build."
+        SAY="Stage for $ISSUE_REF is plan because no readable Go is on record for it, so I stop before implementing. Building needs a Go on $ISSUE_REF that says build."
       fi
       ;;
     hold)
       IMPLEMENT=no
-      if [ -n "$AUTHOR" ]; then
-        SAY="$KEY is on hold, per the Go from $AUTHOR, so I'm not starting anything new."
+      if [ -n "$GO_BY" ]; then
+        SAY="$ISSUE_REF is on hold, per the Go from $GO_BY, so I'm not starting anything new."
       else
-        SAY="$KEY is on hold, per its newest Go, so I'm not starting anything new."
+        SAY="$ISSUE_REF is on hold, per its newest Go, so I'm not starting anything new."
       fi
       ;;
     *)
       IMPLEMENT=no
-      SAY="This cycle names $KEY but records no stage I know, so I stop before implementing."
+      SAY="This cycle names $ISSUE_REF but records no stage I know, so I stop before implementing."
       ;;
   esac
 fi
 
-printf 'implement=%s\nstage=%s\nsource_issue=%s\nsay=%s\n' "$IMPLEMENT" "$STAGE" "$KEY" "$SAY"
+printf 'implement=%s\nstage=%s\nsource_issue=%s\nsay=%s\n' "$IMPLEMENT" "$STAGE" "$ISSUE_REF" "$SAY"

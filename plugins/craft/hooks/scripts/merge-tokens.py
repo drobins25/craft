@@ -34,7 +34,7 @@ import re
 import shutil
 import sys
 
-KEY_RE = re.compile(r'^(\s*)([A-Za-z0-9_-]+):(.*)$')
+FIELD_RE = re.compile(r'^(\s*)([A-Za-z0-9_-]+):(.*)$')
 
 
 def fail(msg, code=1):
@@ -77,7 +77,7 @@ def parse_file(lines):
     for i, line in enumerate(lines):
         if not line.strip() or line.lstrip().startswith("#"):
             continue
-        m = KEY_RE.match(line)
+        m = FIELD_RE.match(line)
         if not m:
             continue
         indent, name, rest = m.groups()
@@ -93,7 +93,7 @@ def section_bounds(lines, section):
     """(header_index, end_index_exclusive) of a top-level section, or None."""
     start = None
     for i, line in enumerate(lines):
-        m = KEY_RE.match(line)
+        m = FIELD_RE.match(line)
         if m and m.group(1) == "" and m.group(2) == section:
             start = i
             break
@@ -101,7 +101,7 @@ def section_bounds(lines, section):
         return None
     end = len(lines)
     for j in range(start + 1, len(lines)):
-        m = KEY_RE.match(lines[j])
+        m = FIELD_RE.match(lines[j])
         if m and m.group(1) == "":
             end = j
             break
@@ -136,7 +136,7 @@ def template_sections(template_path):
     sections = {}
     current = None
     for line in tlines:
-        m = KEY_RE.match(line)
+        m = FIELD_RE.match(line)
         if m and m.group(1) == "":
             current = m.group(2)
             sections[current] = []
@@ -183,7 +183,7 @@ def insert_key(lines, dotted, value, comment):
         found = None
         path_depth = level
         for j in range(start + 1, end):
-            m = KEY_RE.match(lines[j])
+            m = FIELD_RE.match(lines[j])
             if m and len(m.group(1)) // 2 == path_depth and m.group(2) == part:
                 found = j
                 break
@@ -195,7 +195,7 @@ def insert_key(lines, dotted, value, comment):
             # end of this sub-block
             sub_end = end
             for j in range(found + 1, end):
-                m = KEY_RE.match(lines[j])
+                m = FIELD_RE.match(lines[j])
                 if m and len(m.group(1)) // 2 <= path_depth:
                     sub_end = j
                     break
@@ -208,7 +208,7 @@ def insert_key(lines, dotted, value, comment):
 
 def replace_key(lines, existing_keys, dotted, value, comment):
     idx, _ = existing_keys[dotted]
-    m = KEY_RE.match(lines[idx])
+    m = FIELD_RE.match(lines[idx])
     indent, name, _ = m.groups()
     comment_part = f"  # {comment}" if comment else ""
     lines[idx] = f"{indent}{name}: {format_value(value)}{comment_part}\n"
@@ -295,8 +295,8 @@ def main():
     # backfill: template sections entirely absent get the template block, minus
     # any {{...}} placeholder lines - a placeholder never lands in a merged file
     present_sections = {k.split(".")[0] for k in parse_file(lines)}
-    top_level = [KEY_RE.match(l).group(2) for l in lines
-                 if KEY_RE.match(l) and KEY_RE.match(l).group(1) == ""]
+    top_level = [FIELD_RE.match(l).group(2) for l in lines
+                 if FIELD_RE.match(l) and FIELD_RE.match(l).group(1) == ""]
     backfilled = []
     for section, block in tsections.items():
         if section in present_sections or section in top_level:

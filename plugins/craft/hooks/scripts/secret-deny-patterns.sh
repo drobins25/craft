@@ -9,7 +9,7 @@
 # hard-stop keyboard.ts, key-utils.sh, monkey.png).
 
 # Deny patterns (basename globs)
-SECRET_DENY_PATTERNS=(
+DENY_PATTERNS=(
   ".env" ".env.*"
   "*.pem"
   "*.key" "*.keystore" "*.jks"
@@ -21,7 +21,7 @@ SECRET_DENY_PATTERNS=(
 
 # Negations: conventional safe-to-commit templates that .env.* would catch.
 # Applied before the deny list - a negation match always wins.
-SECRET_ALLOW_PATTERNS=(
+ALLOW_PATTERNS=(
   ".env.example" ".env.sample" ".env.template"
 )
 
@@ -30,12 +30,12 @@ SECRET_ALLOW_PATTERNS=(
 matches_secret_pattern() {
   local base pat
   base="$(basename "$1")"
-  for pat in "${SECRET_ALLOW_PATTERNS[@]}"; do
+  for pat in "${ALLOW_PATTERNS[@]}"; do
     case "$base" in
       $pat) return 1 ;;
     esac
   done
-  for pat in "${SECRET_DENY_PATTERNS[@]}"; do
+  for pat in "${DENY_PATTERNS[@]}"; do
     case "$base" in
       $pat) return 0 ;;
     esac

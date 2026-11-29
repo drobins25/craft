@@ -45,7 +45,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from annotate_write import write_atomic  # noqa: E402
 from tracker_comments import read_key, slug, split_lines, stamp_of  # noqa: E402
 
-KEYS = ('authorized_stage', 'go_author', 'go_date')
+GO_FIELDS = ('authorized_stage', 'go_author', 'go_date')
 MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July',
           'August', 'September', 'October', 'November', 'December']
 GO_HEADING = re.compile(r'^## Go - .+ \((.+), (' + '|'.join(MONTHS) + r') ([0-9]{1,2}), [0-9]{4}\)\s*$')
@@ -116,10 +116,10 @@ def substitute(old_stage, new_stage, stage_line, unreadable):
 def new_yaml(yaml_text, record):
     """The yaml with the three record lines replaced, or inserted after source_issue."""
     lines = split_lines(yaml_text)
-    values = dict(zip(KEYS, record))
-    if has_line(yaml_text, KEYS[0]):
+    values = dict(zip(GO_FIELDS, record))
+    if has_line(yaml_text, GO_FIELDS[0]):
         for i, line in enumerate(lines):
-            for key in KEYS:
+            for key in GO_FIELDS:
                 if line.startswith(key + ':'):
                     ending = line[len(line.rstrip('\r\n')):]
                     lines[i] = '%s: %s%s' % (key, quoted(values[key]), ending)
@@ -128,7 +128,7 @@ def new_yaml(yaml_text, record):
         if line.startswith('source_issue:'):
             ending = line[len(line.rstrip('\r\n')):] or '\n'
             lines[i] = line.rstrip('\r\n') + ending
-            block = ['%s: %s%s' % (key, quoted(values[key]), ending) for key in KEYS]
+            block = ['%s: %s%s' % (key, quoted(values[key]), ending) for key in GO_FIELDS]
             return ''.join(lines[:i + 1] + block + lines[i + 1:])
     raise RecordError('no source_issue line to record after')
 
@@ -154,11 +154,11 @@ def record(cycle_dir, delta_path):
     key = read_key(yaml_text, 'source_issue')
     if not key:
         raise RecordError('%s records no source_issue' % cycle_dir)
-    present = [has_line(yaml_text, k) for k in KEYS]
+    present = [has_line(yaml_text, k) for k in GO_FIELDS]
     if any(present) and not all(present):
-        raise RecordError('%s records only some of %s' % (cycle_dir, ', '.join(KEYS)))
+        raise RecordError('%s records only some of %s' % (cycle_dir, ', '.join(GO_FIELDS)))
     recorded = all(present)
-    stored = tuple(read_key(yaml_text, k) for k in KEYS)
+    stored = tuple(read_key(yaml_text, k) for k in GO_FIELDS)
     old_stage = stored[0] if recorded else ''
     context = os.path.join(cycle_dir, 'context')
 

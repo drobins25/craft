@@ -1719,7 +1719,7 @@ class GraphView {
   // panel chrome already shows are omitted mechanically - a fixed list,
   // never a per-key judgment.
   renderYamlFields(el, text) {
-    const OMIT_KEYS = { name: true, title: true, status: true, created: true, updated: true };
+    const OMIT_FIELDS = { name: true, title: true, status: true, created: true, updated: true };
     const keyRe = /^([A-Za-z_][A-Za-z0-9_-]*):[ \t]*(.*)$/;
     const listRe = /^\s*-\s?(.*)$/;
     const fields = [];
@@ -1738,7 +1738,7 @@ class GraphView {
       field.values.push(lm ? { text: lm[1], isList: true } : { text: line.trim(), isList: false });
     });
     fields.forEach(f => {
-      if (OMIT_KEYS[f.key]) return;
+      if (OMIT_FIELDS[f.key]) return;
       const fieldEl = document.createElement('div');
       fieldEl.className = 'yaml-field';
       const keyEl = document.createElement('div');

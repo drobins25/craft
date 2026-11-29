@@ -54,8 +54,8 @@ CYCLE_TARGET="${3:-TBD}"
 PROJECT_ROOT="${4:-.}"
 SOURCE_CONCEPTS="${5:-}"
 SOURCE_ISSUE="${6:-}"
-AUTHORIZED_STAGE="${7:-}"
-GO_AUTHOR="${8:-}"
+GRANTED_STAGE="${7:-}"
+GO_BY="${8:-}"
 GO_DATE="${9:-}"
 
 # Normalize PROJECT_ROOT
@@ -105,31 +105,31 @@ fi
 # leave no directory behind, because cycle numbers come from counting them.
 tracker_error() { echo "Error: $1"; exit 1; }
 
-for value in "$SOURCE_ISSUE" "$AUTHORIZED_STAGE" "$GO_AUTHOR" "$GO_DATE"; do
+for value in "$SOURCE_ISSUE" "$GRANTED_STAGE" "$GO_BY" "$GO_DATE"; do
   case "$value" in
     *$'\n'*|*$'\r'*) tracker_error "tracker source values must be single-line" ;;
   esac
 done
 
 if [ -z "$SOURCE_ISSUE" ]; then
-  if [ -n "$AUTHORIZED_STAGE" ] || [ -n "$GO_AUTHOR" ] || [ -n "$GO_DATE" ]; then
+  if [ -n "$GRANTED_STAGE" ] || [ -n "$GO_BY" ] || [ -n "$GO_DATE" ]; then
     tracker_error "a stage, Go author or Go date needs a source issue"
   fi
 else
-  case "$AUTHORIZED_STAGE" in
+  case "$GRANTED_STAGE" in
     "")
-      if [ -n "$GO_AUTHOR" ] || [ -n "$GO_DATE" ]; then
+      if [ -n "$GO_BY" ] || [ -n "$GO_DATE" ]; then
         tracker_error "a Go author or Go date needs an authorized stage"
       fi
       ;;
     hold) tracker_error "a hold Go creates no cycle, so nothing is created for $SOURCE_ISSUE" ;;
     plan) ;;
     build|"build and open the PR")
-      if [ -z "$GO_AUTHOR" ] || [ -z "$GO_DATE" ]; then
-        tracker_error "stage '$AUTHORIZED_STAGE' needs the Go's author and date; no Go record, no build"
+      if [ -z "$GO_BY" ] || [ -z "$GO_DATE" ]; then
+        tracker_error "stage '$GRANTED_STAGE' needs the Go's author and date; no Go record, no build"
       fi
       ;;
-    *) tracker_error "unknown stage '$AUTHORIZED_STAGE' (use plan, build or build and open the PR)" ;;
+    *) tracker_error "unknown stage '$GRANTED_STAGE' (use plan, build or build and open the PR)" ;;
   esac
 fi
 
@@ -200,10 +200,10 @@ fi
 # Values are read from the environment so awk never expands backslashes.
 if [ -n "$SOURCE_ISSUE" ]; then
   TRACKER_BLOCK="source_issue: $(yaml_quote "$SOURCE_ISSUE")"
-  if [ -n "$AUTHORIZED_STAGE" ]; then
+  if [ -n "$GRANTED_STAGE" ]; then
     TRACKER_BLOCK="$TRACKER_BLOCK
-authorized_stage: $(yaml_quote "$AUTHORIZED_STAGE")
-go_author: $(yaml_quote "$GO_AUTHOR")
+authorized_stage: $(yaml_quote "$GRANTED_STAGE")
+go_author: $(yaml_quote "$GO_BY")
 go_date: $(yaml_quote "$GO_DATE")"
   fi
   TRACKER_BLOCK="$TRACKER_BLOCK" awk '

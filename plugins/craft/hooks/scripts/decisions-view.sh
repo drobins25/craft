@@ -175,11 +175,11 @@ refuse_unknown_flags(ARGS)
 CARD_OPTS = parse_card_args(ARGS[1:]) if SUBCOMMAND == 'card' else None
 
 SHELF_TITLE = 'DECISION SHELF'
-KEY_BAND_TEXT = '? pending   ○ unclaimed   ● claimed   ✓ done'
+LEGEND_BAND_TEXT = '? pending   ○ unclaimed   ● claimed   ✓ done'
 # The match drawer's own key band: the Shelf's band plus the one glyph a
 # Shelf row never carries, since the drawer is the only view that ever
 # shows an archived record alongside live ones.
-MATCH_KEY_BAND_TEXT = KEY_BAND_TEXT + '   × archived'
+MATCH_LEGEND_BAND_TEXT = LEGEND_BAND_TEXT + '   × archived'
 ARCHIVE_GLYPH = '×'
 
 
@@ -302,7 +302,7 @@ def empty_view_lines():
         kv("HEAD", 'today      "The gameroom has a slot machine."    gameroom'),
         kv("HEAD", 'tomorrow   "The slot machine has a bonus round." gameroom'),
         kv("BLANK"),
-        kv("HEAD", KEY_BAND_TEXT),
+        kv("HEAD", LEGEND_BAND_TEXT),
         kv("BLANK"),
     ]
     lines.extend(group_block_lines("gameroom (example)", [
@@ -360,7 +360,7 @@ def render_shelf_view(blocks):
     groups, order = grouped_by_tag(non_archive)
     sorted_tags = sorted(order, key=lambda t: group_sort_key(t, groups))
 
-    lines = [kv("BAND", SHELF_TITLE), kv("HEAD", KEY_BAND_TEXT), kv("BLANK")]
+    lines = [kv("BAND", SHELF_TITLE), kv("HEAD", LEGEND_BAND_TEXT), kv("BLANK")]
     for tag in sorted_tags:
         lines.extend(group_block_lines(tag, groups[tag]))
         lines.append(kv("BLANK"))
@@ -402,7 +402,7 @@ def render_match_view(blocks, words):
         band += ' "{}"'.format(words)
     lines = [
         kv("BAND", band),
-        kv("HEAD", MATCH_KEY_BAND_TEXT),
+        kv("HEAD", MATCH_LEGEND_BAND_TEXT),
         kv("BLANK"),
     ]
     for b in blocks:

@@ -11,10 +11,10 @@ set -e
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 CYCLE_DIR="$1"
-KEY="$2"
+STATE_NAME="$2"
 VALUE="$3"
 
-if [ -z "$CYCLE_DIR" ] || [ -z "$KEY" ]; then
+if [ -z "$CYCLE_DIR" ] || [ -z "$STATE_NAME" ]; then
   echo "Usage: update-cycle-state.sh <cycle-dir> <key> <value>"
   echo "       update-cycle-state.sh .craft/cycles/1-auth CURRENT_STORY login-form"
   exit 1
@@ -75,11 +75,11 @@ if [ "$VALUE" = "NOW" ]; then
 fi
 
 # Update or add the key
-if grep -q "^${KEY}=" "$STATE_FILE"; then
+if grep -q "^${STATE_NAME}=" "$STATE_FILE"; then
   # Key exists — update in place
-  sed -i.bak "s|^${KEY}=.*|${KEY}=\"${VALUE}\"|" "$STATE_FILE"
+  sed -i.bak "s|^${STATE_NAME}=.*|${STATE_NAME}=\"${VALUE}\"|" "$STATE_FILE"
   rm -f "$STATE_FILE.bak"
 else
   # Key doesn't exist — append
-  echo "${KEY}=\"${VALUE}\"" >> "$STATE_FILE"
+  echo "${STATE_NAME}=\"${VALUE}\"" >> "$STATE_FILE"
 fi

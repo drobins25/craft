@@ -662,8 +662,8 @@ class Handler(BaseHTTPRequestHandler):
             self._send(404, {"ok": False, "error": "not found"})
 
 
-TOKEN_FILE = "token"
-TOKEN_PATTERN = re.compile(r"^[0-9a-f]{32}$")
+CHANNEL_ID_FILE = "token"
+CHANNEL_ID_PATTERN = re.compile(r"^[0-9a-f]{32}$")
 
 
 def load_or_create_token(session_dir):
@@ -676,12 +676,12 @@ def load_or_create_token(session_dir):
     A new token is written to a temp file first and only then put at the
     path, so the path never exists half-written: a reader racing a creator
     sees no file or the whole token, never an empty file it would replace."""
-    path = os.path.join(session_dir, TOKEN_FILE)
+    path = os.path.join(session_dir, CHANNEL_ID_FILE)
     for _ in range(3):
         try:
             with open(path, "r", encoding="utf-8") as handle:
                 existing = handle.read().strip()
-            if TOKEN_PATTERN.match(existing):
+            if CHANNEL_ID_PATTERN.match(existing):
                 return existing
             replace = True
         except FileNotFoundError:

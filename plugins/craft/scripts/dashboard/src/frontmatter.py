@@ -14,7 +14,7 @@ import re
 
 BOM = "\ufeff"
 
-_KEY_RE = re.compile(r"^([A-Za-z0-9_-]+):(.*)$")
+_FIELD_RE = re.compile(r"^([A-Za-z0-9_-]+):(.*)$")
 _COMMENT_RE = re.compile(r"\s#\s?")
 # A block scalar header: `|` or `>`, then the two optional header indicators
 # (a chomping `-`/`+` and an explicit indent digit) in EITHER order, then an
@@ -74,7 +74,7 @@ def parse_mapping(lines):
             continue
         if line[0] in (" ", "\t"):
             continue
-        m = _KEY_RE.match(line)
+        m = _FIELD_RE.match(line)
         if not m:
             continue
         key = m.group(1)

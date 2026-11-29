@@ -926,9 +926,9 @@ del sys.path[0]
 
 path, mode, key = sys.argv[1:4]
 extras = sys.argv[4:]
-KEY = r"[A-Za-z0-9_-]+"
-HEADER = re.compile(r"^/\* annotate-key (%s) \*/$" % KEY)
-VALID_KEY = re.compile(r"^%s$" % KEY)
+BLOCK_NAME_PATTERN = r"[A-Za-z0-9_-]+"
+HEADER = re.compile(r"^/\* annotate-key (%s) \*/$" % BLOCK_NAME_PATTERN)
+VALID_BLOCK_NAME = re.compile(r"^%s$" % BLOCK_NAME_PATTERN)
 MARKER = "/* annotate-key "
 
 
@@ -1007,7 +1007,7 @@ elif mode == "apply":
             ts, _, selector = entry[2:].partition("=")
             targets.append({"ts": int(ts) if ts.isdigit() else ts, "selector": selector})
     for drop in drops:
-        if not VALID_KEY.match(drop):
+        if not VALID_BLOCK_NAME.match(drop):
             refuse("--drop needs a KEY (letters, digits, dash, underscore)")
     incoming = [] if sys.stdin.isatty() else parse_input(sys.stdin.read())
     blocks = [block for block in parse(current) if block[0] not in drops]
@@ -1055,13 +1055,13 @@ cmd_sheet() {
   fi
   if [ "$SHEET_ADD" = "1" ]; then
     mode="add"
-    valid_session_id "$KEY" || die "--add needs --key KEY (letters, digits, dash, underscore)"
+    valid_session_id "$BLOCK_NAME" || die "--add needs --key KEY (letters, digits, dash, underscore)"
   elif [ -n "$SHEET_DROP" ]; then
     mode="drop"
-    KEY="$SHEET_DROP"
-    valid_session_id "$KEY" || die "--drop needs a KEY (letters, digits, dash, underscore)"
+    BLOCK_NAME="$SHEET_DROP"
+    valid_session_id "$BLOCK_NAME" || die "--drop needs a KEY (letters, digits, dash, underscore)"
   fi
-  python3 -c "$SHEET_PY" "$dir/session.css" "$mode" "$KEY"
+  python3 -c "$SHEET_PY" "$dir/session.css" "$mode" "$BLOCK_NAME"
 }
 
 # What the page measured, as lines. Reads the report on stdin; argv holds the
@@ -1255,7 +1255,7 @@ POLL = 0.25
 LOG = os.path.join(dir_path, "changes.jsonl")
 CURSOR = os.path.join(dir_path, "watch.cursor")
 PID_FILE = os.path.join(dir_path, "watch.pid")
-KEY_HEADER = re.compile(r"^/\* annotate-key ([A-Za-z0-9_-]+) \*/$", re.M)
+BLOCK_HEADER = re.compile(r"^/\* annotate-key ([A-Za-z0-9_-]+) \*/$", re.M)
 LINE_BREAKS = {"\u0085": "\\u0085", " ": "\\u2028", " ": "\\u2029"}
 
 
@@ -1329,7 +1329,7 @@ def new_batch(offset):
 def sheet_keys():
     try:
         with open(os.path.join(dir_path, "session.css"), "r", encoding="utf-8") as handle:
-            return set(KEY_HEADER.findall(handle.read()))
+            return set(BLOCK_HEADER.findall(handle.read()))
     except OSError:
         return set()
 
@@ -1956,7 +1956,7 @@ SINCE=""
 ALL=0
 SUBJECT=""
 RESUME=""
-KEY=""
+BLOCK_NAME=""
 SHEET_ADD=0
 SHEET_DROP=""
 APPLY_DROPS=()
@@ -1979,7 +1979,7 @@ while [ $# -gt 0 ]; do
     --all)       ALL=1; shift ;;
     --subject)   [ $# -ge 2 ] || die "--subject needs a value"; SUBJECT="$2"; shift 2 ;;
     --resume)    [ $# -ge 2 ] || die "--resume needs a value"; RESUME="$2"; shift 2 ;;
-    --key)       [ $# -ge 2 ] || die "--key needs a value"; KEY="$2"; shift 2 ;;
+    --key)       [ $# -ge 2 ] || die "--key needs a value"; BLOCK_NAME="$2"; shift 2 ;;
     --page)      [ $# -ge 2 ] || die "--page needs a value"; PAGE="$2"; shift 2 ;;
     --file)      [ $# -ge 2 ] || die "--file needs a value"; FILE="$2"; shift 2 ;;
     --selector)  [ $# -ge 2 ] || die "--selector needs a value"; SELECTOR="$2"; shift 2 ;;

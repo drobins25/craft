@@ -44,7 +44,7 @@ import tracker_comments  # noqa: E402
 from tracker_comments import (  # noqa: E402
     NOW_FORMAT, month_day, newest_stamp, next_stamp, read_key, slug, split_lines, stamp_of)
 from tracker_issue import (  # noqa: E402
-    CHANGE_KEY, has_issue_row, issue_copies, issue_text, issue_type, mark_rows,
+    CHANGE_FIELD, has_issue_row, issue_copies, issue_text, issue_type, mark_rows,
     reconciled_copy, record_change, same_issue)
 
 PASTE_TOOL = 'pasted into the session'
@@ -126,7 +126,7 @@ class Cycle:
         return text
 
     def recorded(self):
-        return read_key(read_text(self.yaml_path), CHANGE_KEY)
+        return read_key(read_text(self.yaml_path), CHANGE_FIELD)
 
 
 def tool_cell(readme_text, name):

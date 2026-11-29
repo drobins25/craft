@@ -43,7 +43,7 @@ QUESTIONS_ISSUE = 'Questions go to: the issue'
 QUESTIONS_PERMISSION = 'Questions and decisions: comments on this issue'
 ANSWER_LINE = "I'll answer Craft's own prompts and stop only for product forks."
 NO_RULES_LINE = 'Run rules: none in this Go'
-KEYS = ('prompts', 'scope_line', 'rules_line', 'questions_line', 'answer_line')
+BRIEF_FIELDS = ('prompts', 'scope_line', 'rules_line', 'questions_line', 'answer_line')
 
 
 class BriefError(Exception):
@@ -51,7 +51,7 @@ class BriefError(Exception):
 
 
 def empty_brief():
-    return dict.fromkeys(KEYS, '')
+    return dict.fromkeys(BRIEF_FIELDS, '')
 
 
 def read_text(path):
@@ -141,7 +141,7 @@ def main(argv):
     except BriefError as err:
         sys.stderr.write('go-brief.py: %s\n' % err)
         return 1
-    for key in KEYS:
+    for key in BRIEF_FIELDS:
         sys.stdout.write('%s=%s\n' % (key, brief[key]))
     return 0
 

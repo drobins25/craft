@@ -24,8 +24,8 @@ from tracker_comments import read_key, slug, split_lines, stamp_of  # noqa: E402
 HEADING = re.compile(r'^# [^\s:]+: (.*)$')
 HEADER_PREFIXES = ('Source:', 'Status at retrieval:', 'Type:')
 TYPE_PREFIX = 'Type:'
-CHANGE_KEY = 'issue_changed'
-ANCHOR_KEYS = ('source_issue', 'authorized_stage', 'go_author', 'go_date')
+CHANGE_FIELD = 'issue_changed'
+ANCHOR_FIELDS = ('source_issue', 'authorized_stage', 'go_author', 'go_date')
 CURRENT = ' (current)'
 SUPERSEDED = ' (superseded)'
 MARK = re.compile(r' \((?:current|superseded)\)$')
@@ -154,14 +154,14 @@ def _ending(line: str) -> str:
 def _with_change(yaml_text: str, stamp: str) -> str:
     """The yaml carrying exactly one issue_changed line, other lines untouched."""
     lines = split_lines(yaml_text)
-    new_value = "%s: '%s'" % (CHANGE_KEY, stamp)
+    new_value = "%s: '%s'" % (CHANGE_FIELD, stamp)
     for i, line in enumerate(lines):
-        if line.startswith(CHANGE_KEY + ':'):
+        if line.startswith(CHANGE_FIELD + ':'):
             lines[i] = new_value + _ending(line)
             return ''.join(lines)
     anchor = -1
     for i, line in enumerate(lines):
-        if any(line.startswith(k + ':') for k in ANCHOR_KEYS):
+        if any(line.startswith(k + ':') for k in ANCHOR_FIELDS):
             anchor = i
     if anchor < 0:
         raise ValueError('no source_issue line to record after')
@@ -173,7 +173,7 @@ def _with_change(yaml_text: str, stamp: str) -> str:
 
 def _without_change(yaml_text: str) -> str:
     return ''.join(line for line in split_lines(yaml_text)
-                   if not line.startswith(CHANGE_KEY + ':'))
+                   if not line.startswith(CHANGE_FIELD + ':'))
 
 
 def record_change(cycle_dir: str) -> str:
