@@ -10,7 +10,7 @@ set -e
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$SCRIPT_DIR/test_helper.sh"
 
-STATE_SH="$SCRIPT_DIR/../hooks/scripts/taste-pass-state.sh"
+STATE_SH="$SCRIPT_DIR/../plugins/craft/hooks/scripts/taste-pass-state.sh"
 
 echo "=== test-taste-pass-state.sh ==="
 echo ""

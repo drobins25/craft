@@ -77,7 +77,7 @@ assert_exit_code "clean tree exits 0" "0" "$CLEAN_RC"
 # --- Test 6: check-doc-drift.sh exits 1 with a named finding on a seeded
 #     drift in a real reference doc, then restores it unconditionally ---
 begin_test "check-doc-drift exits 1 with a named finding on a seeded drift"
-FIX_DOC="$SCRIPT_DIR/../skills/adhoc/references/fix.md"
+FIX_DOC="$SCRIPT_DIR/../plugins/craft/skills/adhoc/references/fix.md"
 BACKUP_DOC="$(mktemp)"
 cp "$FIX_DOC" "$BACKUP_DOC"
 restore_fix_doc() { cp "$BACKUP_DOC" "$FIX_DOC"; rm -f "$BACKUP_DOC"; }

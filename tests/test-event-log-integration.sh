@@ -8,7 +8,7 @@
 set -e
 
 TESTS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-SCRIPTS_DIR="$TESTS_DIR/../hooks/scripts"
+SCRIPTS_DIR="$TESTS_DIR/../plugins/craft/hooks/scripts"
 
 # This file does not source test_helper.sh, so it pins the session id itself: the
 # story scripts open and close a gate named by it, and CI has none.

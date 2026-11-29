@@ -14,9 +14,9 @@
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-LIST="$SCRIPT_DIR/../hooks/scripts/decisions-list.sh"
-VIEW="$SCRIPT_DIR/../hooks/scripts/decisions-view.sh"
-CAPTURE="$SCRIPT_DIR/../hooks/scripts/decisions-capture.sh"
+LIST="$SCRIPT_DIR/../plugins/craft/hooks/scripts/decisions-list.sh"
+VIEW="$SCRIPT_DIR/../plugins/craft/hooks/scripts/decisions-view.sh"
+CAPTURE="$SCRIPT_DIR/../plugins/craft/hooks/scripts/decisions-capture.sh"
 
 PASS_COUNT=0; FAIL_COUNT=0; TOTAL=0
 pass() { PASS_COUNT=$((PASS_COUNT+1)); TOTAL=$((TOTAL+1)); echo "  PASS: $1"; }

@@ -29,7 +29,7 @@ begin_test "batch request is a Critical Blocker of type research"
 case "$CLASS_TAG" in unverifiable*) echo "  PASS: tag starts with unverifiable"; PASS=$((PASS + 1));; *) echo "  FAIL: tag must start with unverifiable"; FAIL=$((FAIL + 1));; esac
 
 begin_test "removed researcher name stays absent"
-bash "$PLUGIN_ROOT/tests/test-plan-researcher-removed.sh" >/dev/null 2>&1 \
+bash "$REPO_ROOT/tests/test-plan-researcher-removed.sh" >/dev/null 2>&1 \
   && { echo "  PASS: test-plan-researcher-removed.sh passes"; PASS=$((PASS + 1)); } \
   || { echo "  FAIL: test-plan-researcher-removed.sh fails"; FAIL=$((FAIL + 1)); }
 
@@ -39,7 +39,7 @@ assert_not_contains "block has no em dash" "$EM_DASH" "$(sed -n '/^### 2.7b/,/^-
 
 SKILL_FILE="$PLUGIN_ROOT/skills/plan-chunks/SKILL.md"
 TRIAGE_FILE="$PLUGIN_ROOT/skills/plan-chunks/references/batch-triage.md"
-DESIGN_FILE="$PLUGIN_ROOT/DESIGN.md"
+DESIGN_FILE="$REPO_ROOT/DESIGN.md"
 
 begin_test "batch prompt names the request"
 assert_file_not_contains "plan-chunks never names craft:research as something to invoke" 'craft:research' "$SKILL_FILE"

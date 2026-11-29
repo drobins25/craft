@@ -17,7 +17,8 @@
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-REPO="$SCRIPT_DIR/.."
+REPO="$SCRIPT_DIR/../plugins/craft"
+REPO_ROOT="$SCRIPT_DIR/.."
 CMD="$REPO/commands/craft-decisions.md"
 
 PASS_COUNT=0; FAIL_COUNT=0; TOTAL=0
@@ -849,9 +850,9 @@ fi
 LIVE_CMDS="$(ls -1 "$REPO"/commands/craft*.md 2>/dev/null | wc -l | tr -d ' ')"
 echo "-- Test: /craft:decisions is present in decision-tree, DESIGN.md and README.md; DESIGN.md says $LIVE_CMDS commands (the live count) --"
 grep -q '/craft:decisions' "$REPO/docs/decision-tree.md" && pass "/craft:decisions in docs/decision-tree.md" || fail "/craft:decisions in docs/decision-tree.md"
-grep -q '/craft:decisions' "$REPO/DESIGN.md" && pass "/craft:decisions in DESIGN.md" || fail "/craft:decisions in DESIGN.md"
-grep -q '/craft:decisions' "$REPO/README.md" && pass "/craft:decisions in README.md" || fail "/craft:decisions in README.md"
-grep -q "$LIVE_CMDS commands" "$REPO/DESIGN.md" && pass "DESIGN.md says $LIVE_CMDS commands (the live count)" || fail "DESIGN.md says $LIVE_CMDS commands (the live count)"
+grep -q '/craft:decisions' "$REPO_ROOT/DESIGN.md" && pass "/craft:decisions in DESIGN.md" || fail "/craft:decisions in DESIGN.md"
+grep -q '/craft:decisions' "$REPO_ROOT/README.md" && pass "/craft:decisions in README.md" || fail "/craft:decisions in README.md"
+grep -q "$LIVE_CMDS commands" "$REPO_ROOT/DESIGN.md" && pass "DESIGN.md says $LIVE_CMDS commands (the live count)" || fail "DESIGN.md says $LIVE_CMDS commands (the live count)"
 
 echo "-- Test: the alignment check's agent prompt cites no decision record by slug --"
 # A slug names a record in THIS repo's store. A user's project has none, and the
@@ -885,7 +886,7 @@ fi
 REAL_HITS=""
 while IFS= read -r slug; do
   [ -z "$slug" ] && continue
-  if [ -n "$(find "$REPO/.craft/decisions" -name "${slug}.md" 2>/dev/null)" ]; then REAL_HITS="$REAL_HITS $slug"; fi
+  if [ -n "$(find "$REPO_ROOT/.craft/decisions" -name "${slug}.md" 2>/dev/null)" ]; then REAL_HITS="$REAL_HITS $slug"; fi
 done < <(printf '%s\n' "$CMD_SECTION" | grep -oE "$SLUG_RE" | sort -u)
 if [ -z "$REAL_HITS" ]; then
   pass "no slug in ## The four scripts matches a record in this store"

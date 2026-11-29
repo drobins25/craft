@@ -9,7 +9,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$SCRIPT_DIR/test_helper.sh"
 
 WRAPPER="$PLUGIN_ROOT/scripts/dashboard/dashboard-run.sh"
-CORPUS="$PLUGIN_ROOT/scripts/dashboard/__fixtures__/corpus"
+CORPUS="$REPO_ROOT/tests/plugin/dashboard/__fixtures__/corpus"
 
 echo "=== test-dashboard-wrapper.sh ==="
 echo ""
@@ -223,7 +223,6 @@ echo ""
 # --- Test 11: real corpus smoke - count, timing, idempotent second run ---
 begin_test "real corpus: node count matches filesystem, <2000ms, second run writes zero"
 
-REPO_ROOT="$PLUGIN_ROOT"
 if [ -d "$REPO_ROOT/.craft" ]; then
   # Expected count computed with the SAME predicates the builder's registry
   # uses - never a hardcoded constant.

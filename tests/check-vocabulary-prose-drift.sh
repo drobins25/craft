@@ -16,7 +16,8 @@
 # of bookkeeping frontmatter keys (name, status, taste...) that are
 # structurally never a relationship to another record - scope, not values.
 
-VOCAB_PROSE_ROOT="$(git rev-parse --show-toplevel 2>/dev/null || pwd)"
+VOCAB_PROSE_REPO="$(git rev-parse --show-toplevel 2>/dev/null || pwd)"
+VOCAB_PROSE_ROOT="$VOCAB_PROSE_REPO/plugins/craft"
 VOCAB_PROSE_DASHBOARD="$VOCAB_PROSE_ROOT/scripts/dashboard"
 
 # The reference docs where craft's record-linking fields are

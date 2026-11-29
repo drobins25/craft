@@ -17,7 +17,7 @@ source "$SCRIPT_DIR/fixtures/minimal.sh"
 
 CREATE="$SCRIPTS_DIR/create-cycle.sh"
 FOLLOW="$SCRIPTS_DIR/follow-issue.py"
-DASH_ROOT="$SCRIPT_DIR/../scripts/dashboard"
+DASH_ROOT="$SCRIPT_DIR/../plugins/craft/scripts/dashboard"
 
 TMP=$(mktemp -d)
 trap 'rm -rf "$TMP"' EXIT

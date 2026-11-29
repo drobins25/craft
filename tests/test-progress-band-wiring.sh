@@ -15,7 +15,8 @@
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-REPO="$SCRIPT_DIR/.."
+REPO="$SCRIPT_DIR/../plugins/craft"
+REPO_ROOT="$SCRIPT_DIR/.."
 HOOKS_JSON="$REPO/hooks/hooks.json"
 PLUGIN_JSON="$REPO/.claude-plugin/plugin.json"
 MODULE="$REPO/hooks/register.tsx"
@@ -160,7 +161,7 @@ for agent in chunk-validator claims-auditor; do
 done
 
 echo "=== the README names the version the band needs ==="
-README="$REPO/README.md"
+README="$REPO_ROOT/README.md"
 NOTE="> The progress band above the prompt and its \`/craft-progress\` toggle need Claude Code 2.1.287 or later (the ready row's button needs 2.1.295); everything else in craft works on 2.1."
 NOTE_COUNT=$(grep -cF -- "$NOTE" "$README" || true)
 if [ "$NOTE_COUNT" -eq 1 ]; then pass "README carries the 2.1.287 sentence once"; else fail "README carries the 2.1.287 sentence once" "1 occurrence" "$NOTE_COUNT"; fi

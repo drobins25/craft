@@ -7,7 +7,7 @@ set -e
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$SCRIPT_DIR/test_helper.sh"
 
-REPO="$SCRIPT_DIR/.."
+REPO="$SCRIPT_DIR/../plugins/craft"
 
 # Fixed-string checks (the shared helpers read the text as a regex)
 has_text() { # <desc> <file> <text>
@@ -145,7 +145,7 @@ every_line_has_flag "workflow-run's unanswered-question line" "$WFRUN" 'run the 
 echo ""
 
 begin_test "the SessionEnd hook is wired and the script is the only thing it runs"
-assert_eq "SessionEnd runs session-end.sh" "1" "$(jq '[.hooks.SessionEnd[].hooks[] | select(.command | endswith("/hooks/scripts/session-end.sh"))] | length' "$REPO/hooks/hooks.json")"
+assert_eq "SessionEnd runs session-end.sh" "1" "$(jq '[.hooks.SessionEnd[].hooks[] | select(.command | endswith("/hooks/scripts/session-end.sh\""))] | length' "$REPO/hooks/hooks.json")"
 lacks_text "session-end never runs discover-projects or the dashboard" "$REPO/hooks/scripts/session-end.sh" 'discover-projects.sh"'
 lacks_text "session-end never sources session-start" "$REPO/hooks/scripts/session-end.sh" 'source "$SCRIPT_DIR/session-start.sh"'
 echo ""
@@ -224,12 +224,12 @@ lacks_text "annotate-inline has no gate line" "$REPO/commands/references/annotat
 echo ""
 
 begin_test "the docs, changelog and version describe one gate per session"
-DOCS_HITS=$(grep -rn -e CRAFT_WRITE_ENABLED -e '\.active-fix' "$REPO/DESIGN.md" "$REPO/README.md" "$REPO/CONTRIBUTING.md" "$REPO/docs" || true)
+DOCS_HITS=$(grep -rn -e CRAFT_WRITE_ENABLED -e '\.active-fix' "$REPO_ROOT/DESIGN.md" "$REPO_ROOT/README.md" "$REPO_ROOT/CONTRIBUTING.md" "$REPO/docs" || true)
 assert_eq "no doc names the old shared value or the fix marker" "" "$DOCS_HITS"
-has_text "DESIGN names the gate folder" "$REPO/DESIGN.md" '.craft/.gate/<session id>'
-has_text "DESIGN names write-gate.sh" "$REPO/DESIGN.md" 'write-gate.sh'
-has_text "DESIGN names session-end.sh" "$REPO/DESIGN.md" 'session-end.sh'
-has_text "README names SessionEnd" "$REPO/README.md" 'SessionEnd'
+has_text "DESIGN names the gate folder" "$REPO_ROOT/DESIGN.md" '.craft/.gate/<session id>'
+has_text "DESIGN names write-gate.sh" "$REPO_ROOT/DESIGN.md" 'write-gate.sh'
+has_text "DESIGN names session-end.sh" "$REPO_ROOT/DESIGN.md" 'session-end.sh'
+has_text "README names SessionEnd" "$REPO_ROOT/README.md" 'SessionEnd'
 has_text "decision-tree names the gate file" "$REPO/docs/decision-tree.md" '.craft/.gate/<session id>'
 has_text "agent catalog says Smith writes while its caller holds the gate" "$REPO/docs/agent-catalog.md" 'its caller'
 echo ""

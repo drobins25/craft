@@ -10,7 +10,7 @@ source "$SCRIPT_DIR/test_helper.sh"
 
 CHECK_SCRIPT="$PLUGIN_ROOT/scripts/dashboard/insights-check.sh"
 WRAPPER="$PLUGIN_ROOT/scripts/dashboard/dashboard-run.sh"
-CORPUS="$PLUGIN_ROOT/scripts/dashboard/__fixtures__/corpus"
+CORPUS="$REPO_ROOT/tests/plugin/dashboard/__fixtures__/corpus"
 
 echo "=== test-dashboard-insights.sh ==="
 echo ""

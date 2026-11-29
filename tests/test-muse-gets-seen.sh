@@ -118,7 +118,7 @@ assert_file_contains "at-most-three budget prose intact" 'At most three taste As
 
 INIT="$PLUGIN_ROOT/commands/craft-init.md"
 WORKSHOP="$PLUGIN_ROOT/docs/creative-workshop.md"
-README="$PLUGIN_ROOT/README.md"
+README="$REPO_ROOT/README.md"
 
 # The Phase 0.5 intent AUQ block, extracted for scoped assertions (the Emotional Core
 # and muse legitimately appear elsewhere in craft-init.md - Phase 5b).

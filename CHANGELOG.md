@@ -2,6 +2,10 @@
 
 Notable, user-facing changes per version. Internal changes (tests, refactors, contributor tooling) bump the version without an entry, so version numbers here may skip.
 
+## 2.21.1 - 2026-11-27
+
+- Fixed Craft's hooks failing when Claude Code keeps its plugins in a folder with a space in its path. Session start, the write gate and the rest of Craft's hooks now run there like anywhere else.
+
 ## 2.21.0 - 2026-11-24
 
 - Changed the write gate so each Claude Code session holds its own. A story, fix or approval in one window no longer opens writes in another, and closing one in a window never closes another's. A session that ends takes its gate with it.

@@ -461,7 +461,7 @@ cleanup_test_dir
 ALIGNMENT_CHECK="$PLUGIN_ROOT/commands/references/alignment-check.md"
 STORY_IMPLEMENT="$PLUGIN_ROOT/commands/craft-story-implement.md"
 CLAIMS_AUDITOR="$PLUGIN_ROOT/agents/claims-auditor.md"
-LEGACY_STORIES_DIR="$PLUGIN_ROOT/tests/fixtures/legacy-stories"
+LEGACY_STORIES_DIR="$REPO_ROOT/tests/fixtures/legacy-stories"
 
 # --- Step 0.5 detection names decisions: alongside source_concept: ---
 begin_test "Step 0.5 detection names decisions: alongside source_concept:"
@@ -623,7 +623,7 @@ rm -rf "$PROMO_DIR"
 # newest heading may lag the version but never lead it (check-doc-drift.sh rule 8).
 begin_test "the changelog's newest heading is never ahead of plugin.json's version"
 PLUGIN_VERSION=$(grep -oE '"version": *"[^"]+"' "$PLUGIN_ROOT/.claude-plugin/plugin.json" 2>/dev/null | sed -E 's/.*"([^"]+)"$/\1/')
-CHANGELOG_TOP_ENTRY=$(grep -m1 -E '^## ' "$PLUGIN_ROOT/CHANGELOG.md" 2>/dev/null | sed -E 's/^## +//')
+CHANGELOG_TOP_ENTRY=$(grep -m1 -E '^## ' "$REPO_ROOT/CHANGELOG.md" 2>/dev/null | sed -E 's/^## +//')
 CHANGELOG_TOP_VERSION=$(printf '%s' "$CHANGELOG_TOP_ENTRY" | sed -E 's/ - [0-9]{4}-[0-9]{2}-[0-9]{2}$//')
 # not_ahead PLUGIN CHANGELOG: yes when CHANGELOG sorts at or below PLUGIN.
 not_ahead() { [ -n "$1" ] && [ -n "$2" ] && [ "$(printf '%s\n%s\n' "$2" "$1" | sort -V | tail -1)" = "$1" ] && echo yes || echo no; }

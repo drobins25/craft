@@ -9,7 +9,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$SCRIPT_DIR/test_helper.sh"
 
 FIXTURES="$SCRIPT_DIR/fixtures/go-run-unchanged"
-ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
+ROOT="$(cd "$SCRIPT_DIR/../plugins/craft" && pwd)"
 
 echo "=== test-go-run-unchanged.sh ==="
 echo ""

@@ -131,14 +131,14 @@ cleanup() {
 trap cleanup EXIT
 
 echo "building fixture page in $TMP"
-cp -R "$ROOT/scripts/dashboard/__fixtures__/corpus" "$TMP/.craft"
+cp -R "$ROOT/tests/plugin/dashboard/__fixtures__/corpus" "$TMP/.craft"
 # The corpus can carry an untracked local .craft/ from someone once building
 # with the corpus dir itself as root; a clean CI checkout will not have it.
 # Remove it so local and CI builds agree.
 rm -rf "$TMP/.craft/.craft"
 
-bash "$ROOT/scripts/dashboard/dashboard-run.sh" --root "$TMP"
-bash "$ROOT/scripts/dashboard/dashboard-page.sh" --pull --root "$TMP" > /dev/null
+bash "$ROOT/plugins/craft/scripts/dashboard/dashboard-run.sh" --root "$TMP"
+bash "$ROOT/plugins/craft/scripts/dashboard/dashboard-page.sh" --pull --root "$TMP" > /dev/null
 
 # dashboard-run.sh ALWAYS exits 0, including on a builder crash, so trust
 # outputs, not exit codes: all three artifacts must exist before Chrome runs.

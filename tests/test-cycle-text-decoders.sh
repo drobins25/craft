@@ -96,7 +96,7 @@ from src import frontmatter
 fields = frontmatter.parse_mapping(open(sys.argv[2], encoding="utf-8").read().split("\n"))
 import json
 print(json.dumps(fields))
-' "$SCRIPT_DIR/../scripts/dashboard" "$FIX")
+' "$SCRIPT_DIR/../plugins/craft/scripts/dashboard" "$FIX")
 i=0
 for v in "${AWKWARD[@]}"; do
   got=$(printf '%s' "$DASH" | python3 -c 'import json,sys; sys.stdout.write(json.load(sys.stdin)[sys.argv[1]])' "k$i")

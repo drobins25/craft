@@ -1,7 +1,7 @@
 #!/bin/bash
 # test-ci-workflow.sh — Structural assertions over .github/workflows/ci.yml,
 # plus agreement checks between the workflow's job ids and the
-# branch-protection runbook (docs/ci-branch-protection.md).
+# branch-protection runbook (plugins/craft/docs/ci-branch-protection.md).
 #
 # HONEST CEILING: these are text assertions in the house style of
 # test-dashboard-template.sh - they prove the file's SHAPE (trigger, job ids,
@@ -19,7 +19,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 WF="$ROOT/.github/workflows/ci.yml"
 RUNNER="$ROOT/scripts/ci/run-suite-group.sh"
-RUNBOOK="$ROOT/docs/ci-branch-protection.md"
+RUNBOOK="$ROOT/plugins/craft/docs/ci-branch-protection.md"
 
 PASS_COUNT=0; FAIL_COUNT=0; TOTAL=0
 pass() { PASS_COUNT=$((PASS_COUNT+1)); TOTAL=$((TOTAL+1)); echo "  PASS: $1"; }
@@ -217,7 +217,7 @@ EOF
     fail "runbook read/write ordering wrong" "read at line '${READ_LINE:-none}', first write at line '${WRITE_LINE:-none}'"
   fi
 else
-  fail "docs/ci-branch-protection.md is missing"
+  fail "plugins/craft/docs/ci-branch-protection.md is missing"
 fi
 
 # --- CONTRIBUTING.md keeps local-run advice and points at the runbook ------
@@ -226,8 +226,8 @@ if grep -qF './tests/run-all.sh' "$ROOT/CONTRIBUTING.md"; then
 else
   fail "CONTRIBUTING.md lost its local-run advice"
 fi
-if grep -qF 'docs/ci-branch-protection.md' "$ROOT/CONTRIBUTING.md" && [ -f "$RUNBOOK" ]; then
-  pass "CONTRIBUTING.md links docs/ci-branch-protection.md and the path resolves"
+if grep -qF 'plugins/craft/docs/ci-branch-protection.md' "$ROOT/CONTRIBUTING.md" && [ -f "$RUNBOOK" ]; then
+  pass "CONTRIBUTING.md links plugins/craft/docs/ci-branch-protection.md and the path resolves"
 else
   fail "CONTRIBUTING.md does not link the runbook (or the path is dead)"
 fi

@@ -21,7 +21,7 @@
 
 set -uo pipefail
 
-WATCHED="scripts/dashboard/template/index.html"
+WATCHED="plugins/craft/scripts/dashboard/template/index.html"
 
 usage() {
   echo "usage: check-template-stamp.sh --base <ref> --head <ref>"

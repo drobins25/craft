@@ -344,7 +344,7 @@ rin" ""
 # --- Awkward text and the --values path ---
 
 READ_KEY_SH="$SCRIPTS_DIR/read-key.sh"
-DASH_ROOT="$SCRIPT_DIR/../scripts/dashboard"
+DASH_ROOT="$SCRIPT_DIR/../plugins/craft/scripts/dashboard"
 TAB=$(printf '\t')
 BT='`'
 

@@ -171,6 +171,6 @@ assert_eq "section sits directly after the canonical clear" "## Clearing leftove
 begin_test "the verb is named in the header usage, the die usage and DESIGN.md"
 assert_file_contains "header usage" "#   annotate-run.sh review-clear" "$RUN"
 assert_file_contains "die usage" "send|review-clear|sweep" "$RUN"
-assert_file_contains "DESIGN verb list" "send / review-clear / sweep" "$PLUGIN_ROOT/DESIGN.md"
+assert_file_contains "DESIGN verb list" "send / review-clear / sweep" "$REPO_ROOT/DESIGN.md"
 
 finish_tests "test-annotate-review-clear"

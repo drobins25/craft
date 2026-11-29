@@ -22,9 +22,9 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$SCRIPT_DIR/test_helper.sh"
 
 # Working-tree files - guards THIS repo's edits, not the installed plugin copy
-SKILL_MD="$SCRIPT_DIR/../skills/adhoc/SKILL.md"
-FIX_MD="$SCRIPT_DIR/../skills/adhoc/references/fix.md"
-TWEAK_MD="$SCRIPT_DIR/../skills/adhoc/references/tweak.md"
+SKILL_MD="$SCRIPT_DIR/../plugins/craft/skills/adhoc/SKILL.md"
+FIX_MD="$SCRIPT_DIR/../plugins/craft/skills/adhoc/references/fix.md"
+TWEAK_MD="$SCRIPT_DIR/../plugins/craft/skills/adhoc/references/tweak.md"
 
 # Prints a ## section's body (heading to next ## heading or EOF).
 # ### subsections stay inside the section - they don't match /^## /.
@@ -271,7 +271,7 @@ echo ""
 # commit still closes its bug. Two paths carry it: the hand-off (the caller,
 # after the fixer's report) and fix.md Step 8 (the caller running the flow
 # itself).
-HANDOFF_MD="$SCRIPT_DIR/../skills/adhoc/references/fix-handoff.md"
+HANDOFF_MD="$SCRIPT_DIR/../plugins/craft/skills/adhoc/references/fix-handoff.md"
 HANDOFF_H5="$(section "H-5" "$HANDOFF_MD")"
 FIX_STEP8="$(section "Step 8: Close" "$FIX_MD")"
 HANDOFF_H5_BUG="$(grep -F -- '- **Bug:**' <<< "$HANDOFF_H5" | head -1 || true)"

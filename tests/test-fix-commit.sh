@@ -17,7 +17,7 @@ echo ""
 # Guard: the skill must not regress to a tree sweep
 begin_test "SKILL.md commit step no longer documents git add -A"
 
-FIX_SKILL="$SCRIPT_DIR/../skills/adhoc/SKILL.md"
+FIX_SKILL="$SCRIPT_DIR/../plugins/craft/skills/adhoc/SKILL.md"
 if grep -q "^git add -A" "$FIX_SKILL"; then
   echo "  FAIL: skills/adhoc/SKILL.md still documents 'git add -A'"
   FAIL=$((FAIL + 1))

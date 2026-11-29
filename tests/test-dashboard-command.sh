@@ -149,7 +149,7 @@ begin_test "check-doc-drift finds no structural drift from the new command"
 # findings this chunk actually owns: the command must appear in the
 # decision-tree Commands Reference and the doc command counts must match.
 set +e
-DRIFT_OUT=$(bash "$PLUGIN_ROOT/scripts/check-doc-drift.sh" 2>&1)
+DRIFT_OUT=$(bash "$REPO_ROOT/scripts/check-doc-drift.sh" 2>&1)
 set -e
 assert_not_contains "no [command] finding for /craft:dashboard" '\[command\] /craft:dashboard' "$DRIFT_OUT"
 assert_not_contains "no [count] finding on the commands total" '\[count\].*commands' "$DRIFT_OUT"

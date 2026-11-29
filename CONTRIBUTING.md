@@ -30,13 +30,13 @@ Craft stories go through `/craft:story-implement` like any other project. Craft 
 Read `.craft/.global-state`. If `ACTIVE_CYCLE` is empty, activate the cycle containing your story:
 
 ```
-bash hooks/scripts/start-cycle.sh <cycle-dir-name>
+bash plugins/craft/hooks/scripts/start-cycle.sh <cycle-dir-name>
 ```
 
 ### 2. Start the story
 
 ```
-bash hooks/scripts/start-story.sh <story-file-path>
+bash plugins/craft/hooks/scripts/start-story.sh <story-file-path>
 ```
 
 This sets the story to `active`, initializes chunk state in `.craft/cycles/<cycle>/.state`, and opens your session's write gate, the file `.craft/.gate/<session id>`, through `write-gate.sh`.
@@ -55,7 +55,7 @@ For each chunk:
 - Mark the chunk complete:
 
 ```
-bash hooks/scripts/complete-chunk.sh
+bash plugins/craft/hooks/scripts/complete-chunk.sh
 ```
 
 This increments `CURRENT_CHUNK` and updates the story frontmatter.
@@ -69,17 +69,17 @@ After the final chunk, verify the suite is green (`./tests/run-all.sh`), then au
 - Invoke the `craft:claims-auditor` agent (Task tool, haiku) with the claim list, the receipt path, and the story file path - never your narrative or reasoning
 - An unsupported claim means fix the underlying issue or correct the claim before completing; the audit itself never blocks completion
 
-The canonical flow with all result branches is `commands/craft-story-implement.md` Step 5.1b.
+The canonical flow with all result branches is `plugins/craft/commands/craft-story-implement.md` Step 5.1b.
 
 ### 6. Complete the story
 
 ```
-bash hooks/scripts/complete-story.sh <story-file-path>
+bash plugins/craft/hooks/scripts/complete-story.sh <story-file-path>
 ```
 
 This sets the story status to `complete` and clears `CURRENT_STORY`. The story commit is staged from `.craft/.commit-manifest` (a validated file list with a `story:` identity header) - never from a working-tree sweep, so leftover untracked files stay out of the commit.
 
-**Self-hosting note:** the manifest-write sub-step lives in `commands/craft-story-implement.md` (7b), which does not run on the manual path. The manual procedure has no manifest-write step, so `complete-story.sh` here takes the absent-manifest path by design: it logs "no manifest found, no commit made" and makes NO commit. Commit your story changes manually per the conventions below (or write a manifest yourself before running the script if you want it to create the commit).
+**Self-hosting note:** the manifest-write sub-step lives in `plugins/craft/commands/craft-story-implement.md` (7b), which does not run on the manual path. The manual procedure has no manifest-write step, so `complete-story.sh` here takes the absent-manifest path by design: it logs "no manifest found, no commit made" and makes NO commit. Commit your story changes manually per the conventions below (or write a manifest yourself before running the script if you want it to create the commit).
 
 ### 7. Commit
 
@@ -88,7 +88,7 @@ This sets the story status to `complete` and clears `CURRENT_STORY`. The story c
 ## Commit conventions
 
 - Use conventional prefixes: `feat:` / `fix:` / `chore:` / `refactor:` / `docs:` / `test:`
-- Bump `.claude-plugin/plugin.json` once per feature or fix that changes a file craft runs (commands, skills, agents, hooks and the scripts they call) - one bump per logical change, in its final commit. Changes to tests, CI or contributor tooling alone never bump. Never per chunk
+- Bump `plugins/craft/.claude-plugin/plugin.json` once per feature or fix that changes a file craft runs (commands, skills, agents, hooks and the scripts they call) - one bump per logical change, in its final commit. Changes to tests, CI or contributor tooling alone never bump. Never per chunk
 - Notable changes add a `CHANGELOG.md` entry in that same final commit: a `## <version> - <YYYY-MM-DD>` heading with verb-first, user-facing bullets ("Added...", "Fixed...", "Changed..."). Features always count as notable; fixes only when a user would notice. Internal changes to files craft runs (refactors, prompt rewording) bump with no entry. The doc-drift check blocks a changelog ahead of plugin.json and blocks pushing `feat:` commits with no changelog change
 - Translate internal jargon to what the change DOES. Public craft terms (skills, agents, commands, hooks, cycles, stories, backlog, phases) are fine. Internal mechanism names need explanation
 - Regular dashes only, never em dashes (they read as AI-generated)
@@ -108,11 +108,11 @@ The bash test suite covers hook scripts, state management, and lifecycle operati
 
 Run before opening a PR. All commits should pass.
 
-The hooks module (`hooks/register.tsx`) has local-only checks. None of them run in CI:
+The hooks module (`plugins/craft/hooks/register.tsx`) has local-only checks. None of them run in CI:
 
 - `claude plugin validate .` - exits 0 when the manifest is sound; the output should include a `hooks:` line naming the module.
-- `claude plugin test` from the repo root - runs the module's kit tests (`tests/progress-band.test.ts`) with no network or sign-in. It collects every `*.test.ts` under the folder it runs in, so run it where no dependency folder holds test files.
-- `tsc -p .` - type-checks the module and its kit tests against the engine-written `.claude-plugin/types/`. Only a session that loads the folder with `--plugin-dir` writes that folder (git ignores it); `claude plugin validate .` and `claude plugin test` do not. So type-check in a separate checkout: launch it once with `claude --plugin-dir <checkout>` under its own `CLAUDE_CONFIG_DIR`, then run `tsc -p .` inside that checkout. Never launch this working tree with `--plugin-dir`. Without the folder, `tsc -p .` only reports errors; `noEmit` in `tsconfig.json` keeps it from writing `.js` files into the tree.
+- `claude plugin test plugins/craft` from the repo root - runs the module's kit tests (`plugins/craft/tests/progress-band.test.ts`) with no network or sign-in. It collects every `*.test.ts` under the folder it runs in, so run it where no dependency folder holds test files.
+- `tsc -p plugins/craft` - type-checks the module and its kit tests against the engine-written `plugins/craft/.claude-plugin/types/`. Only a session that loads the folder with `--plugin-dir` writes that folder (git ignores it); `claude plugin validate plugins/craft` and `claude plugin test plugins/craft` do not. So type-check in a separate checkout: launch it once with `claude --plugin-dir <checkout>/plugins/craft` under its own `CLAUDE_CONFIG_DIR`, then run `tsc -p plugins/craft` inside that checkout. Never launch this working tree with `--plugin-dir`. Without the folder, `tsc -p plugins/craft` only reports errors; `noEmit` in `plugins/craft/tsconfig.json` keeps it from writing `.js` files into the tree.
 
 CI covers the module through `tests/test-progress-band-wiring.sh`, which stays network-free and package-free.
 
@@ -130,7 +130,7 @@ has no Chrome.
 
 ## Documentation integrity
 
-Craft's reference docs (`docs/agent-catalog.md`, `docs/decision-tree.md`, `README.md`, `DESIGN.md`) must stay in sync with the source they describe - agent/command/skill counts, the catalog tables, the orchestration map. A deterministic check enforces this:
+Craft's reference docs (`plugins/craft/docs/agent-catalog.md`, `plugins/craft/docs/decision-tree.md`, `README.md`, `DESIGN.md`) must stay in sync with the source they describe - agent/command/skill counts, the catalog tables, the orchestration map. A deterministic check enforces this:
 
 ```
 bash scripts/check-doc-drift.sh   # exit 0 = clean, exit 1 = drift (prints exactly what to fix)
@@ -142,7 +142,7 @@ Maintainers can wire it as a local pre-push gate so a drifted `git push` is bloc
 
 CI runs this same script on every pull request to `main` (the `doc-drift` job), passing the PR's commit range via `--range` so the changelog gate - a `feat:` commit must ship a `CHANGELOG.md` change - is live there too, including for contributors who never wired the local pre-push gate.
 
-One more CI guard worth knowing before you touch the dashboard template: any edit to `scripts/dashboard/template/index.html` must also bump the `craft-template-version` stamp in its `<meta>` tag, or the `template-stamp` check fails the PR. The stamp is what tells existing users a new page is available - an unbumped edit would strand them on the old one.
+One more CI guard worth knowing before you touch the dashboard template: any edit to `plugins/craft/scripts/dashboard/template/index.html` must also bump the `craft-template-version` stamp in its `<meta>` tag, or the `template-stamp` check fails the PR. The stamp is what tells existing users a new page is available - an unbumped edit would strand them on the old one.
 
 This is contributor tooling for developing craft itself - it has no role in projects built *with* craft.
 
@@ -152,7 +152,7 @@ This is contributor tooling for developing craft itself - it has no role in proj
 - If the PR implements a planned story, link the story file in the description
 - Include a brief test plan in the description if the change isn't covered by automated tests
 - The PR title follows the same conventions as commit messages
-- Eight CI checks must be green to merge: `dashboard`, `hooks`, `lifecycle`, `flows`, `misc`, `doc-drift`, `template-stamp`, `annotate-browser` (the `browser` check reports but never blocks). See `docs/ci-branch-protection.md` for how they are enforced
+- Eight CI checks must be green to merge: `dashboard`, `hooks`, `lifecycle`, `flows`, `misc`, `doc-drift`, `template-stamp`, `annotate-browser` (the `browser` check reports but never blocks). See `plugins/craft/docs/ci-branch-protection.md` for how they are enforced
 
 ## Questions
 

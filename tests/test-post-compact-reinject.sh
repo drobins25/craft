@@ -9,7 +9,7 @@ source "$SCRIPT_DIR/test_helper.sh"
 
 HOOK="$SCRIPTS_DIR/post-compact-reinject.sh"
 FREEFORM_EXPECTED="$SCRIPT_DIR/fixtures/go-run-unchanged/reinject-freeform.expected"
-ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
+ROOT="$(cd "$SCRIPT_DIR/../plugins/craft" && pwd)"
 WORK=$(mktemp -d)
 trap 'rm -rf "$WORK"' EXIT
 

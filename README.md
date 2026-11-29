@@ -4,13 +4,13 @@
 
 **Stop Vibing. Start Crafting.**
 
-[![version](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2Fdrobins25%2Fcraft%2Fmain%2F.claude-plugin%2Fplugin.json&query=%24.version&label=version&color=blue)](CHANGELOG.md)
+[![version](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2Fdrobins25%2Fcraft%2Fmain%2Fplugins%2Fcraft%2F.claude-plugin%2Fplugin.json&query=%24.version&label=version&color=blue)](https://github.com/drobins25/craft/blob/main/CHANGELOG.md)
 ![license](https://img.shields.io/badge/license-MIT-green)
 ![status](https://img.shields.io/badge/status-actively%20developed-brightgreen)
 ![requires](https://img.shields.io/badge/requires-Claude%20Code%202.1%2B-orange)
 [![Listed on ClaudePluginHub](https://www.claudepluginhub.com/badge/drobins25-craft)](https://www.claudepluginhub.com/plugins/drobins25-craft?ref=badge)
 
-**[Install](#install)** · [Getting Started](#getting-started) · [Commands](#commands) · [How it works](#how-craft-work-flows) · [What's New](CHANGELOG.md)
+**[Install](#install)** · [Getting Started](#getting-started) · [Commands](#commands) · [How it works](#how-craft-work-flows) · [What's New](https://github.com/drobins25/craft/blob/main/CHANGELOG.md)
 
 ### Point at the page. Watch it change.
 
@@ -22,7 +22,7 @@ One comment sheet, built into three commands.
 
 </div>
 
-| [`/craft:annotate`](docs/annotate.md) | [`/craft:mockup`](#the-mockup-funnel) | [`/craft:dial`](#the-mockup-funnel) |
+| [`/craft:annotate`](https://github.com/drobins25/craft/blob/main/plugins/craft/docs/annotate.md) | [`/craft:mockup`](#the-mockup-funnel) | [`/craft:dial`](#the-mockup-funnel) |
 |---|---|---|
 | Turn on COMMENT MODE on the tab you have open. Each pin lands as a live change while you watch. | Every round of options arrives with the comment sheet aboard. Pin what you'd change, and the next round reloads in place. | Say you want to point, and the comment sheet joins the A, B, C, D panel. Each pin knows which letter was on screen. |
 
@@ -41,11 +41,29 @@ Then start Claude Code and run `/craft` - [full install notes](#install).
 
 ## A Write Gate, decision memory, and a taste engine for Claude Code
 
-| **Write Gate** | **Decision memory** |
-|---|---|
-| Write and Edit stay blocked on every project file until your own session opens a story, an adhoc fix or tweak, the approve skill, or a workflow. Each window holds its own gate, so another window's story never opens writes in yours. Shell isn't gated - a workflow gate, not a sandbox. | Name the rulings a story carries in `/craft:decisions`; the planner reads them first. Waiving a locked decision always asks. |
-| **Taste engine** | **QA that files its own bugs** |
-| `/craft:adhoc` tweaks stamp loved or routine; three loved and craft offers to spread the look. Accepted mockups can become tokens - tokens and locks guide every mockup after. | `/craft:analyze qa` drives a real browser - clicks, forms, console. Confirmed and likely findings file into `/craft:bugs`; repeats add sightings. |
+### <picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/drobins25/craft/assets/readme/icon-lock-dark.svg"><img src="https://raw.githubusercontent.com/drobins25/craft/assets/readme/icon-lock-light.svg" width="28" height="28" align="absmiddle" alt=""></picture> Nothing writes until you open the gate
+
+Write and Edit stay shut until your session opens a story, a fix or a tweak. Shell isn't gated - a workflow gate, not a sandbox.
+
+<picture><source media="(max-width: 600px)" srcset="https://raw.githubusercontent.com/drobins25/craft/assets/readme/gate-phone.svg"><img src="https://raw.githubusercontent.com/drobins25/craft/assets/readme/gate-wide.svg" width="100%" alt="Claude Code tries to edit package.json and craft answers: BLOCKED: No active story or workflow session."></picture>
+
+### <picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/drobins25/craft/assets/readme/icon-doc-dark.svg"><img src="https://raw.githubusercontent.com/drobins25/craft/assets/readme/icon-doc-light.svg" width="28" height="28" align="absmiddle" alt=""></picture> Your rulings outlive the chat
+
+Name them in `/craft:decisions` and list them on a story; its planner reads them first. Waiving a locked one always asks.
+
+<picture><source media="(max-width: 600px)" srcset="https://raw.githubusercontent.com/drobins25/craft/assets/readme/decisions-phone.svg"><img src="https://raw.githubusercontent.com/drobins25/craft/assets/readme/decisions-wide.svg" width="100%" alt="A craft decision card: Homepage hero is a WebGL field inspired by bioluminescent plankton. 50k GPU particles glow where the cursor moves; scroll lets them settle behind the headline. One lazy-loaded canvas; reduced motion gets a still frame."></picture>
+
+### <picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/drobins25/craft/assets/readme/icon-heart-dark.svg"><img src="https://raw.githubusercontent.com/drobins25/craft/assets/readme/icon-heart-light.svg" width="28" height="28" align="absmiddle" alt=""></picture> Your taste compounds
+
+`/craft:adhoc` tweaks stamp loved or routine. Three loved and craft offers to spread the look.
+
+<picture><source media="(max-width: 600px)" srcset="https://raw.githubusercontent.com/drobins25/craft/assets/readme/taste-phone.svg"><img src="https://raw.githubusercontent.com/drobins25/craft/assets/readme/taste-wide.svg" width="100%" alt="Craft says: That's 3 loved tweaks now - want a victory lap? I'll look for other surfaces that could use the same taste. Otherwise moving on."></picture>
+
+### <picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/drobins25/craft/assets/readme/icon-bug-dark.svg"><img src="https://raw.githubusercontent.com/drobins25/craft/assets/readme/icon-bug-light.svg" width="28" height="28" align="absmiddle" alt=""></picture> QA files its own bugs
+
+Run `/craft:analyze qa` and a live agent works through your running app like a QA expert trying to break it. Nothing to set up or script: it explores on its own. Whatever breaks or feels off lands in `/craft:bugs`, ready to fix with `/craft:adhoc`.
+
+<picture><source media="(max-width: 600px)" srcset="https://raw.githubusercontent.com/drobins25/craft/assets/readme/qa-phone.svg"><img src="https://raw.githubusercontent.com/drobins25/craft/assets/readme/qa-wide.svg" width="100%" alt="A craft bug record: The hero headline is hard to read where the particles glow brightest. Expected the headline to stay readable; where the particles cluster behind it, the white headline fades into the glow."></picture>
 
 Same Claude Code session. Less re-explaining what you already decided, more building on top of it.
 
@@ -155,7 +173,7 @@ Along the way:
 - **It leaves on your word.** A tweak through `/craft:adhoc`, a story the record pre-fills, a notebook todo, or nothing. A run cut short is offered back next time.
 - **Outside pages are untrusted.** On a page that isn't local, craft treats pins as page content, says so once, and asks before anything beyond a visual change.
 
-The step-by-step guide is [docs/annotate.md](docs/annotate.md).
+The step-by-step guide is [plugins/craft/docs/annotate.md](https://github.com/drobins25/craft/blob/main/plugins/craft/docs/annotate.md).
 
 <a id="the-notebook"></a>
 
@@ -297,6 +315,18 @@ To turn self-update off, use any one of these:
 
 With it off, run the command above to update by hand.
 
+**Test and debugging variables.** Craft's tests use these. All are unset by default and stay on your machine.
+
+- `CRAFT_ANNOTATE_BOUNDARY_DIR` - moves annotate's marker files
+- `CRAFT_ANNOTATE_GATE_LOG` - logs each annotate check, with the start of your prompt, to a file you name
+- `CRAFT_DEVTOOLS_FAULT` - makes the browser launcher fail on purpose
+- `CRAFT_DEVTOOLS_KEY` - names a session's browser marker file
+- `CRAFT_DEVTOOLS_PROFILE_DIR` - moves the browser profile
+- `CRAFT_DEVTOOLS_SERVER` - runs a test script as the browser server
+- `CRAFT_DEVTOOLS_STATE_DIR` - moves the browser launcher's marker files
+- `CRAFT_SELF_UPDATE_INTERVAL` - seconds between update checks
+- `CRAFT_SELF_UPDATE_SYNC` - runs self-update in the foreground
+
 ### One setting worth knowing about
 
 In `/craft:mockup`, craft brings the alchemist back after each of your reactions. Claude Code keeps a subagent's context cached for 5 minutes, so if you take longer than that to react, the alchemist's whole context is sent again. If you often sit with a mockup that long, you can stretch the cache to an hour in `~/.claude/settings.json` (Claude Code 2.1.242+):
@@ -327,7 +357,7 @@ It ends with a real first move, not a blank prompt: **mock up a screen**, **desc
 
 or ship one targeted fix through `/craft:adhoc`. You'll see the whole loop without restructuring anything.
 
-*Curious how `/craft` decides what to invoke? See the [decision tree](docs/decision-tree.md).*
+*Curious how `/craft` decides what to invoke? See the [decision tree](https://github.com/drobins25/craft/blob/main/plugins/craft/docs/decision-tree.md).*
 
 ### Capture an idea
 
@@ -356,6 +386,28 @@ A [**cycle**](#cycle) is a batch of related stories you ship together. Design it
 
 A coverage gate at story creation stops if any decision closed without landing in one of the three. Planning stays strategic: implementation detail waits for story-new and plan-chunks.
 
+### Work straight from Jira, Linear, or whatever your team uses
+
+```
+grab ticket ABC-123 from Linear
+```
+
+Point craft at a ticket in Jira, Linear, or whatever tool your team uses, and it plans from the whole thread, reading the ticket and every comment. Add a Go comment and craft takes the work from there, inside the limits the Go sets:
+
+```
+## Go - build (Sam, March 3, 2027)
+Scope: the settings page only
+Workflow prompts: answer them yourself.
+Questions and decisions: comments on this issue
+```
+
+- **The header sets how far craft goes:** `plan`, `build`, `build and open the PR`, or `hold`. Craft opens by naming whose Go it's following and when.
+- **`Scope` keeps it on target.** Craft works inside it.
+- **`Workflow prompts` decides who answers craft's routine questions:** craft itself (`answer them yourself`) or you (`bring them to me`). Real product decisions always come to a person.
+- **`Questions and decisions` turns the ticket into the conversation.** With `comments on this issue`, craft posts each product decision to the ticket as a comment and keeps building: if it can wait, craft goes with its proposed option and picks up your team's answer at the next story or the next time you hand it the ticket; if it can't, craft pauses for an answer. You can always answer right in your session too.
+- **Pushing stays yours.** Craft never pushes or opens a PR on its own, and anything shared or destructive still waits for your yes.
+- **No Go, no handoff.** Without one, craft plans from the ticket and asks you every prompt, like any other cycle.
+
 ### Implement
 
 ```
@@ -368,7 +420,7 @@ This runs the story end-to-end. Craft flows through four beats: a creative pass 
 
 You rarely type these. Craft routes plain English to the right one - this table is for when you want to be explicit.
 
-*How `/craft` chooses what to invoke is mapped in [docs/decision-tree.md](docs/decision-tree.md).*
+*How `/craft` chooses what to invoke is mapped in [plugins/craft/docs/decision-tree.md](https://github.com/drobins25/craft/blob/main/plugins/craft/docs/decision-tree.md).*
 
 | Command | Purpose |
 |---------|---------|
@@ -391,12 +443,12 @@ You rarely type these. Craft routes plain English to the right one - this table 
 | `/craft:cycle-complete` | Complete a cycle, trigger reflection |
 | `/craft:analyze` | Run QA, UX, Creative, Style, or Walkthrough analysis |
 | `/craft:review` | PR-style code review - branch, story, or project audit. `--maze` flag enables perpendicular review via maze-architect. Every run on your own work leaves a record, clean or not, and every finding gets a proposed door; reviewing someone else's PR leaves nothing in your project |
-| `/craft:reflect` | Improve the harness based on learnings |
+| `/craft:reflect` | Turn what craft learned into your project's own Claude setup. After you approve, it writes conventions to `.claude/CLAUDE.md`, rules, skills and commands under `.claude/`, and automation hooks to `.claude/settings.local.json` |
 | `/craft:update-docs` | Re-scan project, update documentation |
 | `/craft:docs` | Generate or update docs using the crystallized doc-writer agent (two-pass: brief then generate) |
 | `/craft:become` | Crystallize a tool, role, or person into a portable 9-section agent with beliefs and scar tissue |
 | `/craft:ask` | Consult a workshop agent - routes your question to the best available mind |
-| `/craft:workflow` | Workflow router - dashboard, status, and dispatch to workflow-run or workflow-design. Full format reference: [docs/workflow-reference.md](docs/workflow-reference.md). |
+| `/craft:workflow` | Workflow router - dashboard, status, and dispatch to workflow-run or workflow-design. Full format reference: [plugins/craft/docs/workflow-reference.md](https://github.com/drobins25/craft/blob/main/plugins/craft/docs/workflow-reference.md). |
 | `/craft:workflow-run` | Run a workflow session - start, continue, next, run-all, batch-create, mark ready |
 | `/craft:workflow-design` | Author workflow definitions - create new, edit existing, archive unused |
 | `/craft:research` | Ad-hoc research - discover, elaborate, synthesize with ranked branches |
@@ -404,9 +456,9 @@ You rarely type these. Craft routes plain English to the right one - this table 
 | `/craft:adhoc` | Adhoc fix or tweak without story ceremony. Bugs record to `.craft/fixes/`, tweaks to `.craft/tweaks/`. See [Adhoc](#adhoc). |
 | `/craft:mockup` | Live HTML mockup funnel - 3 options, converge by reacting, graduate to tweak/story/todo |
 | `/craft:dial` | Live value calibration in the running app - 2-4 lettered candidates injected on the real page, chosen by eye, nothing written to source |
-| `/craft:annotate` | Point at anything on a live tab - each pin you send lands as a live change on the page, the run is kept as a record, and it leaves as a tweak, story or todo. See [Annotate](docs/annotate.md). |
+| `/craft:annotate` | Point at anything on a live tab - each pin you send lands as a live change on the page, the run is kept as a record, and it leaves as a tweak, story or todo. See [Annotate](https://github.com/drobins25/craft/blob/main/plugins/craft/docs/annotate.md). |
 | `/craft:project` | Switch projects or cross-project dashboard |
-| `/craft:init` | One-time project setup |
+| `/craft:init` | One-time project setup. Starts a git repository if the folder has no `.git` of its own, since craft commits each finished story |
 
 ## Notebook
 
@@ -491,7 +543,7 @@ When a story ships, every decision it carries turns `✓` on the Shelf. The Shel
 > "Start a homescreen story with the blue hero decision on it."
 > *The story is born knowing the hero is blue. When it ships, the decision turns ✓.*
 
-*What shipped in 2.7.0: [CHANGELOG](CHANGELOG.md#270---2026-10-03).*
+*What shipped in 2.7.0: [CHANGELOG](https://github.com/drobins25/craft/blob/main/CHANGELOG.md#270---2026-10-03).*
 
 ## Bugs
 
@@ -520,7 +572,7 @@ They live in `.craft/bugs/`, named `<date>-<slug>.md`, with `closed/` for the do
 > A week later, `/craft:bugs` - *the pile, newest first, the blocker marked.*
 > "The checkout one is fixed." *Craft names it, you say yes, it moves to `closed/`.*
 
-*What shipped in 2.8.0: [CHANGELOG](CHANGELOG.md#280---2026-10-04).*
+*What shipped in 2.8.0: [CHANGELOG](https://github.com/drobins25/craft/blob/main/CHANGELOG.md#280---2026-10-04).*
 
 ### QA that opens a browser and files the bugs
 
@@ -557,7 +609,7 @@ Craft sorts every request into one of two flavors and runs the matching path:
 - **Only your reaction closes a tweak.** Each attempt ends with "How does it look?" Your answer is recorded word for word. "Not quite" is the brief for the next attempt. Passing tests never close one.
 - **Everything leaves a record.** Fixes in `.craft/fixes/`, with the workflow lesson if you say there was one, read by `/craft:reflect`'s rule pass. Tweaks in `.craft/tweaks/`, counted toward the taste pass that spreads a loved look to other surfaces.
 - **It closes todos, never silently.** If the change does what an open notebook todo asked, craft names the todo and asks before closing it.
-- **It stays small.** Around five files, craft stops and asks whether to make it a story. Each validated fix and each tweak attempt is committed with only the files it touched, prefixed `fix:` or `tweak:`.
+- **It stays small.** Around five files, craft stops and asks whether to make it a story. Each validated fix and each tweak attempt is committed with only the files it touched, prefixed `fix:` or `tweak:`. Like a story's commit, only these skip git hooks (`--no-verify`).
 
 Not for new features or for choosing between creative directions; adding something that wasn't there is a story. Mid-story, craft warns first. [`/craft:bugs`](#bugs) records something broken to fix later.
 
@@ -587,7 +639,7 @@ Not for new features or for choosing between creative directions; adding somethi
 
 ## Agents
 
-28 agents across six categories. See `docs/agent-catalog.md` for full descriptions, model assignments, and when to use each.
+28 agents across six categories. See `plugins/craft/docs/agent-catalog.md` for full descriptions, model assignments, and when to use each.
 
 **Core Workflow** - run inside the implementation pipeline
 
@@ -647,6 +699,19 @@ Not for new features or for choosing between creative directions; adding somethi
 |-------|------|
 | `guide` | Read-only help agent - explains how craft works and diagnoses your `.craft/` setup; the craft analog of Claude Code's docs agent. Auto-triggers, or reach it via `/craft:guide` |
 
+## Living Map
+
+Craft's agents start already knowing your code. The Living Map is a structural map of your codebase that agents and `/craft:status` read, so they don't re-read the same files every run. You never set it up.
+
+- **Faster starts, fewer tokens.** A real parser pulls out files, symbols and signatures, so agents spend their tokens on your work, not on rediscovering your code.
+- **Built on demand.** It maps a folder the first time an agent needs it. Huge repos are never indexed up front.
+- **Always fresh.** Edit a file or switch branches and the next read picks up the change.
+- **Says less before it guesses.** If the parser isn't sure about a name, that file is mapped as a plain file instead. `/craft:status` shows how many files are mapped that way.
+- **Local only.** It runs on your machine with no network calls, using `rg` to list files and git to read your current commit, and keeps the map in `.craft/map/`.
+- **Off with one line.** Set `map: enabled: false` in `.craft/settings.yaml` and agents read your code directly.
+
+The parsers ship inside craft as WebAssembly: web-tree-sitter 0.24.7 and the grammars from tree-sitter-wasms 0.1.13 (C#, Java, JavaScript, Python, TypeScript, TSX), bundled into a prebuilt `runner.js`. More in [the map reference](https://github.com/drobins25/craft/blob/main/plugins/craft/commands/references/map.md).
+
 ## How craft work flows
 
 > A kitchen has prep, line, and pass - three stations, same kitchen, different work as the dish comes together.
@@ -679,7 +744,7 @@ flowchart LR
   C -->|backlog only / nothing| N["Create story or cycle"]
 ```
 
-For the complete routing map across every command - fast paths, state recovery, request gates, the works - see [docs/decision-tree.md](docs/decision-tree.md).
+For the complete routing map across every command - fast paths, state recovery, request gates, the works - see [plugins/craft/docs/decision-tree.md](https://github.com/drobins25/craft/blob/main/plugins/craft/docs/decision-tree.md).
 
 State is the input. There are no flags, no subcommand picker. Whatever is true on disk determines the route.
 
@@ -734,11 +799,11 @@ After initialization, your project will have:
 Craft uses 8 hook events to manage state, enforce permissions, and track progress:
 
 - **SessionStart** - Load context, set status line
-- **PreToolUse** - Gate writes by the session's own write gate (`.craft/.gate/<session id>`; `.craft/`, `.claude/` and `dev_mode` pass), check vocabulary on writes, run the push gate on Bash, and hold tool calls outside a short allowlist while an annotate session is on a page outside the project
+- **PreToolUse** - Gate writes by the session's own write gate (`.craft/.gate/<session id>`; `.craft/`, `.claude/` and `dev_mode` pass), keep craft's planning references, like "Chunk 3" or `cycle.yaml`, out of your code comments wherever craft is installed (in a craft project, say "turn off the citation guard" to turn it off), run the push gate on Bash, and hold tool calls outside a short allowlist while an annotate session is on a page outside the project
 - **PostToolUse** - Track file changes, update progress
-- **PostToolUseFailure** - Log and recover from failures
+- **PostToolUseFailure** - While a story is being built, log each tool failure, with its full error text, to the cycle's `.craft/` folder, so `/craft:reflect` can turn repeated mistakes into project rules. The log stays on your machine.
 - **PreCompact** - Export progress before context compaction
-- **UserPromptSubmit** - Inject active cycle/story context, and lift the annotate outside-page hold for one turn when you type a message
+- **UserPromptSubmit** - Give Claude craft's context on each prompt: your active cycle and story in a craft project, or, in a folder you haven't set up, a short note on what craft can already do there (mockups, dials, the notebook, the guide, research), and lift the annotate outside-page hold for one turn when you type a message
 - **Stop** - Guard against unclean stops
 - **SessionEnd** - Remove the ending session's write gate
 
@@ -754,7 +819,7 @@ Run by the `chunk-validator` agent after every chunk:
 2. **Lint** - the project's lint script must pass.
 3. **No Any Types** - no `any` annotations in production source (test files exempted).
 4. **Build** - story-final only. The project's build script must succeed.
-5. **Tests + Coverage** - story-final only. Affected tests must pass.
+5. **Tests + Coverage** - story-final only. Affected tests must pass. In a Vitest project craft runs `npx vitest run`; if Vitest isn't installed yet, npx downloads it from npm first.
 6. **Design Tokens** - hardcoded values in UI code that should reference `tokens.yaml` get flagged.
 7. **Visual Binding Assignment** - when a chunk's contract names the token a visual element must use, the element must carry that token, not merely some valid one. Best-effort: a mismatch warns.
 8. **Citation Scan** - story-final only. Code comments citing craft planning artifacts ("Chunk 3", "Story 4", tokens.yaml key paths) get flagged - comments should say why, not which planning step wrote them.
@@ -772,7 +837,7 @@ The built-ins auto-detect npm-shaped projects. For everything else, .NET, Go, Py
 - **Only verified commands run.** The result lands in `quality.yaml` with a `verified:` date. A command without the stamp is inert. Write and verify one by hand and it's honored the same way.
 - **Rot is a warning, not a failure.** If a verified command stops starting, the report warns and offers to re-verify. A gate that can't start never fails your chunk and never goes silent.
 
-Two things worth knowing: `quality.yaml` commands run in your shell, so treat a cloned `.craft/` the way you treat package.json scripts. And declined signals live in `.craft/.gate-signals`, per machine, so on projects that gitignore `.craft/` each teammate is asked once.
+Two things worth knowing: `quality.yaml` commands run in your shell, and craft's hooks load `.craft/.global-state` and each cycle's `.state` as shell scripts, so treat a cloned `.craft/` the way you treat package.json scripts. And declined signals live in `.craft/.gate-signals`, per machine, so on projects that gitignore `.craft/` each teammate is asked once.
 
 ### Reviewer-enforced polish
 
@@ -780,7 +845,7 @@ These can't be unit-tested - they need an agent reading the UI like a person. Th
 
 - **`ux-analyzer`** - loading states (skeletons, not spinners), error handling and recovery, empty states, keyboard navigation, and WCAG 2.1 AA accessibility. Evaluates against Nielsen's heuristics.
 - **`style-analyzer`** - design token compliance (colors, spacing, type scale), responsive consistency, and animation styling. Catches drift from `tokens.yaml` and `locked.md`.
-- **`walkthrough-analyzer`** - first-time-user simulation: clicks every element, checks console and network for errors, presses each keyboard binding, captures mobile/tablet/desktop screenshots, and verifies the live experience matches the design intent.
+- **`walkthrough-analyzer`** - first-time-user simulation: clicks every element, checks console and network for errors, presses each keyboard binding, captures mobile/tablet/desktop screenshots, and verifies the live experience matches the design intent. It restarts your dev server first, stopping whatever is running on that port.
 
 The chunk-validator confirms code health. The analyzers confirm the experience. Both run; neither replaces the other.
 
@@ -812,7 +877,7 @@ Craft uses `chrome-devtools` MCP for the Analysis Phase, and for `/craft:mockup`
 - Console log capture
 - Performance tracing
 
-The browser server is launched through a small craft launcher. One saved browser profile is shared across sessions, so your logins persist. When another session already has that profile open, a session gets its own fresh window and may need to sign in there. Usage statistics and CrUX lookups are off, and the server version is pinned and bumped deliberately.
+The browser server is launched through a small craft launcher. One saved browser profile is shared across sessions, so your logins persist. When another session already has that profile open, a session gets its own fresh window and may need to sign in there. Usage statistics and CrUX lookups are off, and the server version is pinned and bumped deliberately. The launcher fetches it from npm with `npx`.
 
 The `browser` skill (`/craft:browser`) uses `playwright-cli` as an alternative to Chrome DevTools MCP. Playwright saves accessibility snapshots to disk as YAML files (~27k tokens per task) rather than streaming them into context (~114k tokens per task) - approximately 4x cheaper in token cost. It also supports persistent named sessions steerable via SendMessage. Both tools coexist; playwright-cli is purely additive.
 
@@ -833,7 +898,7 @@ A batch of related stories shipped together. Has its own state, learnings, and c
 A focused unit of work that owns one outcome. Has a spark, design decisions, an implementation plan, and a completion state.
 
 ### chunk
-An implementable unit inside a story with a rollback boundary. Each chunk is checkpointed before it starts; failures roll back to that checkpoint. The git commit happens once, at story completion.
+An implementable unit inside a story with a rollback boundary. Each chunk is checkpointed before it starts; failures roll back to that checkpoint. The git commit happens once, at story completion. Only that commit skips git hooks (`--no-verify`), so a hook can't block or change it mid-flow. Your own commits, and your hooks, work as normal.
 
 ### spark
 The creative seed of a story before it's been researched or planned. Captured first; everything else expands outward from it.
@@ -862,7 +927,7 @@ Prefer to stay in Manual mode? Run `/fewer-permission-prompts` - it builds an al
 
 ## Contributing
 
-See [CONTRIBUTING.md](CONTRIBUTING.md) for the contribution workflow.
+See [CONTRIBUTING.md](https://github.com/drobins25/craft/blob/main/CONTRIBUTING.md) for the contribution workflow.
 
 ## License
 

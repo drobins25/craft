@@ -179,14 +179,14 @@ done
 assert_eq "one command carries allowed-tools" " craft-bugs.md" "$CARRIERS"
 
 begin_test "README, DESIGN, and the decision tree name /craft:bugs"
-assert_file_contains "README command table" '| `/craft:bugs` |' "$REPO/README.md"
+assert_file_contains "README command table" '| `/craft:bugs` |' "$REPO_ROOT/README.md"
 assert_file_contains "decision tree commands reference" '| `/craft:bugs` |' "$REPO/docs/decision-tree.md"
-assert_file_contains "DESIGN commands tree" 'craft-bugs.md' "$REPO/DESIGN.md"
+assert_file_contains "DESIGN commands tree" 'craft-bugs.md' "$REPO_ROOT/DESIGN.md"
 LIVE_CMDS="$(ls -1 "$REPO"/commands/craft*.md 2>/dev/null | wc -l | tr -d ' ')"
-assert_file_contains "DESIGN says $LIVE_CMDS commands (the live count)" "$LIVE_CMDS commands" "$REPO/DESIGN.md"
+assert_file_contains "DESIGN says $LIVE_CMDS commands (the live count)" "$LIVE_CMDS commands" "$REPO_ROOT/DESIGN.md"
 
 begin_test "the doc drift check passes"
-(cd "$REPO" && bash scripts/check-doc-drift.sh >/dev/null 2>&1) && RC=0 || RC=$?
+(cd "$REPO_ROOT" && bash scripts/check-doc-drift.sh >/dev/null 2>&1) && RC=0 || RC=$?
 assert_eq "check-doc-drift.sh exits 0" "0" "$RC"
 
 begin_test "adhoc description points deferred defects at /craft:bugs"

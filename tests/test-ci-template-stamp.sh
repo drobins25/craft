@@ -7,7 +7,7 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 CHECKER="$ROOT/scripts/ci/check-template-stamp.sh"
-WATCHED="scripts/dashboard/template/index.html"
+WATCHED="plugins/craft/scripts/dashboard/template/index.html"
 
 PASS_COUNT=0; FAIL_COUNT=0; TOTAL=0
 pass() { PASS_COUNT=$((PASS_COUNT+1)); TOTAL=$((TOTAL+1)); echo "  PASS: $1"; }
@@ -30,7 +30,7 @@ tgit() {
 new_repo() {
   local dir="$1" stamp="$2"
   rm -rf "$dir"
-  mkdir -p "$dir/scripts/dashboard/template"
+  mkdir -p "$dir/plugins/craft/scripts/dashboard/template"
   git -C "$dir" init -q
   write_template "$dir" "$stamp" "original body"
   echo "unrelated" > "$dir/README.md"
@@ -116,7 +116,7 @@ rm -rf "$R"; mkdir -p "$R"
 git -C "$R" init -q
 echo "start" > "$R/README.md"
 tgit "$R" add -A; tgit "$R" commit -qm "no template yet"
-mkdir -p "$R/scripts/dashboard/template"
+mkdir -p "$R/plugins/craft/scripts/dashboard/template"
 write_template "$R" "1" "first version"
 tgit "$R" add -A; tgit "$R" commit -qm "add template"
 run_checker "$R"

@@ -40,6 +40,7 @@ done
 
 ROOT="$(git rev-parse --show-toplevel 2>/dev/null || pwd)"
 cd "$ROOT" || { echo "check-doc-drift: cannot resolve repo root" >&2; exit 1; }
+PLUGIN_DIR="$ROOT/plugins/craft"
 
 # A bad --range must exit loudly rather than skipping check 9 - a silent
 # skip is the exact failure the flag exists to remove.
@@ -60,6 +61,8 @@ if [ -n "$RANGE" ]; then
     exit 2
   fi
 fi
+
+cd "$PLUGIN_DIR" || { echo "check-doc-drift: cannot resolve plugin root" >&2; exit 1; }
 
 BT='`'   # backtick literal, so the shell never tries to expand `...`
 
@@ -115,7 +118,7 @@ done
 
 # 3. Agent parity x3: every agent appears in all three lists.
 agents_dt="$(section '## Agents Reference' docs/decision-tree.md)"
-agents_rm="$(section '## Agents' README.md)"
+agents_rm="$(section '## Agents' "$ROOT/README.md")"
 catalog="$(cat docs/agent-catalog.md)"
 for f in agents/*.md; do
   [ -e "$f" ] || continue
@@ -133,7 +136,7 @@ check_count() { # $1=word $2=live
   local n
   while read -r n; do
     [ -n "$n" ] && [ "$n" != "$2" ] && add "[count] a doc says \"$n $1\" but the live count is $2"
-  done < <(grep -rhoE "[0-9]+ $1\b" README.md DESIGN.md docs/agent-catalog.md 2>/dev/null | grep -oE '^[0-9]+')
+  done < <(grep -rhoE "[0-9]+ $1\b" "$ROOT/README.md" "$ROOT/DESIGN.md" docs/agent-catalog.md 2>/dev/null | grep -oE '^[0-9]+')
 }
 check_count agents   "$n_agents"
 check_count skills   "$n_skills"
@@ -162,7 +165,7 @@ done
 #    not appear in the public docs (the live loop invokes the chunk-validator
 #    agent via Task; the skill is manual-only).
 sentinel="$(grep -rln 'validate-chunk via Skill\|Invoke validate-chunk skill' \
-  reference/ docs/ README.md DESIGN.md 2>/dev/null)"
+  reference/ docs/ "$ROOT/README.md" "$ROOT/DESIGN.md" 2>/dev/null)"
 [ -n "$sentinel" ] && add "[sentinel] retired 'validate-chunk via Skill' wording found in: $(echo $sentinel | tr '\n' ' ')"
 
 # 7. Reference-path existence: every references/<path>.md named in a decision
@@ -182,7 +185,7 @@ done < <(grep -oE '(commands/)?references/[A-Za-z0-9_./-]+\.md' docs/decision-tr
 #    is a format regression, not an older style.
 plugin_version="$(grep -oE '"version": *"[^"]+"' .claude-plugin/plugin.json 2>/dev/null \
   | sed -E 's/.*"([^"]+)"$/\1/')"
-top_entry="$(grep -m1 -E '^## ' CHANGELOG.md 2>/dev/null | sed -E 's/^## +//')"
+top_entry="$(grep -m1 -E '^## ' "$ROOT/CHANGELOG.md" 2>/dev/null | sed -E 's/^## +//')"
 top_version="$(printf '%s' "$top_entry" | sed -E 's/ - [0-9]{4}-[0-9]{2}-[0-9]{2}$//')"
 if [ -z "$plugin_version" ]; then
   add "[changelog] cannot read a version from .claude-plugin/plugin.json"
@@ -196,7 +199,7 @@ fi
 while read -r h; do
   [ -z "$h" ] && continue
   add "[changelog] heading '## $h' is missing its date - format is '## <version> - <YYYY-MM-DD>'"
-done < <(grep -E '^## ' CHANGELOG.md 2>/dev/null | sed -E 's/^## +//' \
+done < <(grep -E '^## ' "$ROOT/CHANGELOG.md" 2>/dev/null | sed -E 's/^## +//' \
   | grep -vE '^[0-9]+\.[0-9]+\.[0-9]+ - [0-9]{4}-[0-9]{2}-[0-9]{2}$')
 
 # 9. Feature release notes: an unpushed feat: commit must be accompanied by a
@@ -235,6 +238,17 @@ if [ -f "$ROOT/tests/check-vocabulary-prose-drift.sh" ]; then
     for f in "${VOCAB_PROSE_FINDINGS[@]}"; do add "$f"; done
   fi
 fi
+
+# 11. Plugin-folder README and LICENSE: a git-subdir install ships only
+#     plugins/craft/ and drops symbolic links, so both must be regular files
+#     identical to the root copies people edit.
+for f in README.md LICENSE; do
+  if [ -L "$PLUGIN_DIR/$f" ]; then
+    add "[plugin-docs] plugins/craft/$f is a symbolic link, which a git-subdir install drops - run: bash scripts/sync-plugin-docs.sh"
+  elif ! cmp -s "$ROOT/$f" "$PLUGIN_DIR/$f"; then
+    add "[plugin-docs] plugins/craft/$f is missing or differs from the root $f - run: bash scripts/sync-plugin-docs.sh"
+  fi
+done
 
 # =========================================================================
 # Tier C - DEFERRED (not v1). Intentionally not enforced yet:

@@ -6,10 +6,10 @@
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-REPO="$SCRIPT_DIR/.."
+REPO="$SCRIPT_DIR/../plugins/craft"
 STAGE="$REPO/hooks/scripts/planning-stage.sh"
 UPDATE="$REPO/hooks/scripts/update-story-status.sh"
-STDOUT_FIXTURE="$SCRIPT_DIR/fixtures/planning-stage-stdout.ts"
+STDOUT_FIXTURE="$REPO/tests/fixtures/planning-stage-stdout.ts"
 
 PASS_COUNT=0; FAIL_COUNT=0
 pass() { PASS_COUNT=$((PASS_COUNT+1)); echo "  PASS: $1"; }

@@ -10,8 +10,8 @@ source "$SCRIPT_DIR/test_helper.sh"
 echo "=== test-dashboard.sh ==="
 echo ""
 
-SUITE_DIR="$PLUGIN_ROOT/scripts/dashboard/__tests__"
-TOP_DIR="$PLUGIN_ROOT/scripts/dashboard"
+SUITE_DIR="$REPO_ROOT/tests/plugin/dashboard/__tests__"
+TOP_DIR="$REPO_ROOT/tests/plugin/dashboard"
 
 set +e
 OUTPUT=$(python3 -m unittest discover -s "$SUITE_DIR" -t "$TOP_DIR" 2>&1)

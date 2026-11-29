@@ -25,9 +25,9 @@ echo "  Craft Plugin Test Suite"
 echo "========================================"
 echo ""
 
-# Find all test files (tests/ plus the hook-script tests beside the code they cover)
+# Find all test files (tests/test-*.sh plus the hook-script tests in tests/plugin/hooks/)
 FILES=()
-for test_file in "$TESTS_DIR"/test-*.sh "$TESTS_DIR/../hooks/scripts/__tests__"/*.test.sh; do
+for test_file in "$TESTS_DIR"/test-*.sh "$TESTS_DIR/plugin/hooks"/*.test.sh; do
   [ -f "$test_file" ] && FILES+=("$test_file")
 done
 

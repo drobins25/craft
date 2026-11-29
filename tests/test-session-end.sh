@@ -169,7 +169,7 @@ assert_eq "8 events" "8" "$(jq '.hooks | length' "$HOOKS_JSON")"
 assert_eq "one SessionEnd group" "1" "$(jq '.hooks.SessionEnd | length' "$HOOKS_JSON")"
 assert_eq "one SessionEnd hook" "1" "$(jq '[.hooks.SessionEnd[].hooks[]] | length' "$HOOKS_JSON")"
 assert_eq "it runs session-end.sh with timeout 2" "1" \
-  "$(jq '[.hooks.SessionEnd[].hooks[] | select(.command == "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/session-end.sh" and .timeout == 2)] | length' "$HOOKS_JSON")"
+  "$(jq '[.hooks.SessionEnd[].hooks[] | select(.command == "\"${CLAUDE_PLUGIN_ROOT}/hooks/scripts/session-end.sh\"" and .timeout == 2)] | length' "$HOOKS_JSON")"
 assert_eq "no matcher" "0" "$(jq '[.hooks.SessionEnd[] | select(has("matcher"))] | length' "$HOOKS_JSON")"
 echo ""
 
