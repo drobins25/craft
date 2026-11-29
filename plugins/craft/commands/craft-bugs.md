@@ -14,12 +14,12 @@ when_to_use: |
 
   Not for: fixing it now (/craft:adhoc), ideas and todos (/craft:notebook).
 argument-hint: "[what's broken] or empty to see the open pile"
-allowed-tools: Bash(bash ${CLAUDE_PLUGIN_ROOT}/hooks/scripts/bugs-list.sh *)
+allowed-tools: Bash(bash "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/bugs-list.sh" *)
 ---
 
 # Bugs
 
-!`bash ${CLAUDE_PLUGIN_ROOT}/hooks/scripts/bugs-list.sh --summary`
+!`bash "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/bugs-list.sh" --summary`
 
 The block above is the live open pile, filled in before this prompt reached you: a count header, then one line per open bug, newest first. A trailing marker means that bug blocks someone's next step. Do not run anything to produce it.
 

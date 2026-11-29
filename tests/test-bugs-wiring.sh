@@ -59,7 +59,7 @@ else
 fi
 
 begin_test "exactly one column-0 injected line, the locked command, no other bang-backtick"
-INJECT='!`bash ${CLAUDE_PLUGIN_ROOT}/hooks/scripts/bugs-list.sh --summary`'
+INJECT='!`bash "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/bugs-list.sh" --summary`'
 assert_eq "one line equals the locked injected command" "1" \
   "$(grep -cxF -- "$INJECT" "$CMD")"
 assert_eq "no other bang-backtick sequence anywhere in the file" "1" \
@@ -74,7 +74,7 @@ ALLOWED_LINES="$(printf '%s\n' "$FRONTMATTER" | grep -c '^allowed-tools:')"
 assert_eq "one allowed-tools key" "1" "$ALLOWED_LINES"
 RULE="$(printf '%s\n' "$FRONTMATTER" | grep '^allowed-tools:' | sed 's/^allowed-tools: *//')"
 assert_eq "the rule is the locked literal" \
-  'Bash(bash ${CLAUDE_PLUGIN_ROOT}/hooks/scripts/bugs-list.sh *)' "$RULE"
+  'Bash(bash "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/bugs-list.sh" *)' "$RULE"
 RULE_BODY="${RULE#Bash(}"; RULE_BODY="${RULE_BODY%)}"; PREFIX="${RULE_BODY% \*}"
 INJECT_CMD="${INJECT#!\`}"; INJECT_CMD="${INJECT_CMD%\`}"
 case "$INJECT_CMD" in
