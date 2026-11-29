@@ -428,7 +428,7 @@ You rarely type these. Craft routes plain English to the right one - this table 
 | `/craft:dial` | Live value calibration in the running app - 2-4 lettered candidates injected on the real page, chosen by eye, nothing written to source |
 | `/craft:annotate` | Point at anything on a live tab - each pin you send lands as a live change on the page, the run is kept as a record, and it leaves as a tweak, story or todo. See [Annotate](plugins/craft/docs/annotate.md). |
 | `/craft:project` | Switch projects or cross-project dashboard |
-| `/craft:init` | One-time project setup |
+| `/craft:init` | One-time project setup. Starts a git repository if the folder has no `.git` of its own, since craft commits each finished story |
 
 ## Notebook
 
