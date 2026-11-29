@@ -45,6 +45,9 @@ const frameTicker: Ticker = { timer: null, lastTickAt: 0, generation: 0 }
 let live = false
 let waiting = 0
 const validators = new Set<string>()
+// Subagents whose first turn started before the engine listed them: their type
+// is unknown, so the refresh tick looks them up again.
+const unlisted = new Set<string>()
 let lastFacts: DiskFacts | null = null
 // Set by a press on the chooser's start and cleared when the band next redraws,
 // the main turn the start began ends, or a new session starts, so a double press
@@ -177,16 +180,26 @@ async function dropEndedValidators($: EngineInterface): Promise<void> {
 }
 
 // A subagent's first turn names it: when the engine lists it as a validator,
-// the band holds on `validating` until its turn ends.
+// the band holds on `validating` until its turn ends. An id the engine does not
+// list yet is kept in `unlisted` and looked up again on the refresh tick.
 async function adoptValidator($: EngineInterface, id: string): Promise<void> {
   try {
     const mine = (await $.agent.list()).find(a => a.id === id)
-    if (!mine || !VALIDATORS.test(mine.type)) return
+    if (!mine) {
+      unlisted.add(id)
+      return
+    }
+    unlisted.delete(id)
+    if (!VALIDATORS.test(mine.type)) return
     validators.add(id)
     await publish($)
   } catch {
     // No agent list here: the band stays as it was.
   }
+}
+
+async function adoptUnlisted($: EngineInterface): Promise<void> {
+  for (const id of [...unlisted]) await adoptValidator($, id)
 }
 
 // The ready row's control: turns the band into the story chooser, listing the
@@ -287,6 +300,7 @@ async function rememberOwn($: EngineInterface, stdout: string): Promise<void> {
 
 function refreshTick($: EngineInterface): () => Promise<void> {
   return async () => {
+    await adoptUnlisted($)
     await dropEndedValidators($)
     await requestRefresh($)
   }
@@ -326,6 +340,7 @@ export const register: Register = on => {
     })
     waiting = 0
     validators.clear()
+    unlisted.clear()
     lastFacts = null
     starting = false
     pressLocked = false
@@ -369,6 +384,7 @@ export const register: Register = on => {
       return next(e)
     }
     validators.delete(e.agentId)
+    unlisted.delete(e.agentId)
     await publish($)
     return next(e)
   })

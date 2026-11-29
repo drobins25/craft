@@ -2,7 +2,7 @@
 name: validate-chunk
 description: "Enforcement layer for chunk and story validation. Invokes the chunk-validator agent (haiku), enforces the verdict, routes failures to refine-chunk or test-fix, captures CLI learnings. The orchestrator invokes this skill — never the agent directly."
 version: 4.0.0
-allowed-tools: ["Read", "Bash", "Glob", "Grep", "Task", "Skill"]
+allowed-tools: ["Read", "Glob", "Grep", "Task", "Skill"]
 ---
 
 # Validate Chunk Skill

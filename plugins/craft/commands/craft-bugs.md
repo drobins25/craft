@@ -19,9 +19,7 @@ allowed-tools: Bash(bash "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/bugs-list.sh" *)
 
 # Bugs
 
-!`bash "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/bugs-list.sh" --summary`
-
-The block above is the live open pile, filled in before this prompt reached you: a count header, then one line per open bug, newest first. A trailing marker means that bug blocks someone's next step. Do not run anything to produce it.
+First, read the live open pile by running `bash "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/bugs-list.sh" --summary`. It prints a count header, then one line per open bug, newest first. A trailing marker means that bug blocks someone's next step.
 
 ## Project Root
 
@@ -35,7 +33,7 @@ Read `${CLAUDE_PLUGIN_ROOT}/commands/references/bugs-record.md` and follow it in
 
 | What arrived | Action |
 |--------------|--------|
-| Bare `/craft:bugs` with no text and no defect in the session | Present the pile above and stop. No question, no filing. |
+| Bare `/craft:bugs` with no text and no defect in the session | Present the pile and stop. No question, no filing. |
 | A defect, in `$ARGUMENTS` or in the session | Follow the reference's filing rules. |
 | An open bug said to be fixed, won't be fixed, or should close | Follow the reference's closing rules. |
 

@@ -2,7 +2,7 @@
 name: test-fix
 description: This skill should be used when validate-chunk reports test failures specifically, when the user says "tests are failing", "figure out what's wrong with the tests", "fix the failing tests", or when test assertions don't match expected output after chunk implementation. Triages whether the test or the implementation is wrong and fixes the correct one.
 version: 1.2.0
-allowed-tools: ["Read", "Edit", "Bash", "Glob", "Grep"]
+allowed-tools: ["Read", "Edit", "Glob", "Grep"]
 ---
 
 # Test Fix Skill

@@ -156,6 +156,8 @@ type World = {
   latch: Latch
   // The subagent ids the engine lists as running.
   running: string[]
+  // The agent type the engine lists for each id.
+  types: Map<string, string>
   // What the planning-stage script's Bash call answers, and the commands it ran.
   bash: { stdout: string; commands: string[] }
 }
@@ -201,7 +203,7 @@ async function open(
   options.beforeStart?.()
   const surface = options.surface === undefined ? 'terminal' : options.surface
   await $.session.start({ cwd: options.sessionRoot ?? ROOT, surface, isInteractive: surface !== null })
-  return { clock, calls, writes, ids, cards, latch, running, bash }
+  return { clock, calls, writes, ids, cards, latch, running, types, bash }
 }
 
 type Drawn = { text: string; color: unknown; bold: unknown }[]
@@ -823,6 +825,21 @@ test('the claims auditor reads validating', async ($, on) => {
   world.ids.push('c1')
 
   await spawn($, 'craft:claims-auditor')
+
+  expect((await draw($))[STATE]?.text).toBe('validating')
+})
+
+test('a validator the engine lists only after its first turn starts is adopted on the next period', async ($, on) => {
+  const files: Files = new Map()
+  buildingWorld(files)
+  const world = await open($, on, files)
+
+  await startTurn($, 'v1')
+  expect((await draw($))[STATE]?.text).toBe('building')
+
+  world.types.set('v1', 'craft:chunk-validator')
+  world.running.push('v1')
+  await world.clock.advance(3000)
 
   expect((await draw($))[STATE]?.text).toBe('validating')
 })
