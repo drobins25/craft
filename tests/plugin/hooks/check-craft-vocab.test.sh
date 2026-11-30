@@ -625,6 +625,27 @@ assert_lacks "$SCAN_OUT" "$OLD_LEAK" "hook env: old leak not reported"
 assert_exit_nonzero "hook env: exit non-zero"
 
 echo ""
+echo "Test 26b: A git setting outside the repository-selecting names never steers the scan's git calls"
+
+# GIT_ATTR_SOURCE names a tree to read file attributes from. Left in the caller's
+# environment it changes which lines git's diff reports, so the scan runs git with
+# a fresh environment and only the added line is reported.
+G="$WORK/attrenv"
+mkdir -p "$G"
+tg "$G" init -q
+printf '%s\nconst a = 1;\n' "$OLD_LEAK" > "$G/a.ts"
+tg "$G" add -A
+tg "$G" commit -q -m base
+printf '%s\n' "$NEW_LEAK" >> "$G/a.ts"
+set +e
+SCAN_OUT=$(GIT_ATTR_SOURCE=deadbeef python3 "$HOOK" --scan "$G/a.ts" 2>/dev/null)
+SCAN_EXIT=$?
+set -e
+assert_contains "$SCAN_OUT" "$G/a.ts:3: $NEW_LEAK" "attr source: added line reported"
+assert_lacks "$SCAN_OUT" "$OLD_LEAK" "attr source: old leak not reported"
+assert_exit_nonzero "attr source: exit non-zero"
+
+echo ""
 echo "Test 27: The script never reads the whole environment object"
 
 # A scanner reads these shapes as a script harvesting the installer's environment.

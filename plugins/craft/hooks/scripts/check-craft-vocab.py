@@ -68,28 +68,12 @@ def find_hits(content):
     return [(i + 1, l.strip()) for i, l in enumerate(content.splitlines()) if match_line(l)]
 
 
-_repo_vars = []
-_discovery_vars = ("GIT_CEILING_DIRECTORIES", "GIT_DISCOVERY_ACROSS_FILESYSTEM")
-
-
-def clear_git_env():
-    """Git calls inherit this process's environment minus the variables git itself
-    says select a repository (asked once, then remembered), minus the two that
-    limit how far up git looks for one, and with the index lock
-    off. The process is a short-lived hook or scan run, so it edits its own
-    environment in place. A failed lookup raises, which every caller already
-    treats as 'git cannot tell'."""
-    if not _repo_vars:
-        listed = subprocess.run(["git", "rev-parse", "--local-env-vars"],
-                                capture_output=True, stdin=subprocess.DEVNULL,
-                                timeout=GIT_TIMEOUT)
-        names = listed.stdout.decode("utf-8", errors="replace").split()
-        if listed.returncode != 0 or not names:
-            raise RuntimeError("git did not list its repository variables")
-        _repo_vars.extend(names)
-    for name in (*_repo_vars, *_discovery_vars):
-        os.environ.pop(name, None)
-    os.environ["GIT_OPTIONAL_LOCKS"] = "0"
+def git_env():
+    """Git runs with a fresh environment holding only what it needs: PATH to find
+    programs and HOME for the user's own git config. No setting from the caller's
+    shell reaches it, so nothing outside the repository can change what it reports."""
+    return {"PATH": os.environ.get("PATH", ""), "HOME": os.environ.get("HOME", ""),
+            "GIT_OPTIONAL_LOCKS": "0"}
 
 
 _git_hung = []
@@ -101,9 +85,8 @@ def run_git(directory, *args):
     if _git_hung:
         raise subprocess.TimeoutExpired("git", GIT_TIMEOUT)
     try:
-        clear_git_env()
         return subprocess.run(["git", "-C", directory, "--literal-pathspecs", *args],
-                              capture_output=True,
+                              capture_output=True, env=git_env(),
                               stdin=subprocess.DEVNULL, timeout=GIT_TIMEOUT)
     except subprocess.TimeoutExpired:
         _git_hung.append(True)
