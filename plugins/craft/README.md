@@ -127,7 +127,7 @@ The `alchemist` builds all three as live pages in your browser, at real scale, i
 
 Hybrids are fair game: "B with C's cards."
 
-A feeling counts too. "Close, but something's off" gets worked into a sharp direction with you before anything is rebuilt.
+A feeling counts too. "Close, but something's off" is a feeling, and craft riffs the fuzzy reaction into a sharp direction with you before anything is rebuilt.
 
 **Your pick becomes the spec.** "B is the one." Accept it and its values land in your design tokens, so every story built after it is held to what you approved in the browser.
 
