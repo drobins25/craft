@@ -69,11 +69,13 @@ def find_hits(content):
 
 
 _repo_vars = []
+_discovery_vars = ("GIT_CEILING_DIRECTORIES", "GIT_DISCOVERY_ACROSS_FILESYSTEM")
 
 
 def clear_git_env():
     """Git calls inherit this process's environment minus the variables git itself
-    says select a repository (asked once, then remembered) and with the index lock
+    says select a repository (asked once, then remembered), minus the two that
+    limit how far up git looks for one, and with the index lock
     off. The process is a short-lived hook or scan run, so it edits its own
     environment in place. A failed lookup raises, which every caller already
     treats as 'git cannot tell'."""
@@ -85,7 +87,7 @@ def clear_git_env():
         if listed.returncode != 0 or not names:
             raise RuntimeError("git did not list its repository variables")
         _repo_vars.extend(names)
-    for name in _repo_vars:
+    for name in (*_repo_vars, *_discovery_vars):
         os.environ.pop(name, None)
     os.environ["GIT_OPTIONAL_LOCKS"] = "0"
 
