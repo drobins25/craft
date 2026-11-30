@@ -6,7 +6,6 @@ Notable, user-facing changes per version. Internal changes (tests, refactors, co
 
 - Fixed the progress band's Start button running the build for you. It now fills your prompt box with `/craft:story-implement` for that story and you press Enter to run it. If you had already typed something, your draft stays and the command goes on the line after it.
 - Fixed `/craft:bugs` failing to show your open pile when Claude Code keeps its plugins in a folder with a space in its path.
-- Fixed `/craft:story-continue` handing Claude a story path built from variables when it checks who holds the story's write gate. The command now names the story file in plain words.
 
 ## 2.21.1 - 2026-11-27
 
