@@ -320,7 +320,7 @@ With it off, run the command above to update by hand.
 - `CRAFT_ANNOTATE_BOUNDARY_DIR` - moves annotate's marker files
 - `CRAFT_ANNOTATE_GATE_LOG` - logs each annotate check, with the start of your prompt, to a file you name
 - `CRAFT_DEVTOOLS_FAULT` - makes the browser launcher fail on purpose
-- `CRAFT_DEVTOOLS_KEY` - names a session's browser marker file
+- `CRAFT_DEVTOOLS_MARKER` - names a session's browser marker file
 - `CRAFT_DEVTOOLS_PROFILE_DIR` - moves the browser profile
 - `CRAFT_DEVTOOLS_SERVER` - runs a test script as the browser server
 - `CRAFT_DEVTOOLS_STATE_DIR` - moves the browser launcher's marker files

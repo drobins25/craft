@@ -98,14 +98,14 @@ function stateDir() {
   return process.env.CRAFT_DEVTOOLS_STATE_DIR || path.join(os.homedir(), '.cache', 'craft', 'devtools');
 }
 
-// A key becomes a file name in the state folder, so one from the environment is
+// A marker name becomes a file name in the state folder, so one from the environment is
 // used only when it is a plain name; anything with a path in it is ignored.
 function safeName(name) {
   return typeof name === 'string' && /^[\w.-]+$/.test(name) ? name : null;
 }
 
 function markerName() {
-  return safeName(process.env.CRAFT_DEVTOOLS_KEY) || String(process.ppid);
+  return safeName(process.env.CRAFT_DEVTOOLS_MARKER) || String(process.ppid);
 }
 
 function writeMarker(mode, name = markerName()) {
@@ -155,7 +155,7 @@ function parentMap() {
 }
 
 function findMarker() {
-  const names = [process.env.CRAFT_DEVTOOLS_KEY, process.env.CLAUDE_PID].map(safeName).filter(Boolean);
+  const names = [process.env.CRAFT_DEVTOOLS_MARKER,process.env.CLAUDE_PID].map(safeName).filter(Boolean);
   for (const name of names) {
     const m = readMarker(name);
     if (m) return m;
