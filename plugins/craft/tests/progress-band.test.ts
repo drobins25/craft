@@ -1786,9 +1786,9 @@ function stubPromptBox(on: On, runs: { command: string; args: string }[], o: Row
       rejects--
       return { isFilled: false }
     }
-    const [, command = '', args = ''] = /^\/(\S+) (.*)$/.exec(e.text) ?? []
+    const [, command = '', args = ''] = /^\n?\/(\S+) (.*)$/.exec(e.text) ?? []
     runs.push({ command, args })
-    box.text = e.text
+    box.text = e.mode === 'append' ? box.text + e.text : e.text
     return { isFilled: true }
   })
   return box
@@ -2328,28 +2328,23 @@ test('a double start fills the box once', async ($, on) => {
   expect(runs).toHaveLength(1)
 })
 
-test('start with text already in the prompt box writes nothing, keeps the chooser on the pick, and says to clear the box', async ($, on) => {
+test('start with text already in the prompt box keeps the draft and puts the command after it on its own line', async ($, on) => {
   const files: Files = new Map()
   const { world, runs, box } = await chooserRow($, on, files)
   const ui = await mountBand($)
   box.text = 'half a thought'
   await pressInto($, ui, READY, 'story-1', 'start')
   await world.clock.settle()
-  const text = await lineOne(ui)
   const buttons = (await ui.findAll({ type: 'Button' })).map(b => b.key)
-
-  box.text = ''
-  await ui.press({ key: 'start' })
-  await world.clock.settle()
   await ui.unmount()
 
-  expect(text).toContain('Clear your prompt box, then press start again')
-  expect(text).not.toContain('Start')
-  expect(buttons).toEqual(['start', 'back'])
+  expect(box.text).toBe('half a thought\n/craft:story-implement .craft/cycles/c/stories/a.md')
   expect(runs).toEqual([{ command: 'craft:story-implement', args: '.craft/cycles/c/stories/a.md' }])
+  expect(buttons).not.toContain('start')
+  expect(box.ran).toEqual([])
 })
 
-test('a second start while the first command still sits in the box asks to clear it, and works once the person has pressed Enter', async ($, on) => {
+test('a second start while the first command still sits in the box adds no second copy, and fills again once the person has pressed Enter', async ($, on) => {
   const files: Files = new Map()
   const { world, runs, box } = await chooserRow($, on, files)
   const ui = await mountBand($)
@@ -2360,14 +2355,16 @@ test('a second start while the first command still sits in the box asks to clear
   await pressInto($, ui, READY, 'story-1', 'start')
   await world.clock.settle()
   const waiting = runs.length
+  const waitingText = box.text
 
   box.text = ''
   await endTurn($)
-  await ui.press({ key: 'start' })
+  await pressInto($, ui, READY, 'story-1', 'start')
   await world.clock.settle()
   await ui.unmount()
 
   expect(waiting).toBe(1)
+  expect(waitingText).toBe('/craft:story-implement .craft/cycles/c/stories/a.md')
   expect(runs).toHaveLength(2)
 })
 

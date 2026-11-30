@@ -25,8 +25,6 @@ export const progressFrame = atom({ plugin: 'craft', key: 'progressFrame' } as c
 // pick, and why the last start was refused. Session memory only, so a stored
 // value an older version left reads as absent.
 const CLOSED: Chooser = { mode: '', own: '', choices: [], picked: 0, start: 0, earlier: [], reason: '' }
-// Line 1 of the confirm view when start finds text in the prompt box.
-const CLEAR_BOX = 'Clear your prompt box, then press start again'
 export const chooser = atom({ plugin: 'craft', key: 'chooser' } as const, CLOSED, { shape: 'chooser-1' })
 
 const REFRESH_MS = 3000
@@ -218,9 +216,9 @@ async function openChooser($: EngineInterface): Promise<void> {
 // The chooser's start: checks the picked story and the slot against the disk
 // once more, then puts /craft:story-implement for the story's project-relative
 // path in the prompt box, so the command opens that story and no other once the
-// user presses Enter. The band runs nothing itself. A box that already holds
-// text is left alone: the chooser stays open and line 1 says to clear it. A fill
-// the box refuses reopens the list saying the story didn't start, unless the
+// user presses Enter. The band runs nothing itself. The command is appended, so
+// what the user already typed stays and the command follows it on its own line;
+// Claude reads a slash command anywhere in the message. A fill the box refuses reopens the list saying the story didn't start, unless the
 // user closed the chooser during the check, opened it again since, or a new
 // session began.
 async function startChosen($: EngineInterface): Promise<void> {
@@ -242,18 +240,17 @@ async function startChosen($: EngineInterface): Promise<void> {
       )
       return
     }
-    if ((await $.prompt.read()).text.trim() !== '') {
-      // What the user typed stays; the chooser stays open on the same pick, one line telling them what to do.
-      // A chooser the user closed during the check stays closed.
-      await update($, chooser, (v): Chooser => (v.mode === '' ? v : { ...v, reason: CLEAR_BOX }))
-      return
-    }
     const cancelled = (await read($, chooser)).mode === ''
     await update($, chooser, () => CLOSED)
+    const command = `/craft:story-implement ${choice.path.slice(root.length + 1)}`
     let filled = false
     try {
-      filled = (await $.prompt.fill({ text: `/craft:story-implement ${choice.path.slice(root.length + 1)}` })).isFilled
-    } catch {
+      // Read just before the fill to pick the separator and to skip a command already waiting there;
+      // append never replaces a draft, even one typed since.
+      const draft = (await $.prompt.read()).text
+      filled =
+        draft.includes(command) ||
+        (await $.prompt.fill({ text: draft.trim() === '' ? command : `\n${command}`, mode: 'append' })).isFilled    } catch {
       // A failed fill is a refused one.
     }
     if (!filled) {

@@ -150,7 +150,7 @@ if grep -q "planning_stage" "$TAKE"; then pass "take.ts reads the planning_stage
 # A step is never chosen from the chunk count, the progress counter or the story's status.
 STAGE_FN=$(sed -n '/^export function stageOf/,/^}/p' "$TAKE")
 if [ -n "$STAGE_FN" ] && ! echo "$STAGE_FN" | grep -qE "chunks_total|chunks_complete|'status'"; then pass "stageOf reads no chunk count and no status"; else fail "stageOf reads no chunk count and no status"; fi
-if grep -qF '$.prompt.fill({ text: `/craft:story-implement ${' "$MODULE" && ! grep -qF "story-implement \`" $BAND_FILES && ! grep -qF "story-implement'" $BAND_FILES; then pass "start fills the prompt box with /craft:story-implement and the chosen story's path, never bare"; else fail "start fills the prompt box with /craft:story-implement and the chosen story's path, never bare"; fi
+if grep -qF 'const command = `/craft:story-implement ${' "$MODULE" && grep -qF "mode: 'append'" "$MODULE" && ! grep -qF "story-implement \`" $BAND_FILES && ! grep -qF "story-implement'" $BAND_FILES; then pass "start appends /craft:story-implement and the chosen story's path to the prompt box, never bare"; else fail "start appends /craft:story-implement and the chosen story's path to the prompt box, never bare"; fi
 RUN_CALLS=$(cat $BAND_FILES | grep -c '\$\.command\.run(' || true)
 if [ "$RUN_CALLS" -eq 0 ]; then pass "the band files run no command themselves"; else fail "the band files run no command themselves" "0" "$RUN_CALLS"; fi
 FILL_CALLS=$(cat $BAND_FILES | grep -c '\$\.prompt\.fill(' || true)
