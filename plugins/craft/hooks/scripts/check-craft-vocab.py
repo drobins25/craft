@@ -68,12 +68,25 @@ def find_hits(content):
     return [(i + 1, l.strip()) for i, l in enumerate(content.splitlines()) if match_line(l)]
 
 
+_repo_vars = []
+
+
 def clear_git_env():
-    """Git calls inherit this process's environment minus every GIT_* name (no
-    inherited repo selection) and with the index lock off. The process is a
-    short-lived hook or scan run, so it edits its own environment in place."""
-    for name in [n for n in os.environ if n.startswith("GIT_")]:
-        os.environ.pop(name)
+    """Git calls inherit this process's environment minus the variables git itself
+    says select a repository (asked once, then remembered) and with the index lock
+    off. The process is a short-lived hook or scan run, so it edits its own
+    environment in place. A failed lookup raises, which every caller already
+    treats as 'git cannot tell'."""
+    if not _repo_vars:
+        listed = subprocess.run(["git", "rev-parse", "--local-env-vars"],
+                                capture_output=True, stdin=subprocess.DEVNULL,
+                                timeout=GIT_TIMEOUT)
+        names = listed.stdout.decode("utf-8", errors="replace").split()
+        if listed.returncode != 0 or not names:
+            raise RuntimeError("git did not list its repository variables")
+        _repo_vars.extend(names)
+    for name in _repo_vars:
+        os.environ.pop(name, None)
     os.environ["GIT_OPTIONAL_LOCKS"] = "0"
 
 
@@ -85,8 +98,8 @@ def run_git(directory, *args):
     fails at once, so a stalled git costs one timeout per run, not one per file."""
     if _git_hung:
         raise subprocess.TimeoutExpired("git", GIT_TIMEOUT)
-    clear_git_env()
     try:
+        clear_git_env()
         return subprocess.run(["git", "-C", directory, "--literal-pathspecs", *args],
                               capture_output=True,
                               stdin=subprocess.DEVNULL, timeout=GIT_TIMEOUT)

@@ -628,7 +628,7 @@ echo ""
 echo "Test 27: The script never reads the whole environment object"
 
 # A scanner reads these shapes as a script harvesting the installer's environment.
-WHOLE_ENV=$(grep -nE 'os\.environ\.(items|copy|keys|values)|dict\(os\.environ|\*\*os\.environ|list\(os\.environ' "$HOOK" || true)
+WHOLE_ENV=$(grep -nE 'os\.environ\.(items|copy|keys|values)|dict\(os\.environ|\*\*os\.environ|list\(os\.environ|in os\.environ( |:|\]|\))|os\.environ\)' "$HOOK" || true)
 assert_empty "$WHOLE_ENV" "no whole-environment read in check-craft-vocab.py"
 
 # ── Summary ──────────────────────────────────────────────────────
