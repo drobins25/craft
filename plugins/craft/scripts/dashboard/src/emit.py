@@ -4,7 +4,7 @@ graph.js carries no timestamp, no absolute path, and no value derived from
 the clock or the environment - an unchanged corpus must produce byte-
 identical output so downstream writes can be skipped entirely.
 
-Every embedded string passes through one sanitizer: json.dumps with
+Every embedded string goes through one sanitizer: json.dumps with
 ensure_ascii (which escapes U+2028/U+2029), then `</` -> `<\\/` so record
 content can never terminate the page's script tag.
 """

@@ -31,7 +31,7 @@ def field_link(nid, fields, record_type, field_name, links, annotations):
     annotation and no link. resolve.prose_guarded_link is the one place
     this decision lives - parse_story._dep_target uses the same rule.
 
-    A multi-target field's raw value is passed straight through instead -
+    A multi-target field's raw value is handed straight through instead -
     it is not one slug to guard, it is a set of candidates the assembler
     splits later.
 

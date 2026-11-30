@@ -284,7 +284,7 @@ if [ -d "${PROJECT_ROOT}.craft/annotations" ]; then
   fi
 fi
 
-# Taste pass: surface when loved tweaks have accrued past the effective threshold.
+# Taste sweep: surface when loved tweaks have accrued past the effective threshold.
 # Passive line only (a hook cannot run an AUQ) - the orchestrator turns it into the
 # one-line offer next turn. Both calls are guarded (2>/dev/null || echo <default>) so
 # a non-zero script exit never truncates the rest of the banner; the numeric compare

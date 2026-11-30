@@ -5,7 +5,7 @@
 #          [--passed="<letters>"] [--graduated-to=<ref>] [--source=<s>] [--reaction="<verbatim>"]
 #
 # surface and kind reuse the tweak-record vocabulary: they are the join key that
-# lets a future pass cluster dial records against .craft/tweaks/ ("five sessions
+# lets a future sweep cluster dial records against .craft/tweaks/ ("five sessions
 # on settings-toolbar"). kind is validated at write time so the join key can
 # never drift into free text.
 #
@@ -51,7 +51,7 @@ KIND=""
 SCOPE=""
 OFFERED=""
 CHOSE=""
-PASSED=""
+LEFT_OUT=""
 OUTCOME=""
 GRADUATED_TO=""
 SOURCE="dial"
@@ -64,7 +64,7 @@ while [ $# -gt 0 ]; do
     --scope=*)       SCOPE="${1#*=}"; shift ;;
     --offered=*)     OFFERED="${1#*=}"; shift ;;
     --chose=*)       CHOSE="${1#*=}"; shift ;;
-    --passed=*)      PASSED="${1#*=}"; shift ;;
+    --passed=*)      LEFT_OUT="${1#*=}"; shift ;;
     --outcome=*)     OUTCOME="${1#*=}"; shift ;;
     --graduated-to=*) GRADUATED_TO="${1#*=}"; shift ;;
     --source=*)      SOURCE="${1#*=}"; shift ;;
@@ -164,7 +164,7 @@ done
   echo "scope: $SCOPE"
   echo "offered: $OFFERED"
   echo "chose: $CHOSE"
-  echo "passed: $PASSED"
+  echo "passed: $LEFT_OUT"
   echo "outcome: $OUTCOME"
   echo "graduated_to: $GRADUATED_TO"
   echo "---"

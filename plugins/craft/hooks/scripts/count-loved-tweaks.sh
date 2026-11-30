@@ -1,5 +1,5 @@
 #!/bin/bash
-# count-loved-tweaks.sh - count loved, un-spread tweak records ripe for a pass.
+# count-loved-tweaks.sh - count loved, un-spread tweak records ripe for a sweep.
 #
 # Outputs a single bare integer on stdout. Callers: session-start.sh (the ripe
 # line) and the propagation door gate.
@@ -15,13 +15,13 @@
 # - No .craft/tweaks/ directory   -> 0
 # - No .taste-pass-state file      -> cold start (last_asked empty; all qualify)
 #
-# Optional argument: a numeric threshold. When passed, the scan stops and returns
+# Optional argument: a numeric threshold. When given, the scan stops and returns
 # as soon as the running count reaches it (returns a value >= threshold without
 # scanning the rest). Without the argument it returns the exact total. This keeps
 # the session-start hot path O(threshold) rather than O(all records).
 #
 # The state file is durable across sessions - only an accepted or terminal-declined
-# pass advances it. It must never be added to session-start cleanup.
+# sweep advances it. It must never be added to session-start cleanup.
 
 ROOT="${CRAFT_PROJECT_ROOT:-.}"
 TWEAKS_DIR="$ROOT/.craft/tweaks"

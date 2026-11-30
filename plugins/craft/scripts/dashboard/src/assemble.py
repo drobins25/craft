@@ -1,7 +1,7 @@
 """Graph assembly: discover -> parse all -> resolve -> emit.
 
 Resolution cannot start before every node exists - that ordering is why
-parsers emit raw links instead of edges. One pass builds the complete node
+parsers emit raw links instead of edges. One sweep builds the complete node
 set, then the alias index, then partitions every raw link into an edge or
 an annotation. Nothing is guessed and nothing is silently dropped.
 """

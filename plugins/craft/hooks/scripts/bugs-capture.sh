@@ -79,7 +79,7 @@ cat > "$WORK_DIR/body.txt"
 DATE=$(date +%Y-%m-%d)
 CAPTURED_AT=$(date -u +%Y-%m-%dT%H:%M:%SZ)
 
-# Validate and assemble in one pass; nothing touches the project until it
+# Validate and assemble in one sweep; nothing touches the project until it
 # succeeds. The symptom line comes back through a file.
 python3 - "$WORK_DIR/body.txt" "$WORK_DIR/record.md" "$WORK_DIR/symptom.txt" \
   "$DATE" "$CAPTURED_AT" "$FOUND_DURING" "$REQUIREMENT" "$LAYER" \

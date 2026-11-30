@@ -32,7 +32,7 @@ export type StagedStory = { path: string; label: string; title: string; stage: P
 // One scanned story file: the stamp it was read at, and the staged story it held.
 export type ScanEntry = { stamp: string; story: StagedStory | null }
 
-// Everything one pass reads from disk. `compose` turns it, with the session's
+// Everything one sweep reads from disk. `compose` turns it, with the session's
 // flags, into the snapshot the band draws.
 export type DiskFacts = {
   root: string
@@ -264,7 +264,7 @@ async function scanStaged(disk: Disk, dir: string, cache: Map<string, ScanEntry>
       const text = await readOr(disk,path)
       const stage = text ? stageOf(text) : null
       cached = { stamp, story: stage ? describeStaged(path, text, stage) : null }
-      // A read that failed is tried again on the next pass.
+      // A read that failed is tried again on the next sweep.
       if (text) cache.set(path, cached)
     }
     if (cached.story) staged.push(cached.story)

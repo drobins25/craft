@@ -159,7 +159,7 @@ def added_lines(path):
 
 
 def split_lists(args):
-    """Validators pass one comma-separated list; an argument with a comma that is
+    """Validators give one comma-separated list; an argument with a comma that is
     not itself a path is that list, split before any other check reads it."""
     paths = []
     for a in args:
@@ -186,7 +186,7 @@ def deleted_in_git(path):
 
 def scan(paths, whole_files=False):
     """Exit 1 on any hit, or when paths were given and none could be read: a scan
-    that read nothing never passes. One unreadable path beside readable ones is
+    that read nothing never clears. One unreadable path beside readable ones is
     named but does not fail, since a story can list a file it never created."""
     found, read, unread = False, 0, 0
     for p in split_lists(paths):

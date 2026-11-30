@@ -12,7 +12,7 @@
 #                           manifest <glob> <count>                  (unrecorded)
 #                           manifest <glob> <count> <state> <date>   (recorded)
 #                         where <state> is the reconcile record (declined|wired)
-#                         joined from .craft/.gate-signals in the same pass, so
+#                         joined from .craft/.gate-signals in the same sweep, so
 #                         consumers can render "uncovered by choice" without a
 #                         second lookup. Counts only, never file paths.
 #                         Dependency/build dirs are pruned and the search depth

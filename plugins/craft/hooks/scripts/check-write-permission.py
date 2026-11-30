@@ -6,7 +6,7 @@ PreToolUse hook — allows writes if:
   2. File is outside the project workspace
   3. dev_mode: true in .craft/settings.yaml
   4. The writing session holds a gate file, .craft/.gate/<session_id>
-     (a workflow session's writes pass here too, on the gate of the session
+     (a workflow session's writes clear here too, on the gate of the session
      running it; an active session.md alone allows nothing)
 
 Otherwise blocks with guidance to use craft workflow.

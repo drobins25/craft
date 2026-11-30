@@ -117,7 +117,7 @@ if [ -n "$STORY_FILE" ] && [ -f "$STORY_FILE" ]; then
   rm -f "$STORY_FILE.bak"
 fi
 
-# Tick the passed chunk's Done When boxes (only when the caller holds the
+# Tick the given chunk's Done When boxes (only when the caller holds the
 # builder's report). Guarded: a failure here, or no python3, must not stop the
 # steps after it. The python block prints its own result line as its last act;
 # when it did not get that far, the line below says no box changed.

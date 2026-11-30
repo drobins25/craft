@@ -273,7 +273,7 @@ def scan_args(text):
 
 
 def arg_words(text):
-    """The words bash makes of argument text that scan_args passed: whitespace
+    """The words bash makes of argument text that scan_args let through: whitespace
     outside double quotes splits, and the quotes themselves are dropped."""
     words = []
     word = None

@@ -537,7 +537,7 @@
   #stage #cards.shown .card { pointer-events: auto; }
   #stage #cards.suppressed .card { pointer-events: none; }
   /* While the record panel owns the right edge, the insight layer bows out -
-     the mark pass reads this same class to stop drawing marks. Declared
+     the mark step reads this same class to stop drawing marks. Declared
      after .shown so it wins when both classes are present. */
   #stage #cards.suppressed { opacity: 0; }
   /* Below desktop sizes the edge slots start eating the luminous core, so
@@ -840,7 +840,7 @@ class Sim {
     const alphaRetain = Math.pow(1 - this.alphaDecay, dt * 60);
     this.alpha = this.alphaTarget + (this.alpha - this.alphaTarget) * alphaRetain;
     const nodes = this.nodes, n = nodes.length;
-    // True-stillness fast path: once settled, skip the O(n^2) force pass
+    // True-stillness fast path: once settled, skip the O(n^2) force step
     // entirely rather than compute forces that round to nothing.
     if (this.isAtRest()) return;
 
@@ -1190,7 +1190,7 @@ const LABEL_RAMP = 0.9;       // zoom-units over which alpha fades 0->1
 
 // Appends one line of record text as text runs and inline elements, left to
 // right, in order - the only shape that keeps the verbatim law: no character
-// is added, reordered, or removed, and record text never passes through
+// is added, reordered, or removed, and record text never goes through
 // innerHTML. Backtick code wins first at any position, then double-marker
 // bold, then single-marker emphasis; a matcher earlier in the alternation
 // always takes an overlapping span before a later one gets the chance.
@@ -1875,7 +1875,7 @@ class GraphView {
     const free = CARD_SLOTS.map((s, i) => i);
     cards.forEach((card, ci) => {
       // Evidence centroid in screen space - the same projection expression
-      // the label pass uses, so there is exactly one mapping to drift.
+      // the label step uses, so there is exactly one mapping to drift.
       let cx = w / 2, cy = h / 2;
       if (card.nodes.length) {
         let sx = 0, sy = 0;
@@ -1939,7 +1939,7 @@ class GraphView {
         el.appendChild(witness);
       }
       this.cardsEl.appendChild(el);
-      // The leader pass derives its geometry from this entry: the element's
+      // The leader step derives its geometry from this entry: the element's
       // untransformed layout box (offsetLeft/offsetTop are immune to the
       // translateY entrance) and the evidence hue. The cached leader
       // geometry lands on the same entry when the throttled march runs.
@@ -2136,7 +2136,7 @@ class GraphView {
             this.dragging = true;
             this.dragNode = this.dragCandidate;
             // Mirror the held node onto the simulation: the rest predicate
-            // reads it, and the tow pass pulls its direct neighbours toward
+            // reads it, and the tow step pulls its direct neighbours toward
             // it - captured here, emptied on release, never pinned.
             this.sim.dragNode = this.dragNode;
             this.sim.towed = (this.sim.adj.get(this.dragNode.id) || []).map(r => r.other);
@@ -2236,7 +2236,7 @@ class GraphView {
     const connectedIds = active ? new Set(sim.adj.get(active.id).map(e => e.other.id)) : null;
 
     // Label candidates are gathered here (screen position projected under
-    // the world transform) but drawn in a separate screen-space pass below,
+    // the world transform) but drawn in a separate screen-space step below,
     // so label text stays a constant size at every zoom level.
     const labelCandidates = [];
     for (const n of sim.nodes) {
@@ -2296,7 +2296,7 @@ class GraphView {
     // its evidence hue, riding a 3px dark casing - the label-halo idiom -
     // ending in a filled arrowhead at the first node contact along the ray,
     // standoff included, so no leader ever crosses a dot. Geometry re-derives
-    // from live projected positions (throttled), and the whole pass shares
+    // from live projected positions (throttled), and the whole step shares
     // the reading panel's suppression seam. Evidence that stopped resolving
     // simply draws nothing: the card stays, the pointer goes quiet.
     if (this.cardsShown && this.cardMeta.length && cardsViewportOk() &&
@@ -2407,7 +2407,7 @@ class GraphView {
        every frame both fire, collapsing the page to a crawl. */
     if (still && !this.rafId) this.rafId = requestAnimationFrame(this.tick);
     // The hover gate lifts here, on the load clock rather than the sim's
-    // energy: once the entrance's violent fling window has passed, pointing
+    // energy: once the entrance's violent fling window has ended, pointing
     // at nodes feels natural again. Latched - later re-heats (a drag warms
     // the sim back up) never re-close it; only Replay does.
     if ((now - this.entranceStart) > HOVER_CALM_MS) this.calm = true;

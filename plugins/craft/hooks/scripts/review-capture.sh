@@ -90,7 +90,7 @@ if [ -z "$CRAFT_VERSION" ]; then
 fi
 [ -n "$CRAFT_VERSION" ] || CRAFT_VERSION="unknown"
 
-# Validate and assemble in one pass; nothing touches the project until it
+# Validate and assemble in one sweep; nothing touches the project until it
 # succeeds. The file-name slug comes back through a file.
 python3 - "$WORK_DIR/body.txt" "$WORK_DIR/record.md" "$WORK_DIR/slug.txt" \
   "$DATE" "$CAPTURED_AT" "$MODE" "$STRATEGY" "$REVIEWED" "$REF" "$FOCUS" \

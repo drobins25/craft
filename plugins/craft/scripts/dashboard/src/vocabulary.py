@@ -422,7 +422,7 @@ class UnknownField(Exception):
 
 
 class UnknownReason(Exception):
-    """Raised by resolve.annotation when a caller passes a reason string
+    """Raised by resolve.annotation when a caller supplies a reason string
     outside REASONS. Mirrors UnknownField's discipline for the one
     vocabulary axis that used to ship as a docstring list plus bare string
     literals: an unregistered reason is a typo to fix, not a sixth reason

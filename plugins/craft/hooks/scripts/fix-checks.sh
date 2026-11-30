@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# fix-checks.sh - the checks an adhoc fix passes before it is committed.
+# fix-checks.sh - the checks an adhoc fix clears before it is committed.
 #
 # The adhoc fix hand-off runs these on a fix the smith agent reports. They read
 # the fix record and the working tree; they never change either.
@@ -129,7 +129,7 @@ case "$CMD" in
     [ "$3" = "-" ] || need_snapshot "$3"
     [ -f "$RECORD" ] || { echo "fix-checks: no fix record at: $RECORD" >&2; exit 2; }
     # Read before any check prints, so a tree that cannot be read stops the
-    # run instead of passing check 3 with nothing to compare. With "-" in
+    # run instead of clearing check 3 with nothing to compare. With "-" in
     # place of a snapshot id (the snapshot failed), check 3 is skipped and
     # says so, and checks 1 and 2 still run.
     if [ "$3" = "-" ]; then

@@ -43,7 +43,7 @@ const refreshTicker: Ticker = { timer: null, lastTickAt: 0, generation: 0 }
 const frameTicker: Ticker = { timer: null, lastTickAt: 0, generation: 0 }
 
 // Whether this session has a surface to draw on; a -p run or the SDK has none,
-// so every hook below only passes through.
+// so every hook below only forwards.
 let live = false
 let waiting = 0
 const validators = new Set<string>()
@@ -101,7 +101,7 @@ function publish($: EngineInterface): Promise<void> {
   return publishing
 }
 
-// One read pass: the only disk access besides the planning-stage wrap. Never throws.
+// One read sweep: the only disk access besides the planning-stage wrap. Never throws.
 async function readOnce($: EngineInterface): Promise<void> {
   try {
     const held = await read($, progress)
@@ -114,8 +114,8 @@ async function readOnce($: EngineInterface): Promise<void> {
   }
 }
 
-// Requests that arrive before a pass has read anything join it; one that
-// arrives later asks for exactly one more pass. Two passes never run at once.
+// Requests that arrive before a sweep has read anything join it; one that
+// arrives later asks for exactly one more sweep. Two sweeps never run at once.
 function requestRefresh($: EngineInterface): Promise<void> {
   if (inFlight) {
     if (readsBegan) again = true

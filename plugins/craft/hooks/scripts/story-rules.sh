@@ -692,7 +692,7 @@ EOF_ANN
 # mockup_from_record - a story can be linked to its mockup from the record's
 # side only: the record says it graduated to this story and the story's header
 # names nothing. The planner and the builder then get what a named mockup gets.
-# A record whose mockup file is gone is passed over, so a stale record can
+# A record whose mockup file is gone is skipped over, so a stale record can
 # never stop the build of a story that does not name it.
 MOCKUP_FROM_RECORD=0
 mockup_from_record() {

@@ -9,7 +9,7 @@ set -e
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 TEMPLATES_DIR="${SCRIPT_DIR%/hooks/scripts}/templates"
 
-# Arguments (passed as environment variables or command line)
+# Arguments (given as environment variables or command line)
 PROJECT_NAME="${PROJECT_NAME:-MyProject}"
 ENERGY="${ENERGY:-solid}"
 PACKAGE_MANAGER="${PACKAGE_MANAGER:-npm}"
