@@ -100,7 +100,7 @@ parse_holder() { # <allow-adhoc-record yes|no> <args...>
 # A trailing --take-over on open story|workflow is a takeover:
 # once this session names the holder, other sessions' lines naming it are removed.
 TAKE=""
-if [ "$VERB" = "open" ] && [ $# -ge 1 ] && [ "${!#}" = "--take-over" ]; then
+if [ "$VERB" = "open" ] && [ $# -ge 1 ] && [ "${@:$#:1}" = "--take-over" ]; then
   TAKE=1
   set -- "${@:1:$(($# - 1))}"
 fi

@@ -238,7 +238,7 @@ if [ "$ACTION" = "retag" ]; then
   # tell that record apart from one that simply has no tags yet.
   if [ "$MOVED" -gt 0 ]; then
     PY_ARGS=("$TAG")
-    for i in "${!QUEUE_FILES[@]}"; do
+    for ((i = 0; i < MOVED; i++)); do
       PY_ARGS+=("${QUEUE_SLUGS[$i]}" "${QUEUE_FILES[$i]}")
     done
     PATHS=$(python3 - "${PY_ARGS[@]}" <<'PYEOF'
