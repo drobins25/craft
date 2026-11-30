@@ -6,6 +6,7 @@ Notable, user-facing changes per version. Internal changes (tests, refactors, co
 
 - Fixed the progress band's Start button running the build for you. It now fills your prompt box with `/craft:story-implement` for that story and you press Enter to run it. If you had already typed something, your draft stays and the command goes on the line after it.
 - Fixed `/craft:bugs` failing to show your open pile when Claude Code keeps its plugins in a folder with a space in its path.
+- Changed six skills (adhoc, approve, browser, plan-chunks, test-fix and validate-chunk) to stop pre-approving shell commands, so your own permission settings decide what runs without asking. In Claude Code's default mode you may now be asked before commands these skills used to run silently.
 
 ## 2.21.1 - 2026-11-27
 
