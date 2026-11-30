@@ -2479,6 +2479,24 @@ test("a chooser cancelled during start's check stays closed when the start is re
   expect(text).not.toContain('Story 7 is building')
 })
 
+test("a chooser cancelled during start's check puts nothing in the prompt box when the start is allowed", async ($, on) => {
+  const files: Files = new Map()
+  const { world, runs, box } = await chooserRow($, on, files)
+  const ui = await mountBand($)
+  const free = await startHeld($, world, ui)
+
+  await ui.press({ key: 'back' })
+  await ui.press({ key: 'cancel' })
+  free()
+  await world.clock.settle()
+  const buttons = (await ui.findAll({ type: 'Button' })).map(b => b.key)
+  await ui.unmount()
+
+  expect(runs).toEqual([])
+  expect(box.text).toBe('')
+  expect(buttons).not.toContain('cancel')
+})
+
 test("a publish during start's check does not let a second start run", async ($, on) => {
   const files: Files = new Map()
   const { world, runs } = await chooserRow($, on, files)

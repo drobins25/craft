@@ -218,9 +218,10 @@ async function openChooser($: EngineInterface): Promise<void> {
 // path in the prompt box, so the command opens that story and no other once the
 // user presses Enter. The band runs nothing itself. The command is appended, so
 // what the user already typed stays and the command follows it on its own line;
-// Claude reads a slash command anywhere in the message. A fill the box refuses reopens the list saying the story didn't start, unless the
-// user closed the chooser during the check, opened it again since, or a new
-// session began.
+// Claude reads a slash command anywhere in the message. A chooser the user
+// closed during the check, or one a new session replaced, gets nothing in the
+// box. A fill the box refuses reopens the list saying the story didn't start,
+// unless a new session began.
 async function startChosen($: EngineInterface): Promise<void> {
   if (starting) return
   starting = true
@@ -240,7 +241,8 @@ async function startChosen($: EngineInterface): Promise<void> {
       )
       return
     }
-    const cancelled = (await read($, chooser)).mode === ''
+    // A chooser the user closed during the check gets nothing in the box, and a new session's is left as it is.
+    if ((await read($, chooser)).mode === '' || began !== session) return
     await update($, chooser, () => CLOSED)
     const command = `/craft:story-implement ${choice.path.slice(root.length + 1)}`
     let filled = false
@@ -256,8 +258,8 @@ async function startChosen($: EngineInterface): Promise<void> {
     }
     if (!filled) {
       // A refused fill reopens the list, read again, with line 1 saying so, and start is pressable again.
-      // A chooser the user cancelled during the check, one open again by now, and a new session's are left as they are.
-      if (cancelled || began !== session) return
+      // A new session's chooser is left as it is.
+      if (began !== session) return
       const choices = await readChoices(disk($), root, held.own)
       const reason = `${choice.label} didn't start, try again`
       await update($, chooser, (v): Chooser =>
