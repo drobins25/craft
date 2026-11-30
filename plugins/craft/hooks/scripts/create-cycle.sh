@@ -178,7 +178,13 @@ if [ -f "$TEMPLATES_DIR/cycle.yaml" ]; then
       while (match(line, /\{\{[A-Z_0-9]+\}\}/)) {
         name = substr(line, RSTART + 2, RLENGTH - 4)
         out = out substr(line, 1, RSTART - 1)
-        if (("CC_" name) in ENVIRON) out = out ENVIRON["CC_" name]
+        if (name == "CYCLE_NAME") out = out ENVIRON["CC_CYCLE_NAME"]
+        else if (name == "CYCLE_TITLE") out = out ENVIRON["CC_CYCLE_TITLE"]
+        else if (name == "DATE") out = out ENVIRON["CC_DATE"]
+        else if (name == "CYCLE_TARGET") out = out ENVIRON["CC_CYCLE_TARGET"]
+        else if (name == "CYCLE_FOCUS") out = out ENVIRON["CC_CYCLE_FOCUS"]
+        else if (name == "GOAL_1") out = out ENVIRON["CC_GOAL_1"]
+        else if (name == "SOURCE_CONCEPT") out = out ENVIRON["CC_SOURCE_CONCEPT"]
         else out = out substr(line, RSTART, RLENGTH)
         line = substr(line, RSTART + RLENGTH)
       }
