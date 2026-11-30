@@ -65,14 +65,14 @@ function clean(value: string): string {
   return value.replace(/[\u0000-\u001f\u007f-\u009f]/g, '')
 }
 
-export function field(block: string, key: string): string {
-  const m = block.match(new RegExp(`^${key}:[ \\t]*(.*)$`, 'm'))
+export function field(block: string, name: string): string {
+  const m = block.match(new RegExp(`^${name}:[ \\t]*(.*)$`, 'm'))
   return clean(m?.[1] ?? '').trim().replace(/^["']|["']$/g, '')
 }
 
 // Craft's state files are shell assignments, KEY="value", one per line.
-export function stateField(text: string, key: string): string {
-  const m = text.match(new RegExp(`^${key}="?([^"\\n]*)"?\\s*$`, 'm'))
+export function stateField(text: string, name: string): string {
+  const m = text.match(new RegExp(`^${name}="?([^"\\n]*)"?\\s*$`, 'm'))
   return clean(m?.[1] ?? '').trim()
 }
 
@@ -431,7 +431,7 @@ export async function take(
 
 // The story the clock belongs to: a planning view's story, or the group of
 // several. The building view has no clock.
-function clockKey(snap: ProgressSnapshot | null): string | null {
+function clockSubject(snap: ProgressSnapshot | null): string | null {
   if (!snap) return null
   if (snap.view === 'planning') return snap.path
   return snap.view === 'planning-many' ? 'many' : null
@@ -465,8 +465,8 @@ export function compose(
   }
   // The minutes since this story's planning first showed; the clock starts over
   // whenever the story shown is not the one the last snapshot showed.
-  const clock = (key: string) => {
-    const since = clockKey(held) === key && held ? held.since : now
+  const clock = (subject: string) => {
+    const since = clockSubject(held) === subject && held ? held.since : now
     return { since, minutes: Math.floor((now - since) / 60000) }
   }
   const planning = (list: StagedStory[], owned: boolean): ProgressSnapshot => {

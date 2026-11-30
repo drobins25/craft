@@ -205,21 +205,21 @@ def _parse_body_references(nid, stripped, links):
 
 def _parse_binding_table(nid, stripped, annotations):
     lines = stripped.split("\n")
-    token_col = None
+    binding_col = None
     for i, line in enumerate(lines):
         if not line.strip().startswith("|"):
-            token_col = None
+            binding_col = None
             continue
         cells = [c.strip() for c in line.strip().strip("|").split("|")]
-        if token_col is None:
+        if binding_col is None:
             if "Token" in cells:
-                token_col = cells.index("Token")
+                binding_col = cells.index("Token")
             continue
         if set("".join(cells)) <= set("-: "):
             continue
-        if token_col < len(cells) and cells[token_col] and cells[token_col] != "-":
+        if binding_col < len(cells) and cells[binding_col] and cells[binding_col] != "-":
             annotations.append(
                 resolve.annotation(
-                    nid, "token", cells[token_col], "out-of-scope-type"
+                    nid, "token", cells[binding_col], "out-of-scope-type"
                 )
             )

@@ -82,6 +82,6 @@ bash "${SCRIPT_DIR%/hooks/scripts}/scripts/dashboard/dashboard-run.sh" --root "$
 # Display human-readable title
 cycle_title=""
 if [ -f "$CYCLE_DIR/cycle.yaml" ]; then
-  cycle_title=$(read_key "$CYCLE_DIR/cycle.yaml" title)
+  cycle_title=$(read_field "$CYCLE_DIR/cycle.yaml" title)
 fi
 echo "Cycle started: ${cycle_title:-$CYCLE_NAME}"

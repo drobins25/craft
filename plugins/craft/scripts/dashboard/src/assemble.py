@@ -174,19 +174,19 @@ def _ensure_unique_id(node, links, seen_ids, warnings):
 def _clean_annotations(annotations):
     unique = {}
     for a in annotations:
-        key = (
+        identity = (
             str(a["source_id"]),
             str(a["field"]),
             str(a["value"]),
             str(a["reason"]),
         )
-        unique[key] = {
-            "source_id": key[0],
-            "field": key[1],
-            "value": key[2],
-            "reason": key[3],
+        unique[identity] = {
+            "source_id": identity[0],
+            "field": identity[1],
+            "value": identity[2],
+            "reason": identity[3],
         }
     return [
-        unique[key]
-        for key in sorted(unique, key=lambda k: (k[0], k[1], k[2]))
+        unique[identity]
+        for identity in sorted(unique, key=lambda k: (k[0], k[1], k[2]))
     ]

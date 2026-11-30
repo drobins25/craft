@@ -73,7 +73,7 @@ echo "LATEST_CYCLE=$LATEST"
 
 # Read cycle.yaml for title and status
 if [ -f "$CYCLE_YAML" ]; then
-  TITLE=$(read_key "$CYCLE_YAML" title)
+  TITLE=$(read_field "$CYCLE_YAML" title)
   STATUS=$(grep "^status:" "$CYCLE_YAML" | head -1 | awk '{print $2}')
   echo "CYCLE_TITLE=$TITLE"
   echo "CYCLE_STATUS=$STATUS"

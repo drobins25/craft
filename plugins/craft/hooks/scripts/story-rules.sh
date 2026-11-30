@@ -84,9 +84,9 @@ FRONT=$(awk '
 # trailing comment. A YAML list written one item per line comes back
 # space-separated.
 field() {
-  printf '%s\n' "$FRONT" | awk -v key="$1" '
-    $0 ~ "^" key ":" {
-      v = $0; sub("^" key ":[[:space:]]*", "", v); sub(/[[:space:]]#.*$/, "", v)
+  printf '%s\n' "$FRONT" | awk -v name="$1" '
+    $0 ~ "^" name ":" {
+      v = $0; sub("^" name ":[[:space:]]*", "", v); sub(/[[:space:]]#.*$/, "", v)
       on = (v == ""); out = v; next
     }
     on && /^[[:space:]]+-[[:space:]]/ { v = $0; sub(/^[[:space:]]+-[[:space:]]*/, "", v); out = out " " v; next }
@@ -99,7 +99,7 @@ field() {
 # inline ([a, b]) or one item per line. An item may be a sentence. A trailing
 # comment is dropped; a # inside a quoted item is part of the item.
 items() {
-  printf '%s\n' "$FRONT" | awk -v key="$1" '
+  printf '%s\n' "$FRONT" | awk -v name="$1" '
     # uncomment - the text without its trailing comment. A # starts a comment
     # when it opens the text or follows a space, outside quotes. A quote opens
     # only at the start of an item, so an apostrophe inside a word is text.
@@ -114,8 +114,8 @@ items() {
       sub(/[[:space:]]+$/, "", s)
       return s
     }
-    $0 ~ "^" key ":" {
-      v = $0; sub("^" key ":[[:space:]]*", "", v); v = uncomment(v)
+    $0 ~ "^" name ":" {
+      v = $0; sub("^" name ":[[:space:]]*", "", v); v = uncomment(v)
       if (v == "") { on = 1; next }
       gsub(/^\[|\][[:space:]]*$/, "", v); n = split(v, a, ",")
       for (i = 1; i <= n; i++) print a[i]
@@ -510,9 +510,9 @@ ui_block() {
 # graduated to this story. The second catches a link written from the record
 # side only.
 
-# story_keys - the names a record may use for this story: its name: field and
+# story_names - the names a record may use for this story: its name: field and
 # its file name, each with and without the leading number.
-story_keys() {
+story_names() {
   local stem name
   stem=$(basename "$STORY" .md)
   name=$(field name)
@@ -522,9 +522,9 @@ story_keys() {
 # points_here <record file> - true when its graduated_to names this story.
 # The value may be a bare name or a path; only its last part is compared, whole.
 points_here() {
-  local to key
-  local keys
-  keys=$(story_keys)
+  local to story_name
+  local accepted_names
+  accepted_names=$(story_names)
   # One destination per line: a value may list several, split by ; or ,
   # or written as a list (in square brackets, or one item a line), and each
   # may carry a note in brackets.
@@ -532,11 +532,11 @@ points_here() {
     to=$(printf '%s' "$to" | sed 's/[[:space:]]*(.*$//; s/^[[:space:]]*//; s/[[:space:]]*$//; s/\.md$//')
     to="${to%/}"; to="${to##*/}"
     [ -n "$to" ] || continue
-    while IFS= read -r key; do
-      [ "$to" = "$key" ] && return 0
-    done <<EOF_KEYS
-$keys
-EOF_KEYS
+    while IFS= read -r story_name; do
+      [ "$to" = "$story_name" ] && return 0
+    done <<EOF_NAMES
+$accepted_names
+EOF_NAMES
   done <<EOF_TO
 $(awk '/^graduated_to:/ { v = $0; sub(/^graduated_to:[[:space:]]*/, "", v); print v; on = 1; next } on && /^[[:space:]]+-[[:space:]]/ { v = $0; sub(/^[[:space:]]+-[[:space:]]*/, "", v); print v; next } on { exit }' "$1" 2>/dev/null \
     | tr -d '\r"[]' | tr -d "'" | sed 's/[[:space:]]#.*$//' | sed 's/([^)]*)//g' | tr ';,' '\n\n')
@@ -559,8 +559,8 @@ settled_look_block() {
   # A table whose every row is still TBD is as good as none.
   [ "${counts%% *}" -gt "${counts##* }" ] && return 0
 
-  local rules name dir record sheet r d chose tokens lead said_lead=0
-  tokens="$ROOT/.craft/design/tokens.yaml"
+  local rules name dir record sheet r d chose design_file lead said_lead=0
+  design_file="$ROOT/.craft/design/tokens.yaml"
   lead="Offer this story no visual options and no creative exploration at any later step: its look is already settled."
 
   # -- mockup: the header names it, or a mockup record points here

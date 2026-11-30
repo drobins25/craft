@@ -61,7 +61,7 @@ if [ -f "${PROJECT_ROOT}.craft/.global-state" ]; then
   if [ -n "$PLANNING_CYCLE" ]; then
     plan_title=""
     if [ -f "${PROJECT_ROOT}.craft/cycles/$PLANNING_CYCLE/cycle.yaml" ]; then
-      plan_title=$(read_key "${PROJECT_ROOT}.craft/cycles/$PLANNING_CYCLE/cycle.yaml" title)
+      plan_title=$(read_field "${PROJECT_ROOT}.craft/cycles/$PLANNING_CYCLE/cycle.yaml" title)
     fi
     plan_display="${plan_title:-$PLANNING_CYCLE}"
     context="[Craft:${project_tag}PLANNING cycle '$plan_display' — stories go to ${PROJECT_ROOT}.craft/cycles/$PLANNING_CYCLE/stories/]"
@@ -69,7 +69,7 @@ if [ -f "${PROJECT_ROOT}.craft/.global-state" ]; then
   elif [ -n "$ACTIVE_CYCLE" ]; then
     cycle_title=""
     if [ -f "${PROJECT_ROOT}.craft/cycles/$ACTIVE_CYCLE/cycle.yaml" ]; then
-      cycle_title=$(read_key "${PROJECT_ROOT}.craft/cycles/$ACTIVE_CYCLE/cycle.yaml" title)
+      cycle_title=$(read_field "${PROJECT_ROOT}.craft/cycles/$ACTIVE_CYCLE/cycle.yaml" title)
     fi
     cycle_display="${cycle_title:-$ACTIVE_CYCLE}"
 

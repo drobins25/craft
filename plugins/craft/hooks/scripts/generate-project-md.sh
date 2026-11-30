@@ -19,7 +19,7 @@ STATE_MANAGEMENT="${STATE_MANAGEMENT:-React Query + Zustand}"
 FORMS="${FORMS:-react-hook-form + zod}"
 API="${API:-Next.js API routes}"
 DATABASE="${DATABASE:-Postgres via Prisma}"
-AUTH="${AUTH:-NextAuth.js}"
+LOGIN_LIBRARY="${LOGIN_LIBRARY:-NextAuth.js}"
 HOSTING="${HOSTING:-Vercel}"
 CI_CD="${CI_CD:-GitHub Actions}"
 
@@ -37,7 +37,7 @@ if [ -f "$TEMPLATES_DIR/craft/project.md" ]; then
        s|{{FORMS}}|$FORMS|g; \
        s|{{API}}|$API|g; \
        s|{{DATABASE}}|$DATABASE|g; \
-       s|{{AUTH}}|$AUTH|g; \
+       s|{{AUTH}}|$LOGIN_LIBRARY|g; \
        s|{{HOSTING}}|$HOSTING|g; \
        s|{{CI_CD}}|$CI_CD|g" \
     "$TEMPLATES_DIR/craft/project.md" > .craft/project.md

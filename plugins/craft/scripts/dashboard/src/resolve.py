@@ -79,15 +79,15 @@ def annotation(source_id, field, value, reason):
 _PATH_FIELDS = frozenset({"body_path", "reference_materials"})
 
 
-def _not_records_key_matches(key, value):
-    """True when key's `/`-separated segments equal value's LEADING
-    segments, case-insensitively, with a `*` segment in key matching
+def _not_records_pattern_matches(pattern, value):
+    """True when pattern's `/`-separated segments equal value's LEADING
+    segments, case-insensitively, with a `*` segment in pattern matching
     exactly one segment of value."""
-    key_parts = key.lower().split("/")
+    pattern_parts = pattern.lower().split("/")
     value_parts = value.lower().split("/")
-    if len(value_parts) < len(key_parts):
+    if len(value_parts) < len(pattern_parts):
         return False
-    return all(k == "*" or k == v for k, v in zip(key_parts, value_parts))
+    return all(k == "*" or k == v for k, v in zip(pattern_parts, value_parts))
 
 
 def is_not_a_record(raw_value):
@@ -98,7 +98,7 @@ def is_not_a_record(raw_value):
     the same match covers both shapes without a second code path."""
     value = str(raw_value).strip()
     return any(
-        _not_records_key_matches(key, value) for key in vocabulary.NOT_RECORDS
+        _not_records_pattern_matches(pattern, value) for pattern in vocabulary.NOT_RECORDS
     )
 
 
@@ -410,16 +410,16 @@ def _register_derived(index, nodes):
     without depending on which node happened to run first.
     """
     proposals = {}
-    folder_keys = set()
+    folder_aliases = set()
     for node in nodes:
         folder_candidate = _folder_candidate(node)
         for alias in _derived_candidates(node):
-            key = alias.strip().lower()
-            if not key:
+            normalized = alias.strip().lower()
+            if not normalized:
                 continue
-            proposals.setdefault(key, set()).add(node["id"])
-            if folder_candidate is not None and key == folder_candidate:
-                folder_keys.add(key)
+            proposals.setdefault(normalized, set()).add(node["id"])
+            if folder_candidate is not None and normalized == folder_candidate:
+                folder_aliases.add(normalized)
 
     claimed = 0
     multiple = 0
@@ -433,7 +433,7 @@ def _register_derived(index, nodes):
             continue
         node_id = next(iter(node_ids))
         index.register_derived(alias, node_id)
-        if alias in folder_keys:
+        if alias in folder_aliases:
             index.mark_record_folder(alias, node_id)
         registered += 1
 

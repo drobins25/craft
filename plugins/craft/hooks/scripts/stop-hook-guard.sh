@@ -50,7 +50,7 @@ CYCLE_TITLE=""; ACTIVE_CYCLE=""; CURRENT_STORY=""; CURRENT_CHUNK=""; TOTAL_CHUNK
 CYCLE_STATE_FILE="${PROJECT_ROOT}.craft/cycles/${ACTIVE_CYCLE}/.state"
 [ -n "$ACTIVE_CYCLE" ] && [ -f "$CYCLE_STATE_FILE" ] && source "$CYCLE_STATE_FILE"
 if [ -n "$ACTIVE_CYCLE" ] && [ -f "${PROJECT_ROOT}.craft/cycles/${ACTIVE_CYCLE}/cycle.yaml" ]; then
-  CYCLE_TITLE=$(read_key "${PROJECT_ROOT}.craft/cycles/${ACTIVE_CYCLE}/cycle.yaml" title)
+  CYCLE_TITLE=$(read_field "${PROJECT_ROOT}.craft/cycles/${ACTIVE_CYCLE}/cycle.yaml" title)
 fi
 [ -z "$CYCLE_TITLE" ] && CYCLE_TITLE="$ACTIVE_CYCLE"
 # The title only ever goes inside the hand-built JSON below, so it is escaped

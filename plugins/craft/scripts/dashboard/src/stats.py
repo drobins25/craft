@@ -29,7 +29,7 @@ def compute(nodes, edges):
         "birthday": birthday,
         "days_of_craft": days_of_craft,
         "counts": counts,
-        "keystone": _keystone(nodes, edges),
+        "keystone": _hub_node(nodes, edges),
     }
 
 
@@ -42,7 +42,7 @@ def _day_diff(a, b):
         return 0
 
 
-def _keystone(nodes, edges):
+def _hub_node(nodes, edges):
     """Highest-degree node; ties broken by earliest date then smallest id.
 
     Null if and only if there are no nodes - a single edgeless node still

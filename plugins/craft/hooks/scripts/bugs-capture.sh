@@ -159,9 +159,9 @@ def one_line(text):
     return re.sub(r'\s+', ' ', text).strip()
 
 
-def field(key, value):
+def field(name, value):
     value = one_line(value)
-    return key + ':' + (' ' + value if value else '')
+    return name + ':' + (' ' + value if value else '')
 
 
 def add_log(text, entry):

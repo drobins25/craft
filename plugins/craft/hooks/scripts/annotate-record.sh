@@ -235,15 +235,15 @@ for pin in carried_pins():
     if pin.get("ts") is not None and str(pin.get("ts")) in withdrawn:
         continue
     if pin.get("ts") is not None:
-        key = (pin.get("page"), pin.get("ts"))
+        pin_id = (pin.get("page"), pin.get("ts"))
     else:
-        key = (pin.get("page"), pin.get("selector"), pin.get("text"))
-    if key not in latest:
-        order.append(key)
+        pin_id = (pin.get("page"), pin.get("selector"), pin.get("text"))
+    if pin_id not in latest:
+        order.append(pin_id)
     carried = {"seq": as_seq(pin.get("seq")), "sent_at": pin.get("sent_at"), "text": pin.get("text"), "resolved": pin.get("resolved")}
     for field in PIN_FIELDS:
         carried[field] = pin.get(field)
-    latest[key] = carried
+    latest[pin_id] = carried
 
 for entry in entries:
     seq = as_seq(entry.get("seq"))
@@ -257,15 +257,15 @@ for entry in entries:
         if pin.get("ts") is not None and str(pin.get("ts")) in withdrawn:
             continue
         if pin.get("ts") is not None:
-            key = (pin.get("page"), pin.get("ts"))
+            pin_id = (pin.get("page"), pin.get("ts"))
         else:
-            key = (pin.get("page"), pin.get("selector"), pin.get("text"))
-        if key not in latest:
-            order.append(key)
+            pin_id = (pin.get("page"), pin.get("selector"), pin.get("text"))
+        if pin_id not in latest:
+            order.append(pin_id)
         record_pin = {"seq": seq, "sent_at": entry.get("sent_at"), "text": pin.get("text")}
         for field in PIN_FIELDS:
             record_pin[field] = pin.get(field)
-        latest[key] = record_pin
+        latest[pin_id] = record_pin
 
 def load_resolutions():
     """The run's cached resolutions, or an empty cache when absent, unreadable or from another run."""
@@ -306,8 +306,8 @@ def resolved_for(pin):
 
 
 pins_out = []
-for ordinal, key in enumerate(order, start=1):
-    source = latest[key]
+for ordinal, pin_id in enumerate(order, start=1):
+    source = latest[pin_id]
     pins_out.append({
         "n": ordinal,
         "seq": source["seq"],

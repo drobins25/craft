@@ -924,7 +924,7 @@ sys.path.insert(0, os.environ["CRAFT_ANNOTATE_SCRIPTS_DIR"])
 import annotate_write
 del sys.path[0]
 
-path, mode, key = sys.argv[1:4]
+path, mode, block_name = sys.argv[1:4]
 extras = sys.argv[4:]
 BLOCK_NAME_PATTERN = r"[A-Za-z0-9_-]+"
 HEADER = re.compile(r"^/\* annotate-key (%s) \*/$" % BLOCK_NAME_PATTERN)
@@ -946,10 +946,10 @@ def parse(text):
 
 def render(blocks):
     out = ""
-    for block_key, css in blocks:
+    for name, css in blocks:
         if css and not css.endswith("\n"):
             css += "\n"
-        out += "%s%s */\n%s" % (MARKER, block_key, css)
+        out += "%s%s */\n%s" % (MARKER, name, css)
     return out
 
 
@@ -975,12 +975,12 @@ def parse_input(text):
     return blocks
 
 
-def set_block(blocks, block_key, css):
+def set_block(blocks, name, css):
     for block in blocks:
-        if block[0] == block_key:
+        if block[0] == name:
             block[1] = css
             return
-    blocks.append([block_key, css])
+    blocks.append([name, css])
 
 
 # Every change to the sheet is read-modify-write, so it runs under an exclusive
@@ -1011,14 +1011,14 @@ elif mode == "apply":
             refuse("--drop needs a KEY (letters, digits, dash, underscore)")
     incoming = [] if sys.stdin.isatty() else parse_input(sys.stdin.read())
     blocks = [block for block in parse(current) if block[0] not in drops]
-    for block_key, css in incoming:
-        set_block(blocks, block_key, css)
+    for incoming_name, css in incoming:
+        set_block(blocks, incoming_name, css)
     text = render(blocks)
     annotate_write.write_atomic(path, text)
     measure = []
-    for block_key, _ in incoming:
-        if block_key not in measure:
-            measure.append(block_key)
+    for incoming_name, _ in incoming:
+        if incoming_name not in measure:
+            measure.append(incoming_name)
     job = {"id": uuid.uuid4().hex[:12], "measure": measure, "targets": targets}
 else:
     blocks = parse(current)
@@ -1026,9 +1026,9 @@ else:
         css = sys.stdin.read()
         if MARKER in css:
             refuse("CSS must not carry an annotate-key header")
-        set_block(blocks, key, css)
+        set_block(blocks, block_name, css)
     else:
-        blocks = [block for block in blocks if block[0] != key]
+        blocks = [block for block in blocks if block[0] != block_name]
     text = render(blocks)
     annotate_write.write_atomic(path, text)
 
@@ -1139,12 +1139,12 @@ def reasons_of(rule, page_size):
     return found
 
 
-def rule_line(key, rule):
-    key = one_line(key)
+def rule_line(block_name, rule):
+    block_name = one_line(block_name)
     selector = one_line(rule.get("selector", ""))
     if rule.get("matched") == 0:
-        return "%s %s x0" % (key, selector)
-    line = "%s %s x%s" % (key, selector, one_line(rule.get("matched", 1)))
+        return "%s %s x0" % (block_name, selector)
+    line = "%s %s x%s" % (block_name, selector, one_line(rule.get("matched", 1)))
     box = box_of(rule)
     if box is not None:
         line += " box %d,%d %dx%d" % tuple(box)
@@ -1173,16 +1173,16 @@ if page_size is not None:
 out = [head]
 shots = []
 blocks = report.get("blocks") if isinstance(report.get("blocks"), dict) else {}
-for key, rules in blocks.items():
+for block_name, rules in blocks.items():
     reasons = set()
     for rule in rules if isinstance(rules, list) else []:
         if not isinstance(rule, dict):
             continue
-        out.append(rule_line(key, rule))
+        out.append(rule_line(block_name, rule))
         reasons |= reasons_of(rule, page_size)
     if reasons:
-        shots.append("SHOT %s %s" % (one_line(key), ", ".join(r for r in REASON_ORDER if r in reasons)))
-out.extend("%s dropped" % one_line(key) for key in drops)
+        shots.append("SHOT %s %s" % (one_line(block_name), ", ".join(r for r in REASON_ORDER if r in reasons)))
+out.extend("%s dropped" % one_line(dropped) for dropped in drops)
 out.extend(shots)
 sys.stdout.write("\n".join(out) + "\n")
 PYEOF
@@ -1326,7 +1326,7 @@ def new_batch(offset):
     return changes, offset + end + 1
 
 
-def sheet_keys():
+def sheet_blocks():
     try:
         with open(os.path.join(dir_path, "session.css"), "r", encoding="utf-8") as handle:
             return set(BLOCK_HEADER.findall(handle.read()))
@@ -1358,11 +1358,11 @@ def source_of(ts, probes):
     return " ".join(result.stdout.split()) or "not probed"
 
 
-def drop(keys):
+def drop(block_names):
     """One apply call that removes the blocks; True when the page confirmed."""
     args = ["bash", run_sh, "apply", "--root", root, "--session", session]
-    for key in keys:
-        args += ["--drop", key]
+    for name in block_names:
+        args += ["--drop", name]
     result = subprocess.run(args, input="", capture_output=True, text=True)
     return result.stdout.startswith("APPLIED")
 
@@ -1398,16 +1398,16 @@ def guard_external(changes):
 
 def lines_for(changes):
     probes = resolve(changes)
-    blocks = sheet_keys()
+    blocks = sheet_blocks()
     doomed = []
     for change in changes:
-        key = str(change.get("ts"))
-        if change.get("kind") == "deleted" and key in blocks and key not in doomed:
-            doomed.append(key)
+        pin_ts = str(change.get("ts"))
+        if change.get("kind") == "deleted" and pin_ts in blocks and pin_ts not in doomed:
+            doomed.append(pin_ts)
     confirmed = drop(doomed) if doomed else False
     out = []
     for change in changes:
-        kind, key = change.get("kind"), str(change.get("ts"))
+        kind, pin_ts = change.get("kind"), str(change.get("ts"))
         if kind in ("added", "edited"):
             pin = change.get("pin") if isinstance(change.get("pin"), dict) else {}
             n = pin.get("n")
@@ -1416,12 +1416,12 @@ def lines_for(changes):
             # A dial pin names the candidate that was on stage; annotate pins carry none.
             candidate = pin.get("candidate")
             out.append("%s%s %s #%s %s at %s near %s source %s%s" % (
-                "EXTERNAL " if tagged else "", kind.upper(), key, n, quoted(pin.get("text")),
+                "EXTERNAL " if tagged else "", kind.upper(), pin_ts, n, quoted(pin.get("text")),
                 quoted(pin.get("selector")), quoted(pin.get("nearText")),
-                quoted(source_of(key, probes)),
+                quoted(source_of(pin_ts, probes)),
                 " candidate %s" % quoted(candidate) if candidate is not None else ""))
-        elif kind == "deleted" and key in doomed:
-            out.append("UNDONE %s page %s" % (key, "confirmed" if confirmed else "did not confirm"))
+        elif kind == "deleted" and pin_ts in doomed:
+            out.append("UNDONE %s page %s" % (pin_ts, "confirmed" if confirmed else "did not confirm"))
     return out
 
 

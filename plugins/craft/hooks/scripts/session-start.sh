@@ -128,7 +128,7 @@ fi
 if [ -n "$ACTIVE_CYCLE" ]; then
   cycle_title=""
   if [ -f "${PROJECT_ROOT}.craft/cycles/$ACTIVE_CYCLE/cycle.yaml" ]; then
-    cycle_title=$(read_key "${PROJECT_ROOT}.craft/cycles/$ACTIVE_CYCLE/cycle.yaml" title)
+    cycle_title=$(read_field "${PROJECT_ROOT}.craft/cycles/$ACTIVE_CYCLE/cycle.yaml" title)
   fi
   cycle_display="${cycle_title:-$ACTIVE_CYCLE}"
   context="${project_prefix}Active cycle: $cycle_display"

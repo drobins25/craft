@@ -22,7 +22,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from tracker_comments import read_key  # noqa: E402
+from tracker_comments import read_field  # noqa: E402
 
 LIVE = ('planning', 'ready', 'active')
 
@@ -32,7 +32,7 @@ def cycle_number(path):
     return int(match.group(1)) if match else 0
 
 
-def find(key, root):
+def find(issue_ref, root):
     pattern = os.path.join(glob.escape(root), '.craft', 'cycles', '*', 'cycle.yaml')
     matches = []
     for yaml_path in glob.glob(pattern):
@@ -41,9 +41,9 @@ def find(key, root):
                 text = handle.read()
         except (OSError, UnicodeDecodeError):
             continue
-        issue = read_key(text, 'source_issue')
-        status = read_key(text, 'status')
-        if key and issue.lower() == key.lower() and status in LIVE:
+        issue = read_field(text, 'source_issue')
+        status = read_field(text, 'status')
+        if issue_ref and issue.lower() == issue_ref.lower() and status in LIVE:
             matches.append((os.path.dirname(yaml_path), status))
     matches.sort(key=lambda item: cycle_number(item[0]))
     return matches

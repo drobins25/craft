@@ -29,7 +29,7 @@ from typing import Dict, List, Union
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from annotate_write import write_atomic  # noqa: E402
-from tracker_comments import read_key, split_lines  # noqa: E402
+from tracker_comments import read_field, split_lines  # noqa: E402
 
 Values = Dict[str, Union[str, List[str]]]
 
@@ -118,15 +118,15 @@ def _value_end(lines: List[str], start: int, sequence: bool = False) -> int:
     return end
 
 
-def _find(lines: List[str], key: str) -> int:
+def _find(lines: List[str], field: str) -> int:
     for index, line in enumerate(lines):
-        if line.startswith(key + ':'):
+        if line.startswith(field + ':'):
             return index
-    raise ValuesError('cycle.yaml has no %s: line to update' % key)
+    raise ValuesError('cycle.yaml has no %s: line to update' % field)
 
 
 def _labeled_title(yaml_text: str, text: str) -> str:
-    match = LABEL.match(read_key(yaml_text, 'title'))
+    match = LABEL.match(read_field(yaml_text, 'title'))
     if match and not text.startswith(match.group(0)):
         return match.group(0) + text
     return text

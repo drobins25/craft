@@ -75,7 +75,7 @@ if git -C "$ROOT" rev-parse --abbrev-ref --symbolic-full-name '@{u}' >/dev/null 
   FLAGGED_FILES=""
   while IFS= read -r f; do
     [ -z "$f" ] && continue
-    if matches_secret_pattern "$f"; then
+    if matches_denied_pattern "$f"; then
       FLAGGED_FILES="${FLAGGED_FILES}${f}
 "
     fi

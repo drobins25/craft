@@ -223,9 +223,9 @@ for i, line in enumerate(body_lines):
     if i in stamps:
         out_body.append(stamps[i])
 
-def field(key, value):
+def field(name, value):
     value = one_line(value)
-    return key + ':' + (' ' + value if value else '')
+    return name + ':' + (' ' + value if value else '')
 
 
 front = [

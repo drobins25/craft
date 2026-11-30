@@ -28,9 +28,9 @@ if [ -z "$CYCLE_DIR" ] || [ ! -f "$YAML" ]; then
   exit 1
 fi
 
-ISSUE_REF=$(read_key "$YAML" source_issue)
-STAGE=$(read_key "$YAML" authorized_stage)
-GO_BY=$(read_key "$YAML" go_author)
+ISSUE_REF=$(read_field "$YAML" source_issue)
+STAGE=$(read_field "$YAML" authorized_stage)
+GO_BY=$(read_field "$YAML" go_author)
 
 IMPLEMENT=yes
 SAY=""

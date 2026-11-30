@@ -31,7 +31,7 @@ MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 
 class Block(NamedTuple):
     kind: str
     n: int
-    author: str
+    poster: str
     ts_raw: str
     ts_utc: Optional[datetime.datetime]
     body: str
@@ -67,21 +67,21 @@ def parse_blocks(text: str) -> List[Block]:
         elif raw:
             raw[-1][4].append(line)
     blocks = []
-    for kind, number, author, ts_raw, lines in raw:
+    for kind, number, poster, ts_raw, lines in raw:
         while lines and not lines[0].strip():
             lines.pop(0)
         while lines and not lines[-1].strip():
             lines.pop()
-        blocks.append(Block(kind, int(number), author, ts_raw, parse_ts(ts_raw),
+        blocks.append(Block(kind, int(number), poster, ts_raw, parse_ts(ts_raw),
                             '\n'.join(lines)))
     return blocks
 
 
-def read_key(yaml_text: str, key: str) -> str:
+def read_field(yaml_text: str, field: str) -> str:
     """A flat top-level key written as a one-line scalar, decoded like the shell
-    read_key: '...' loses its quotes and reads each '' as ', "..." loses its
+    read_field: '...' loses its quotes and reads each '' as ', "..." loses its
     quotes with the inside verbatim, anything else is returned as written."""
-    match = re.search(r'^%s:[ \t]*(.*?)[ \t\r]*$' % re.escape(key), yaml_text, re.MULTILINE)
+    match = re.search(r'^%s:[ \t]*(.*?)[ \t\r]*$' % re.escape(field), yaml_text, re.MULTILINE)
     if not match:
         return ''
     value = match.group(1)
@@ -99,9 +99,9 @@ def split_lines(text: str) -> List[str]:
     return re.findall(r'[^\n]*\n|[^\n]+', text)
 
 
-def slug(key: str) -> str:
+def slug(issue_ref: str) -> str:
     """The key lowercased, each run of characters outside a-z0-9 one dash."""
-    return re.sub(r'[^a-z0-9]+', '-', key.lower())
+    return re.sub(r'[^a-z0-9]+', '-', issue_ref.lower())
 
 
 def stamp_of(name: str) -> Optional[str]:

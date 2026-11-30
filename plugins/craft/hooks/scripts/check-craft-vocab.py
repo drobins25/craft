@@ -28,8 +28,8 @@ def parse_state_file(path):
             if not line or line.startswith("#"):
                 continue
             if "=" in line:
-                key, _, value = line.partition("=")
-                data[key.strip()] = value.strip().strip('"')
+                name, _, value = line.partition("=")
+                data[name.strip()] = value.strip().strip('"')
     return data
 
 

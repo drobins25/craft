@@ -26,8 +26,8 @@ def scalar(text):
 
 wanted = {}
 for pair in sys.argv[3:]:
-    key, _, value = pair.partition("=")
-    wanted[key] = scalar(value)
+    name, _, value = pair.partition("=")
+    wanted[name] = scalar(value)
 
 if only_if:
     fences = 0

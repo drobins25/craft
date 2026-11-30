@@ -30,7 +30,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from tracker_comments import read_key, slug  # noqa: E402
+from tracker_comments import read_field, slug  # noqa: E402
 
 PHRASES = re.compile(
     r'Workflow prompts: (answer them yourself|bring them to me)\.')
@@ -109,9 +109,9 @@ def parse_go(text):
 def newest_go_file(cycle_dir):
     """Path of the newest copied Go for the cycle's tracker issue, or None."""
     yaml_text = read_text(os.path.join(cycle_dir, 'cycle.yaml'))
-    issue = read_key(yaml_text, 'source_issue')
-    if (not issue or not read_key(yaml_text, 'go_author')
-            or read_key(yaml_text, 'authorized_stage') not in BUILD_STAGES):
+    issue = read_field(yaml_text, 'source_issue')
+    if (not issue or not read_field(yaml_text, 'go_author')
+            or read_field(yaml_text, 'authorized_stage') not in BUILD_STAGES):
         return None
     pattern = os.path.join(glob.escape(os.path.join(cycle_dir, 'context')),
                            glob.escape(slug(issue)) + '-go-*.md')
@@ -141,8 +141,8 @@ def main(argv):
     except BriefError as err:
         sys.stderr.write('go-brief.py: %s\n' % err)
         return 1
-    for key in BRIEF_FIELDS:
-        sys.stdout.write('%s=%s\n' % (key, brief[key]))
+    for field in BRIEF_FIELDS:
+        sys.stdout.write('%s=%s\n' % (field, brief[field]))
     return 0
 
 

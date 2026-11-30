@@ -34,15 +34,15 @@ TIMESTAMP=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
 # Build data object from remaining key=value args
 DATA_FIELDS=""
 for arg in "$@"; do
-  key="${arg%%=*}"
+  field="${arg%%=*}"
   value="${arg#*=}"
-  if [ -n "$key" ] && [ "$key" != "$arg" ]; then
+  if [ -n "$field" ] && [ "$field" != "$arg" ]; then
     # Escape double quotes in value
     value=$(echo "$value" | sed 's/"/\\"/g')
     if [ -n "$DATA_FIELDS" ]; then
       DATA_FIELDS="${DATA_FIELDS},"
     fi
-    DATA_FIELDS="${DATA_FIELDS}\"${key}\":\"${value}\""
+    DATA_FIELDS="${DATA_FIELDS}\"${field}\":\"${value}\""
   fi
 done
 

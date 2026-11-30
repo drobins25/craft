@@ -56,7 +56,7 @@ def first_line(body):
 
 
 def header_of(block):
-    return (block.kind, block.author, block.ts_raw, block.body)
+    return (block.kind, block.poster, block.ts_raw, block.body)
 
 
 def month_day(block):
@@ -111,7 +111,7 @@ def match(blocks):
 
 def run(cycle_dir, new_in):
     yaml_path = os.path.join(cycle_dir, 'cycle.yaml')
-    issue = tc.read_key(read_text(yaml_path), 'source_issue')
+    issue = tc.read_field(read_text(yaml_path), 'source_issue')
     if not issue:
         raise AnswersError('%s has no source_issue' % yaml_path)
     pattern = os.path.join(glob.escape(os.path.join(cycle_dir, 'context')),
@@ -127,7 +127,7 @@ def run(cycle_dir, new_in):
         if answer is None or (fresh is not None and header_of(answer) not in fresh):
             continue
         lines.append('Answered: %s - "%s" (%s, %s)'
-                     % (topic, excerpt(answer.body), answer.author, month_day(answer)))
+                     % (topic, excerpt(answer.body), answer.poster, month_day(answer)))
     if fresh is None:
         for at, (asked, topic) in enumerate(questions):
             if at not in answers:

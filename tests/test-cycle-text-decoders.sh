@@ -32,12 +32,12 @@ py_read_key() { # py_read_key <file> <key>
 import sys
 sys.path.insert(0, sys.argv[1])
 import tracker_comments
-sys.stdout.write(tracker_comments.read_key(open(sys.argv[2], encoding="utf-8").read(), sys.argv[3]))
+sys.stdout.write(tracker_comments.read_field(open(sys.argv[2], encoding="utf-8").read(), sys.argv[3]))
 ' "$SCRIPTS_DIR" "$1" "$2"
 }
 
 sh_read_key() { # sh_read_key <file> <key> - bash 3.2 and the current shell both
-  /bin/bash -c 'source "$1"; read_key "$2" "$3"' _ "$READ_KEY_SH" "$1" "$2"
+  /bin/bash -c 'source "$1"; read_field "$2" "$3"' _ "$READ_KEY_SH" "$1" "$2"
 }
 
 # --- FIRST test: a strict reader exists here and handles a dated fixture ---
@@ -155,7 +155,7 @@ echo ""
 
 begin_test "missing key or file prints nothing and exits 0 under set -e"
 set +e
-OUT=$(/bin/bash -ec 'source "$1"; read_key "$2" nokey; read_key /nonexistent/x.yaml title; echo done' _ "$READ_KEY_SH" "$FIX")
+OUT=$(/bin/bash -ec 'source "$1"; read_field "$2" nokey; read_field /nonexistent/x.yaml title; echo done' _ "$READ_KEY_SH" "$FIX")
 RC=$?
 set -e
 assert_eq "set -e survives, prints only done" "0:done" "$RC:$OUT"

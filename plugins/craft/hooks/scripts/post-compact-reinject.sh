@@ -31,7 +31,7 @@ echo "--- CRAFT CONTEXT (post-compaction recovery) ---"
 if [ -n "$ACTIVE_CYCLE" ]; then
   cycle_title=""
   if [ -f "${PROJECT_ROOT}.craft/cycles/$ACTIVE_CYCLE/cycle.yaml" ]; then
-    cycle_title=$(read_key "${PROJECT_ROOT}.craft/cycles/$ACTIVE_CYCLE/cycle.yaml" title)
+    cycle_title=$(read_field "${PROJECT_ROOT}.craft/cycles/$ACTIVE_CYCLE/cycle.yaml" title)
   fi
   echo "Active cycle: ${cycle_title:-$ACTIVE_CYCLE}"
   [ -n "$PM" ] && echo "Package manager: $PM"

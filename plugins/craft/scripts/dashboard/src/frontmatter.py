@@ -77,18 +77,18 @@ def parse_mapping(lines):
         m = _FIELD_RE.match(line)
         if not m:
             continue
-        key = m.group(1)
+        name = m.group(1)
         rest = m.group(2).strip()
         block = _BLOCK_RE.match(rest)
         if block:
-            fields[key], i = _read_block(lines, i, block.group(1), block.group(2))
+            fields[name], i = _read_block(lines, i, block.group(1), block.group(2))
             continue
         if rest.startswith("["):
             end = rest.rfind("]")
             if end != -1:
-                fields[key] = _parse_list(rest[1:end])
+                fields[name] = _parse_list(rest[1:end])
                 continue
-        fields[key] = _parse_scalar(rest)
+        fields[name] = _parse_scalar(rest)
     return fields
 
 

@@ -29,8 +29,8 @@ def parse_state_file(path):
             if not line or line.startswith("#"):
                 continue
             if "=" in line:
-                key, _, value = line.partition("=")
-                data[key.strip()] = value.strip().strip('"')
+                name, _, value = line.partition("=")
+                data[name.strip()] = value.strip().strip('"')
     return data
 
 
@@ -142,7 +142,7 @@ def parse_entry(block: str) -> dict:
         line = lines[i]
         m = _FIELD_RE.match(line)
         if m:
-            key = m.group(1)
+            name = m.group(1)
             value = m.group(2).strip().rstrip('"').strip()
             # Multiline block: next lines are indented
             if value == "|":
@@ -152,9 +152,9 @@ def parse_entry(block: str) -> dict:
                 while i < len(lines) and (lines[i].startswith("  ") or lines[i].startswith("\t")):
                     collected.append(lines[i].strip())
                     i += 1
-                entry[key] = "\n".join(collected)
+                entry[name] = "\n".join(collected)
                 continue
-            entry[key] = value
+            entry[name] = value
         i += 1
     return entry
 

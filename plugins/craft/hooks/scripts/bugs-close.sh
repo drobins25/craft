@@ -185,21 +185,21 @@ def one_line(text):
     return re.sub(r'\s+', ' ', text).strip()
 
 
-def set_key(fm, key, value):
+def set_field(fm, name, value):
     value = one_line(value)
-    line = key + ':' + (' ' + value if value else '')
-    pattern = r'^' + re.escape(key) + r':.*$'
+    line = name + ':' + (' ' + value if value else '')
+    pattern = r'^' + re.escape(name) + r':.*$'
     if re.search(pattern, fm, re.MULTILINE):
         return re.sub(pattern, lambda mm: line, fm, count=1, flags=re.MULTILINE)
     return fm + '\n' + line
 
 
-fm = set_key(fm, 'status', status)
+fm = set_field(fm, 'status', status)
 if have_verdict == '1':
-    fm = set_key(fm, 'verdict', verdict)
+    fm = set_field(fm, 'verdict', verdict)
 if fixed_by:
-    fm = set_key(fm, 'fixed_by', fixed_by)
-fm = set_key(fm, 'closed_at', today)
+    fm = set_field(fm, 'fixed_by', fixed_by)
+fm = set_field(fm, 'closed_at', today)
 
 entry = '- ' + today + ' closed: ' + status
 if have_verdict == '1':

@@ -14,12 +14,12 @@ input=$(cat)
 cost=$(echo "$input" | jq -r '.cost.total_cost_usd // 0')
 
 # Extract token usage for context percentage
-input_tokens=$(echo "$input" | jq -r '.tokenUsage.input // 0')
+input_count=$(echo "$input" | jq -r '.tokenUsage.input // 0')
 context_limit=$(echo "$input" | jq -r '.tokenUsage.contextLimit // 200000')
 
 # Calculate context percentage
 if [ "$context_limit" -gt 0 ] 2>/dev/null; then
-  ctx_pct=$((input_tokens * 100 / context_limit))
+  ctx_pct=$((input_count * 100 / context_limit))
 else
   ctx_pct=0
 fi
@@ -39,7 +39,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 if [ -f "$SCRIPT_DIR/read-key.sh" ]; then
   source "$SCRIPT_DIR/read-key.sh"
 else
-  read_key() { return 0; }
+  read_field() { return 0; }
 fi
 if [ -n "$CRAFT_PROJECT_ROOT" ]; then
   ROOT="${CRAFT_PROJECT_ROOT%/}"
@@ -70,7 +70,7 @@ fi
 # Get cycle display name (prefer title from yaml, fall back to slug)
 cycle_name=""
 if [ -f "$ROOT/.craft/cycles/$ACTIVE_CYCLE/cycle.yaml" ]; then
-  cycle_name=$(read_key "$ROOT/.craft/cycles/$ACTIVE_CYCLE/cycle.yaml" title)
+  cycle_name=$(read_field "$ROOT/.craft/cycles/$ACTIVE_CYCLE/cycle.yaml" title)
 fi
 if [ -z "$cycle_name" ]; then
   cycle_name=$(echo "$ACTIVE_CYCLE" | sed 's/^[0-9]*-//')

@@ -186,7 +186,7 @@ def replace_json(path, data):
     annotate_write.write_atomic(path, json.dumps(data), sync=True)
 
 
-def ts_key(value):
+def ts_text(value):
     """A pin's ts as the string every reader keys it by: an integral float
     becomes an int first, so 5, 5.0 and "5" meet. None when unusable."""
     if isinstance(value, bool):
@@ -200,7 +200,7 @@ def ts_key(value):
 def compute_changes(latest, seq, pins, deleted):
     """The changes one write makes against what was already logged.
 
-    latest maps (page, ts_key) to the last logged text, or DELETED, and is
+    latest maps (page, ts_text) to the last logged text, or DELETED, and is
     updated in place. A pin not seen before is added, a different text is
     edited, an equal text is nothing; a deleted ts that names a live entry on
     any page is deleted once. The label n renumbers when a pin is deleted, so
@@ -210,10 +210,10 @@ def compute_changes(latest, seq, pins, deleted):
     for pin in pins:
         if not isinstance(pin, dict) or not isinstance(pin.get("page"), str):
             continue
-        key = ts_key(pin.get("ts"))
-        if key is None:
+        pin_ts = ts_text(pin.get("ts"))
+        if pin_ts is None:
             continue
-        entry = (pin["page"], key)
+        entry = (pin["page"], pin_ts)
         text = pin.get("text")
         if entry not in latest:
             kind = "added"
@@ -222,14 +222,14 @@ def compute_changes(latest, seq, pins, deleted):
         else:
             kind = "edited"
         latest[entry] = text
-        changes.append({"seq": seq, "kind": kind, "page": pin["page"], "ts": key, "pin": pin})
+        changes.append({"seq": seq, "kind": kind, "page": pin["page"], "ts": pin_ts, "pin": pin})
     for raw in deleted:
-        key = ts_key(raw)
-        if key is None:
+        pin_ts = ts_text(raw)
+        if pin_ts is None:
             continue
-        for entry in [e for e in latest if e[1] == key and latest[e] is not DELETED]:
+        for entry in [e for e in latest if e[1] == pin_ts and latest[e] is not DELETED]:
             latest[entry] = DELETED
-            changes.append({"seq": seq, "kind": "deleted", "page": entry[0], "ts": key})
+            changes.append({"seq": seq, "kind": "deleted", "page": entry[0], "ts": pin_ts})
     return changes
 
 
@@ -328,9 +328,9 @@ class Channel(ThreadingHTTPServer):
             if not isinstance(held, dict):
                 held = {}
             for item in items:
-                key = ts_key(item.get("ts")) if isinstance(item, dict) else None
-                if key is not None:
-                    held[key] = item
+                item_ts = ts_text(item.get("ts")) if isinstance(item, dict) else None
+                if item_ts is not None:
+                    held[item_ts] = item
             replace_json(self.probes_path, held)
 
     def hold_report(self, report):

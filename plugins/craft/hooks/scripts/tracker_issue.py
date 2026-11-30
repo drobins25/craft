@@ -19,7 +19,7 @@ from typing import List, Optional, Tuple
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from annotate_write import write_atomic  # noqa: E402
-from tracker_comments import read_key, slug, split_lines, stamp_of  # noqa: E402
+from tracker_comments import read_field, slug, split_lines, stamp_of  # noqa: E402
 
 HEADING = re.compile(r'^# [^\s:]+: (.*)$')
 HEADER_PREFIXES = ('Source:', 'Status at retrieval:', 'Type:')
@@ -76,8 +76,8 @@ def issue_type(text: str) -> str:
     return ''
 
 
-def issue_copies(context: str, key: str) -> List[str]:
-    return sorted(glob.glob(glob.escape(os.path.join(context, slug(key))) + '-issue-*.md'))
+def issue_copies(context: str, issue_ref: str) -> List[str]:
+    return sorted(glob.glob(glob.escape(os.path.join(context, slug(issue_ref))) + '-issue-*.md'))
 
 
 def _cells(line: str) -> List[str]:
@@ -107,16 +107,16 @@ def has_issue_row(readme_text: str, name: str) -> bool:
                for line in readme_text.split('\n'))
 
 
-def reconciled_copy(context: str, key: str) -> Optional[str]:
+def reconciled_copy(context: str, issue_ref: str) -> Optional[str]:
     """The copy the cycle is reconciled with: the one marked current, else the oldest."""
-    copies = issue_copies(context, key)
+    copies = issue_copies(context, issue_ref)
     if not copies:
         return None
     readme = os.path.join(context, 'README.md')
     if os.path.isfile(readme):
         by_name = {os.path.basename(path): path for path in copies}
         with open(readme, encoding='utf-8', newline='') as handle:
-            prefix = slug(key) + '-issue-'
+            prefix = slug(issue_ref) + '-issue-'
             for line in handle.read().split('\n'):
                 if _is_issue_row(line, prefix):
                     cells = _cells(line)
@@ -183,10 +183,10 @@ def record_change(cycle_dir: str) -> str:
     """
     yaml_path = os.path.join(cycle_dir, 'cycle.yaml')
     yaml_text = _read(yaml_path)
-    key = read_key(yaml_text, 'source_issue')
+    issue_ref = read_field(yaml_text, 'source_issue')
     context = os.path.join(cycle_dir, 'context')
-    copies = issue_copies(context, key) if key else []
-    basis = reconciled_copy(context, key) if copies else None
+    copies = issue_copies(context, issue_ref) if issue_ref else []
+    basis = reconciled_copy(context, issue_ref) if copies else None
     stamp = ''
     if copies and basis and not same_issue(_read(copies[-1]), _read(basis)):
         stamp = stamp_of(os.path.basename(copies[-1])) or ''

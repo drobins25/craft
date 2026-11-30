@@ -950,7 +950,7 @@ After all chunks:
    - **Claim:** check the shared deny-pattern list FIRST - this is a hard stop, not a warning:
      ```bash
      source ${CLAUDE_PLUGIN_ROOT}/hooks/scripts/secret-deny-patterns.sh
-     matches_secret_pattern "[path]" && echo "REFUSED: secret-shaped path"
+     matches_denied_pattern "[path]" && echo "REFUSED: secret-shaped path"
      ```
      If it matches: refuse the claim, tell the user which pattern matched, and leave the entry pending (they can `leave` or `ignore` it instead). If it does not match: `git add -- [path]`, commit it separately with a clear message, and record `claim` in the ledger.
    - **Leave:** record `leave` in the ledger. The file stays untracked and is never asked about again.

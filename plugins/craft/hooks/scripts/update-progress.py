@@ -53,8 +53,8 @@ def parse_state_file(path):
             if not line or line.startswith("#"):
                 continue
             if "=" in line:
-                key, _, value = line.partition("=")
-                data[key.strip()] = value.strip().strip('"')
+                name, _, value = line.partition("=")
+                data[name.strip()] = value.strip().strip('"')
     return data
 
 
@@ -62,11 +62,11 @@ def write_state_file(path, data):
     """Write a dict as shell-style key=value state file (atomic via rename)."""
     tmp_path = path + ".tmp"
     with open(tmp_path, "w") as f:
-        for key, value in data.items():
+        for name, value in data.items():
             if " " in value or not value:
-                f.write(f'{key}="{value}"\n')
+                f.write(f'{name}="{value}"\n')
             else:
-                f.write(f'{key}="{value}"\n')
+                f.write(f'{name}="{value}"\n')
     os.replace(tmp_path, path)
 
 

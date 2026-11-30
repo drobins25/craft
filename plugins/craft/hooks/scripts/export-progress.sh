@@ -54,7 +54,7 @@ if [ -f "$ROOT/.craft/.global-state" ]; then
   source "$ROOT/.craft/.global-state"
 
   if [ -n "$ACTIVE_CYCLE" ] && [ -f "$ROOT/.craft/cycles/$ACTIVE_CYCLE/.state" ]; then
-    cycle_title=$(read_key "$ROOT/.craft/cycles/$ACTIVE_CYCLE/cycle.yaml" title)
+    cycle_title=$(read_field "$ROOT/.craft/cycles/$ACTIVE_CYCLE/cycle.yaml" title)
     echo "## Cycle State: ${cycle_title:-$ACTIVE_CYCLE}" >> "$export_file"
     echo '```bash' >> "$export_file"
     cat "$ROOT/.craft/cycles/$ACTIVE_CYCLE/.state" >> "$export_file"

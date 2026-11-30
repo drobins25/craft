@@ -72,13 +72,13 @@ def parse_time(text):
 
 
 def parse_blocks(text):
-    """Blocks as dicts: kind, number, author, stamp, lines (blank edges cut)."""
+    """Blocks as dicts: kind, number, poster, stamp, lines (blank edges cut)."""
     blocks = []
     for line in text.split('\n'):
         m = HEADER.match(line)
         if m:
             blocks.append({'kind': m.group(1), 'number': m.group(2),
-                           'author': m.group(3), 'stamp': m.group(4), 'lines': []})
+                           'poster': m.group(3), 'stamp': m.group(4), 'lines': []})
         elif blocks:
             blocks[-1]['lines'].append(line)
     for block in blocks:
@@ -119,11 +119,11 @@ def newest_candidate(blocks):
     return newest
 
 
-def resolve(text, key):
+def resolve(text, issue_ref):
     """(result lines as a dict, go body lines or None)."""
     none = {'go': 'none', 'stage': '', 'go_author': '', 'go_date': '',
             'go_comment': '',
-            'stage_line': 'No Go on %s, so craft works as usual: you decide when to build.' % key}
+            'stage_line': 'No Go on %s, so craft works as usual: you decide when to build.' % issue_ref}
     winner = newest_candidate(parse_blocks(text))
     if winner is None:
         return none, None
@@ -131,10 +131,10 @@ def resolve(text, key):
     if parsed is None:
         result = dict(none, go='unreadable', stage='plan', go_comment=winner['number'],
                       stage_line="The newest Go on %s (comment %s) doesn't follow the Go format, "
-                                 "so this run plans only." % (key, winner['number']))
+                                 "so this run plans only." % (issue_ref, winner['number']))
         return result, None
     stage, name, month, day = parsed
-    result = {'go': 'found', 'stage': stage, 'go_author': winner['author'],
+    result = {'go': 'found', 'stage': stage, 'go_author': winner['poster'],
               'go_date': winner['stamp'], 'go_comment': winner['number'],
               'stage_line': 'Stage: %s, per Go from %s on %s %s.' % (stage, name, month[:3], day)}
     return result, winner['lines']

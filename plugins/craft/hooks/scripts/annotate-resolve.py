@@ -37,7 +37,7 @@ def read_text(path):
         return ""
 
 
-def ts_key(value):
+def ts_text(value):
     if isinstance(value, bool):
         return None
     if isinstance(value, float) and value.is_integer():
@@ -105,15 +105,15 @@ def is_project_page(page):
 def overrides():
     found = {}
     for raw in target_args:
-        key, _, selector = raw.partition("=")
-        found[key] = selector
+        pin_ts, _, selector = raw.partition("=")
+        found[pin_ts] = selector
     return found
 
 
 def target_of(pin, override):
-    key = ts_key(pin.get("ts"))
-    if key is not None and key in override:
-        return override[key]
+    pin_ts = ts_text(pin.get("ts"))
+    if pin_ts is not None and pin_ts in override:
+        return override[pin_ts]
     selector = pin.get("selector")
     return selector if isinstance(selector, str) and selector else None
 
@@ -361,13 +361,13 @@ def cmd_probe():
     seen = set()
     for pin in current_pins():
         page = pin.get("page")
-        key = ts_key(pin.get("ts"))
+        pin_ts = ts_text(pin.get("ts"))
         selector = target_of(pin, override)
-        if key is None or selector is None or not is_project_page(page):
+        if pin_ts is None or selector is None or not is_project_page(page):
             continue
-        if selector in (cache["targets"].get(page) or {}) or (page, key, selector) in seen:
+        if selector in (cache["targets"].get(page) or {}) or (page, pin_ts, selector) in seen:
             continue
-        seen.add((page, key, selector))
+        seen.add((page, pin_ts, selector))
         wanted.append({"page": page, "ts": pin.get("ts"), "selector": selector,
                        "component": pin.get("component") if isinstance(pin.get("component"), str) else None})
     if wanted:
@@ -375,11 +375,11 @@ def cmd_probe():
         print("() => (typeof window.__craftAnnotateProbe === 'function' ? window.__craftAnnotateProbe(%s) : [])" % payload)
 
 
-def map_pin(cache, page, key, selector, override):
+def map_pin(cache, page, pin_ts, selector, override):
     """A mapping, once made, stays unless a --target override names that pin."""
     mapped = cache["pins"].setdefault(page, {})
-    if key not in mapped or key in override:
-        mapped[key] = selector
+    if pin_ts not in mapped or pin_ts in override:
+        mapped[pin_ts] = selector
 
 
 def cmd_resolve():
@@ -395,38 +395,38 @@ def cmd_resolve():
     found_items = []
     missed = set()
     for item in items:
-        page, selector, key = item.get("page"), item.get("selector"), ts_key(item.get("ts"))
-        if not isinstance(page, str) or not isinstance(selector, str) or key is None or not is_project_page(page):
+        page, selector, pin_ts = item.get("page"), item.get("selector"), ts_text(item.get("ts"))
+        if not isinstance(page, str) or not isinstance(selector, str) or pin_ts is None or not is_project_page(page):
             continue
         if item.get("found") is not True:
             missed.add((page, selector))
             continue
-        found_items.append((page, selector, key, resolution_of(item)))
+        found_items.append((page, selector, pin_ts, resolution_of(item)))
     pins = []
     for pin in current_pins():
         page = pin.get("page")
-        key = ts_key(pin.get("ts"))
+        pin_ts = ts_text(pin.get("ts"))
         selector = target_of(pin, override)
-        if key is None or selector is None or not is_project_page(page):
+        if pin_ts is None or selector is None or not is_project_page(page):
             continue
-        pins.append((page, key, selector))
+        pins.append((page, pin_ts, selector))
     with cache_lock():
         cache = load_cache()
-        for page, selector, key, resolution in found_items:
+        for page, selector, pin_ts, resolution in found_items:
             cache["targets"].setdefault(page, {})[selector] = resolution
             # The item names its own pin, so a pin no longer in current.json
             # still maps. An override that points the pin at another element
             # wins only when this item is that element.
-            if key not in override or override[key] == selector:
-                map_pin(cache, page, key, selector, override)
+            if pin_ts not in override or override[pin_ts] == selector:
+                map_pin(cache, page, pin_ts, selector, override)
         printed = {}
-        for page, key, selector in pins:
+        for page, pin_ts, selector in pins:
             cached = (cache["targets"].get(page) or {}).get(selector)
             if cached is not None:
-                map_pin(cache, page, key, selector, override)
-                printed[key] = cached
+                map_pin(cache, page, pin_ts, selector, override)
+                printed[pin_ts] = cached
             elif (page, selector) in missed:
-                printed[key] = None
+                printed[pin_ts] = None
         save_cache(cache)
     print(json.dumps(printed))
 
@@ -458,7 +458,7 @@ def rule_part(res):
 
 
 def cmd_where():
-    pin = next((p for p in current_pins() if ts_key(p.get("ts")) == ts_arg), None)
+    pin = next((p for p in current_pins() if ts_text(p.get("ts")) == ts_arg), None)
     cache = None
     page = pin.get("page") if pin else None
     if pin is not None:
