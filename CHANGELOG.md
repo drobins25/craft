@@ -2,6 +2,12 @@
 
 Notable, user-facing changes per version. Internal changes (tests, refactors, contributor tooling) bump the version without an entry, so version numbers here may skip.
 
+## 2.21.2 - 2026-11-29
+
+- Fixed the progress band's Start button running the build for you. It now fills your prompt box with `/craft:story-implement` for that story and you press Enter to run it. If you had already typed something, your draft stays and the band asks you to clear the box first.
+- Fixed `/craft:bugs` failing to show your open pile when Claude Code keeps its plugins in a folder with a space in its path.
+- Fixed `/craft:story-continue` handing Claude a story path built from variables when it checks who holds the story's write gate. The command now names the story file in plain words.
+
 ## 2.21.1 - 2026-11-27
 
 - Fixed Craft's hooks failing when Claude Code keeps its plugins in a folder with a space in its path. Session start, the write gate and the rest of Craft's hooks now run there like anywhere else.
