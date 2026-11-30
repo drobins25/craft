@@ -353,11 +353,11 @@ OUT="$(prompt 'hello' p1)"
 assert_eq "prompt with no pointer is silent" "" "$OUT"
 
 # --- the routes, through the real script -------------------------------------
-tok_of() { tr -d '\n' < "$1/.craft/annotations/$2/token"; }
+code_of() { tr -d '\n' < "$1/.craft/annotations/$2/session-code"; }
 post_pin() { # <root> <sid> <port> <ts> <text>
   curl -s --max-time 5 -X POST -H 'Content-Type: application/json' \
     --data "[{\"n\":1,\"text\":\"$5\",\"x\":1,\"y\":2,\"selector\":\"div.a\",\"nearText\":\"n\",\"ts\":$4,\"page\":\"https://example.test/app\"}]" \
-    "http://127.0.0.1:$3/pins?token=$(tok_of "$1" "$2")" >/dev/null
+    "http://127.0.0.1:$3/pins?code=$(code_of "$1" "$2")" >/dev/null
 }
 arm_ext() { # <root> <sid> - arms, begins, loader-marks; sets PORT
   local out
@@ -403,7 +403,7 @@ FPORT="$(fr arm --session fl1 --owner-pid "$$" | awk '/^SESSION /{print $4; exit
 fr begin --session fl1 --subject t >/dev/null || true
 curl -s --max-time 5 -X POST -H 'Content-Type: application/json' \
   --data '[{"n":1,"text":"tighten","x":1,"y":2,"selector":"div.a","nearText":"n","ts":51,"page":"http://localhost:5173/app"}]' \
-  "http://127.0.0.1:${FPORT:-0}/pins?token=$(tok_of "$FR" fl1)" >/dev/null
+  "http://127.0.0.1:${FPORT:-0}/pins?code=$(code_of "$FR" fl1)" >/dev/null
 L_LOADER_RUN="$(fr loader --session fl1 --page http://localhost:5173/app --run)" || true
 L_LOADER="$(fr loader --session fl1 --page http://localhost:5173/app)" || true
 L_STAMP="$(fr stamp --session fl1)" || true
@@ -441,7 +441,7 @@ awk -v d="$FENCE_DIR" '
   inside { print > f }
 ' "$PLUGIN_ROOT/commands/references/annotate-overlay.md" "$PLUGIN_ROOT/commands/references/annotate-inline.md"
 assert_eq "the overlay source, the two clears in the flow, the clear in the overlay reference, the health probe and the storage read-back are fences" "6" "$(ls "$FENCE_DIR" | wc -l | tr -d ' ')"
-assert_eq "the health probe is one of them" "1" "$(grep -lF "fetch(base + '/health?token=' + encodeURIComponent(window.__craftAnnotateToken))" "$FENCE_DIR"/* | wc -l | tr -d ' ')"
+assert_eq "the health probe is one of them" "1" "$(grep -lF "fetch(base + '/health?code=' + encodeURIComponent(window.__craftAnnotateCode))" "$FENCE_DIR"/* | wc -l | tr -d ' ')"
 assert_eq "the storage read-back is one of them" "1" "$(grep -lF "JSON.parse(localStorage.getItem('ca-annotations:'" "$FENCE_DIR"/* | wc -l | tr -d ' ')"
 for f in "$FENCE_DIR"/*; do
   BODY="$(cat "$f")"

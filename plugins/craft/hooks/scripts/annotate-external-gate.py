@@ -44,17 +44,17 @@ ALLOWED_VERBS = {
 # against the reference fences instead (fixed_scripts).
 INT, STR, STR_LIST, ANY_LIST, URL_QUOTED = "int", "str", "str-list", "any-list", "url-quoted"
 RUN_STAMP = ["window.__craftAnnotateRun = ", STR, "; "]
-LOADER_HEAD = ["async () => { window.__craftAnnotatePort = ", INT, "; window.__craftAnnotateToken = ", STR, "; "]
+LOADER_HEAD = ["async () => { window.__craftAnnotatePort = ", INT, "; window.__craftAnnotateCode = ", STR, "; "]
 LOADER_TAIL = [
     "if (window.__craftAnnotateInstalled) return 'LOADED'; try { return await new Promise((resolve) => { "
     "let timer = null; const settle = (status) => { clearTimeout(timer); resolve(status); }; "
     "const el = document.createElement('script'); el.src = 'http://127.0.0.1:", INT,
-    "/overlay.js?token=", URL_QUOTED, "'; el.setAttribute('data-craft-annotate-injected', ''); "
+    "/overlay.js?code=", URL_QUOTED, "'; el.setAttribute('data-craft-annotate-injected', ''); "
     "el.onload = () => settle(window.__craftAnnotateInstalled ? 'LOADED' : 'SCRIPT-BLOCKED'); "
     "el.onerror = () => settle('SCRIPT-BLOCKED'); timer = setTimeout(() => settle('SCRIPT-BLOCKED'), 3000); "
     "document.head.appendChild(el); }); } catch (error) { return 'SCRIPT-BLOCKED'; } }",
 ]
-STAMP_HEAD = ["() => { window.__craftAnnotatePort = ", INT, "; window.__craftAnnotateToken = ", STR, "; "]
+STAMP_HEAD = ["() => { window.__craftAnnotatePort = ", INT, "; window.__craftAnnotateCode = ", STR, "; "]
 STAMP_TAIL = ["return 'STAMPED'; }"]
 PRINTED_SCRIPTS = (
     LOADER_HEAD + LOADER_TAIL,

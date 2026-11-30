@@ -14,7 +14,7 @@
 #   annotate-run.sh watch   [--root R] --session ID [--once] [--no-run]   (prints each new change from the saved position as one line; --once blocks until one batch prints, then exits; needs an annotate run unless --no-run, which mockup uses)
 #   annotate-run.sh sheet   [--root R] --session ID [--add --key KEY | --drop KEY]   (annotate only: the live session.css)
 #   annotate-run.sh apply   [--root R] --session ID [--drop KEY]... [--target TS=SELECTOR]...   (annotate only: blocks on stdin; writes them, pushes the page, prints what the page measured)
-#   annotate-run.sh stamp   [--root R] --session ID [--no-run]   (annotate only: ONE line that stamps the port, the token and the run id, for a page that blocks the loader; --no-run leaves out the run id and needs no run)
+#   annotate-run.sh stamp   [--root R] --session ID [--no-run]   (annotate only: ONE line that stamps the port, the session code and the run id, for a page that blocks the loader; --no-run leaves out the run id and needs no run)
 #   annotate-run.sh kind    --page URL   (prints project or external; needs no session)
 #   annotate-run.sh loader  [--root R] --session ID --page URL [--run]   (--run: annotate only, also stamps the run id; project page: ONE line for evaluate_script that loads the served overlay; external page: EXTERNAL)
 #   annotate-run.sh bake    [--root R] --session ID --file PATH   (mockup: splices the stamps and the overlay into the page file)
@@ -139,46 +139,46 @@ source "$SCRIPT_DIR/annotate-root.sh"
 
 # LOCAL_OPENER_PY - Python source every listener call starts from. The one
 # opener skips the proxy environment, so http_proxy cannot make a healthy
-# loopback listener look dead, and every request carries the session token as
-# a query parameter. The token is read from the session's token file (a
+# loopback listener look dead, and every request carries the session code as
+# a query parameter. The code is read from the session's session-code file (a
 # missing file reads as empty), never taken from a command line. A long-lived
-# caller (the watch) keeps the token with the file's identity and reads the file
+# caller (the watch) keeps the code with the file's identity and reads the file
 # again only when a stat shows a different one, so a re-arm that writes a new
-# token reaches its next request.
+# code reaches its next request.
 read -r -d '' LOCAL_OPENER_PY <<'PYEOF' || true
 import os
 import urllib.parse
 import urllib.request
 
 LOCAL_OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}))
-TOKEN_CACHE = {}
+SESSION_CODE_CACHE = {}
 
 
-def read_token(token_file):
+def read_session_code(session_code_file):
     try:
-        info = os.stat(token_file)
+        info = os.stat(session_code_file)
         identity = (info.st_dev, info.st_ino, info.st_mtime_ns, info.st_size)
-        cached = TOKEN_CACHE.get(token_file)
+        cached = SESSION_CODE_CACHE.get(session_code_file)
         if cached is not None and cached[0] == identity:
             return cached[1]
-        with open(token_file, "r", encoding="utf-8") as handle:
-            token = handle.read().strip()
+        with open(session_code_file, "r", encoding="utf-8") as handle:
+            code = handle.read().strip()
     except OSError:
-        TOKEN_CACHE.pop(token_file, None)
+        SESSION_CODE_CACHE.pop(session_code_file, None)
         return ""
-    TOKEN_CACHE[token_file] = (identity, token)
-    return token
+    SESSION_CODE_CACHE[session_code_file] = (identity, code)
+    return code
 
 
-def local_url(port, path, token_file):
+def local_url(port, path, session_code_file):
     joiner = "&" if "?" in path else "?"
-    return "http://127.0.0.1:%s%s%stoken=%s" % (
-        port, path, joiner, urllib.parse.quote(read_token(token_file), safe=""))
+    return "http://127.0.0.1:%s%s%scode=%s" % (
+        port, path, joiner, urllib.parse.quote(read_session_code(session_code_file), safe=""))
 
 
-def local_request(method, port, path, token_file, timeout, data=None, headers=None):
+def local_request(method, port, path, session_code_file, timeout, data=None, headers=None):
     request = urllib.request.Request(
-        local_url(port, path, token_file), data=data, headers=headers or {}, method=method)
+        local_url(port, path, session_code_file), data=data, headers=headers or {}, method=method)
     return LOCAL_OPENER.open(request, timeout=timeout)
 PYEOF
 
@@ -392,9 +392,9 @@ for at in range(0, len(pairs), 2):
     write_text(pairs[at], pairs[at + 1] + '\n')" "$@"
 }
 
-# token_file - the current session's token file, which may not exist
-token_file() {
-  echo "$ROOT/.craft/annotations/$SESSION/token"
+# session_code_file - the current session's session-code file, which may not exist
+session_code_file() {
+  echo "$ROOT/.craft/annotations/$SESSION/session-code"
 }
 
 # http_call <METHOD> <port> <path> [timeout-seconds] - prints the response body; non-zero when unreachable
@@ -403,10 +403,10 @@ http_call() {
   read -r -d '' source <<'PYEOF' || true
 import sys
 
-method, port, path, token_file = sys.argv[1:5]
+method, port, path, session_code_file = sys.argv[1:5]
 timeout = float(sys.argv[5])
 try:
-    with local_request(method, port, path, token_file, timeout,
+    with local_request(method, port, path, session_code_file, timeout,
                        data=b"" if method == "POST" else None) as response:
         sys.stdout.write(response.read().decode("utf-8"))
 except Exception as error:
@@ -414,7 +414,7 @@ except Exception as error:
     sys.exit(1)
 PYEOF
   python3 -c "$LOCAL_OPENER_PY
-$source" "$1" "$2" "$3" "$(token_file)" "${4:-5}"
+$source" "$1" "$2" "$3" "$(session_code_file)" "${4:-5}"
 }
 
 # http_post_body <port> <path> - POSTs stdin as the body; prints the reply, non-zero when unreachable or refused
@@ -425,9 +425,9 @@ http_post_body() {
 import sys
 import urllib.error
 
-port, path, token_file = sys.argv[1:4]
+port, path, session_code_file = sys.argv[1:4]
 try:
-    with local_request("POST", port, path, token_file, 5, data=sys.stdin.buffer.read(),
+    with local_request("POST", port, path, session_code_file, 5, data=sys.stdin.buffer.read(),
                        headers={"Content-Type": "application/json"}) as response:
         sys.stdout.write(response.read().decode("utf-8"))
 except urllib.error.HTTPError as error:
@@ -438,7 +438,7 @@ except Exception as error:
     sys.exit(1)
 PYEOF
   python3 -c "$LOCAL_OPENER_PY
-$source" "$1" "$2" "$(token_file)"
+$source" "$1" "$2" "$(session_code_file)"
 }
 
 # last_seq_on_disk <session-dir> - the max seq across current.json and history.jsonl, 0 when neither reads
@@ -1434,7 +1434,7 @@ def listener_answers():
     try:
         with open(os.path.join(dir_path, "port"), "r", encoding="utf-8") as handle:
             port = handle.read().strip()
-        with local_request("GET", port, "/health", os.path.join(dir_path, "token"), 2) as response:
+        with local_request("GET", port, "/health", os.path.join(dir_path, "session-code"), 2) as response:
             return response.status == 200
     except (OSError, ValueError):
         return False
@@ -1562,11 +1562,11 @@ import sys
 
 port = int(sys.argv[1])
 stamp = sys.argv[2]
-token = read_token(sys.argv[3])
+code = read_session_code(sys.argv[3])
 sys.stdout.write(
     "async () => { "
     "window.__craftAnnotatePort = %(port)d; "
-    "window.__craftAnnotateToken = %(token_js)s; "
+    "window.__craftAnnotateCode = %(code_js)s; "
     "%(stamp)s"
     "if (window.__craftAnnotateInstalled) return 'LOADED'; "
     "try { "
@@ -1574,7 +1574,7 @@ sys.stdout.write(
     "let timer = null; "
     "const settle = (status) => { clearTimeout(timer); resolve(status); }; "
     "const el = document.createElement('script'); "
-    "el.src = 'http://127.0.0.1:%(port)d/overlay.js?token=%(token_q)s'; "
+    "el.src = 'http://127.0.0.1:%(port)d/overlay.js?code=%(code_q)s'; "
     "el.setAttribute('data-craft-annotate-injected', ''); "
     "el.onload = () => settle(window.__craftAnnotateInstalled ? 'LOADED' : 'SCRIPT-BLOCKED'); "
     "el.onerror = () => settle('SCRIPT-BLOCKED'); "
@@ -1583,13 +1583,13 @@ sys.stdout.write(
     "}); "
     "} catch (error) { return 'SCRIPT-BLOCKED'; } "
     "}\n" % {
-        "port": port, "stamp": stamp, "token_js": json.dumps(token),
-        "token_q": urllib.parse.quote(token, safe=""),
+        "port": port, "stamp": stamp, "code_js": json.dumps(code),
+        "code_q": urllib.parse.quote(code, safe=""),
     }
 )
 PYEOF
   python3 -c "$LOCAL_OPENER_PY
-$source" "$port" "$stamp" "$(token_file)"
+$source" "$port" "$stamp" "$(session_code_file)"
 }
 
 # run_stamp_js <session-dir> - the statement that stamps the run id, with its
@@ -1609,30 +1609,30 @@ sys.stdout.write("window.__craftAnnotateRun = %s; " % json.dumps(run_id))
 PYEOF
 }
 
-# token_stamp_js <session-dir> - the statement that stamps the session token,
-# with its trailing space; an empty string literal when the session has no token
-token_stamp_js() {
+# code_stamp_js <session-dir> - the statement that stamps the session code,
+# with its trailing space; an empty string literal when the session has no code
+code_stamp_js() {
   local source
   read -r -d '' source <<'PYEOF' || true
 import json
 import sys
 
-sys.stdout.write("window.__craftAnnotateToken = %s; " % json.dumps(read_token(sys.argv[1])))
+sys.stdout.write("window.__craftAnnotateCode = %s; " % json.dumps(read_session_code(sys.argv[1])))
 PYEOF
   python3 -c "$LOCAL_OPENER_PY
-$source" "$1/token"
+$source" "$1/session-code"
 }
 
 # cmd_stamp - the paste-path stamp for a page that blocks the loader: the port,
-# the token and (unless --no-run) the run id, set without loading anything
+# the session code and (unless --no-run) the run id, set without loading anything
 cmd_stamp() {
-  local dir port stamp="" token_js
+  local dir port stamp="" code_js
   dir="$(session_dir)"
   port="$(read_file "$dir/port")"
   is_number "$port" || die "session $SESSION has no port"
   [ "$NO_RUN" = "1" ] || stamp="$(run_stamp_js "$dir")" || exit 1
-  token_js="$(token_stamp_js "$dir")"
-  echo "() => { window.__craftAnnotatePort = $port; ${token_js}${stamp}return 'STAMPED'; }"
+  code_js="$(code_stamp_js "$dir")"
+  echo "() => { window.__craftAnnotatePort = $port; ${code_js}${stamp}return 'STAMPED'; }"
 }
 
 # strip_overlay_py - Python source shared by bake and strip: removes every
@@ -1674,7 +1674,7 @@ $STRIP_PY
 $LOCAL_OPENER_PY
 import json, os, sys
 
-path, port, fence_path, token_file = sys.argv[1:5]
+path, port, fence_path, session_code_file = sys.argv[1:5]
 with open(path, encoding='utf-8', newline='') as handle:
     text = handle.read()
 with open(fence_path, encoding='utf-8', newline='') as handle:
@@ -1688,11 +1688,11 @@ element = (
     '<script id=\"ca-overlay\">\n'
     'window.__craftAnnotatePort = %s;\n'
     'window.__craftAnnotateBaked = true;\n'
-    'window.__craftAnnotateToken = %s;\n'
-    '%s</script>\n' % (port, json.dumps(read_token(token_file)), fence)
+    'window.__craftAnnotateCode = %s;\n'
+    '%s</script>\n' % (port, json.dumps(read_session_code(session_code_file)), fence)
 )
 write_page(path, text[:at] + element + text[at:])
-" "$FILE" "$port" "$fence_file" "$(token_file)")"; then
+" "$FILE" "$port" "$fence_file" "$(session_code_file)")"; then
     rm -f "$fence_file"
     echo "BAKED $FILE PORT $port"
   else

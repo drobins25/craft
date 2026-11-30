@@ -25,8 +25,8 @@
 #   14. a pin on an element under a utility-class section (md:flex w-1/2) with no id above it
 #       stays attached after comment mode is turned off and after a reload
 #   15. a pin saved while a SEND is in flight is not marked sent
-#   16. the listener refuses a request without the token (403, readable by the page), and a SEND
-#       holding a stale token shows NOT ARMED
+#   16. the listener refuses a request without the session code (403, readable by the page), and a SEND
+#       holding a stale code shows NOT ARMED
 #   17. a page file baked by `bake`, opened straight from disk, holds its stream and a SEND returns RETURNED
 #   18. a page on a foreign origin (a host-resolver map sends external.test to this machine) takes
 #       the pasted stamp and overlay, its SEND reaches the listener and the watch prints

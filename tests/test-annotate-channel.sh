@@ -77,8 +77,8 @@ run_in() {
 # rd <file> - file contents, or MISSING
 rd() { cat "$1" 2>/dev/null || echo MISSING; }
 
-# token_of <root> <sid> - the session's token, or MISSING
-token_of() { rd "$1/.craft/annotations/$2/token" | tr -d '\n'; }
+# code_of <root> <sid> - the session's code, or MISSING
+code_of() { rd "$1/.craft/annotations/$2/session-code" | tr -d '\n'; }
 
 # json_get <file> <python-expr over d> - evaluate against the parsed file
 json_get() {
@@ -89,20 +89,20 @@ print(eval(sys.argv[2]))
 ' "$1" "$2" 2>/dev/null || echo "UNREADABLE"
 }
 
-# with_token <path> - the path with the current session's token appended; SID
-# and ROOT name the session (the last arm_session's), an unknown one adds an empty token
-with_token() {
-  local tk=""
+# with_code <path> - the path with the current session's code appended; SID
+# and ROOT name the session (the last arm_session's), an unknown one adds an empty code
+with_code() {
+  local sc=""
   if [ -n "${SID:-}" ] && [ -n "${ROOT:-}" ]; then
-    tk="$(tr -d '\n' < "$ROOT/.craft/annotations/$SID/token" 2>/dev/null || true)"
+    sc="$(tr -d '\n' < "$ROOT/.craft/annotations/$SID/session-code" 2>/dev/null || true)"
   fi
-  case "$1" in *\?*) echo "$1&token=$tk" ;; *) echo "$1?token=$tk" ;; esac
+  case "$1" in *\?*) echo "$1&code=$sc" ;; *) echo "$1?code=$sc" ;; esac
 }
 
 # http <method> <port> <path> [body] - prints "<status>" on the first line, then headers and body
 http() {
   local method="$1" port="$2" path="$3" body="${4:-}"
-  path="$(with_token "$path")"
+  path="$(with_code "$path")"
   if [ -n "$body" ]; then
     curl -s -i --max-time 5 -X "$method" -H 'Origin: null' -H 'Content-Type: application/json' \
       --data "$body" "http://127.0.0.1:$port$path" 2>/dev/null || true
@@ -188,7 +188,7 @@ else
   echo "  FAIL: port is not an unprivileged number: '$PORT'"
   FAIL=$((FAIL + 1))
 fi
-HEALTH="$(curl -s --max-time 5 "http://127.0.0.1:${PORT:-0}$(with_token /health)" 2>/dev/null || true)"
+HEALTH="$(curl -s --max-time 5 "http://127.0.0.1:${PORT:-0}$(with_code /health)" 2>/dev/null || true)"
 assert_eq "health reports ok and the same port" "true:$PORT" \
   "$(echo "$HEALTH" | python3 -c 'import json,sys; d=json.load(sys.stdin); print(str(d["ok"]).lower()+":"+str(d["port"]))' 2>/dev/null || echo BAD)"
 SRC_LITERALS="$(grep -nE '127\.0\.0\.1:[0-9]|localhost:[0-9]' "$RUN" "$CHANNEL" 2>/dev/null || true)"
@@ -204,7 +204,7 @@ arm_session "$ROOT"; SID_B="$SID"; PORT_B="$PORT"
 arm_session "$ROOT"; SID_C="$SID"; PORT_C="$PORT"
 assert_not_eq "fresh arms mint distinct ids" "$SID_B" "$SID_C"
 assert_not_eq "fresh arms bind distinct ports" "$PORT_B" "$PORT_C"
-assert_contains "both listeners answer" '"ok": true' "$(curl -s --max-time 5 "http://127.0.0.1:${PORT_B:-0}/health?token=$(token_of "$ROOT" "$SID_B")" 2>/dev/null || true)$(curl -s --max-time 5 "http://127.0.0.1:${PORT_C:-0}/health?token=$(token_of "$ROOT" "$SID_C")" 2>/dev/null || true)"
+assert_contains "both listeners answer" '"ok": true' "$(curl -s --max-time 5 "http://127.0.0.1:${PORT_B:-0}/health?code=$(code_of "$ROOT" "$SID_B")" 2>/dev/null || true)$(curl -s --max-time 5 "http://127.0.0.1:${PORT_C:-0}/health?code=$(code_of "$ROOT" "$SID_C")" 2>/dev/null || true)"
 
 begin_test "session id matches <digits>-<digits> and is not the md5-of-cwd shape"
 new_root; ROOT="$NEW_ROOT"
@@ -260,7 +260,7 @@ http POST "$PORT" /clear >/dev/null
 http GET "$PORT" /nope >/dev/null
 http POST "$PORT" /nope "[$(pin_json 9 smuggled)]" >/dev/null
 http POST "$PORT" /announce "[$(pin_json 9 smuggled)]" >/dev/null
-curl -s --max-time 2 -H 'Origin: null' "http://127.0.0.1:$PORT$(with_token /events)" >/dev/null 2>&1 || true
+curl -s --max-time 2 -H 'Origin: null' "http://127.0.0.1:$PORT$(with_code /events)" >/dev/null 2>&1 || true
 http POST "$PORT" /clear "[$(pin_json 9 smuggled)]" >/dev/null
 assert_eq "no pin after driving every non-pin path" "[]" "$(json_get "$F" 'd["pins"]')"
 assert_not_contains "smuggled text never reaches the file" 'smuggled' "$(cat "$F")"
@@ -307,7 +307,7 @@ else
   echo "  PASS: arm returned with the listener still running"; PASS=$((PASS + 1))
 fi
 BPORT="$(awk '/^SESSION /{print $4}' "$BOUND_OUT")"
-assert_contains "listener still answers after arm returned" '"ok": true' "$(curl -s --max-time 5 "http://127.0.0.1:${BPORT:-0}/health?token=$(token_of "$ROOT" "$(awk '/^SESSION /{print $2}' "$BOUND_OUT")")" 2>/dev/null || true)"
+assert_contains "listener still answers after arm returned" '"ok": true' "$(curl -s --max-time 5 "http://127.0.0.1:${BPORT:-0}/health?code=$(code_of "$ROOT" "$(awk '/^SESSION /{print $2}' "$BOUND_OUT")")" 2>/dev/null || true)"
 rm -f "$BOUND_OUT"
 
 begin_test "the ancestry walk resolves a fake ancestor named claude-max, not only literal claude"
@@ -523,7 +523,7 @@ assert_eq "no pins after clear verb" "[]" "$(json_get "$F" 'd["pins"]')"
 # open_stream <port> <out-prefix> - holds GET /events with curl -N; headers go
 # to <prefix>.hdr, the wire body to <prefix>.body; sets STREAM_PID
 open_stream() {
-  curl -s -N -D "$2.hdr" -H 'Origin: null' "http://127.0.0.1:$1$(with_token /events)" >"$2.body" 2>/dev/null &
+  curl -s -N -D "$2.hdr" -H 'Origin: null' "http://127.0.0.1:$1$(with_code /events)" >"$2.body" 2>/dev/null &
   STREAM_PID=$!
   TMP_PIDS+=("$STREAM_PID")
 }
@@ -539,7 +539,7 @@ wait_for_text() {
 
 # clients_of <port> - the registry count from /health, or BAD
 clients_of() {
-  curl -s --max-time 5 "http://127.0.0.1:$1$(with_token /health)" 2>/dev/null \
+  curl -s --max-time 5 "http://127.0.0.1:$1$(with_code /health)" 2>/dev/null \
     | python3 -c 'import json,sys; print(json.load(sys.stdin)["clients"])' 2>/dev/null || echo BAD
 }
 
@@ -561,7 +561,7 @@ S1_PID="$STREAM_PID"
 if wait_clients "$PORT" 1; then echo "  PASS: clients 1 while the stream is held"; PASS=$((PASS + 1)); else echo "  FAIL: clients never reached 1 (got $(clients_of "$PORT"))"; FAIL=$((FAIL + 1)); fi
 open_stream "$PORT" "$ROOT/s2"
 if wait_clients "$PORT" 2; then echo "  PASS: a second stream makes clients 2"; PASS=$((PASS + 1)); else echo "  FAIL: second stream not registered (got $(clients_of "$PORT"))"; FAIL=$((FAIL + 1)); fi
-assert_contains "health still reports ok and port" "\"port\": $PORT" "$(curl -s --max-time 5 "http://127.0.0.1:$PORT$(with_token /health)")"
+assert_contains "health still reports ok and port" "\"port\": $PORT" "$(curl -s --max-time 5 "http://127.0.0.1:$PORT$(with_code /health)")"
 stop_job "$STREAM_PID"
 if wait_clients "$PORT" 1; then echo "  PASS: dropping one stream returns clients to 1"; PASS=$((PASS + 1)); else echo "  FAIL: clients did not drop to 1 (got $(clients_of "$PORT"))"; FAIL=$((FAIL + 1)); fi
 stop_job "$S1_PID"
@@ -844,7 +844,7 @@ assert_contains_literal "resolves LOADED" "'LOADED'" "$LOADER"
 assert_contains_literal "carries an error handler" "onerror" "$LOADER"
 assert_contains_literal "gives up after 3000ms" "3000" "$LOADER"
 assert_contains_literal "stamps the armed port" "window.__craftAnnotatePort = ${PORT:-none};" "$LOADER"
-assert_contains_literal "loads the served script from the armed port" "http://127.0.0.1:${PORT:-none}/overlay.js?token=" "$LOADER"
+assert_contains_literal "loads the served script from the armed port" "http://127.0.0.1:${PORT:-none}/overlay.js?code=" "$LOADER"
 assert_contains_literal "returns at once when already installed" "window.__craftAnnotateInstalled" "$LOADER"
 assert_contains_literal "marks the script as injected" "data-craft-annotate-injected" "$LOADER"
 lacks_literal "never stamps the baked flag" "__craftAnnotateBaked" "$LOADER"
@@ -854,9 +854,9 @@ begin_test "GET /overlay.js serves the fence byte-for-byte"
 FENCE_FILE="$(mktemp)"; BODY_FILE="$(mktemp)"; PRINT_FILE="$(mktemp)"
 fence_of_ref "$OVERLAY_REF" > "$FENCE_FILE"
 assert_not_eq "the reference fence is not empty" "0" "$(wc -c < "$FENCE_FILE" | tr -d ' ')"
-RESP="$(curl -s -i --max-time 5 "http://127.0.0.1:${PORT:-0}$(with_token /overlay.js)" 2>/dev/null || true)"
+RESP="$(curl -s -i --max-time 5 "http://127.0.0.1:${PORT:-0}$(with_code /overlay.js)" 2>/dev/null || true)"
 assert_eq "status 200" "200" "$(status_of "$RESP")"
-curl -s --max-time 5 -o "$BODY_FILE" "http://127.0.0.1:${PORT:-0}$(with_token /overlay.js)" 2>/dev/null || true
+curl -s --max-time 5 -o "$BODY_FILE" "http://127.0.0.1:${PORT:-0}$(with_code /overlay.js)" 2>/dev/null || true
 CMP_RC=0; cmp -s "$FENCE_FILE" "$BODY_FILE" || CMP_RC=$?
 assert_eq "body equals the reference fence" "0" "$CMP_RC"
 
@@ -886,7 +886,7 @@ ISO_PID=$!
 TMP_PIDS+=("$ISO_PID")
 for _ in $(seq 1 50); do grep -q '^PORT ' "$ISO/log" 2>/dev/null && break; sleep 0.1; done
 ISO_PORT="$(awk '/^PORT /{print $2; exit}' "$ISO/log")"
-RESP="$(curl -s -i --max-time 5 "http://127.0.0.1:${ISO_PORT:-0}/overlay.js?token=$(tr -d '\n' < "$ISO/sess/token")" 2>/dev/null || true)"
+RESP="$(curl -s -i --max-time 5 "http://127.0.0.1:${ISO_PORT:-0}/overlay.js?code=$(tr -d '\n' < "$ISO/sess/session-code")" 2>/dev/null || true)"
 assert_eq "status 404" "404" "$(status_of "$RESP")"
 assert_contains_literal "names the failure" '"error": "overlay source not found"' "$RESP"
 PRINT_RC=0
@@ -1012,7 +1012,7 @@ assert_file_not_exists "no folder was created" "$ROOT/.craft/annotations/nosuch"
 
 # open_changes <port> <out-prefix> - holds GET /changes with curl -N
 open_changes() {
-  curl -s -N -D "$2.hdr" -H 'Origin: null' "http://127.0.0.1:$1$(with_token /changes)" >"$2.body" 2>/dev/null &
+  curl -s -N -D "$2.hdr" -H 'Origin: null' "http://127.0.0.1:$1$(with_code /changes)" >"$2.body" 2>/dev/null &
   STREAM_PID=$!
   TMP_PIDS+=("$STREAM_PID")
 }
@@ -1054,9 +1054,9 @@ SD="$ROOT/.craft/annotations/$SID"
 rm -f "$SD/session.css"
 RESP="$(http GET "$PORT" /session.css)"
 assert_eq "absent sheet is 200" "200" "$(status_of "$RESP")"
-assert_eq "absent sheet body is empty" "0" "$(curl -s --max-time 5 "http://127.0.0.1:$PORT$(with_token /session.css)" | wc -c | tr -d ' ')"
+assert_eq "absent sheet body is empty" "0" "$(curl -s --max-time 5 "http://127.0.0.1:$PORT$(with_code /session.css)" | wc -c | tr -d ' ')"
 printf '/* annotate-key 7 */\n.a { color: red; }\n/* caf\xc3\xa9 */\n' > "$SD/session.css"
-curl -s --max-time 5 "http://127.0.0.1:$PORT$(with_token /session.css)" > "$ROOT/served.css"
+curl -s --max-time 5 "http://127.0.0.1:$PORT$(with_code /session.css)" > "$ROOT/served.css"
 assert_eq "served bytes equal the file" "$(shasum "$SD/session.css" | awk '{print $1}')" "$(shasum "$ROOT/served.css" | awk '{print $1}')"
 RESP="$(http GET "$PORT" /session.css)"
 assert_contains "css content type" '^[Cc]ontent-[Tt]ype: text/css; charset=utf-8' "$RESP"
@@ -1089,13 +1089,13 @@ arm_session "$ROOT"
 ( sleep 1; http POST "$PORT" /applied '{"id":"r1","page":"http://localhost/x","blocks":{},"probes":[]}' >/dev/null ) &
 LATE_PID=$!
 TMP_PIDS+=("$LATE_PID")
-RESP="$(curl -s -i --max-time 8 "http://127.0.0.1:$PORT$(with_token /applied?id=r1&wait=5)" 2>/dev/null || true)"
+RESP="$(curl -s -i --max-time 8 "http://127.0.0.1:$PORT$(with_code /applied?id=r1&wait=5)" 2>/dev/null || true)"
 assert_eq "the late report is delivered" "200" "$(status_of "$RESP")"
 assert_contains "the report body is the posted JSON" '"page": "http://localhost/x"' "$RESP"
 assert_eq "a held report is returned at once" "200" "$(status_of "$(http GET "$PORT" '/applied?id=r1&wait=1')")"
 http POST "$PORT" /applied '{"id":"r1","page":"http://localhost/second","blocks":{},"probes":[]}' >/dev/null
 assert_contains "the first report for an id wins" '"page": "http://localhost/x"' "$(http GET "$PORT" '/applied?id=r1&wait=1')"
-RESP="$(curl -s -i --max-time 8 "http://127.0.0.1:$PORT$(with_token /applied?id=none&wait=1)" 2>/dev/null || true)"
+RESP="$(curl -s -i --max-time 8 "http://127.0.0.1:$PORT$(with_code /applied?id=none&wait=1)" 2>/dev/null || true)"
 assert_eq "no report times out with 404" "404" "$(status_of "$RESP")"
 assert_contains "the 404 says why" '"error": "no report"' "$RESP"
 assert_eq "a report without an id is 400" "400" "$(status_of "$(http POST "$PORT" /applied '{"page":"p"}')")"
@@ -1386,9 +1386,9 @@ RUNID="$(python3 -c 'import json,sys; r=json.load(open(sys.argv[1])); print("%d@
 PLAIN="$(run_in "$ROOT" loader --session ld2 --page http://localhost:3000/)"
 STAMPED="$(run_in "$ROOT" loader --run --session ld2 --page http://localhost:3000/)"
 assert_eq "the plain line carries no run stamp" "0" "$(printf '%s' "$PLAIN" | grep -c '__craftAnnotateRun' || true)"
-LDTK="$(token_of "$ROOT" ld2)"
-assert_contains_literal "the plain line is the dial line" "async () => { window.__craftAnnotatePort = $PORT; window.__craftAnnotateToken = \"$LDTK\"; if (window.__craftAnnotateInstalled) return 'LOADED'; try {" "$PLAIN"
-assert_contains_literal "the stamp follows the port stamp" "window.__craftAnnotateToken = \"$LDTK\"; window.__craftAnnotateRun = \"$RUNID\"; if (window.__craftAnnotateInstalled)" "$STAMPED"
+LDCODE="$(code_of "$ROOT" ld2)"
+assert_contains_literal "the plain line is the dial line" "async () => { window.__craftAnnotatePort = $PORT; window.__craftAnnotateCode = \"$LDCODE\"; if (window.__craftAnnotateInstalled) return 'LOADED'; try {" "$PLAIN"
+assert_contains_literal "the stamp follows the port stamp" "window.__craftAnnotateCode = \"$LDCODE\"; window.__craftAnnotateRun = \"$RUNID\"; if (window.__craftAnnotateInstalled)" "$STAMPED"
 assert_eq "removing the stamp gives the plain line" "$PLAIN" "$(printf '%s' "$STAMPED" | sed "s/window.__craftAnnotateRun = \"$RUNID\"; //")"
 assert_eq "still one line" "1" "$(printf '%s\n' "$STAMPED" | wc -l | tr -d ' ')"
 rm -f "$ROOT/.craft/annotations/ld2/run.json"
@@ -1409,7 +1409,7 @@ set -e
 assert_exit_code "stamp without run.json exits 1" "1" "$RC"
 run_in "$ROOT" begin --session st1 --subject t >/dev/null
 RUNID="$(python3 -c 'import json,sys; r=json.load(open(sys.argv[1])); print("%d@%s" % (r["start_seq"], r["started_at"]))' "$D/run.json")"
-assert_eq "the stamp function" "() => { window.__craftAnnotatePort = $PORT; window.__craftAnnotateToken = \"$(token_of "$ROOT" st1)\"; window.__craftAnnotateRun = \"$RUNID\"; return 'STAMPED'; }" "$(run_in "$ROOT" stamp --session st1)"
+assert_eq "the stamp function" "() => { window.__craftAnnotatePort = $PORT; window.__craftAnnotateCode = \"$(code_of "$ROOT" st1)\"; window.__craftAnnotateRun = \"$RUNID\"; return 'STAMPED'; }" "$(run_in "$ROOT" stamp --session st1)"
 echo '{}' > "$D/probes.json"
 run_in "$ROOT" begin --session st1 --subject t >/dev/null
 assert_file_not_exists "begin removed the earlier run's probes" "$D/probes.json"
@@ -1707,7 +1707,7 @@ OUT="$(run_in "$ROOT" wait --session wt8 --timeout 1 --since 0)"
 assert_eq "the current payload" "1" "$(printf '%s' "$OUT" | python3 -c 'import json,sys; print(json.load(sys.stdin)["seq"])')"
 
 # ---------------------------------------------------------------------------
-# One proxy-free opener, and the session token every script caller carries.
+# One proxy-free opener, and the session code every script caller carries.
 
 # dead_proxy <command...> - run with every proxy variable pointed at a port
 # nothing listens on, so any call that honors it fails
@@ -1757,7 +1757,7 @@ stop_job "$PXW"
 
 # write_request_probe <dir> - a sitecustomize.py that, for a python started with
 # <dir> on PYTHONPATH and CRAFT_TEST_PROBE_LOG set, logs "OPEN <name>" for every
-# open of a session token or port file and "REQ <path> <token> <status>" for
+# open of a session code or port file and "REQ <path> <code> <status>" for
 # every listener request
 write_request_probe() {
   mkdir -p "$1"
@@ -1778,13 +1778,13 @@ if LOG:
             handle.write(line + "\n")
 
     def probed_open(file, *args, **kwargs):
-        if os.path.basename(str(file)) in ("token", "port"):
+        if os.path.basename(str(file)) in ("session-code", "port"):
             note("OPEN " + os.path.basename(str(file)))
         return real_open(file, *args, **kwargs)
 
     def probed_request(self, fullurl, *args, **kwargs):
         url = urllib.parse.urlsplit(fullurl.full_url if isinstance(fullurl, urllib.request.Request) else fullurl)
-        sent = (urllib.parse.parse_qs(url.query).get("token") or [""])[0]
+        sent = (urllib.parse.parse_qs(url.query).get("code") or [""])[0]
         try:
             response = real_request(self, fullurl, *args, **kwargs)
         except urllib.error.HTTPError as error:
@@ -1815,11 +1815,11 @@ wait_probe() {
   done
 }
 
-begin_test "a watch reads the token file once across several health checks"
+begin_test "a watch reads the code file once across several health checks"
 new_root; ROOT="$NEW_ROOT"
 arm_session "$ROOT" --session tc1
 run_in "$ROOT" begin --session tc1 --subject t >/dev/null
-TCK="$(token_of "$ROOT" tc1)"
+TCODE="$(code_of "$ROOT" tc1)"
 write_request_probe "$ROOT/probe"
 TCLOG="$ROOT/probe.log"
 CRAFT_PROJECT_ROOT="$ROOT" PYTHONPATH="$ROOT/probe" CRAFT_TEST_PROBE_LOG="$TCLOG" \
@@ -1827,57 +1827,57 @@ CRAFT_PROJECT_ROOT="$ROOT" PYTHONPATH="$ROOT/probe" CRAFT_TEST_PROBE_LOG="$TCLOG
 TCW=$!
 TMP_PIDS+=("$TCW")
 wait_probe "$TCLOG" '^REQ /health ' 3 30
-assert_eq "three health checks ran, each with the session token and answered 200" "3" "$(probe_count "$TCLOG" "^REQ /health $TCK 200$")"
-assert_eq "the token file was read once" "1" "$(probe_count "$TCLOG" '^OPEN token$')"
+assert_eq "three health checks ran, each with the session code and answered 200" "3" "$(probe_count "$TCLOG" "^REQ /health $TCODE 200$")"
+assert_eq "the code file was read once" "1" "$(probe_count "$TCLOG" '^OPEN session-code$')"
 assert_eq "the port file is still read on every check" "yes" "$([ "$(probe_count "$TCLOG" '^OPEN port$')" -ge 3 ] && echo yes || echo no)"
 
-begin_test "after a re-arm writes a new token mid-watch, the watch's next health check carries it and is accepted"
+begin_test "after a re-arm writes a new code mid-watch, the watch's next health check carries it and is accepted"
 TCP="$(cat "$ROOT/.craft/annotations/tc1/listener.pid")"
 kill "$TCP" 2>/dev/null || true
 wait_dead "$TCP" || true
-rm -f "$ROOT/.craft/annotations/tc1/token"
+rm -f "$ROOT/.craft/annotations/tc1/session-code"
 assert_contains_literal "the listener was re-armed" "REARMED" "$(run_in "$ROOT" ensure --session tc1)"
-TCK2="$(token_of "$ROOT" tc1)"
-assert_contains "the re-arm wrote a well-formed token" '^[0-9a-f]\{32\}$' "$TCK2"
-assert_not_eq "the token is new" "$TCK" "$TCK2"
-wait_probe "$TCLOG" "^REQ /health $TCK2 " 1 15
-assert_eq "a health check carried the new token and got 200" "yes" "$([ "$(probe_count "$TCLOG" "^REQ /health $TCK2 200$")" -ge 1 ] && echo yes || echo no)"
+TCODE2="$(code_of "$ROOT" tc1)"
+assert_contains "the re-arm wrote a well-formed code" '^[0-9a-f]\{32\}$' "$TCODE2"
+assert_not_eq "the code is new" "$TCODE" "$TCODE2"
+wait_probe "$TCLOG" "^REQ /health $TCODE2 " 1 15
+assert_eq "a health check carried the new code and got 200" "yes" "$([ "$(probe_count "$TCLOG" "^REQ /health $TCODE2 200$")" -ge 1 ] && echo yes || echo no)"
 assert_eq "no request was refused" "0" "$(probe_count "$TCLOG" ' 403$')"
 assert_eq "the watch is still running" "yes" "$(is_running "$TCW" && echo yes || echo no)"
 stop_job "$TCW"
 
-begin_test "arm leaves a 32-hex token with mode 600; a re-arm after the listener is killed keeps the same token"
+begin_test "arm leaves a 32-hex code with mode 600; a re-arm after the listener is killed keeps the same code"
 new_root; ROOT="$NEW_ROOT"
-arm_session "$ROOT" --session tk1
-TKF="$ROOT/.craft/annotations/tk1/token"
-TK="$(token_of "$ROOT" tk1)"
-assert_contains "the token is 32 lowercase hex characters" '^[0-9a-f]\{32\}$' "$TK"
-assert_eq "mode 600" "600" "$(stat -c '%a' "$TKF" 2>/dev/null || stat -f '%Lp' "$TKF")"
-TKP="$(cat "$ROOT/.craft/annotations/tk1/listener.pid")"
-kill "$TKP" 2>/dev/null || true
-wait_dead "$TKP" || true
-assert_contains_literal "the listener was re-armed" "REARMED" "$(run_in "$ROOT" ensure --session tk1)"
-assert_not_eq "a new listener is running" "$TKP" "$(cat "$ROOT/.craft/annotations/tk1/listener.pid")"
-assert_eq "the token survived the re-arm" "$TK" "$(token_of "$ROOT" tk1)"
+arm_session "$ROOT" --session sc1
+SCF="$ROOT/.craft/annotations/sc1/session-code"
+SCODE="$(code_of "$ROOT" sc1)"
+assert_contains "the code is 32 lowercase hex characters" '^[0-9a-f]\{32\}$' "$SCODE"
+assert_eq "mode 600" "600" "$(stat -c '%a' "$SCF" 2>/dev/null || stat -f '%Lp' "$SCF")"
+SCP="$(cat "$ROOT/.craft/annotations/sc1/listener.pid")"
+kill "$SCP" 2>/dev/null || true
+wait_dead "$SCP" || true
+assert_contains_literal "the listener was re-armed" "REARMED" "$(run_in "$ROOT" ensure --session sc1)"
+assert_not_eq "a new listener is running" "$SCP" "$(cat "$ROOT/.craft/annotations/sc1/listener.pid")"
+assert_eq "the code survived the re-arm" "$SCODE" "$(code_of "$ROOT" sc1)"
 
-begin_test "a malformed token file is replaced with a well-formed one"
-TKP="$(cat "$ROOT/.craft/annotations/tk1/listener.pid")"
-kill "$TKP" 2>/dev/null || true
-wait_dead "$TKP" || true
-printf 'not-a-token\n' > "$TKF"
-run_in "$ROOT" ensure --session tk1 >/dev/null
-TK2="$(token_of "$ROOT" tk1)"
-assert_contains "the file now holds a well-formed token" '^[0-9a-f]\{32\}$' "$TK2"
-assert_not_eq "it is a fresh token" "not-a-token" "$TK2"
-assert_eq "mode 600 after replacement" "600" "$(stat -c '%a' "$TKF" 2>/dev/null || stat -f '%Lp' "$TKF")"
+begin_test "a malformed code file is replaced with a well-formed one"
+SCP="$(cat "$ROOT/.craft/annotations/sc1/listener.pid")"
+kill "$SCP" 2>/dev/null || true
+wait_dead "$SCP" || true
+printf 'not-a-code\n' > "$SCF"
+run_in "$ROOT" ensure --session sc1 >/dev/null
+SCODE2="$(code_of "$ROOT" sc1)"
+assert_contains "the file now holds a well-formed code" '^[0-9a-f]\{32\}$' "$SCODE2"
+assert_not_eq "it is a fresh code" "not-a-code" "$SCODE2"
+assert_eq "mode 600 after replacement" "600" "$(stat -c '%a' "$SCF" 2>/dev/null || stat -f '%Lp' "$SCF")"
 
-begin_test "the token is absent from the listener's ps command line"
-TKP="$(cat "$ROOT/.craft/annotations/tk1/listener.pid")"
-assert_not_contains "no token in argv" "$TK2" "$(ps -o command= -p "$TKP" 2>/dev/null)"
+begin_test "the code is absent from the listener's ps command line"
+SCP="$(cat "$ROOT/.craft/annotations/sc1/listener.pid")"
+assert_not_contains "no code in argv" "$SCODE2" "$(ps -o command= -p "$SCP" 2>/dev/null)"
 
-begin_test "two first-time token creations at once return the file's token to both callers"
-# The first caller is held inside its token write while the second runs to the
-# end, the window where a half-made token file used to read as malformed.
+begin_test "two first-time code creations at once return the file's code to both callers"
+# The first caller is held inside its code write while the second runs to the
+# end, the window where a half-made code file used to read as malformed.
 new_root; ROOT="$NEW_ROOT"
 mkdir -p "$ROOT/sess"
 OUT="$(python3 - "$CHANNEL" "$ROOT/sess" "$ROOT" <<'PYEOF'
@@ -1906,44 +1906,44 @@ if pid == 0:
             return self.handle.write(text)
     os.fdopen = lambda *a, **k: Held(real_fdopen(*a, **k))
     try:
-        token = channel.load_or_create_token(sess)
+        code = channel.load_or_create_session_code(sess)
     except Exception as exc:
-        token = "ERROR %s" % exc
+        code = "ERROR %s" % exc
     with open(first_out, "w") as f:
-        f.write(token)
+        f.write(code)
     os._exit(0)
 wait_for(held)
-second = channel.load_or_create_token(sess)
+second = channel.load_or_create_session_code(sess)
 open(go, "w").close()
 os.waitpid(pid, 0)
 first = open(first_out).read() if os.path.exists(first_out) else "MISSING"
-on_disk = open(os.path.join(sess, "token")).read().strip()
+on_disk = open(os.path.join(sess, "session-code")).read().strip()
 print("held" if os.path.exists(held) else "not-held")
 print("same" if first == second == on_disk else "first=%s second=%s file=%s" % (first, second, on_disk))
 PYEOF
 )"
 assert_contains "the first caller was held inside its write" "^held$" "$OUT"
-assert_contains "both callers return the token the file holds" "^same$" "$OUT"
-assert_eq "the file is mode 600" "600" "$(stat -c '%a' "$ROOT/sess/token" 2>/dev/null || stat -f '%Lp' "$ROOT/sess/token")"
+assert_contains "both callers return the code the file holds" "^same$" "$OUT"
+assert_eq "the file is mode 600" "600" "$(stat -c '%a' "$ROOT/sess/session-code" 2>/dev/null || stat -f '%Lp' "$ROOT/sess/session-code")"
 assert_eq "no temp file is left" "0" "$(ls "$ROOT/sess" | grep -c '\.tmp$' || true)"
 
-begin_test "loader, stamp and stamp --no-run carry the token right after the port; stamp --no-run works with no run.json"
+begin_test "loader, stamp and stamp --no-run carry the code right after the port; stamp --no-run works with no run.json"
 new_root; ROOT="$NEW_ROOT"
-arm_session "$ROOT" --session tk2
-TK="$(token_of "$ROOT" tk2)"
-LOADER="$(run_in "$ROOT" loader --session tk2 --page http://localhost:3000/)"
-assert_contains_literal "loader stamps the token right after the port" "window.__craftAnnotatePort = $PORT; window.__craftAnnotateToken = \"$TK\"; if (window.__craftAnnotateInstalled)" "$LOADER"
-assert_contains_literal "loader's script src carries the token" "http://127.0.0.1:$PORT/overlay.js?token=$TK" "$LOADER"
-NORUN="$(run_in "$ROOT" stamp --session tk2 --no-run)"
-assert_eq "stamp --no-run needs no run.json" "() => { window.__craftAnnotatePort = $PORT; window.__craftAnnotateToken = \"$TK\"; return 'STAMPED'; }" "$NORUN"
-run_in "$ROOT" begin --session tk2 --subject t >/dev/null
-RUNID="$(python3 -c 'import json,sys; r=json.load(open(sys.argv[1])); print("%d@%s" % (r["start_seq"], r["started_at"]))' "$ROOT/.craft/annotations/tk2/run.json")"
-assert_eq "stamp carries the token between port and run" "() => { window.__craftAnnotatePort = $PORT; window.__craftAnnotateToken = \"$TK\"; window.__craftAnnotateRun = \"$RUNID\"; return 'STAMPED'; }" "$(run_in "$ROOT" stamp --session tk2)"
-assert_contains_literal "loader --run orders port, token, run" "window.__craftAnnotatePort = $PORT; window.__craftAnnotateToken = \"$TK\"; window.__craftAnnotateRun = \"$RUNID\"; if (window.__craftAnnotateInstalled)" "$(run_in "$ROOT" loader --run --session tk2 --page http://localhost:3000/)"
+arm_session "$ROOT" --session sc2
+SCODE="$(code_of "$ROOT" sc2)"
+LOADER="$(run_in "$ROOT" loader --session sc2 --page http://localhost:3000/)"
+assert_contains_literal "loader stamps the code right after the port" "window.__craftAnnotatePort = $PORT; window.__craftAnnotateCode = \"$SCODE\"; if (window.__craftAnnotateInstalled)" "$LOADER"
+assert_contains_literal "loader's script src carries the code" "http://127.0.0.1:$PORT/overlay.js?code=$SCODE" "$LOADER"
+NORUN="$(run_in "$ROOT" stamp --session sc2 --no-run)"
+assert_eq "stamp --no-run needs no run.json" "() => { window.__craftAnnotatePort = $PORT; window.__craftAnnotateCode = \"$SCODE\"; return 'STAMPED'; }" "$NORUN"
+run_in "$ROOT" begin --session sc2 --subject t >/dev/null
+RUNID="$(python3 -c 'import json,sys; r=json.load(open(sys.argv[1])); print("%d@%s" % (r["start_seq"], r["started_at"]))' "$ROOT/.craft/annotations/sc2/run.json")"
+assert_eq "stamp carries the code between port and run" "() => { window.__craftAnnotatePort = $PORT; window.__craftAnnotateCode = \"$SCODE\"; window.__craftAnnotateRun = \"$RUNID\"; return 'STAMPED'; }" "$(run_in "$ROOT" stamp --session sc2)"
+assert_contains_literal "loader --run orders port, code, run" "window.__craftAnnotatePort = $PORT; window.__craftAnnotateCode = \"$SCODE\"; window.__craftAnnotateRun = \"$RUNID\"; if (window.__craftAnnotateInstalled)" "$(run_in "$ROOT" loader --run --session sc2 --page http://localhost:3000/)"
 
-begin_test "a session with no token file still stamps an empty token"
-rm -f "$ROOT/.craft/annotations/tk2/token"
-assert_contains_literal "empty token stamped" "window.__craftAnnotateToken = \"\"; " "$(run_in "$ROOT" stamp --session tk2 --no-run)"
+begin_test "a session with no code file still stamps an empty code"
+rm -f "$ROOT/.craft/annotations/sc2/session-code"
+assert_contains_literal "empty code stamped" "window.__craftAnnotateCode = \"\"; " "$(run_in "$ROOT" stamp --session sc2 --no-run)"
 
 begin_test "no urlopen( remains in annotate-run.sh"
 assert_eq "no urlopen" "0" "$(grep -c 'urlopen(' "$RUN" || true)"
@@ -1952,31 +1952,31 @@ assert_eq "one opener is built with an empty ProxyHandler" "1" "$(grep -c 'build
 # ---------------------------------------------------------------------------
 # The listener refuses what the session did not stamp
 
-# raw <method> <port> <path> [curl args...] - one request with no token added
+# raw <method> <port> <path> [curl args...] - one request with no code added
 raw() {
   local method="$1" port="$2" path="$3"; shift 3
   curl -s -i --max-time 5 -X "$method" "$@" "http://127.0.0.1:$port$path" 2>/dev/null || true
 }
 
-begin_test "every route answers 403 without the token and with a wrong one"
+begin_test "every route answers 403 without the code and with a wrong one"
 new_root; ROOT="$NEW_ROOT"
 arm_session "$ROOT" --session rf1
 D="$ROOT/.craft/annotations/rf1"
-RFTOKEN="$(token_of "$ROOT" rf1)"
+RFCODE="$(code_of "$ROOT" rf1)"
 for R in "GET /health" "GET /overlay.js" "GET /session.css" "GET /events" "GET /changes" "GET /applied?id=x&wait=0" \
          "POST /pins" "POST /sheet" "POST /applied" "POST /clear" "POST /announce"; do
   M="${R%% *}"; P="${R#* }"
   case "$P" in *\?*) SEP='&' ;; *) SEP='?' ;; esac
-  for VARIANT in "$P" "${P}${SEP}token=" "${P}${SEP}token=00000000000000000000000000000000" "${P}${SEP}token=${RFTOKEN}x"; do
+  for VARIANT in "$P" "${P}${SEP}code=" "${P}${SEP}code=00000000000000000000000000000000" "${P}${SEP}code=${RFCODE}x"; do
     RESP="$(raw "$M" "$PORT" "$VARIANT" -H 'Content-Type: application/json' --data '{"id":"j"}')"
     assert_eq "$M $VARIANT is 403" "403" "$(status_of "$RESP")"
     assert_contains_literal "$M $VARIANT says forbidden" '{"ok": false, "error": "forbidden"}' "$RESP"
   done
 done
-assert_eq "the right token is accepted" "200" "$(status_of "$(raw GET "$PORT" "/health?token=$RFTOKEN")")"
-assert_eq "the token may follow other parameters" "404" "$(status_of "$(raw GET "$PORT" "/applied?id=none&wait=0&token=$RFTOKEN")")"
+assert_eq "the right code is accepted" "200" "$(status_of "$(raw GET "$PORT" "/health?code=$RFCODE")")"
+assert_eq "the code may follow other parameters" "404" "$(status_of "$(raw GET "$PORT" "/applied?id=none&wait=0&code=$RFCODE")")"
 
-begin_test "a text/plain POST /pins from Origin https://evil.example with no token is refused and current.json is unchanged"
+begin_test "a text/plain POST /pins from Origin https://evil.example with no code is refused and current.json is unchanged"
 http POST "$PORT" /pins "[$(pin_json 1 mine)]" >/dev/null
 BEFORE_SUM="$(shasum "$D/current.json" | awk '{print $1}')"
 HIST_BEFORE="$(wc -c < "$D/history.jsonl" | tr -d ' ')"
@@ -1991,26 +1991,26 @@ raw POST "$PORT" /clear -H 'Origin: https://evil.example' -H 'Content-Type: text
 assert_eq "the pins survive" "1" "$(json_get "$D/current.json" 'len(d["pins"])')"
 assert_eq "the state is not cleared" "False" "$(json_get "$D/current.json" 'd["cleared"]')"
 
-begin_test "Host evil.example with the right token is refused; localhost:<port> is accepted"
-RESP="$(raw GET "$PORT" "/health?token=$RFTOKEN" -H 'Host: evil.example')"
+begin_test "Host evil.example with the right code is refused; localhost:<port> is accepted"
+RESP="$(raw GET "$PORT" "/health?code=$RFCODE" -H 'Host: evil.example')"
 assert_eq "a foreign host is 403" "403" "$(status_of "$RESP")"
-RESP="$(raw GET "$PORT" "/health?token=$RFTOKEN" -H 'Host: evil.example:80')"
+RESP="$(raw GET "$PORT" "/health?code=$RFCODE" -H 'Host: evil.example:80')"
 assert_eq "a foreign host with a port is 403" "403" "$(status_of "$RESP")"
-RESP="$(raw GET "$PORT" "/health?token=$RFTOKEN" -H "Host: 127.0.0.1.evil.example")"
+RESP="$(raw GET "$PORT" "/health?code=$RFCODE" -H "Host: 127.0.0.1.evil.example")"
 assert_eq "a host that only starts like a local one is 403" "403" "$(status_of "$RESP")"
-RESP="$(raw GET "$PORT" "/health?token=$RFTOKEN" -H "Host: localhost:$PORT")"
+RESP="$(raw GET "$PORT" "/health?code=$RFCODE" -H "Host: localhost:$PORT")"
 assert_eq "localhost:<port> is 200" "200" "$(status_of "$RESP")"
-RESP="$(raw GET "$PORT" "/health?token=$RFTOKEN" -H "Host: LOCALHOST")"
+RESP="$(raw GET "$PORT" "/health?code=$RFCODE" -H "Host: LOCALHOST")"
 assert_eq "the host is compared lowercased" "200" "$(status_of "$RESP")"
-RESP="$(raw GET "$PORT" "/health?token=$RFTOKEN" -H "Host: 127.0.0.1:$PORT")"
+RESP="$(raw GET "$PORT" "/health?code=$RFCODE" -H "Host: 127.0.0.1:$PORT")"
 assert_eq "127.0.0.1:<port> is 200" "200" "$(status_of "$RESP")"
-RESP="$(raw GET "$PORT" "/health?token=$RFTOKEN" -H 'Host:')"
+RESP="$(raw GET "$PORT" "/health?code=$RFCODE" -H 'Host:')"
 assert_eq "an empty host is 403" "403" "$(status_of "$RESP")"
 RESP="$(raw OPTIONS "$PORT" /pins -H 'Host: evil.example')"
 assert_eq "a preflight from a foreign host is 403" "403" "$(status_of "$RESP")"
 
-begin_test "OPTIONS without a token is 204 with the allow headers"
-RESP="$(raw OPTIONS "$PORT" "/pins?token=" -H 'Origin: https://evil.example' -H 'Access-Control-Request-Method: POST')"
+begin_test "OPTIONS without a code is 204 with the allow headers"
+RESP="$(raw OPTIONS "$PORT" "/pins?code=" -H 'Origin: https://evil.example' -H 'Access-Control-Request-Method: POST')"
 assert_eq "preflight is 204" "204" "$(status_of "$RESP")"
 assert_contains "allow-origin" '^[Aa]ccess-[Cc]ontrol-[Aa]llow-[Oo]rigin: \*' "$RESP"
 assert_contains "allow-methods" '^[Aa]ccess-[Cc]ontrol-[Aa]llow-[Mm]ethods: POST, OPTIONS' "$RESP"
@@ -2023,7 +2023,7 @@ assert_contains "the body is JSON" '^[Cc]ontent-[Tt]ype: application/json' "$RES
 
 begin_test "a refused POST with a body leaves the listener answering"
 raw POST "$PORT" /pins -H 'Content-Type: text/plain' --data "[$(pin_json 8 leftover)]" >/dev/null
-assert_eq "the listener still answers" "200" "$(status_of "$(raw GET "$PORT" "/health?token=$RFTOKEN")")"
+assert_eq "the listener still answers" "200" "$(status_of "$(raw GET "$PORT" "/health?code=$RFCODE")")"
 
 begin_test "a refused POST with a large body still delivers the 403"
 # The body goes through a file: Linux caps one argv string at 128 KB, so 400 KB as --data never starts curl
@@ -2032,7 +2032,7 @@ RESP="$(raw POST "$PORT" /pins -H 'Origin: https://evil.example' -H 'Content-Typ
 assert_eq "the 403 arrives intact" "403" "$(status_of "$RESP")"
 
 begin_test "a chunked POST is 411 and closed"
-RESP="$(raw POST "$PORT" "/pins?token=$RFTOKEN" -H 'Transfer-Encoding: chunked' -H 'Content-Type: application/json' --data "[$(pin_json 6 chunked)]")"
+RESP="$(raw POST "$PORT" "/pins?code=$RFCODE" -H 'Transfer-Encoding: chunked' -H 'Content-Type: application/json' --data "[$(pin_json 6 chunked)]")"
 assert_eq "chunked is 411" "411" "$(status_of "$RESP")"
 assert_contains_literal "the body says length required" '{"ok": false, "error": "length required"}' "$RESP"
 assert_contains "the connection is closed" '^[Cc]onnection: close' "$RESP"
@@ -2040,47 +2040,47 @@ assert_eq "no pin was stored" "0" "$(grep -c chunked "$D/current.json" || true)"
 RESP="$(raw POST "$PORT" /pins -H 'Host: evil.example' -H 'Transfer-Encoding: chunked' --data 'x')"
 assert_eq "the host check comes before the transfer-encoding check" "403" "$(status_of "$RESP")"
 RESP="$(raw POST "$PORT" /pins -H 'Transfer-Encoding: chunked' --data 'x')"
-assert_eq "the transfer-encoding check comes before the token check" "411" "$(status_of "$RESP")"
+assert_eq "the transfer-encoding check comes before the code check" "411" "$(status_of "$RESP")"
 
 # ---------------------------------------------------------------------------
-# Each surface that carries the token: what it produces is accepted by the live
-# listener, and the same request with that token removed or changed is refused.
-# The token is read back out of what the surface printed, never from the file,
-# so a surface that stamps a stale token fails the accepted half.
+# Each surface that carries the code: what it produces is accepted by the live
+# listener, and the same request with that code removed or changed is refused.
+# The code is read back out of what the surface printed, never from the file,
+# so a surface that stamps a stale code fails the accepted half.
 
-# stamped_token <text> - the value a surface stamped into window.__craftAnnotateToken
-stamped_token() { echo "$1" | sed -n 's/.*window\.__craftAnnotateToken = "\([^"]*\)".*/\1/p' | head -1; }
-# changed_token <token> - the same length, every hex digit moved one along
-changed_token() { echo "$1" | tr '0-9a-f' '1-9a-f0'; }
-# prove_carrier <surface> <stamped token> - accepted as stamped, refused without it or changed
+# stamped_code <text> - the value a surface stamped into window.__craftAnnotateCode
+stamped_code() { echo "$1" | sed -n 's/.*window\.__craftAnnotateCode = "\([^"]*\)".*/\1/p' | head -1; }
+# changed_code <code> - the same length, every hex digit moved one along
+changed_code() { echo "$1" | tr '0-9a-f' '1-9a-f0'; }
+# prove_carrier <surface> <stamped code> - accepted as stamped, refused without it or changed
 prove_carrier() {
-  local surface="$1" tk="$2"
-  assert_eq "$surface: the stamped token is accepted" "200" "$(status_of "$(raw GET "$PORT" "/health?token=$tk")")"
-  assert_eq "$surface: the same request with the token removed is refused" "403" "$(status_of "$(raw GET "$PORT" "/health")")"
-  assert_eq "$surface: the same request with the token changed is refused" "403" "$(status_of "$(raw GET "$PORT" "/health?token=$(changed_token "$tk")")")"
+  local surface="$1" sc="$2"
+  assert_eq "$surface: the stamped code is accepted" "200" "$(status_of "$(raw GET "$PORT" "/health?code=$sc")")"
+  assert_eq "$surface: the same request with the code removed is refused" "403" "$(status_of "$(raw GET "$PORT" "/health")")"
+  assert_eq "$surface: the same request with the code changed is refused" "403" "$(status_of "$(raw GET "$PORT" "/health?code=$(changed_code "$sc")")")"
 }
 
-begin_test "loader, stamp, stamp --no-run and status: each one's token is accepted, and refused removed or changed"
+begin_test "loader, stamp, stamp --no-run and status: each one's code is accepted, and refused removed or changed"
 new_root; ROOT="$NEW_ROOT"
 arm_session "$ROOT" --session cr1
 run_in "$ROOT" begin --session cr1 --subject t >/dev/null
 LOADER="$(run_in "$ROOT" loader --run --session cr1 --page http://localhost:3000/)"
-prove_carrier "loader" "$(stamped_token "$LOADER")"
+prove_carrier "loader" "$(stamped_code "$LOADER")"
 SRC="$(echo "$LOADER" | sed -n "s|.*el\.src = '\([^']*\)'.*|\1|p")"
 assert_eq "loader: its overlay script URL is accepted" "200" "$(status_of "$(curl -s -i --max-time 5 "$SRC" 2>/dev/null || true)")"
-assert_eq "loader: the same URL with the token removed is refused" "403" "$(status_of "$(curl -s -i --max-time 5 "${SRC%%\?*}" 2>/dev/null || true)")"
-SRC_TK="${SRC##*token=}"
-assert_eq "loader: the same URL with the token changed is refused" "403" "$(status_of "$(curl -s -i --max-time 5 "${SRC%%token=*}token=$(changed_token "$SRC_TK")" 2>/dev/null || true)")"
-prove_carrier "stamp" "$(stamped_token "$(run_in "$ROOT" stamp --session cr1)")"
-prove_carrier "stamp --no-run" "$(stamped_token "$(run_in "$ROOT" stamp --session cr1 --no-run)")"
-assert_contains "status: its call carries the token and is accepted" "CLIENTS [0-9][0-9]*$" "$(run_in "$ROOT" status --session cr1)"
-CR_FILE="$ROOT/.craft/annotations/cr1/token"
-CR_TOKEN="$(tr -d '\n' < "$CR_FILE")"
-changed_token "$CR_TOKEN" > "$CR_FILE"
-assert_contains "status: the same call with the token changed is refused" "CLIENTS unreachable$" "$(run_in "$ROOT" status --session cr1)"
+assert_eq "loader: the same URL with the code removed is refused" "403" "$(status_of "$(curl -s -i --max-time 5 "${SRC%%\?*}" 2>/dev/null || true)")"
+SRC_CODE="${SRC##*code=}"
+assert_eq "loader: the same URL with the code changed is refused" "403" "$(status_of "$(curl -s -i --max-time 5 "${SRC%%code=*}code=$(changed_code "$SRC_CODE")" 2>/dev/null || true)")"
+prove_carrier "stamp" "$(stamped_code "$(run_in "$ROOT" stamp --session cr1)")"
+prove_carrier "stamp --no-run" "$(stamped_code "$(run_in "$ROOT" stamp --session cr1 --no-run)")"
+assert_contains "status: its call carries the code and is accepted" "CLIENTS [0-9][0-9]*$" "$(run_in "$ROOT" status --session cr1)"
+CR_FILE="$ROOT/.craft/annotations/cr1/session-code"
+CR_CODE="$(tr -d '\n' < "$CR_FILE")"
+changed_code "$CR_CODE" > "$CR_FILE"
+assert_contains "status: the same call with the code changed is refused" "CLIENTS unreachable$" "$(run_in "$ROOT" status --session cr1)"
 rm -f "$CR_FILE"
-assert_contains "status: the same call with the token removed is refused" "CLIENTS unreachable$" "$(run_in "$ROOT" status --session cr1)"
-echo "$CR_TOKEN" > "$CR_FILE"
+assert_contains "status: the same call with the code removed is refused" "CLIENTS unreachable$" "$(run_in "$ROOT" status --session cr1)"
+echo "$CR_CODE" > "$CR_FILE"
 
 begin_test "a stalled client is disconnected within the socket timeout"
 STALL="$(mktemp -d)"; TMP_ROOTS+=("$STALL")
@@ -2089,12 +2089,12 @@ STALL_PID=$!
 TMP_PIDS+=("$STALL_PID")
 for _ in $(seq 1 50); do grep -q '^PORT ' "$STALL/log" 2>/dev/null && break; sleep 0.1; done
 STALL_PORT="$(awk '/^PORT /{print $2; exit}' "$STALL/log")"
-STALL_TOKEN="$(tr -d "\n" < "$STALL/sess/token" 2>/dev/null || true)"
-STALL_RESULT="$(python3 - "${STALL_PORT:-0}" "$STALL_TOKEN" <<'PYEOF' 2>&1 || true
+STALL_CODE="$(tr -d "\n" < "$STALL/sess/session-code" 2>/dev/null || true)"
+STALL_RESULT="$(python3 - "${STALL_PORT:-0}" "$STALL_CODE" <<'PYEOF' 2>&1 || true
 import socket, sys, time
-port, token = int(sys.argv[1]), sys.argv[2]
+port, code = int(sys.argv[1]), sys.argv[2]
 s = socket.create_connection(("127.0.0.1", port), timeout=6)
-s.sendall(("POST /pins?token=%s HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Length: 50\r\n\r\n" % token).encode())
+s.sendall(("POST /pins?code=%s HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Length: 50\r\n\r\n" % code).encode())
 start = time.time()
 try:
     data = s.recv(1)
@@ -2104,7 +2104,7 @@ except socket.timeout:
 PYEOF
 )"
 assert_eq "the stalled connection is closed by the listener" "closed" "$STALL_RESULT"
-assert_eq "the listener still answers afterwards" "200" "$(status_of "$(curl -s -i --max-time 5 "http://127.0.0.1:${STALL_PORT:-0}/health?token=$STALL_TOKEN" 2>/dev/null || true)")"
+assert_eq "the listener still answers afterwards" "200" "$(status_of "$(curl -s -i --max-time 5 "http://127.0.0.1:${STALL_PORT:-0}/health?code=$STALL_CODE" 2>/dev/null || true)")"
 stop_job "$STALL_PID"
 assert_eq "arm passes no socket-timeout flag" "0" "$(grep -c 'socket-timeout' "$RUN" || true)"
 

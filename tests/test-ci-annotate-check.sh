@@ -109,10 +109,10 @@ if grep -q 'md:flex w-1/2' "$HARNESS" && grep -q '<p class="lede">' "$HARNESS"; 
 else
   fail "the fixture section for assert 14 is missing"
 fi
-if grep -q "token" "$PROBE"; then
-  pass "the probe reads the session token for its own listener reads"
+if grep -q "session-code" "$PROBE"; then
+  pass "the probe reads the session code for its own listener reads"
 else
-  fail "the probe never reads the session token"
+  fail "the probe never reads the session code"
 fi
 # A cold CI runner can take more than 10s to start Chrome; the probe waits 30s for its port.
 if grep -q 'const PORT_WAIT_POLLS = 300;' "$PROBE" && grep -q 'i < PORT_WAIT_POLLS' "$PROBE"; then

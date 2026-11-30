@@ -89,16 +89,16 @@ On a project page - one served from localhost, 127.0.0.1 or file:// - the listen
 bash "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/annotate-run.sh" loader --session "<id>" --page "<tab url>" --run
 ```
 
-It prints ONE line. Pass it to `evaluate_script` verbatim - never edit it, rebuild it, or wrap it in anything. The line stamps the port, the session token and the run, loads the overlay the listener serves, and returns `LOADED` or `SCRIPT-BLOCKED`. On `LOADED` the overlay is on the page and the injection is done. If the command exits 1 because the listener does not answer, run `ensure` (the read beat, Step 5), act on its line, and run the loader again.
+It prints ONE line. Pass it to `evaluate_script` verbatim - never edit it, rebuild it, or wrap it in anything. The line stamps the port, the session code and the run, loads the overlay the listener serves, and returns `LOADED` or `SCRIPT-BLOCKED`. On `LOADED` the overlay is on the page and the injection is done. If the command exits 1 because the listener does not answer, run `ensure` (the read beat, Step 5), act on its line, and run the loader again.
 
-**Fallback: `EXTERNAL` or `SCRIPT-BLOCKED`.** An external page (anything but localhost, 127.0.0.1 or file://) never loads a served script, so the loader prints `EXTERNAL` without contacting the listener; and a page whose policy refuses the script returns `SCRIPT-BLOCKED`. Either way, paste the overlay instead, in two `evaluate_script` steps in this order: first the line `stamp` prints (`annotate-run.sh" stamp --session "<id>"`; it stamps the port, the session token and the run), passed verbatim, then the whole `overlay-source` fence from the overlay reference, its text unchanged, passed as the body of `() => { ... }`. Stamp first because the overlay reads the port and the token when the user presses SEND. On either path never stamp the baked flag and never stamp a context: a baked page opens an event stream at load, and an injected page must make no request before the user acts.
+**Fallback: `EXTERNAL` or `SCRIPT-BLOCKED`.** An external page (anything but localhost, 127.0.0.1 or file://) never loads a served script, so the loader prints `EXTERNAL` without contacting the listener; and a page whose policy refuses the script returns `SCRIPT-BLOCKED`. Either way, paste the overlay instead, in two `evaluate_script` steps in this order: first the line `stamp` prints (`annotate-run.sh" stamp --session "<id>"`; it stamps the port, the session code and the run), passed verbatim, then the whole `overlay-source` fence from the overlay reference, its text unchanged, passed as the body of `() => { ... }`. Stamp first because the overlay reads the port and the session code when the user presses SEND. On either path never stamp the baked flag and never stamp a context: a baked page opens an event stream at load, and an injected page must make no request before the user acts.
 
 **The NOTICE line.** On an external page the script marks the session and, the first time, prints a `NOTICE` line after `EXTERNAL`; the watch can also open a batch with one. Say that line to the user verbatim, once, and never reword it. It tells the user whether the pin boundary is in force on this page.
 
 Then probe the listener FROM THE PAGE, through one more `evaluate_script`, with this snippet:
 
 ```js
-const base = 'http://127.0.0.1:' + window.__craftAnnotatePort; return fetch(base + '/health?token=' + encodeURIComponent(window.__craftAnnotateToken)).then((response) => response.status);
+const base = 'http://127.0.0.1:' + window.__craftAnnotatePort; return fetch(base + '/health?code=' + encodeURIComponent(window.__craftAnnotateCode)).then((response) => response.status);
 ```
 
 A page can carry a policy that forbids requests to 127.0.0.1, and SEND runs the same request from the same page, so this answer predicts SEND's. If the probe resolves, say nothing about it. If it rejects, tell the user up front, in one line and never a widget:
