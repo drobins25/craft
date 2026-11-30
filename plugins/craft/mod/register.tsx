@@ -184,7 +184,7 @@ async function adoptValidator($: EngineInterface, id: string): Promise<void> {
       return
     }
     unlisted.delete(id)
-    if (!VALIDATORS.test(mine.type)) return
+    if (!VALIDATORS.test(mine.type) || (mine.status !== 'pending' && mine.status !== 'running')) return
     validators.add(id)
     await publish($)
   } catch {
