@@ -2368,6 +2368,21 @@ test('a second start while the first command still sits in the box adds no secon
   expect(runs).toHaveLength(2)
 })
 
+test('start adds the command after a draft that only quotes it inside a sentence', async ($, on) => {
+  const files: Files = new Map()
+  const { world, runs, box } = await chooserRow($, on, files)
+  const ui = await mountBand($)
+  box.text = 'why did /craft:story-implement .craft/cycles/c/stories/a.md fail?'
+  await pressInto($, ui, READY, 'story-1', 'start')
+  await world.clock.settle()
+  await ui.unmount()
+
+  expect(box.text).toBe(
+    'why did /craft:story-implement .craft/cycles/c/stories/a.md fail?\n/craft:story-implement .craft/cycles/c/stories/a.md',
+  )
+  expect(runs).toHaveLength(1)
+})
+
 test('start works again in a fresh session after a start', async ($, on) => {
   const files: Files = new Map()
   const { world, runs, box } = await chooserRow($, on, files)

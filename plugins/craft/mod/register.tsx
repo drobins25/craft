@@ -249,8 +249,9 @@ async function startChosen($: EngineInterface): Promise<void> {
       // append never replaces a draft, even one typed since.
       const draft = (await $.prompt.read()).text
       filled =
-        draft.includes(command) ||
-        (await $.prompt.fill({ text: draft.trim() === '' ? command : `\n${command}`, mode: 'append' })).isFilled    } catch {
+        draft.split('\n').some(line => line.trim() === command) ||
+        (await $.prompt.fill({ text: draft.trim() === '' ? command : `\n${command}`, mode: 'append' })).isFilled
+    } catch {
       // A failed fill is a refused one.
     }
     if (!filled) {
