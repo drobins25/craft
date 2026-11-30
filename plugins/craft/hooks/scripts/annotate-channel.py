@@ -207,14 +207,14 @@ def compute_changes(latest, seq, pins, deleted):
     only the text decides an edit.
     """
     changes = []
-    for pin in pins:
-        if not isinstance(pin, dict) or not isinstance(pin.get("page"), str):
+    for one_pin in pins:
+        if not isinstance(one_pin, dict) or not isinstance(one_pin.get("page"), str):
             continue
-        pin_ts = ts_text(pin.get("ts"))
+        pin_ts = ts_text(one_pin.get("ts"))
         if pin_ts is None:
             continue
-        entry = (pin["page"], pin_ts)
-        text = pin.get("text")
+        entry = (one_pin["page"], pin_ts)
+        text = one_pin.get("text")
         if entry not in latest:
             kind = "added"
         elif latest[entry] is DELETED or latest[entry] == text:
@@ -222,7 +222,7 @@ def compute_changes(latest, seq, pins, deleted):
         else:
             kind = "edited"
         latest[entry] = text
-        changes.append({"seq": seq, "kind": kind, "page": pin["page"], "ts": pin_ts, "pin": pin})
+        changes.append({"seq": seq, "kind": kind, "page": one_pin["page"], "ts": pin_ts, "pin": one_pin})
     for raw in deleted:
         pin_ts = ts_text(raw)
         if pin_ts is None:

@@ -110,11 +110,11 @@ def overrides():
     return found
 
 
-def target_of(pin, override):
-    pin_ts = ts_text(pin.get("ts"))
+def target_of(one_pin, override):
+    pin_ts = ts_text(one_pin.get("ts"))
     if pin_ts is not None and pin_ts in override:
         return override[pin_ts]
-    selector = pin.get("selector")
+    selector = one_pin.get("selector")
     return selector if isinstance(selector, str) and selector else None
 
 
@@ -359,17 +359,17 @@ def cmd_probe():
     override = overrides()
     wanted = []
     seen = set()
-    for pin in current_pins():
-        page = pin.get("page")
-        pin_ts = ts_text(pin.get("ts"))
-        selector = target_of(pin, override)
+    for one_pin in current_pins():
+        page = one_pin.get("page")
+        pin_ts = ts_text(one_pin.get("ts"))
+        selector = target_of(one_pin, override)
         if pin_ts is None or selector is None or not is_project_page(page):
             continue
         if selector in (cache["targets"].get(page) or {}) or (page, pin_ts, selector) in seen:
             continue
         seen.add((page, pin_ts, selector))
-        wanted.append({"page": page, "ts": pin.get("ts"), "selector": selector,
-                       "component": pin.get("component") if isinstance(pin.get("component"), str) else None})
+        wanted.append({"page": page, "ts": one_pin.get("ts"), "selector": selector,
+                       "component": one_pin.get("component") if isinstance(one_pin.get("component"), str) else None})
     if wanted:
         payload = json.dumps(wanted, ensure_ascii=True, separators=(",", ":"))
         print("() => (typeof window.__craftAnnotateProbe === 'function' ? window.__craftAnnotateProbe(%s) : [])" % payload)
@@ -403,10 +403,10 @@ def cmd_resolve():
             continue
         found_items.append((page, selector, pin_ts, resolution_of(item)))
     pins = []
-    for pin in current_pins():
-        page = pin.get("page")
-        pin_ts = ts_text(pin.get("ts"))
-        selector = target_of(pin, override)
+    for one_pin in current_pins():
+        page = one_pin.get("page")
+        pin_ts = ts_text(one_pin.get("ts"))
+        selector = target_of(one_pin, override)
         if pin_ts is None or selector is None or not is_project_page(page):
             continue
         pins.append((page, pin_ts, selector))
@@ -458,10 +458,10 @@ def rule_part(res):
 
 
 def cmd_where():
-    pin = next((p for p in current_pins() if ts_text(p.get("ts")) == ts_arg), None)
+    one_pin = next((p for p in current_pins() if ts_text(p.get("ts")) == ts_arg), None)
     cache = None
-    page = pin.get("page") if pin else None
-    if pin is not None:
+    page = one_pin.get("page") if one_pin else None
+    if one_pin is not None:
         if not is_project_page(page):
             print(OUTSIDE)
             return

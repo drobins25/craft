@@ -102,7 +102,7 @@ function publish($: EngineInterface): Promise<void> {
 }
 
 // One read pass: the only disk access besides the planning-stage wrap. Never throws.
-async function pass($: EngineInterface): Promise<void> {
+async function readOnce($: EngineInterface): Promise<void> {
   try {
     const held = await read($, progress)
     const own = await read($, ownPlanning)
@@ -125,7 +125,7 @@ function requestRefresh($: EngineInterface): Promise<void> {
     do {
       again = false
       readsBegan = false
-      await pass($)
+      await readOnce($)
     } while (again)
   })()
   inFlight = run.finally(() => {

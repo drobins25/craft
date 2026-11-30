@@ -28,16 +28,16 @@ ALLOW_PATTERNS=(
 # matches_denied_pattern <path> - exit 0 if the path is secret-shaped,
 # exit 1 otherwise. Matches against the basename only.
 matches_denied_pattern() {
-  local base pat
+  local base glob
   base="$(basename "$1")"
-  for pat in "${ALLOW_PATTERNS[@]}"; do
+  for glob in "${ALLOW_PATTERNS[@]}"; do
     case "$base" in
-      $pat) return 1 ;;
+      $glob) return 1 ;;
     esac
   done
-  for pat in "${DENY_PATTERNS[@]}"; do
+  for glob in "${DENY_PATTERNS[@]}"; do
     case "$base" in
-      $pat) return 0 ;;
+      $glob) return 0 ;;
     esac
   done
   return 1

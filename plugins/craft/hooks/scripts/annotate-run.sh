@@ -1163,13 +1163,13 @@ drops = sys.argv[1:]
 view = report.get("view") if isinstance(report.get("view"), dict) else {}
 size = report.get("pageSize") if isinstance(report.get("pageSize"), dict) else {}
 vx, vy, vw, vh = (number(view.get(k)) for k in ("x", "y", "w", "h"))
-pw, ph = number(size.get("w")), number(size.get("h"))
-page_size = (pw, ph) if pw is not None and ph is not None else None
+page_w, page_h = number(size.get("w")), number(size.get("h"))
+page_size = (page_w, page_h) if page_w is not None and page_h is not None else None
 head = "APPLIED %s" % one_line(report.get("page", ""))
 if None not in (vx, vy, vw, vh):
     head += " view %d,%d %dx%d" % (round(vx), round(vy), round(vw), round(vh))
 if page_size is not None:
-    head += " page %dx%d" % (round(pw), round(ph))
+    head += " page %dx%d" % (round(page_w), round(page_h))
 out = [head]
 shots = []
 blocks = report.get("blocks") if isinstance(report.get("blocks"), dict) else {}
@@ -1372,8 +1372,8 @@ def session_external():
 
 
 def pin_page(change):
-    pin = change.get("pin") if isinstance(change.get("pin"), dict) else {}
-    page = pin.get("page")
+    one_pin = change.get("pin") if isinstance(change.get("pin"), dict) else {}
+    page = one_pin.get("page")
     return page.strip() if isinstance(page, str) else ""
 
 
@@ -1409,15 +1409,15 @@ def lines_for(changes):
     for change in changes:
         kind, pin_ts = change.get("kind"), str(change.get("ts"))
         if kind in ("added", "edited"):
-            pin = change.get("pin") if isinstance(change.get("pin"), dict) else {}
-            n = pin.get("n")
+            one_pin = change.get("pin") if isinstance(change.get("pin"), dict) else {}
+            n = one_pin.get("n")
             n = n if isinstance(n, int) and not isinstance(n, bool) else "?"
             tagged = session_external() or (pin_page(change) != "" and page_is_external(pin_page(change)))
             # A dial pin names the candidate that was on stage; annotate pins carry none.
-            candidate = pin.get("candidate")
+            candidate = one_pin.get("candidate")
             out.append("%s%s %s #%s %s at %s near %s source %s%s" % (
-                "EXTERNAL " if tagged else "", kind.upper(), pin_ts, n, quoted(pin.get("text")),
-                quoted(pin.get("selector")), quoted(pin.get("nearText")),
+                "EXTERNAL " if tagged else "", kind.upper(), pin_ts, n, quoted(one_pin.get("text")),
+                quoted(one_pin.get("selector")), quoted(one_pin.get("nearText")),
                 quoted(source_of(pin_ts, probes)),
                 " candidate %s" % quoted(candidate) if candidate is not None else ""))
         elif kind == "deleted" and pin_ts in doomed:
@@ -1811,7 +1811,7 @@ try:
     pins = json.load(sys.stdin)
 except ValueError:
     pins = []
-pages = [pin.get('page') for pin in pins if isinstance(pin, dict)] if isinstance(pins, list) else []
+pages = [one_pin.get('page') for one_pin in pins if isinstance(one_pin, dict)] if isinstance(pins, list) else []
 external = any(isinstance(page, str) and page.strip() and page_is_external(page) for page in pages)
 if external or os.path.isfile(os.path.join(session_dir, 'external.json')):
     revoke_lift(session_dir)" "$dir"

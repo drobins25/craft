@@ -208,7 +208,7 @@ def carried_pins():
         pins = json.loads("\n".join(block))
     except ValueError:
         return []
-    return [pin for pin in pins if isinstance(pin, dict)] if isinstance(pins, list) else []
+    return [one_pin for one_pin in pins if isinstance(one_pin, dict)] if isinstance(pins, list) else []
 
 
 PIN_FIELDS = ("selector", "nearText", "candidate", "page", "box", "component", "ts", "x", "y")
@@ -231,18 +231,18 @@ for line in read_text("history.jsonl").splitlines():
 
 # Pins carried from the record this run picked up come first, in their order; a
 # pin of this run with the same identity replaces its old copy where it stands.
-for pin in carried_pins():
-    if pin.get("ts") is not None and str(pin.get("ts")) in withdrawn:
+for one_pin in carried_pins():
+    if one_pin.get("ts") is not None and str(one_pin.get("ts")) in withdrawn:
         continue
-    if pin.get("ts") is not None:
-        pin_id = (pin.get("page"), pin.get("ts"))
+    if one_pin.get("ts") is not None:
+        pin_id = (one_pin.get("page"), one_pin.get("ts"))
     else:
-        pin_id = (pin.get("page"), pin.get("selector"), pin.get("text"))
+        pin_id = (one_pin.get("page"), one_pin.get("selector"), one_pin.get("text"))
     if pin_id not in latest:
         order.append(pin_id)
-    carried = {"seq": as_seq(pin.get("seq")), "sent_at": pin.get("sent_at"), "text": pin.get("text"), "resolved": pin.get("resolved")}
+    carried = {"seq": as_seq(one_pin.get("seq")), "sent_at": one_pin.get("sent_at"), "text": one_pin.get("text"), "resolved": one_pin.get("resolved")}
     for field in PIN_FIELDS:
-        carried[field] = pin.get(field)
+        carried[field] = one_pin.get(field)
     latest[pin_id] = carried
 
 for entry in entries:
@@ -251,20 +251,20 @@ for entry in entries:
     pins = entry.get("pins")
     if entry.get("cleared") or not isinstance(pins, list):
         continue
-    dicts = [pin for pin in pins if isinstance(pin, dict)]
-    dicts.sort(key=lambda pin: as_seq(pin.get("n")))
-    for pin in dicts:
-        if pin.get("ts") is not None and str(pin.get("ts")) in withdrawn:
+    dicts = [one_pin for one_pin in pins if isinstance(one_pin, dict)]
+    dicts.sort(key=lambda one_pin: as_seq(one_pin.get("n")))
+    for one_pin in dicts:
+        if one_pin.get("ts") is not None and str(one_pin.get("ts")) in withdrawn:
             continue
-        if pin.get("ts") is not None:
-            pin_id = (pin.get("page"), pin.get("ts"))
+        if one_pin.get("ts") is not None:
+            pin_id = (one_pin.get("page"), one_pin.get("ts"))
         else:
-            pin_id = (pin.get("page"), pin.get("selector"), pin.get("text"))
+            pin_id = (one_pin.get("page"), one_pin.get("selector"), one_pin.get("text"))
         if pin_id not in latest:
             order.append(pin_id)
-        record_pin = {"seq": seq, "sent_at": entry.get("sent_at"), "text": pin.get("text")}
+        record_pin = {"seq": seq, "sent_at": entry.get("sent_at"), "text": one_pin.get("text")}
         for field in PIN_FIELDS:
-            record_pin[field] = pin.get(field)
+            record_pin[field] = one_pin.get(field)
         latest[pin_id] = record_pin
 
 def load_resolutions():
@@ -289,18 +289,18 @@ def load_resolutions():
 resolutions = load_resolutions()
 
 
-def resolved_for(pin):
+def resolved_for(one_pin):
     """The cached Resolution for a record pin, or None. Cache keys are (page, str(ts))."""
-    page = pin["page"]
+    page = one_pin["page"]
     page_targets = resolutions["targets"].get(page)
     if not isinstance(page_targets, dict):
         return None
-    selector = pin["selector"]
-    if pin["ts"] is not None:
+    selector = one_pin["selector"]
+    if one_pin["ts"] is not None:
         page_pins = resolutions["pins"].get(page)
         if not isinstance(page_pins, dict):
             return None
-        selector = page_pins.get(str(pin["ts"]))
+        selector = page_pins.get(str(one_pin["ts"]))
     found = page_targets.get(selector) if isinstance(selector, str) else None
     return found if isinstance(found, dict) else None
 
@@ -349,11 +349,11 @@ while True:
 folder = os.path.join(ann_dir, name)
 
 reading = []
-for pin in pins_out:
-    anchor = pin["component"] or pin["nearText"]
-    parts = ['%d. "%s"' % (pin["n"], one_line(pin["text"] if pin["text"] is not None else ""))]
-    if pin["selector"]:
-        parts.append("`%s`" % one_line(pin["selector"]))
+for one_pin in pins_out:
+    anchor = one_pin["component"] or one_pin["nearText"]
+    parts = ['%d. "%s"' % (one_pin["n"], one_line(one_pin["text"] if one_pin["text"] is not None else ""))]
+    if one_pin["selector"]:
+        parts.append("`%s`" % one_line(one_pin["selector"]))
     if anchor:
         parts.append(one_line(anchor))
     reading.append(" - ".join(parts))

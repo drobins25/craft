@@ -155,7 +155,7 @@ function parentMap() {
 }
 
 function findMarker() {
-  const names = [process.env.CRAFT_DEVTOOLS_MARKER,process.env.CLAUDE_PID].map(safeName).filter(Boolean);
+  const names = [process.env.CRAFT_DEVTOOLS_MARKER, process.env.CLAUDE_PID].map(safeName).filter(Boolean);
   for (const name of names) {
     const m = readMarker(name);
     if (m) return m;

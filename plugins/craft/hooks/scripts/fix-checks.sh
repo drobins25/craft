@@ -275,7 +275,7 @@ case "$CMD" in
         sub(/^\.\//, "", p)
         return p
       }
-      function judge(r,  low, rest, n, i, starts, ends, toks, seg, tok) {
+      function judge(r,  low, rest, n, i, starts, ends, refs, seg, ref) {
         if (r == "") return
         low = tolower(r)
         if (!word(unquote(low), "wrong")) return
@@ -283,7 +283,7 @@ case "$CMD" in
         n = 0; rest = r; off = 0
         while (match(rest, /[][A-Za-z0-9_.\/@()+-]+\.[A-Za-z0-9]+:[0-9]/)) {
           n++
-          toks[n] = substr(rest, RSTART, RLENGTH - 2)
+          refs[n] = substr(rest, RSTART, RLENGTH - 2)
           starts[n] = off + RSTART
           ends[n] = off + RSTART + RLENGTH - 1
           off += RSTART + RLENGTH - 2
@@ -295,8 +295,8 @@ case "$CMD" in
           seg = unquote(seg)
           if (seg ~ /decided:/) continue
           if (word(seg, "right") && !word(seg, "wrong")) continue
-          tok = rel(toks[i])
-          if (!(tok in seen)) { seen[tok] = 1; print tok "\t" r }
+          ref = rel(refs[i])
+          if (!(ref in seen)) { seen[ref] = 1; print ref "\t" r }
         }
         delete seen
       }

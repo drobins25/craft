@@ -279,34 +279,34 @@ def main():
     # Group by pattern: collect unique stories + count + first_seen
     pattern_data: dict = {}
     for entry in knowledge_gaps:
-        pat = entry.get("pattern", "unknown")
+        pattern_text = entry.get("pattern", "unknown")
         story = entry.get("story", "unknown")
         timestamp = entry.get("timestamp", "")
 
-        if pat not in pattern_data:
-            pattern_data[pat] = {
+        if pattern_text not in pattern_data:
+            pattern_data[pattern_text] = {
                 "stories": set(),
                 "total_count": 0,
                 "first_seen": timestamp,
             }
 
-        pattern_data[pat]["stories"].add(story)
-        pattern_data[pat]["total_count"] += 1
+        pattern_data[pattern_text]["stories"].add(story)
+        pattern_data[pattern_text]["total_count"] += 1
         # Track earliest timestamp
-        if timestamp and (not pattern_data[pat]["first_seen"] or timestamp < pattern_data[pat]["first_seen"]):
-            pattern_data[pat]["first_seen"] = timestamp
+        if timestamp and (not pattern_data[pattern_text]["first_seen"] or timestamp < pattern_data[pattern_text]["first_seen"]):
+            pattern_data[pattern_text]["first_seen"] = timestamp
 
     # Apply cross-story threshold: 2+ unique stories required
     qualifying = []
-    for pat, data in sorted(pattern_data.items()):
+    for pattern_text, data in sorted(pattern_data.items()):
         if len(data["stories"]) >= 2:
             qualifying.append({
-                "pattern": pat,
-                "label": get_label(pat),
+                "pattern": pattern_text,
+                "label": get_label(pattern_text),
                 "stories": data["stories"],
                 "total_count": data["total_count"],
                 "first_seen": data["first_seen"],
-                "suggested_rule": get_suggested_rule(pat),
+                "suggested_rule": get_suggested_rule(pattern_text),
             })
 
     if not qualifying:
