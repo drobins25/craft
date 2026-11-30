@@ -68,11 +68,13 @@ def find_hits(content):
     return [(i + 1, l.strip()) for i, l in enumerate(content.splitlines()) if match_line(l)]
 
 
-def git_env():
-    """Environment for git calls: no inherited GIT_* repo selection, no index lock."""
-    env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
-    env["GIT_OPTIONAL_LOCKS"] = "0"
-    return env
+def clear_git_env():
+    """Git calls inherit this process's environment minus every GIT_* name (no
+    inherited repo selection) and with the index lock off. The process is a
+    short-lived hook or scan run, so it edits its own environment in place."""
+    for name in [n for n in os.environ if n.startswith("GIT_")]:
+        os.environ.pop(name)
+    os.environ["GIT_OPTIONAL_LOCKS"] = "0"
 
 
 _git_hung = []
@@ -83,9 +85,10 @@ def run_git(directory, *args):
     fails at once, so a stalled git costs one timeout per run, not one per file."""
     if _git_hung:
         raise subprocess.TimeoutExpired("git", GIT_TIMEOUT)
+    clear_git_env()
     try:
         return subprocess.run(["git", "-C", directory, "--literal-pathspecs", *args],
-                              env=git_env(), capture_output=True,
+                              capture_output=True,
                               stdin=subprocess.DEVNULL, timeout=GIT_TIMEOUT)
     except subprocess.TimeoutExpired:
         _git_hung.append(True)
