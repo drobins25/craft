@@ -1,19 +1,19 @@
 #!/bin/bash
-# test-post-compact-reinject.sh - the post-compaction hook names a Go run's rule file
-# only for a cycle whose copied Go says Craft answers its own prompts.
+# test-session-start-go-line.sh - session start (which also fires after compaction)
+# names a Go run's rule file only for a cycle whose copied Go says Craft answers
+# its own prompts, so go-run.md's "After compaction" step has its line to read.
 
 set -e
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$SCRIPT_DIR/test_helper.sh"
 
-HOOK="$SCRIPTS_DIR/post-compact-reinject.sh"
-FREEFORM_EXPECTED="$SCRIPT_DIR/fixtures/go-run-unchanged/reinject-freeform.expected"
+HOOK="$SCRIPTS_DIR/session-start.sh"
 ROOT="$(cd "$SCRIPT_DIR/../plugins/craft" && pwd)"
 WORK=$(mktemp -d)
 trap 'rm -rf "$WORK"' EXIT
 
-echo "=== test-post-compact-reinject.sh ==="
+echo "=== test-session-start-go-line.sh ==="
 echo ""
 
 # make_project <planning|active> <tracker|freeform> <answer|bring>
@@ -53,7 +53,7 @@ YAML
 
 run_hook() {
   set +e
-  OUT=$(cd "$PROJECT" && CRAFT_PROJECT_ROOT="$PROJECT" bash "$HOOK" 2>/dev/null)
+  OUT=$(cd "$PROJECT" && unset PROJECT_ROOT CRAFT_MULTI_PROJECT && CRAFT_PROJECT_ROOT="$PROJECT" CLAUDE_ENV_FILE="$PROJECT/env" bash "$HOOK" 2>/dev/null)
   EXIT_CODE=$?
   set -e
 }
@@ -61,54 +61,46 @@ run_hook() {
 GO_LINE_PREFIX='Go on DRO-21: its run rules say Craft answers its own prompts up to stage build. If this conversation was running that Go, re-read '
 GO_RUN_PATH="$ROOT/commands/references/go-run.md"
 
-begin_test "reinject: answer Go on a planning cycle"
+begin_test "session start: answer Go on a planning cycle"
 make_project planning tracker answer
 run_hook
 assert_eq "exits 0" "0" "$EXIT_CODE"
 GO_LINES=$(printf '%s\n' "$OUT" | grep '^Go on ' || true)
 assert_eq "one Go line, exact text" "${GO_LINE_PREFIX}${GO_RUN_PATH} before the next prompt." "$GO_LINES"
 assert_contains "absolute path ends in go-run.md" "/commands/references/go-run.md before" "$GO_LINES"
-LINE_NO=$(printf '%s\n' "$OUT" | grep -n '^Go on ' | cut -d: -f1)
-END_NO=$(printf '%s\n' "$OUT" | grep -n '^--- END CRAFT CONTEXT ---' | cut -d: -f1)
-if [ -n "$LINE_NO" ] && [ -n "$END_NO" ] && [ "$LINE_NO" -lt "$END_NO" ]; then
-  echo "  PASS: Go line sits before the end marker"; PASS=$((PASS + 1))
-else
-  echo "  FAIL: Go line '$LINE_NO' not before end marker '$END_NO'"; FAIL=$((FAIL + 1))
-fi
 
-begin_test "reinject: answer Go on an active cycle"
+begin_test "session start: answer Go on an active cycle"
 make_project active tracker answer
 run_hook
 assert_contains "Go line present" "Go on DRO-21: its run rules say Craft answers its own prompts up to stage build." "$OUT"
 
-begin_test "reinject: bring Go prints no Go line"
+begin_test "session start: bring Go prints no Go line"
 make_project planning tracker bring
 run_hook
 assert_eq "exits 0" "0" "$EXIT_CODE"
 assert_not_contains "no Go line" "Go on " "$OUT"
 
-begin_test "reinject: freeform cycle output equals the pre-edit output"
+begin_test "session start: freeform cycle prints no Go line"
 make_project planning freeform answer
 run_hook
 assert_eq "exits 0" "0" "$EXIT_CODE"
 assert_not_contains "no Go line" "Go on " "$OUT"
-assert_eq "byte-identical to the captured output" "$(cat "$FREEFORM_EXPECTED")" "$OUT"
 
-begin_test "reinject: no cycle set prints no Go line"
+begin_test "session start: no cycle set prints no Go line"
 make_project planning freeform answer
 printf 'ACTIVE_CYCLE=""\nCURRENT_STORY=""\nPLANNING_CYCLE=""\n' > "$PROJECT/.craft/.global-state"
 run_hook
 assert_eq "exits 0" "0" "$EXIT_CODE"
 assert_not_contains "no Go line" "Go on " "$OUT"
 
-begin_test "reinject survives a broken go-brief"
+begin_test "session start survives a broken go-brief"
 make_project planning tracker answer
 chmod 000 "$CYCLE/cycle.yaml"
 run_hook
 chmod 644 "$CYCLE/cycle.yaml"
 assert_eq "exits 0" "0" "$EXIT_CODE"
 assert_not_contains "no Go line" "Go on " "$OUT"
-assert_contains_literal "context block still ends" "--- END CRAFT CONTEXT ---" "$OUT"
+assert_contains_literal "banner still prints" "Craft: " "$OUT"
 rm -f "$CYCLE/cycle.yaml"
 run_hook
 assert_eq "missing cycle.yaml exits 0" "0" "$EXIT_CODE"

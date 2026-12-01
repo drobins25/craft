@@ -271,7 +271,6 @@ All hooks defined in `hooks/hooks.json`. Scripts in `hooks/scripts/`.
 
 ### SessionStart
 - **`session-start.sh`** (once) - Detects active cycle, sets status line, loads context, runs the annotate sweep
-- **`post-compact-reinject.sh`** (on compact) - Re-injects craft context after context compaction
 
 ### SessionEnd
 - **`session-end.sh`** - Removes the ending session's gate file, so a session that ends does not leave its gate behind. A crashed session's file stays until that session is resumed and ends, or until another session takes over its story or workflow, which removes that line from it (and the file, when nothing else is on it). Does the least it can inside the hook's short time budget and always exits 0.
@@ -293,9 +292,6 @@ All hooks defined in `hooks/hooks.json`. Scripts in `hooks/scripts/`.
 
 ### PostToolUseFailure
 - **`handle-tool-failure.py`** (async) - Logs tool failures, appends to recovery log
-
-### PreCompact
-- **`export-progress.sh`** - Exports current progress state before context window compaction
 
 ### UserPromptSubmit
 - **`inject-craft-context.sh`** - Injects active cycle/story context into every prompt

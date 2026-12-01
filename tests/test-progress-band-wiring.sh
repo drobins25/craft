@@ -45,10 +45,10 @@ with open(sys.argv[2], encoding="utf-8") as f:
 PY
 }
 
-echo "=== hooks.json keeps eight events and names the module ==="
+echo "=== hooks.json keeps seven events and names the module ==="
 if jq -e . "$HOOKS_JSON" >/dev/null 2>&1; then pass "hooks.json parses"; else fail "hooks.json parses"; fi
 EVENTS=$(jq '.hooks | length' "$HOOKS_JSON" 2>/dev/null || echo "invalid")
-if [ "$EVENTS" = "8" ]; then pass "hooks still holds eight events"; else fail "hooks still holds eight events" "8" "$EVENTS"; fi
+if [ "$EVENTS" = "7" ]; then pass "hooks still holds seven events"; else fail "hooks still holds seven events" "7" "$EVENTS"; fi
 # The band lives in mod/, away from the scripts, and plugin.json points Claude Code at it.
 HOOKS_MODULES=$(jq -c '.modules // empty' "$HOOKS_JSON" 2>/dev/null || echo "invalid")
 if [ -z "$HOOKS_MODULES" ]; then pass "hooks.json names no module"; else fail "hooks.json names no module" "" "$HOOKS_MODULES"; fi

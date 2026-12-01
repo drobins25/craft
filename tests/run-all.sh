@@ -121,7 +121,7 @@ echo "    - Templates quoted, create-story escapes special chars, backlog has cu
 echo "    - move-story.sh awk insertion fixed with fallback + post-insertion validation"
 echo ""
 echo "  Story 9 (scripts using relative .craft paths): ALL FIXED"
-echo "    - export-progress.sh, handle-tool-failure.py, create-story.sh, statusline.sh"
+echo "    - handle-tool-failure.py, create-story.sh, statusline.sh"
 echo "    - All use CRAFT_PROJECT_ROOT with find-workshop.sh fallback"
 echo ""
 echo "  Other known bugs (not yet in a story):"

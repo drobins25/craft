@@ -46,11 +46,11 @@ On both rows where the story is `active` (all chunks done, or chunks incomplete)
 - "Take it over" runs `${CLAUDE_PLUGIN_ROOT}/hooks/scripts/write-gate.sh open story "<story file>" --take-over` and goes on.
 - "Stop" ends the run with `Cycle status: stopped - another session's gate names <story>`.
 - Every way the question comes back without an answer is a takeover: the may-be-away note after a question timeout, a denial, an error, no choice returned, or the question tool not being offered in this run. Under a Go run (see `${CLAUDE_PLUGIN_ROOT}/commands/references/go-run.md`) the launch is not attended either, so it takes over without asking.
-- After launch the run never asks: a later run of the step in this run that prints `other` (for example before a chunk's implementer or a fix) means another session took the story over, so the run stops with `Cycle status: stopped - another session's gate names <story>`. Invoking this command again because the context after compaction says `You were running craft:story-implement-auto` continues this run and is not a launch, so `other` there stops the run the same way. Any other `RUN_MODE="autonomous"` already in `.global-state` when this command starts was left by an earlier run or another live one, so it never skips the question at launch.
+- After launch the run never asks: a later run of the step in this run that prints `other` (for example before a chunk's implementer or a fix) means another session took the story over, so the run stops with `Cycle status: stopped - another session's gate names <story>`. Invoking this command again to carry on a run that compaction or a restart interrupted continues this run and is not a launch, so `other` there stops the run the same way. Any other `RUN_MODE="autonomous"` already in `.global-state` when this command starts was left by an earlier run or another live one, so it never skips the question at launch.
 - Each takeover adds the story to the Final Report line `Write gate taken over from another session`.
 - A non-zero exit from the step is a Cycle Stop with the gate script's message in `Cycle status:`, as below.
 
-Then, on every row except the `No ACTIVE_CYCLE` EXIT, before acting on that row, mark autonomous mode so compaction recovery knows how to resume. This includes the rows that skip to story completion or resume a chunk:
+Then, on every row except the `No ACTIVE_CYCLE` EXIT, before acting on that row, mark autonomous mode so every later step, including after compaction or a restart, knows the run is unattended. This includes the rows that skip to story completion or resume a chunk:
 
 ```bash
 ${CLAUDE_PLUGIN_ROOT}/hooks/scripts/update-global-state.sh RUN_MODE "autonomous"

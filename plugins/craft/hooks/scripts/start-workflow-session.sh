@@ -7,7 +7,7 @@
 # Updates:
 # - session.md frontmatter: status -> active, current_stage -> 1
 # - Stage 1 heading: [pending] -> [active]
-# - .global-state: CURRENT_WORKFLOW_SESSION -> session path (for compaction recovery)
+# - .global-state: CURRENT_WORKFLOW_SESSION -> session path (so later prompts find the session)
 
 set -e
 
@@ -91,7 +91,7 @@ sed -i.bak -E "s/(## Stage 1:.*)\[pending\]/\1[active]/" "$SESSION_FILE"
 
 rm -f "$SESSION_FILE.bak"
 
-# Set CURRENT_WORKFLOW_SESSION in .global-state for compaction recovery
+# Set CURRENT_WORKFLOW_SESSION in .global-state so later prompts find the session
 "$SCRIPT_DIR/update-global-state.sh" CURRENT_WORKFLOW_SESSION "$SESSION_DIR" "$STATE_ROOT"
 
 # Last state change: any earlier failure exits under set -e before this, so a

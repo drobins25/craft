@@ -41,7 +41,6 @@ mkdir -p .craft/backlog
 mkdir -p .craft/cycles
 mkdir -p .craft/projects
 mkdir -p .craft/design
-mkdir -p .craft/.exports
 mkdir -p .craft/requests
 
 # Inspiration directory only for UI projects
