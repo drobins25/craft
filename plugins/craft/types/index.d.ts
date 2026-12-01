@@ -35,7 +35,7 @@ export type Choice = { path: string; label: string; title: string }
 
 // The story chooser's session memory. `own` is the ready row's story path;
 // `picked` and `start` index `choices`; `earlier` holds the first index of each
-// page before this one; `reason` is why the last start was refused, or ''.
+// page before this one; `reason` is why the last start was refused (a story no longer ready, a fill the box refused), or ''.
 export type Chooser = {
   mode: '' | 'list' | 'confirm'
   own: string

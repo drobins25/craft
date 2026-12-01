@@ -20,7 +20,7 @@ fi
 
 # Convert relative paths to absolute — walk up to find actual file
 if [[ "$STORY_FILE" != /* ]]; then
-  _dir="$PWD"
+  _dir="$(pwd)"
   _found=""
   while [ "$_dir" != "/" ]; do
     if [ -f "$_dir/$STORY_FILE" ]; then
@@ -29,7 +29,7 @@ if [[ "$STORY_FILE" != /* ]]; then
     fi
     _dir=$(dirname "$_dir")
   done
-  STORY_FILE="${_found:-$PWD/}${STORY_FILE}"
+  STORY_FILE="${_found:-$(pwd)/}${STORY_FILE}"
 fi
 
 if [ ! -f "$STORY_FILE" ]; then
@@ -236,7 +236,7 @@ rm -f "${PROJECT_ROOT}.craft/.chunk-state" 2>/dev/null
 # the story's state DID change even when the commit was refused. Silenced so
 # callers still read this script's own output; guarded so a missing wrapper
 # never fails a flow.
-bash "$SCRIPT_DIR/../../scripts/dashboard/dashboard-run.sh" --root "$PROJECT_ROOT" >/dev/null 2>&1 || true
+bash "${SCRIPT_DIR%/hooks/scripts}/scripts/dashboard/dashboard-run.sh" --root "$PROJECT_ROOT" >/dev/null 2>&1 || true
 
 # The Crafted: lines are buffered from the flip above and print here, right
 # before the deferred abort exit, so they are present on every run - clean

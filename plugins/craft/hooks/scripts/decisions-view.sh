@@ -138,9 +138,9 @@ def parse_stdin_body(text):
         sys.exit(1)
     found = {}
     for line in proc.stdout.decode('ascii').split('\n'):
-        key, sep, b64 = line.partition('=')
+        section, sep, b64 = line.partition('=')
         if sep:
-            found[key] = base64.b64decode(b64).decode('utf-8')
+            found[section] = base64.b64decode(b64).decode('utf-8')
     sections = {k.lower(): v for k, v in found.items() if k != 'TITLE'}
     return found.get('TITLE'), sections
 
@@ -175,11 +175,11 @@ refuse_unknown_flags(ARGS)
 CARD_OPTS = parse_card_args(ARGS[1:]) if SUBCOMMAND == 'card' else None
 
 SHELF_TITLE = 'DECISION SHELF'
-KEY_BAND_TEXT = '? pending   ○ unclaimed   ● claimed   ✓ done'
+LEGEND_BAND_TEXT = '? pending   ○ unclaimed   ● claimed   ✓ done'
 # The match drawer's own key band: the Shelf's band plus the one glyph a
 # Shelf row never carries, since the drawer is the only view that ever
 # shows an archived record alongside live ones.
-MATCH_KEY_BAND_TEXT = KEY_BAND_TEXT + '   × archived'
+MATCH_LEGEND_BAND_TEXT = LEGEND_BAND_TEXT + '   × archived'
 ARCHIVE_GLYPH = '×'
 
 
@@ -235,8 +235,8 @@ GLYPH_ORDER = ["?", "○", "●", "✓"]
 CARD_DATA_WIDTH = 65
 
 
-def kv(key, value=''):
-    return "{}={}".format(key, value)
+def kv(label, value=''):
+    return "{}={}".format(label, value)
 
 
 def glyph_counts(recs):
@@ -302,7 +302,7 @@ def empty_view_lines():
         kv("HEAD", 'today      "The gameroom has a slot machine."    gameroom'),
         kv("HEAD", 'tomorrow   "The slot machine has a bonus round." gameroom'),
         kv("BLANK"),
-        kv("HEAD", KEY_BAND_TEXT),
+        kv("HEAD", LEGEND_BAND_TEXT),
         kv("BLANK"),
     ]
     lines.extend(group_block_lines("gameroom (example)", [
@@ -328,7 +328,7 @@ def glyph_for(block):
     return "○"
 
 
-def group_sort_key(tag, groups):
+def group_sort_rank(tag, groups):
     recs = groups[tag]
     qcount = sum(1 for r in recs if r["_glyph"] == "?")
     ocount = sum(1 for r in recs if r["_glyph"] == "○")
@@ -358,9 +358,9 @@ def render_shelf_view(blocks):
         return empty_view_lines()
 
     groups, order = grouped_by_tag(non_archive)
-    sorted_tags = sorted(order, key=lambda t: group_sort_key(t, groups))
+    sorted_tags = sorted(order, key=lambda t: group_sort_rank(t, groups))
 
-    lines = [kv("BAND", SHELF_TITLE), kv("HEAD", KEY_BAND_TEXT), kv("BLANK")]
+    lines = [kv("BAND", SHELF_TITLE), kv("HEAD", LEGEND_BAND_TEXT), kv("BLANK")]
     for tag in sorted_tags:
         lines.extend(group_block_lines(tag, groups[tag]))
         lines.append(kv("BLANK"))
@@ -402,7 +402,7 @@ def render_match_view(blocks, words):
         band += ' "{}"'.format(words)
     lines = [
         kv("BAND", band),
-        kv("HEAD", MATCH_KEY_BAND_TEXT),
+        kv("HEAD", MATCH_LEGEND_BAND_TEXT),
         kv("BLANK"),
     ]
     for b in blocks:
@@ -670,10 +670,10 @@ def diff_paragraphs(old_text, new_text):
     # not every physical line the word-wrap happens to touch.
     old_paras = [(m, t) for m, t, _ in paragraphs_of(old_text)]
     new_paras = [(m, t) for m, t, _ in paragraphs_of(new_text)]
-    old_keys = [m + '\x00' + t for m, t in old_paras]
-    new_keys = [m + '\x00' + t for m, t in new_paras]
+    old_marked = [m + '\x00' + t for m, t in old_paras]
+    new_marked = [m + '\x00' + t for m, t in new_paras]
     rows = []
-    sm = difflib.SequenceMatcher(a=old_keys, b=new_keys, autojunk=False)
+    sm = difflib.SequenceMatcher(a=old_marked, b=new_marked, autojunk=False)
     for tag, i1, i2, j1, j2 in sm.get_opcodes():
         if tag == 'equal':
             for k in range(i1, i2):

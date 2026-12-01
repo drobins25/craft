@@ -7,7 +7,7 @@
 
 set -e
 
-KEY="$1"
+STATE_NAME="$1"
 VALUE="$2"
 PROJECT_ROOT="${3:-.}"  # Default to current directory if not provided
 
@@ -19,7 +19,7 @@ fi
 
 STATE_FILE="${PROJECT_ROOT}/.craft/.global-state"
 
-if [ -z "$KEY" ]; then
+if [ -z "$STATE_NAME" ]; then
   echo "Usage: update-global-state.sh <key> <value> [project-root]"
   echo "       update-global-state.sh <key> \"\"  # to clear"
   exit 1
@@ -27,7 +27,7 @@ fi
 
 # The write gate is a per-session file now; a copied old call must fail loudly
 # rather than set a key nothing reads.
-if [ "$KEY" = "CRAFT_WRITE_ENABLED" ]; then
+if [ "$STATE_NAME" = "CRAFT_WRITE_ENABLED" ]; then
   echo "Error: CRAFT_WRITE_ENABLED is no longer a state key - open or close this session's write gate with write-gate.sh"
   exit 1
 fi
@@ -70,11 +70,11 @@ if [ "$VALUE" = "NOW" ]; then
 fi
 
 # Update or add the key
-if grep -q "^${KEY}=" "$STATE_FILE"; then
+if grep -q "^${STATE_NAME}=" "$STATE_FILE"; then
   # Key exists — update in place
-  sed -i.bak "s|^${KEY}=.*|${KEY}=\"${VALUE}\"|" "$STATE_FILE"
+  sed -i.bak "s|^${STATE_NAME}=.*|${STATE_NAME}=\"${VALUE}\"|" "$STATE_FILE"
   rm -f "$STATE_FILE.bak"
 else
   # Key doesn't exist — append
-  echo "${KEY}=\"${VALUE}\"" >> "$STATE_FILE"
+  echo "${STATE_NAME}=\"${VALUE}\"" >> "$STATE_FILE"
 fi

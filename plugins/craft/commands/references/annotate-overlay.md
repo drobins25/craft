@@ -149,9 +149,9 @@ The whole block is one self-invoking expression: served as a script it runs as i
 
   const base = () => window.__craftAnnotatePort ? 'http://127.0.0.1:' + window.__craftAnnotatePort : null;
   // The one place a listener address is built: every request and the stream go through it, and each
-  // carries the session token the loader, stamp or bake wrote beside the port.
+  // carries the session code the loader, stamp or bake wrote beside the port.
   const channelUrl = path => {
-    return base() + path + (path.indexOf('?') < 0 ? '?' : '&') + 'token=' + encodeURIComponent(window.__craftAnnotateToken || '');
+    return base() + path + (path.indexOf('?') < 0 ? '?' : '&') + 'code=' + encodeURIComponent(window.__craftAnnotateCode || '');
   };
   const say = text => { status.textContent = text; };
   const paintReadout = () => {
@@ -786,15 +786,15 @@ The whole block is one self-invoking expression: served as a script it runs as i
     if (sending) return;
     commitOpenBox();
     settle();
-    const set = currentSet();
+    const pinSet = currentSet();
     const stamped = !!runId();
-    if (!set.length && !(stamped && undo.length)) { say('NOTHING TO SEND'); return; }
+    if (!pinSet.length && !(stamped && undo.length)) { say('NOTHING TO SEND'); return; }
     const root = base();
     if (!root) { say(NOT_ARMED); return; }
     sending = true;
     sendBtn.classList.add('ca-lift');
     const sentUndo = stamped ? undo.slice() : [];
-    const body = stamped ? { pins: set, deleted: sentUndo, probes: probeUnsent() } : set;
+    const body = stamped ? { pins: pinSet, deleted: sentUndo, probes: probeUnsent() } : pinSet;
     fetch(channelUrl('/pins'), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -803,7 +803,7 @@ The whole block is one self-invoking expression: served as a script it runs as i
       sending = false;
       sendBtn.classList.remove('ca-lift');
       if (!res.ok) { say(NOT_ARMED); return; }
-      markSent(set);
+      markSent(pinSet);
       undo = undo.filter(t => sentUndo.indexOf(t) < 0);
       persistUndo();
       paintReadout();
@@ -1007,23 +1007,23 @@ The delivering flow writes these before the overlay source runs. The port is the
 
 ```annotate-stamp
 window.__craftAnnotatePort = <port>;
-window.__craftAnnotateToken = '<token>';
+window.__craftAnnotateCode = '<session-code>';
 window.__craftAnnotateBaked = true;
 window.__craftAnnotateContext = '<candidate letter>';
 window.__craftAnnotateRun = '<run id>';
 ```
 
 - `__craftAnnotatePort` is stamped by every delivery. Without it the overlay still annotates locally and SEND reports `NOT ARMED - no craft session listening`. With it, a page whose policy blocks the request reports `BLOCKED BY PAGE - ask Claude to read pins directly`, and the pins wait in local storage under `ca-annotations:<pathname>` for the session to read.
-- `__craftAnnotateToken` is the session's secret, read from `<session-dir>/token`. Every request and the stream carry it as a `token` query parameter, built in one place (`channelUrl`). The loader line, `annotate-run.sh stamp` and `annotate-run.sh bake` write it beside the port; no flow writes it by hand.
+- `__craftAnnotateCode` is the annotate session code, read from `<session-dir>/session-code`. Every request and the stream carry it as a `code` query parameter, built in one place (`channelUrl`). The loader line, `annotate-run.sh stamp` and `annotate-run.sh bake` write it beside the port; no flow writes it by hand.
 - `__craftAnnotateBaked` is stamped only by a mockup round written to disk. It is the single switch that makes the page hold the event stream open. Raw-tab and dial injections never stamp it.
 - `__craftAnnotateRun` is the run id, `<start_seq>@<started_at>`, stamped by the loader line on a project page for an open run. Without it the overlay behaves as it always has: no sheet fetch, no change stream, an array SEND body, no stale-pin drop, no undo list. With it, install fetches `GET /session.css`, the page holds `GET /changes`, SEND posts the object body, and pins sent in another run are dropped. Dial and baked pages never carry it.
 - `__craftAnnotateContext` is optional and owned by the dial flow: the bare candidate letter string (for example `"B"`), never an object. Each pin copies it verbatim into a `candidate` field.
 
-On a project page the loader line stamps the port and the token itself and never stamps the baked flag or a context. For a raw tab pasted as the fallback, run the stamp and the source in one injection, in that order. A baked page's stamps are the first lines of the one `ca-overlay` script element (the port and the baked flag are its first two lines, the token the line after them) that `annotate-run.sh bake` writes; the overlay source follows them in that same element, and no flow writes them by hand.
+On a project page the loader line stamps the port and the session code itself and never stamps the baked flag or a context. For a raw tab pasted as the fallback, run the stamp and the source in one injection, in that order. A baked page's stamps are the first lines of the one `ca-overlay` script element (the port and the baked flag are its first two lines, the session code the line after them) that `annotate-run.sh bake` writes; the overlay source follows them in that same element, and no flow writes them by hand.
 
 ## The channel protocol
 
-The channel is a per-session listener on `127.0.0.1`. Pages reach it from any origin, including a local file, so it answers CORS preflight and sets an allow-origin header on every response. What lets a request through is the session's token, not its origin: every route refuses with 403 `{"ok": false, "error": "forbidden"}` (allow-origin kept, connection closed, nothing written) a request whose `token` query value is not the one the listener keeps in the session folder, or whose `Host` is not `127.0.0.1` or `localhost`. The preflight is checked for `Host` alone, since a browser sends no token on it. The page's strip shows a refused request as NOT ARMED, the same as no listener. A request with `Transfer-Encoding` is answered 411.
+The channel is a per-session listener on `127.0.0.1`. Pages reach it from any origin, including a local file, so it answers CORS preflight and sets an allow-origin header on every response. What lets a request through is the session's code, not its origin: every route refuses with 403 `{"ok": false, "error": "forbidden"}` (allow-origin kept, connection closed, nothing written) a request whose `code` query value is not the one the listener keeps in the session folder, or whose `Host` is not `127.0.0.1` or `localhost`. The preflight is checked for `Host` alone, since a browser sends no code on it. The page's strip shows a refused request as NOT ARMED, the same as no listener. A request with `Transfer-Encoding` is answered 411.
 
 | Request | Meaning | Body | Answer |
 |---|---|---|---|

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# fix-checks.sh - the checks an adhoc fix passes before it is committed.
+# fix-checks.sh - the checks an adhoc fix clears before it is committed.
 #
 # The adhoc fix hand-off runs these on a fix the smith agent reports. They read
 # the fix record and the working tree; they never change either.
@@ -62,7 +62,7 @@ ROOT="${2:-}"
 RECORD="${4:-}"
 case "$RECORD" in
   ""|/*) ;;
-  *) RECORD="$PWD/$RECORD" ;;
+  *) RECORD="$(pwd)/$RECORD" ;;
 esac
 
 ROOT_GIVEN="${ROOT%/}"
@@ -129,7 +129,7 @@ case "$CMD" in
     [ "$3" = "-" ] || need_snapshot "$3"
     [ -f "$RECORD" ] || { echo "fix-checks: no fix record at: $RECORD" >&2; exit 2; }
     # Read before any check prints, so a tree that cannot be read stops the
-    # run instead of passing check 3 with nothing to compare. With "-" in
+    # run instead of clearing check 3 with nothing to compare. With "-" in
     # place of a snapshot id (the snapshot failed), check 3 is skipped and
     # says so, and checks 1 and 2 still run.
     if [ "$3" = "-" ]; then
@@ -275,7 +275,7 @@ case "$CMD" in
         sub(/^\.\//, "", p)
         return p
       }
-      function judge(r,  low, rest, n, i, starts, ends, toks, seg, tok) {
+      function judge(r,  low, rest, n, i, starts, ends, refs, seg, ref) {
         if (r == "") return
         low = tolower(r)
         if (!word(unquote(low), "wrong")) return
@@ -283,7 +283,7 @@ case "$CMD" in
         n = 0; rest = r; off = 0
         while (match(rest, /[][A-Za-z0-9_.\/@()+-]+\.[A-Za-z0-9]+:[0-9]/)) {
           n++
-          toks[n] = substr(rest, RSTART, RLENGTH - 2)
+          refs[n] = substr(rest, RSTART, RLENGTH - 2)
           starts[n] = off + RSTART
           ends[n] = off + RSTART + RLENGTH - 1
           off += RSTART + RLENGTH - 2
@@ -295,8 +295,8 @@ case "$CMD" in
           seg = unquote(seg)
           if (seg ~ /decided:/) continue
           if (word(seg, "right") && !word(seg, "wrong")) continue
-          tok = rel(toks[i])
-          if (!(tok in seen)) { seen[tok] = 1; print tok "\t" r }
+          ref = rel(refs[i])
+          if (!(ref in seen)) { seen[ref] = 1; print ref "\t" r }
         }
         delete seen
       }

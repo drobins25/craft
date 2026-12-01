@@ -274,6 +274,8 @@ You don't have to type these commands, by the way - say it in your own words ("m
 > Requires Claude Code 2.1 or later. Tested on macOS and Linux; on Windows, WSL is recommended (native + Git Bash should work but is untested).
 >
 > The progress band above the prompt and its `/craft-progress` toggle need Claude Code 2.1.287 or later (the ready row's button needs 2.1.295); everything else in craft works on 2.1.
+>
+> The progress band never runs a command for you: when you press start on a ready story in its chooser, it puts `/craft:story-implement` for that story in your prompt box, and you press Enter to run it. Its `/craft-progress` command shows or hides the band.
 
 Two commands from your terminal, then launch Claude Code - about a minute, start to finish.
 
@@ -319,7 +321,7 @@ With it off, run the command above to update by hand.
 - `CRAFT_ANNOTATE_BOUNDARY_DIR` - moves annotate's marker files
 - `CRAFT_ANNOTATE_GATE_LOG` - logs each annotate check, with the start of your prompt, to a file you name
 - `CRAFT_DEVTOOLS_FAULT` - makes the browser launcher fail on purpose
-- `CRAFT_DEVTOOLS_KEY` - names a session's browser marker file
+- `CRAFT_DEVTOOLS_MARKER` - names a session's browser marker file
 - `CRAFT_DEVTOOLS_PROFILE_DIR` - moves the browser profile
 - `CRAFT_DEVTOOLS_SERVER` - runs a test script as the browser server
 - `CRAFT_DEVTOOLS_STATE_DIR` - moves the browser launcher's marker files
@@ -795,13 +797,12 @@ After initialization, your project will have:
 
 ## Hooks
 
-Craft uses 8 hook events to manage state, enforce permissions, and track progress:
+Craft uses 7 hook events to manage state, enforce permissions, and track progress:
 
 - **SessionStart** - Load context, set status line
 - **PreToolUse** - Gate writes by the session's own write gate (`.craft/.gate/<session id>`; `.craft/`, `.claude/` and `dev_mode` pass), keep craft's planning references, like "Chunk 3" or `cycle.yaml`, out of your code comments wherever craft is installed (in a craft project, say "turn off the citation guard" to turn it off), run the push gate on Bash, and hold tool calls outside a short allowlist while an annotate session is on a page outside the project
 - **PostToolUse** - Track file changes, update progress
 - **PostToolUseFailure** - While a story is being built, log each tool failure, with its full error text, to the cycle's `.craft/` folder, so `/craft:reflect` can turn repeated mistakes into project rules. The log stays on your machine.
-- **PreCompact** - Export progress before context compaction
 - **UserPromptSubmit** - Give Claude craft's context on each prompt: your active cycle and story in a craft project, or, in a folder you haven't set up, a short note on what craft can already do there (mockups, dials, the notebook, the guide, research), and lift the annotate outside-page hold for one turn when you type a message
 - **Stop** - Guard against unclean stops
 - **SessionEnd** - Remove the ending session's write gate

@@ -43,9 +43,9 @@ import tempfile
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from annotate_write import write_atomic  # noqa: E402
-from tracker_comments import read_key, slug, split_lines, stamp_of  # noqa: E402
+from tracker_comments import read_field, slug, split_lines, stamp_of  # noqa: E402
 
-KEYS = ('authorized_stage', 'go_author', 'go_date')
+GO_FIELDS = ('authorized_stage', 'go_author', 'go_date')
 MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July',
           'August', 'September', 'October', 'November', 'December']
 GO_HEADING = re.compile(r'^## Go - .+ \((.+), (' + '|'.join(MONTHS) + r') ([0-9]{1,2}), [0-9]{4}\)\s*$')
@@ -68,15 +68,15 @@ def quoted(value):
     return "'%s'" % value.replace("'", "''")
 
 
-def has_line(yaml_text, key):
-    return re.search(r'^%s:' % key, yaml_text, re.MULTILINE) is not None
+def has_line(yaml_text, field):
+    return re.search(r'^%s:' % field, yaml_text, re.MULTILINE) is not None
 
 
-def resolve_delta(delta_path, key, go_copy):
+def resolve_delta(delta_path, issue_ref, go_copy):
     """The resolver's six fields as a dict; it writes the Go body to go_copy."""
     here = os.path.dirname(os.path.abspath(__file__))
     done = subprocess.run(
-        [sys.executable, os.path.join(here, 'resolve-go.py'), delta_path, key, go_copy],
+        [sys.executable, os.path.join(here, 'resolve-go.py'), delta_path, issue_ref, go_copy],
         stdout=subprocess.PIPE, stderr=subprocess.PIPE, universal_newlines=True)
     if done.returncode != 0:
         raise RecordError('resolve-go.py failed: %s' % done.stderr.strip())
@@ -88,16 +88,16 @@ def resolve_delta(delta_path, key, go_copy):
     return fields
 
 
-def newest_go_say(context, key, stage):
+def newest_go_say(context, issue_ref, stage):
     """The say for a delta with no Go, from the newest Go copy's own heading."""
-    copies = sorted(glob.glob(os.path.join(glob.escape(context), slug(key) + '-go-*.md')))
+    copies = sorted(glob.glob(os.path.join(glob.escape(context), slug(issue_ref) + '-go-*.md')))
     if copies:
         first = read_text(copies[-1]).split('\n')[0]
         match = GO_HEADING.match(first)
         if match:
             return 'Stage unchanged: %s, per Go from %s on %s %s.' % (
                 stage, match.group(1), match.group(2)[:3], int(match.group(3)))
-    return 'Stage unchanged: plan, because %s has no readable Go.' % key
+    return 'Stage unchanged: plan, because %s has no readable Go.' % issue_ref
 
 
 def substitute(old_stage, new_stage, stage_line, unreadable):
@@ -116,19 +116,19 @@ def substitute(old_stage, new_stage, stage_line, unreadable):
 def new_yaml(yaml_text, record):
     """The yaml with the three record lines replaced, or inserted after source_issue."""
     lines = split_lines(yaml_text)
-    values = dict(zip(KEYS, record))
-    if has_line(yaml_text, KEYS[0]):
+    values = dict(zip(GO_FIELDS, record))
+    if has_line(yaml_text, GO_FIELDS[0]):
         for i, line in enumerate(lines):
-            for key in KEYS:
-                if line.startswith(key + ':'):
+            for field in GO_FIELDS:
+                if line.startswith(field + ':'):
                     ending = line[len(line.rstrip('\r\n')):]
-                    lines[i] = '%s: %s%s' % (key, quoted(values[key]), ending)
+                    lines[i] = '%s: %s%s' % (field, quoted(values[field]), ending)
         return ''.join(lines)
     for i, line in enumerate(lines):
         if line.startswith('source_issue:'):
             ending = line[len(line.rstrip('\r\n')):] or '\n'
             lines[i] = line.rstrip('\r\n') + ending
-            block = ['%s: %s%s' % (key, quoted(values[key]), ending) for key in KEYS]
+            block = ['%s: %s%s' % (field, quoted(values[field]), ending) for field in GO_FIELDS]
             return ''.join(lines[:i + 1] + block + lines[i + 1:])
     raise RecordError('no source_issue line to record after')
 
@@ -151,14 +151,14 @@ def record(cycle_dir, delta_path):
     if not os.path.isfile(yaml_path):
         raise RecordError('no cycle.yaml in %s' % cycle_dir)
     yaml_text = read_text(yaml_path)
-    key = read_key(yaml_text, 'source_issue')
-    if not key:
+    issue_ref = read_field(yaml_text, 'source_issue')
+    if not issue_ref:
         raise RecordError('%s records no source_issue' % cycle_dir)
-    present = [has_line(yaml_text, k) for k in KEYS]
+    present = [has_line(yaml_text, k) for k in GO_FIELDS]
     if any(present) and not all(present):
-        raise RecordError('%s records only some of %s' % (cycle_dir, ', '.join(KEYS)))
+        raise RecordError('%s records only some of %s' % (cycle_dir, ', '.join(GO_FIELDS)))
     recorded = all(present)
-    stored = tuple(read_key(yaml_text, k) for k in KEYS)
+    stored = tuple(read_field(yaml_text, k) for k in GO_FIELDS)
     old_stage = stored[0] if recorded else ''
     context = os.path.join(cycle_dir, 'context')
 
@@ -172,7 +172,7 @@ def record(cycle_dir, delta_path):
                 raise RecordError('%s does not carry a stamp in its name' % delta_path)
             read_text(delta_path)
             scratch = tempfile.mkdtemp(prefix='record-go.')
-            result = resolve_delta(delta_path, key, os.path.join(scratch, 'go.md'))
+            result = resolve_delta(delta_path, issue_ref, os.path.join(scratch, 'go.md'))
 
         found = result['go'] == 'found'
         unreadable = result['go'] == 'unreadable'
@@ -188,15 +188,15 @@ def record(cycle_dir, delta_path):
             say = substitute(old_stage, new[0], result['stage_line'], unreadable)
         elif not recorded:
             say = result.get('stage_line') or (
-                'No Go on %s, so craft works as usual: you decide when to build.' % key)
+                'No Go on %s, so craft works as usual: you decide when to build.' % issue_ref)
         else:
-            say = newest_go_say(context, key, old_stage) if (old_stage != 'plan' or stored[1]) \
-                else 'Stage unchanged: plan, because %s has no readable Go.' % key
+            say = newest_go_say(context, issue_ref, old_stage) if (old_stage != 'plan' or stored[1]) \
+                else 'Stage unchanged: plan, because %s has no readable Go.' % issue_ref
 
         if changed:
             copy_path = None
             if found:
-                name = '%s-go-%s.md' % (slug(key), stamp)
+                name = '%s-go-%s.md' % (slug(issue_ref), stamp)
                 copy_path = os.path.join(context, name)
                 with open(os.path.join(scratch, 'go.md'), encoding='utf-8', newline='') as handle:
                     body = handle.read()

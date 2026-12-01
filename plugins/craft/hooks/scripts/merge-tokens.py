@@ -34,7 +34,7 @@ import re
 import shutil
 import sys
 
-KEY_RE = re.compile(r'^(\s*)([A-Za-z0-9_-]+):(.*)$')
+FIELD_RE = re.compile(r'^(\s*)([A-Za-z0-9_-]+):(.*)$')
 
 
 def fail(msg, code=1):
@@ -72,12 +72,12 @@ def norm(value):
 
 def parse_file(lines):
     """Return {dotted.key: (line_index, value)} for every key line, tracking depth."""
-    keys = {}
+    entries = {}
     path = []
     for i, line in enumerate(lines):
         if not line.strip() or line.lstrip().startswith("#"):
             continue
-        m = KEY_RE.match(line)
+        m = FIELD_RE.match(line)
         if not m:
             continue
         indent, name, rest = m.groups()
@@ -85,15 +85,15 @@ def parse_file(lines):
         path = path[:depth] + [name]
         value, _ = split_value_comment(rest)
         if value:
-            keys[".".join(path)] = (i, value)
-    return keys
+            entries[".".join(path)] = (i, value)
+    return entries
 
 
 def section_bounds(lines, section):
     """(header_index, end_index_exclusive) of a top-level section, or None."""
     start = None
     for i, line in enumerate(lines):
-        m = KEY_RE.match(line)
+        m = FIELD_RE.match(line)
         if m and m.group(1) == "" and m.group(2) == section:
             start = i
             break
@@ -101,7 +101,7 @@ def section_bounds(lines, section):
         return None
     end = len(lines)
     for j in range(start + 1, len(lines)):
-        m = KEY_RE.match(lines[j])
+        m = FIELD_RE.match(lines[j])
         if m and m.group(1) == "":
             end = j
             break
@@ -136,7 +136,7 @@ def template_sections(template_path):
     sections = {}
     current = None
     for line in tlines:
-        m = KEY_RE.match(line)
+        m = FIELD_RE.match(line)
         if m and m.group(1) == "":
             current = m.group(2)
             sections[current] = []
@@ -145,11 +145,11 @@ def template_sections(template_path):
     return sections
 
 
-def classify(existing_keys, incoming):
+def classify(existing_entries, incoming):
     conflicts, news, sames = [], [], []
     for dotted, value, comment in incoming:
-        if dotted in existing_keys:
-            _, evalue = existing_keys[dotted]
+        if dotted in existing_entries:
+            _, evalue = existing_entries[dotted]
             if norm(evalue) == norm(value):
                 sames.append((dotted, value))
             else:
@@ -166,7 +166,7 @@ def format_value(value):
     return f'"{v}"'
 
 
-def insert_key(lines, dotted, value, comment):
+def insert_entry(lines, dotted, value, comment):
     """Insert a new key line at the end of its (possibly created) section path."""
     parts = dotted.split(".")
     section = parts[0]
@@ -183,7 +183,7 @@ def insert_key(lines, dotted, value, comment):
         found = None
         path_depth = level
         for j in range(start + 1, end):
-            m = KEY_RE.match(lines[j])
+            m = FIELD_RE.match(lines[j])
             if m and len(m.group(1)) // 2 == path_depth and m.group(2) == part:
                 found = j
                 break
@@ -195,7 +195,7 @@ def insert_key(lines, dotted, value, comment):
             # end of this sub-block
             sub_end = end
             for j in range(found + 1, end):
-                m = KEY_RE.match(lines[j])
+                m = FIELD_RE.match(lines[j])
                 if m and len(m.group(1)) // 2 <= path_depth:
                     sub_end = j
                     break
@@ -206,9 +206,9 @@ def insert_key(lines, dotted, value, comment):
     lines.insert(insert_at, f"{pad}{parts[-1]}: {format_value(value)}{comment_part}\n")
 
 
-def replace_key(lines, existing_keys, dotted, value, comment):
-    idx, _ = existing_keys[dotted]
-    m = KEY_RE.match(lines[idx])
+def replace_entry(lines, existing_entries, dotted, value, comment):
+    idx, _ = existing_entries[dotted]
+    m = FIELD_RE.match(lines[idx])
     indent, name, _ = m.groups()
     comment_part = f"  # {comment}" if comment else ""
     lines[idx] = f"{indent}{name}: {format_value(value)}{comment_part}\n"
@@ -244,8 +244,8 @@ def main():
 
     with open(target) as f:
         lines = f.readlines()
-    existing_keys = parse_file(lines)
-    conflicts, news, sames = classify(existing_keys, incoming)
+    existing_entries = parse_file(lines)
+    conflicts, news, sames = classify(existing_entries, incoming)
 
     if mode == "report":
         for dotted, evalue, ivalue in conflicts:
@@ -266,37 +266,37 @@ def main():
             fail(f"schema: {dotted!r} - section {dotted.split('.')[0]!r} is not defined "
                  f"in the template; keys must live under a template section")
 
-    conflict_keys = {d for d, _, _ in conflicts}
+    conflict_paths = {d for d, _, _ in conflicts}
     resolved = set()
     for r in resolves:
-        key, _, choice = r.partition("=")
+        dotted_path, _, choice = r.partition("=")
         if choice != "incoming":
             fail(f"--resolve only supports '=incoming' (keeping existing needs no flag): {r!r}")
-        if key not in conflict_keys:
-            fail(f"--resolve {key!r} is not in the derived conflict set "
-                 f"{sorted(conflict_keys)} - a resolve must match a real conflict")
-        resolved.add(key)
+        if dotted_path not in conflict_paths:
+            fail(f"--resolve {dotted_path!r} is not in the derived conflict set "
+                 f"{sorted(conflict_paths)} - a resolve must match a real conflict")
+        resolved.add(dotted_path)
 
     snapshot = os.path.join(os.path.dirname(os.path.abspath(target)), ".tokens-premerge")
     shutil.copy2(target, snapshot)
     pre_lines = list(lines)
-    pre_keys = dict(existing_keys)
+    pre_entries = dict(existing_entries)
 
-    incoming_by_key = {d: (v, c) for d, v, c in incoming}
+    incoming_by_path = {d: (v, c) for d, v, c in incoming}
     replaced = set()
     for dotted, _, ivalue in conflicts:
         if precedence == "incoming" or dotted in resolved:
-            value, comment = incoming_by_key[dotted]
-            replace_key(lines, existing_keys, dotted, value, comment)
+            value, comment = incoming_by_path[dotted]
+            replace_entry(lines, existing_entries, dotted, value, comment)
             replaced.add(dotted)
     for dotted, value, comment in news:
-        insert_key(lines, dotted, value, comment)
+        insert_entry(lines, dotted, value, comment)
 
     # backfill: template sections entirely absent get the template block, minus
     # any {{...}} placeholder lines - a placeholder never lands in a merged file
     present_sections = {k.split(".")[0] for k in parse_file(lines)}
-    top_level = [KEY_RE.match(l).group(2) for l in lines
-                 if KEY_RE.match(l) and KEY_RE.match(l).group(1) == ""]
+    top_level = [FIELD_RE.match(l).group(2) for l in lines
+                 if FIELD_RE.match(l) and FIELD_RE.match(l).group(1) == ""]
     backfilled = []
     for section, block in tsections.items():
         if section in present_sections or section in top_level:
@@ -313,14 +313,14 @@ def main():
     def verify():
         with open(target) as f:
             post_lines = f.readlines()
-        post_keys = parse_file(post_lines)
-        for dotted, (_, evalue) in pre_keys.items():
-            if dotted not in post_keys:
+        post_entries = parse_file(post_lines)
+        for dotted, (_, evalue) in pre_entries.items():
+            if dotted not in post_entries:
                 return f"pre-existing key {dotted} missing after merge"
-            expected = incoming_by_key[dotted][0] if dotted in replaced else evalue
-            if norm(post_keys[dotted][1]) != norm(expected):
-                return f"key {dotted}: expected {norm(expected)!r}, found {norm(post_keys[dotted][1])!r}"
-        replaced_lines = {pre_keys[d][0] for d in replaced}
+            expected = incoming_by_path[dotted][0] if dotted in replaced else evalue
+            if norm(post_entries[dotted][1]) != norm(expected):
+                return f"key {dotted}: expected {norm(expected)!r}, found {norm(post_entries[dotted][1])!r}"
+        replaced_lines = {pre_entries[d][0] for d in replaced}
         post_set = set(post_lines)
         for idx, line in enumerate(pre_lines):
             if idx in replaced_lines or not line.strip():
@@ -328,7 +328,7 @@ def main():
             if line not in post_set:
                 return f"pre-existing line altered or lost: {line.strip()!r}"
         for section in tsections:
-            if section not in {k.split('.')[0] for k in post_keys}:
+            if section not in {k.split('.')[0] for k in post_entries}:
                 return f"template section {section!r} absent after backfill"
         for line in post_lines:
             if "{{" in line:
@@ -342,7 +342,7 @@ def main():
              f"{snapshot}; nothing was merged. Fix the input; do NOT retry with the "
              f"Write tool.", code=2)
 
-    kept = len(pre_keys) - len(replaced)
+    kept = len(pre_entries) - len(replaced)
     print(f"merged: {kept} kept, {len(news)} added, {len(replaced)} replaced "
           f"({precedence} precedence), {len(backfilled)} sections backfilled "
           f"({', '.join(backfilled) if backfilled else 'none'})")

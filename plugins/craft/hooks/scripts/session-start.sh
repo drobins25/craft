@@ -128,7 +128,7 @@ fi
 if [ -n "$ACTIVE_CYCLE" ]; then
   cycle_title=""
   if [ -f "${PROJECT_ROOT}.craft/cycles/$ACTIVE_CYCLE/cycle.yaml" ]; then
-    cycle_title=$(read_key "${PROJECT_ROOT}.craft/cycles/$ACTIVE_CYCLE/cycle.yaml" title)
+    cycle_title=$(read_field "${PROJECT_ROOT}.craft/cycles/$ACTIVE_CYCLE/cycle.yaml" title)
   fi
   cycle_display="${cycle_title:-$ACTIVE_CYCLE}"
   context="${project_prefix}Active cycle: $cycle_display"
@@ -284,7 +284,7 @@ if [ -d "${PROJECT_ROOT}.craft/annotations" ]; then
   fi
 fi
 
-# Taste pass: surface when loved tweaks have accrued past the effective threshold.
+# Taste sweep: surface when loved tweaks have accrued past the effective threshold.
 # Passive line only (a hook cannot run an AUQ) - the orchestrator turns it into the
 # one-line offer next turn. Both calls are guarded (2>/dev/null || echo <default>) so
 # a non-zero script exit never truncates the rest of the banner; the numeric compare
@@ -310,7 +310,7 @@ if printf '%s' "$bugs_header" | grep -qE '^Bugs: [1-9][0-9]* open$'; then
 fi
 
 # Report orchestration index status (one-time, SessionStart only)
-ORCH_INDEX="$(dirname "$SCRIPT_DIR")/../reference/orchestration-index.min"
+ORCH_INDEX="${SCRIPT_DIR%/hooks/scripts}/reference/orchestration-index.min"
 if [ -f "$ORCH_INDEX" ]; then
   IDX_SIZE=$(wc -c < "$ORCH_INDEX" | tr -d ' ')
   context="$context | Routing index: loaded (${IDX_SIZE} bytes)"
@@ -319,6 +319,25 @@ fi
 # Output context as system message if we have anything
 if [ -n "$context" ]; then
   echo "Craft: $context"
+fi
+
+# A cycle whose copied Go says Craft answers its own prompts: name the rule file
+# so the run can find it again. Compaction drops it from context (this hook also
+# fires after compaction), and a later manual session on the same cycle must not
+# adopt it, hence the conditional wording.
+GO_CYCLE="${PLANNING_CYCLE:-$ACTIVE_CYCLE}"
+if [ -n "$GO_CYCLE" ]; then
+  GO_CYCLE_DIR="${PROJECT_ROOT}.craft/cycles/$GO_CYCLE"
+  GO_VERDICT=$(python3 "$SCRIPT_DIR/go-brief.py" "$GO_CYCLE_DIR" 2>/dev/null | sed -n 's/^prompts=//p' || true)
+  if [ "$GO_VERDICT" = "answer" ]; then
+    GO_STAGE_OUT=$(bash "$SCRIPT_DIR/cycle-stage.sh" "$GO_CYCLE_DIR" 2>/dev/null || true)
+    GO_STAGE=$(printf '%s\n' "$GO_STAGE_OUT" | sed -n 's/^stage=//p')
+    GO_ISSUE_REF=$(printf '%s\n' "$GO_STAGE_OUT" | sed -n 's/^source_issue=//p')
+    if [ -n "$GO_ISSUE_REF" ] && [ -n "$GO_STAGE" ]; then
+      GO_RUN_MD="${SCRIPT_DIR%/hooks/scripts}/commands/references/go-run.md"
+      echo "Go on $GO_ISSUE_REF: its run rules say Craft answers its own prompts up to stage $GO_STAGE. If this conversation was running that Go, re-read $GO_RUN_MD before the next prompt."
+    fi
+  fi
 fi
 
 # Surface the durable-notes index (the "index in" half of hybrid recall).

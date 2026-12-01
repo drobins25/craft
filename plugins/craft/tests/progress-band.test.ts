@@ -32,10 +32,17 @@ function stubEngine(on: On) {
 
 // The ids the next spawned subagents get, and the question cards held open:
 // each held card is a call that stays pending until the test releases it.
-function stubAgents(on: On) {
+// A spawned agent is listed as running under the type it was spawned as, the
+// way the engine lists it.
+function stubAgents(on: On, running: string[] = [], types = new Map<string, string>()) {
   const ids: string[] = []
   const cards: (() => void)[] = []
-  on('agent.spawn', () => ({ model: 'm', agentId: ids.shift() ?? 'a1' }))
+  on('agent.spawn', (_, e) => {
+    const agentId = ids.shift() ?? 'a1'
+    types.set(agentId, e.subagentType)
+    if (!running.includes(agentId)) running.push(agentId)
+    return { model: 'm', agentId }
+  })
   on('tool.call', { tool: 'AskUserQuestion' }, () => {
     return new Promise(resolve => {
       cards.push(() => resolve({ result: { questions: [], answers: {} } }))
@@ -149,6 +156,10 @@ type World = {
   latch: Latch
   // The subagent ids the engine lists as running.
   running: string[]
+  // The subagent ids the engine still lists after they finished.
+  finished: string[]
+  // The agent type the engine lists for each id.
+  types: Map<string, string>
   // What the planning-stage script's Bash call answers, and the commands it ran.
   bash: { stdout: string; commands: string[] }
 }
@@ -168,7 +179,9 @@ async function open(
   stubEngine(on)
   const latch: Latch = { gate: null, active: 0, most: 0 }
   const calls = stubFiles(on, files, options.sessionRoot ?? ROOT, latch)
-  const { ids, cards } = stubAgents(on)
+  const running: string[] = []
+  const types = new Map<string, string>()
+  const { ids, cards } = stubAgents(on, running, types)
   const clock = mock.clock(on)
   mock.env(on, options.env ?? {})
   const writes: string[] = []
@@ -176,9 +189,12 @@ async function open(
     writes.push(e.key)
     return next(e)
   })
-  const running: string[] = []
+  const finished: string[] = []
   on('agent.list', () => ({
-    value: running.map(id => ({ id, description: '', type: 'x', status: 'running' as const })),
+    value: [
+      ...running.map(id => ({ id, description: '', type: types.get(id) ?? 'x', status: 'running' as const })),
+      ...finished.map(id => ({ id, description: '', type: types.get(id) ?? 'x', status: 'completed' as const })),
+    ],
   }))
   // Beneath the plugin, standing for the engine's own drawing of the band's place.
   on('ui.render', ($e, e) => {
@@ -193,7 +209,7 @@ async function open(
   options.beforeStart?.()
   const surface = options.surface === undefined ? 'terminal' : options.surface
   await $.session.start({ cwd: options.sessionRoot ?? ROOT, surface, isInteractive: surface !== null })
-  return { clock, calls, writes, ids, cards, latch, running, bash }
+  return { clock, calls, writes, ids, cards, latch, running, finished, types, bash }
 }
 
 type Drawn = { text: string; color: unknown; bold: unknown }[]
@@ -239,14 +255,19 @@ const endTurn = ($: Engine, agentId?: string) =>
     turnId: `t${turnCounter}`,
     ...(agentId ? { agentId } : {}),
   })
-const spawn = ($: Engine, subagentType: string) =>
-  $.agent.spawn({
+// A spawn, then the new agent's first turn, which the engine starts as soon as
+// the spawn resolves.
+async function spawn($: Engine, subagentType: string) {
+  const started = await $.agent.spawn({
     tool_use_id: 'u1',
     prompt: 'go',
     description: 'go',
     subagentType,
     provider: { plugin: 'craft', tier: 'plugin' },
   } as unknown as Parameters<Engine['agent']['spawn']>[0])
+  if (started.agentId) await startTurn($, started.agentId)
+  return started
+}
 
 // A question card the test holds open: closing it resolves the pending call.
 function openCard($: Engine, cards: (() => void)[]) {
@@ -814,6 +835,33 @@ test('the claims auditor reads validating', async ($, on) => {
   expect((await draw($))[STATE]?.text).toBe('validating')
 })
 
+test('a validator the engine lists only after its first turn starts is adopted on the next period', async ($, on) => {
+  const files: Files = new Map()
+  buildingWorld(files)
+  const world = await open($, on, files)
+
+  await startTurn($, 'v1')
+  expect((await draw($))[STATE]?.text).toBe('building')
+
+  world.types.set('v1', 'craft:chunk-validator')
+  world.running.push('v1')
+  await world.clock.advance(3000)
+
+  expect((await draw($))[STATE]?.text).toBe('validating')
+})
+
+test('a validator the engine lists as already finished is not adopted', async ($, on) => {
+  const files: Files = new Map()
+  buildingWorld(files)
+  const world = await open($, on, files)
+
+  world.types.set('v1', 'craft:chunk-validator')
+  world.finished.push('v1')
+  await startTurn($, 'v1')
+
+  expect((await draw($))[STATE]?.text).toBe('building')
+})
+
 test('any other agent leaves the band on building', async ($, on) => {
   const files: Files = new Map()
   buildingWorld(files)
@@ -831,7 +879,6 @@ test('a validator the agent list no longer reports is dropped on the next period
   buildingWorld(files)
   const world = await open($, on, files)
   world.ids.push('v1')
-  world.running.push('v1')
   await spawn($, 'craft:chunk-validator')
 
   await world.clock.advance(3000)
@@ -1733,9 +1780,37 @@ test('a planning view freezes while a card is up', async ($, on) => {
 
 // ---- The held ready row and its control ----
 
-// `reject` is how many runs of story-implement throw before one goes through;
-// `hold` keeps each run pending until its gate resolves.
+// `reject` is how many fills of the prompt box the engine refuses before one
+// goes through; `hold` keeps each fill pending until its gate resolves.
 type RowOptions = { slot?: string; reject?: number; hold?: { gate: Promise<void> } }
+
+// The person's prompt box. Start reads it and fills it with /craft:story-implement
+// and a story path, and the test stands in for the person: `box.text` is what is
+// typed, set to '' when they press Enter. `runs` is what start put in the box,
+// split into the command and its argument. `ran` is every time the band ran
+// story-implement itself, which it never does.
+type PromptBox = { text: string; ran: string[] }
+function stubPromptBox(on: On, runs: { command: string; args: string }[], o: RowOptions = {}) {
+  const box: PromptBox = { text: '', ran: [] }
+  let rejects = o.reject ?? 0
+  on('command.run', { command: 'craft:story-implement' }, (_, e) => {
+    box.ran.push(e.args)
+    return { text: '' }
+  })
+  on('prompt.read', () => ({ value: { text: box.text, cursor: box.text.length } }))
+  on('prompt.fill', async (_, e) => {
+    if (o.hold) await o.hold.gate
+    if (rejects > 0) {
+      rejects--
+      return { isFilled: false }
+    }
+    const [, command = '', args = ''] = /^\n?\/(\S+) (.*)$/.exec(e.text) ?? []
+    runs.push({ command, args })
+    box.text = e.mode === 'append' ? box.text + e.text : e.text
+    return { isFilled: true }
+  })
+  return box
+}
 
 // This session's story reaches triage, then the flip clears its stage and marks it ready.
 async function readyRow($: Engine, on: On, files: Files, o: RowOptions = {}) {
@@ -1745,24 +1820,16 @@ async function readyRow($: Engine, on: On, files: Files, o: RowOptions = {}) {
     files.set(`${CYCLE}/stories/${o.slot}.md`, storyFile({ number: '29', title: 'Running title' }))
   }
   const runs: { command: string; args: string }[] = []
+  let box: PromptBox = { text: '', ran: [] }
   const world = await open($, on, files, {
     beforeStart: () => {
-      let rejects = o.reject ?? 0
-      on('command.run', { command: 'craft:story-implement' }, async (_, e) => {
-        if (o.hold) await o.hold.gate
-        if (rejects > 0) {
-          rejects--
-          throw new Error('rejected')
-        }
-        runs.push({ command: e.command, args: e.args })
-        return { text: '' }
-      })
+      box = stubPromptBox(on, runs, o)
     },
   })
   await stageCall($, world, T_FILE)
   files.set(T_FILE, storyFile({ number: '6', status: 'ready' }))
   await world.clock.advance(3000)
-  return { world, runs }
+  return { world, runs, box }
 }
 
 async function mountBand($: Engine) {
@@ -2104,18 +2171,16 @@ async function backlogOwnRow($: Engine, on: On, files: Files) {
   files.set(`${ROOT}/.craft/.global-state`, 'LAST_ACTIVITY="x"\n')
   files.set(BACKLOG_X, storyFile({ number: '4', stage: 'triage' }))
   const runs: { command: string; args: string }[] = []
+  let box: PromptBox = { text: '', ran: [] }
   const world = await open($, on, files, {
     beforeStart: () => {
-      on('command.run', { command: 'craft:story-implement' }, (_, e) => {
-        runs.push({ command: e.command, args: e.args })
-        return { text: '' }
-      })
+      box = stubPromptBox(on, runs)
     },
   })
   await stageCall($, world, BACKLOG_X)
   files.set(BACKLOG_X, storyFile({ number: '4', status: 'ready' }))
   await world.clock.advance(3000)
-  return { world, runs }
+  return { world, runs, box }
 }
 
 test("with no active cycle the list is the row's own story", async ($, on) => {
@@ -2240,9 +2305,9 @@ test('only x and n are hotkeys; start has none', async ($, on) => {
   expect(confirm.find(b => b.key === 'back')?.props.dimColor).toBe(true)
 })
 
-test("start runs story-implement with the story's .craft/ path", async ($, on) => {
+test("start puts /craft:story-implement and the story's .craft/ path in the prompt box and runs nothing itself", async ($, on) => {
   const files: Files = new Map()
-  const { world, runs } = await chooserRow($, on, files)
+  const { world, runs, box } = await chooserRow($, on, files)
   const ui = await mountBand($)
 
   await pressInto($, ui, READY, 'story-1', 'start')
@@ -2251,10 +2316,12 @@ test("start runs story-implement with the story's .craft/ path", async ($, on) =
   await ui.unmount()
 
   expect(runs).toEqual([{ command: 'craft:story-implement', args: '.craft/cycles/c/stories/a.md' }])
+  expect(box.text).toBe('/craft:story-implement .craft/cycles/c/stories/a.md')
+  expect(box.ran).toEqual([])
   expect(text.map(t => t.text)).not.toContain('Start')
 })
 
-test("start runs a backlog own story with its .craft/backlog path", async ($, on) => {
+test("start fills the prompt box for a backlog own story with its .craft/backlog path", async ($, on) => {
   const files: Files = new Map()
   const { world, runs } = await backlogOwnRow($, on, files)
   const ui = await mountBand($)
@@ -2266,7 +2333,7 @@ test("start runs a backlog own story with its .craft/backlog path", async ($, on
   expect(runs).toEqual([{ command: 'craft:story-implement', args: '.craft/backlog/x.md' }])
 })
 
-test('a double start runs once', async ($, on) => {
+test('a double start fills the box once', async ($, on) => {
   const files: Files = new Map()
   const { world, runs } = await chooserRow($, on, files)
   const ui = await mountBand($)
@@ -2279,9 +2346,25 @@ test('a double start runs once', async ($, on) => {
   expect(runs).toHaveLength(1)
 })
 
-test('after a start, start stays locked until the main turn ends, then runs again', async ($, on) => {
+test('start with text already in the prompt box keeps the draft and puts the command after it on its own line', async ($, on) => {
   const files: Files = new Map()
-  const { world, runs } = await chooserRow($, on, files)
+  const { world, runs, box } = await chooserRow($, on, files)
+  const ui = await mountBand($)
+  box.text = 'half a thought'
+  await pressInto($, ui, READY, 'story-1', 'start')
+  await world.clock.settle()
+  const buttons = (await ui.findAll({ type: 'Button' })).map(b => b.key)
+  await ui.unmount()
+
+  expect(box.text).toBe('half a thought\n/craft:story-implement .craft/cycles/c/stories/a.md')
+  expect(runs).toEqual([{ command: 'craft:story-implement', args: '.craft/cycles/c/stories/a.md' }])
+  expect(buttons).not.toContain('start')
+  expect(box.ran).toEqual([])
+})
+
+test('a second start while the first command still sits in the box adds no second copy, and fills again once the person has pressed Enter', async ($, on) => {
+  const files: Files = new Map()
+  const { world, runs, box } = await chooserRow($, on, files)
   const ui = await mountBand($)
   await startTurn($)
   await pressInto($, ui, READY, 'story-1', 'start')
@@ -2289,43 +2372,44 @@ test('after a start, start stays locked until the main turn ends, then runs agai
 
   await pressInto($, ui, READY, 'story-1', 'start')
   await world.clock.settle()
-  const locked = runs.length
+  const waiting = runs.length
+  const waitingText = box.text
 
+  box.text = ''
   await endTurn($)
-  await ui.press({ key: 'start' })
+  await pressInto($, ui, READY, 'story-1', 'start')
   await world.clock.settle()
   await ui.unmount()
 
-  expect(locked).toBe(1)
+  expect(waiting).toBe(1)
+  expect(waitingText).toBe('/craft:story-implement .craft/cycles/c/stories/a.md')
   expect(runs).toHaveLength(2)
 })
 
-test('a band redraw after a start makes start pressable again', async ($, on) => {
+test('start adds the command after a draft that only quotes it inside a sentence', async ($, on) => {
   const files: Files = new Map()
-  const { world, runs } = await chooserRow($, on, files)
+  const { world, runs, box } = await chooserRow($, on, files)
   const ui = await mountBand($)
-  await pressInto($, ui, READY, 'story-1', 'start')
-  await world.clock.settle()
-
-  const card = openCard($, world.cards)
-  await world.clock.settle()
-  await card.close()
-  await world.clock.settle()
+  box.text = 'why did /craft:story-implement .craft/cycles/c/stories/a.md fail?'
   await pressInto($, ui, READY, 'story-1', 'start')
   await world.clock.settle()
   await ui.unmount()
 
-  expect(runs).toHaveLength(2)
+  expect(box.text).toBe(
+    'why did /craft:story-implement .craft/cycles/c/stories/a.md fail?\n/craft:story-implement .craft/cycles/c/stories/a.md',
+  )
+  expect(runs).toHaveLength(1)
 })
 
 test('start works again in a fresh session after a start', async ($, on) => {
   const files: Files = new Map()
-  const { world, runs } = await chooserRow($, on, files)
+  const { world, runs, box } = await chooserRow($, on, files)
   let ui = await mountBand($)
   await pressInto($, ui, READY, 'story-1', 'start')
   await world.clock.settle()
   await ui.unmount()
 
+  box.text = ''
   await $.session.start({ cwd: ROOT, surface: 'terminal', isInteractive: true })
   await world.clock.settle()
   ui = await mountBand($)
@@ -2411,6 +2495,24 @@ test("a chooser cancelled during start's check stays closed when the start is re
   expect(runs).toEqual([])
   expect(buttons).not.toContain('cancel')
   expect(text).not.toContain('Story 7 is building')
+})
+
+test("a chooser cancelled during start's check puts nothing in the prompt box when the start is allowed", async ($, on) => {
+  const files: Files = new Map()
+  const { world, runs, box } = await chooserRow($, on, files)
+  const ui = await mountBand($)
+  const free = await startHeld($, world, ui)
+
+  await ui.press({ key: 'back' })
+  await ui.press({ key: 'cancel' })
+  free()
+  await world.clock.settle()
+  const buttons = (await ui.findAll({ type: 'Button' })).map(b => b.key)
+  await ui.unmount()
+
+  expect(runs).toEqual([])
+  expect(box.text).toBe('')
+  expect(buttons).not.toContain('cancel')
 })
 
 test("a publish during start's check does not let a second start run", async ($, on) => {

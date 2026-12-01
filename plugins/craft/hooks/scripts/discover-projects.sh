@@ -18,11 +18,11 @@ _get_repo_root() {
 # Parse YAML frontmatter value from a file
 # Usage: _frontmatter_value file.md "key"
 _frontmatter_value() {
-  local file="$1" key="$2"
+  local file="$1" field="$2"
   sed -n '/^---$/,/^---$/p' "$file" 2>/dev/null \
-    | grep "^${key}:" \
+    | grep "^${field}:" \
     | head -1 \
-    | sed "s/^${key}: *//" \
+    | sed "s/^${field}: *//" \
     | tr -d '"' | tr -d "'"
 }
 

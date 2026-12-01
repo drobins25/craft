@@ -152,9 +152,9 @@ start_listen "$R" bg3
 OUT="$(run_sh "$R" ready --session bg3)"
 P="$(rd "$D/port")"
 assert_eq "ready line equals the port file" "SESSION bg3 PORT $P" "$OUT"
-TOKEN="$(rd "$D/token")"
-HEALTH="$(curl -s --max-time 5 "http://127.0.0.1:$P/health?token=$TOKEN" 2>/dev/null || true)"
-assert_contains "health answers with the session token" "ok" "$HEALTH"
+CODE="$(rd "$D/session-code")"
+HEALTH="$(curl -s --max-time 5 "http://127.0.0.1:$P/health?code=$CODE" 2>/dev/null || true)"
+assert_contains "health answers with the session code" "ok" "$HEALTH"
 assert_eq "status reads the port back" "SESSION bg3 PORT $P PID $LJ CLIENTS 0" "$(run_sh "$R" status --session bg3)"
 stop_job "$LJ"
 
@@ -236,8 +236,8 @@ OUT="$(CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1 run_sh "$R" arm --background --ses
 P="$(rd "$D/port")"
 assert_eq "prints the port line" "SESSION bg7 PORT $P" "$OUT"
 assert_eq "launch marker is detached" "detached" "$(rd "$D/launch")"
-TOKEN="$(rd "$D/token")"
-assert_contains "listener answers" "ok" "$(curl -s --max-time 5 "http://127.0.0.1:$P/health?token=$TOKEN" 2>/dev/null || true)"
+CODE="$(rd "$D/session-code")"
+assert_contains "listener answers" "ok" "$(curl -s --max-time 5 "http://127.0.0.1:$P/health?code=$CODE" 2>/dev/null || true)"
 LP="$(rd "$D/listener.pid")"
 kill "$LP" 2>/dev/null || true
 wait_dead "$LP" || true

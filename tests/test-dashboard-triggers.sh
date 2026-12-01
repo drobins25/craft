@@ -13,7 +13,7 @@ source "$SCRIPT_DIR/fixtures/with-story.sh"
 HOOKS="$PLUGIN_ROOT/hooks/scripts"
 # Fixed strings, not regex: the invocation line contains '||', which ERE
 # reads as an empty alternation.
-ANCHOR_STR='$SCRIPT_DIR/../../scripts/dashboard/dashboard-run.sh'
+ANCHOR_STR='${SCRIPT_DIR%/hooks/scripts}/scripts/dashboard/dashboard-run.sh'
 SILENCE_STR='>/dev/null 2>&1 || true'
 
 # Counts one properly-formed invocation line: anchored on SCRIPT_DIR AND

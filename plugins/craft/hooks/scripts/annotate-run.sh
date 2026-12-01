@@ -14,7 +14,7 @@
 #   annotate-run.sh watch   [--root R] --session ID [--once] [--no-run]   (prints each new change from the saved position as one line; --once blocks until one batch prints, then exits; needs an annotate run unless --no-run, which mockup uses)
 #   annotate-run.sh sheet   [--root R] --session ID [--add --key KEY | --drop KEY]   (annotate only: the live session.css)
 #   annotate-run.sh apply   [--root R] --session ID [--drop KEY]... [--target TS=SELECTOR]...   (annotate only: blocks on stdin; writes them, pushes the page, prints what the page measured)
-#   annotate-run.sh stamp   [--root R] --session ID [--no-run]   (annotate only: ONE line that stamps the port, the token and the run id, for a page that blocks the loader; --no-run leaves out the run id and needs no run)
+#   annotate-run.sh stamp   [--root R] --session ID [--no-run]   (annotate only: ONE line that stamps the port, the session code and the run id, for a page that blocks the loader; --no-run leaves out the run id and needs no run)
 #   annotate-run.sh kind    --page URL   (prints project or external; needs no session)
 #   annotate-run.sh loader  [--root R] --session ID --page URL [--run]   (--run: annotate only, also stamps the run id; project page: ONE line for evaluate_script that loads the served overlay; external page: EXTERNAL)
 #   annotate-run.sh bake    [--root R] --session ID --file PATH   (mockup: splices the stamps and the overlay into the page file)
@@ -139,46 +139,46 @@ source "$SCRIPT_DIR/annotate-root.sh"
 
 # LOCAL_OPENER_PY - Python source every listener call starts from. The one
 # opener skips the proxy environment, so http_proxy cannot make a healthy
-# loopback listener look dead, and every request carries the session token as
-# a query parameter. The token is read from the session's token file (a
+# loopback listener look dead, and every request carries the session code as
+# a query parameter. The code is read from the session's session-code file (a
 # missing file reads as empty), never taken from a command line. A long-lived
-# caller (the watch) keeps the token with the file's identity and reads the file
+# caller (the watch) keeps the code with the file's identity and reads the file
 # again only when a stat shows a different one, so a re-arm that writes a new
-# token reaches its next request.
+# code reaches its next request.
 read -r -d '' LOCAL_OPENER_PY <<'PYEOF' || true
 import os
 import urllib.parse
 import urllib.request
 
 LOCAL_OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}))
-TOKEN_CACHE = {}
+SESSION_CODE_CACHE = {}
 
 
-def read_token(token_file):
+def read_session_code(session_code_file):
     try:
-        info = os.stat(token_file)
+        info = os.stat(session_code_file)
         identity = (info.st_dev, info.st_ino, info.st_mtime_ns, info.st_size)
-        cached = TOKEN_CACHE.get(token_file)
+        cached = SESSION_CODE_CACHE.get(session_code_file)
         if cached is not None and cached[0] == identity:
             return cached[1]
-        with open(token_file, "r", encoding="utf-8") as handle:
-            token = handle.read().strip()
+        with open(session_code_file, "r", encoding="utf-8") as handle:
+            code = handle.read().strip()
     except OSError:
-        TOKEN_CACHE.pop(token_file, None)
+        SESSION_CODE_CACHE.pop(session_code_file, None)
         return ""
-    TOKEN_CACHE[token_file] = (identity, token)
-    return token
+    SESSION_CODE_CACHE[session_code_file] = (identity, code)
+    return code
 
 
-def local_url(port, path, token_file):
+def local_url(port, path, session_code_file):
     joiner = "&" if "?" in path else "?"
-    return "http://127.0.0.1:%s%s%stoken=%s" % (
-        port, path, joiner, urllib.parse.quote(read_token(token_file), safe=""))
+    return "http://127.0.0.1:%s%s%scode=%s" % (
+        port, path, joiner, urllib.parse.quote(read_session_code(session_code_file), safe=""))
 
 
-def local_request(method, port, path, token_file, timeout, data=None, headers=None):
+def local_request(method, port, path, session_code_file, timeout, data=None, headers=None):
     request = urllib.request.Request(
-        local_url(port, path, token_file), data=data, headers=headers or {}, method=method)
+        local_url(port, path, session_code_file), data=data, headers=headers or {}, method=method)
     return LOCAL_OPENER.open(request, timeout=timeout)
 PYEOF
 
@@ -392,9 +392,9 @@ for at in range(0, len(pairs), 2):
     write_text(pairs[at], pairs[at + 1] + '\n')" "$@"
 }
 
-# token_file - the current session's token file, which may not exist
-token_file() {
-  echo "$ROOT/.craft/annotations/$SESSION/token"
+# session_code_file - the current session's session-code file, which may not exist
+session_code_file() {
+  echo "$ROOT/.craft/annotations/$SESSION/session-code"
 }
 
 # http_call <METHOD> <port> <path> [timeout-seconds] - prints the response body; non-zero when unreachable
@@ -403,10 +403,10 @@ http_call() {
   read -r -d '' source <<'PYEOF' || true
 import sys
 
-method, port, path, token_file = sys.argv[1:5]
+method, port, path, session_code_file = sys.argv[1:5]
 timeout = float(sys.argv[5])
 try:
-    with local_request(method, port, path, token_file, timeout,
+    with local_request(method, port, path, session_code_file, timeout,
                        data=b"" if method == "POST" else None) as response:
         sys.stdout.write(response.read().decode("utf-8"))
 except Exception as error:
@@ -414,7 +414,7 @@ except Exception as error:
     sys.exit(1)
 PYEOF
   python3 -c "$LOCAL_OPENER_PY
-$source" "$1" "$2" "$3" "$(token_file)" "${4:-5}"
+$source" "$1" "$2" "$3" "$(session_code_file)" "${4:-5}"
 }
 
 # http_post_body <port> <path> - POSTs stdin as the body; prints the reply, non-zero when unreachable or refused
@@ -425,9 +425,9 @@ http_post_body() {
 import sys
 import urllib.error
 
-port, path, token_file = sys.argv[1:4]
+port, path, session_code_file = sys.argv[1:4]
 try:
-    with local_request("POST", port, path, token_file, 5, data=sys.stdin.buffer.read(),
+    with local_request("POST", port, path, session_code_file, 5, data=sys.stdin.buffer.read(),
                        headers={"Content-Type": "application/json"}) as response:
         sys.stdout.write(response.read().decode("utf-8"))
 except urllib.error.HTTPError as error:
@@ -438,7 +438,7 @@ except Exception as error:
     sys.exit(1)
 PYEOF
   python3 -c "$LOCAL_OPENER_PY
-$source" "$1" "$2" "$(token_file)"
+$source" "$1" "$2" "$(session_code_file)"
 }
 
 # last_seq_on_disk <session-dir> - the max seq across current.json and history.jsonl, 0 when neither reads
@@ -924,11 +924,11 @@ sys.path.insert(0, os.environ["CRAFT_ANNOTATE_SCRIPTS_DIR"])
 import annotate_write
 del sys.path[0]
 
-path, mode, key = sys.argv[1:4]
+path, mode, block_name = sys.argv[1:4]
 extras = sys.argv[4:]
-KEY = r"[A-Za-z0-9_-]+"
-HEADER = re.compile(r"^/\* annotate-key (%s) \*/$" % KEY)
-VALID_KEY = re.compile(r"^%s$" % KEY)
+BLOCK_NAME_PATTERN = r"[A-Za-z0-9_-]+"
+HEADER = re.compile(r"^/\* annotate-key (%s) \*/$" % BLOCK_NAME_PATTERN)
+VALID_BLOCK_NAME = re.compile(r"^%s$" % BLOCK_NAME_PATTERN)
 MARKER = "/* annotate-key "
 
 
@@ -946,10 +946,10 @@ def parse(text):
 
 def render(blocks):
     out = ""
-    for block_key, css in blocks:
+    for name, css in blocks:
         if css and not css.endswith("\n"):
             css += "\n"
-        out += "%s%s */\n%s" % (MARKER, block_key, css)
+        out += "%s%s */\n%s" % (MARKER, name, css)
     return out
 
 
@@ -975,12 +975,12 @@ def parse_input(text):
     return blocks
 
 
-def set_block(blocks, block_key, css):
+def set_block(blocks, name, css):
     for block in blocks:
-        if block[0] == block_key:
+        if block[0] == name:
             block[1] = css
             return
-    blocks.append([block_key, css])
+    blocks.append([name, css])
 
 
 # Every change to the sheet is read-modify-write, so it runs under an exclusive
@@ -1007,18 +1007,18 @@ elif mode == "apply":
             ts, _, selector = entry[2:].partition("=")
             targets.append({"ts": int(ts) if ts.isdigit() else ts, "selector": selector})
     for drop in drops:
-        if not VALID_KEY.match(drop):
+        if not VALID_BLOCK_NAME.match(drop):
             refuse("--drop needs a KEY (letters, digits, dash, underscore)")
     incoming = [] if sys.stdin.isatty() else parse_input(sys.stdin.read())
     blocks = [block for block in parse(current) if block[0] not in drops]
-    for block_key, css in incoming:
-        set_block(blocks, block_key, css)
+    for incoming_name, css in incoming:
+        set_block(blocks, incoming_name, css)
     text = render(blocks)
     annotate_write.write_atomic(path, text)
     measure = []
-    for block_key, _ in incoming:
-        if block_key not in measure:
-            measure.append(block_key)
+    for incoming_name, _ in incoming:
+        if incoming_name not in measure:
+            measure.append(incoming_name)
     job = {"id": uuid.uuid4().hex[:12], "measure": measure, "targets": targets}
 else:
     blocks = parse(current)
@@ -1026,9 +1026,9 @@ else:
         css = sys.stdin.read()
         if MARKER in css:
             refuse("CSS must not carry an annotate-key header")
-        set_block(blocks, key, css)
+        set_block(blocks, block_name, css)
     else:
-        blocks = [block for block in blocks if block[0] != key]
+        blocks = [block for block in blocks if block[0] != block_name]
     text = render(blocks)
     annotate_write.write_atomic(path, text)
 
@@ -1055,13 +1055,13 @@ cmd_sheet() {
   fi
   if [ "$SHEET_ADD" = "1" ]; then
     mode="add"
-    valid_session_id "$KEY" || die "--add needs --key KEY (letters, digits, dash, underscore)"
+    valid_session_id "$BLOCK_NAME" || die "--add needs --key KEY (letters, digits, dash, underscore)"
   elif [ -n "$SHEET_DROP" ]; then
     mode="drop"
-    KEY="$SHEET_DROP"
-    valid_session_id "$KEY" || die "--drop needs a KEY (letters, digits, dash, underscore)"
+    BLOCK_NAME="$SHEET_DROP"
+    valid_session_id "$BLOCK_NAME" || die "--drop needs a KEY (letters, digits, dash, underscore)"
   fi
-  python3 -c "$SHEET_PY" "$dir/session.css" "$mode" "$KEY"
+  python3 -c "$SHEET_PY" "$dir/session.css" "$mode" "$BLOCK_NAME"
 }
 
 # What the page measured, as lines. Reads the report on stdin; argv holds the
@@ -1139,12 +1139,12 @@ def reasons_of(rule, page_size):
     return found
 
 
-def rule_line(key, rule):
-    key = one_line(key)
+def rule_line(block_name, rule):
+    block_name = one_line(block_name)
     selector = one_line(rule.get("selector", ""))
     if rule.get("matched") == 0:
-        return "%s %s x0" % (key, selector)
-    line = "%s %s x%s" % (key, selector, one_line(rule.get("matched", 1)))
+        return "%s %s x0" % (block_name, selector)
+    line = "%s %s x%s" % (block_name, selector, one_line(rule.get("matched", 1)))
     box = box_of(rule)
     if box is not None:
         line += " box %d,%d %dx%d" % tuple(box)
@@ -1163,26 +1163,26 @@ drops = sys.argv[1:]
 view = report.get("view") if isinstance(report.get("view"), dict) else {}
 size = report.get("pageSize") if isinstance(report.get("pageSize"), dict) else {}
 vx, vy, vw, vh = (number(view.get(k)) for k in ("x", "y", "w", "h"))
-pw, ph = number(size.get("w")), number(size.get("h"))
-page_size = (pw, ph) if pw is not None and ph is not None else None
+page_w, page_h = number(size.get("w")), number(size.get("h"))
+page_size = (page_w, page_h) if page_w is not None and page_h is not None else None
 head = "APPLIED %s" % one_line(report.get("page", ""))
 if None not in (vx, vy, vw, vh):
     head += " view %d,%d %dx%d" % (round(vx), round(vy), round(vw), round(vh))
 if page_size is not None:
-    head += " page %dx%d" % (round(pw), round(ph))
+    head += " page %dx%d" % (round(page_w), round(page_h))
 out = [head]
 shots = []
 blocks = report.get("blocks") if isinstance(report.get("blocks"), dict) else {}
-for key, rules in blocks.items():
+for block_name, rules in blocks.items():
     reasons = set()
     for rule in rules if isinstance(rules, list) else []:
         if not isinstance(rule, dict):
             continue
-        out.append(rule_line(key, rule))
+        out.append(rule_line(block_name, rule))
         reasons |= reasons_of(rule, page_size)
     if reasons:
-        shots.append("SHOT %s %s" % (one_line(key), ", ".join(r for r in REASON_ORDER if r in reasons)))
-out.extend("%s dropped" % one_line(key) for key in drops)
+        shots.append("SHOT %s %s" % (one_line(block_name), ", ".join(r for r in REASON_ORDER if r in reasons)))
+out.extend("%s dropped" % one_line(dropped) for dropped in drops)
 out.extend(shots)
 sys.stdout.write("\n".join(out) + "\n")
 PYEOF
@@ -1255,7 +1255,7 @@ POLL = 0.25
 LOG = os.path.join(dir_path, "changes.jsonl")
 CURSOR = os.path.join(dir_path, "watch.cursor")
 PID_FILE = os.path.join(dir_path, "watch.pid")
-KEY_HEADER = re.compile(r"^/\* annotate-key ([A-Za-z0-9_-]+) \*/$", re.M)
+BLOCK_HEADER = re.compile(r"^/\* annotate-key ([A-Za-z0-9_-]+) \*/$", re.M)
 LINE_BREAKS = {"\u0085": "\\u0085", " ": "\\u2028", " ": "\\u2029"}
 
 
@@ -1326,10 +1326,10 @@ def new_batch(offset):
     return changes, offset + end + 1
 
 
-def sheet_keys():
+def sheet_blocks():
     try:
         with open(os.path.join(dir_path, "session.css"), "r", encoding="utf-8") as handle:
-            return set(KEY_HEADER.findall(handle.read()))
+            return set(BLOCK_HEADER.findall(handle.read()))
     except OSError:
         return set()
 
@@ -1358,11 +1358,11 @@ def source_of(ts, probes):
     return " ".join(result.stdout.split()) or "not probed"
 
 
-def drop(keys):
+def drop(block_names):
     """One apply call that removes the blocks; True when the page confirmed."""
     args = ["bash", run_sh, "apply", "--root", root, "--session", session]
-    for key in keys:
-        args += ["--drop", key]
+    for name in block_names:
+        args += ["--drop", name]
     result = subprocess.run(args, input="", capture_output=True, text=True)
     return result.stdout.startswith("APPLIED")
 
@@ -1372,8 +1372,8 @@ def session_external():
 
 
 def pin_page(change):
-    pin = change.get("pin") if isinstance(change.get("pin"), dict) else {}
-    page = pin.get("page")
+    one_pin = change.get("pin") if isinstance(change.get("pin"), dict) else {}
+    page = one_pin.get("page")
     return page.strip() if isinstance(page, str) else ""
 
 
@@ -1398,30 +1398,30 @@ def guard_external(changes):
 
 def lines_for(changes):
     probes = resolve(changes)
-    blocks = sheet_keys()
+    blocks = sheet_blocks()
     doomed = []
     for change in changes:
-        key = str(change.get("ts"))
-        if change.get("kind") == "deleted" and key in blocks and key not in doomed:
-            doomed.append(key)
+        pin_ts = str(change.get("ts"))
+        if change.get("kind") == "deleted" and pin_ts in blocks and pin_ts not in doomed:
+            doomed.append(pin_ts)
     confirmed = drop(doomed) if doomed else False
     out = []
     for change in changes:
-        kind, key = change.get("kind"), str(change.get("ts"))
+        kind, pin_ts = change.get("kind"), str(change.get("ts"))
         if kind in ("added", "edited"):
-            pin = change.get("pin") if isinstance(change.get("pin"), dict) else {}
-            n = pin.get("n")
+            one_pin = change.get("pin") if isinstance(change.get("pin"), dict) else {}
+            n = one_pin.get("n")
             n = n if isinstance(n, int) and not isinstance(n, bool) else "?"
             tagged = session_external() or (pin_page(change) != "" and page_is_external(pin_page(change)))
             # A dial pin names the candidate that was on stage; annotate pins carry none.
-            candidate = pin.get("candidate")
+            candidate = one_pin.get("candidate")
             out.append("%s%s %s #%s %s at %s near %s source %s%s" % (
-                "EXTERNAL " if tagged else "", kind.upper(), key, n, quoted(pin.get("text")),
-                quoted(pin.get("selector")), quoted(pin.get("nearText")),
-                quoted(source_of(key, probes)),
+                "EXTERNAL " if tagged else "", kind.upper(), pin_ts, n, quoted(one_pin.get("text")),
+                quoted(one_pin.get("selector")), quoted(one_pin.get("nearText")),
+                quoted(source_of(pin_ts, probes)),
                 " candidate %s" % quoted(candidate) if candidate is not None else ""))
-        elif kind == "deleted" and key in doomed:
-            out.append("UNDONE %s page %s" % (key, "confirmed" if confirmed else "did not confirm"))
+        elif kind == "deleted" and pin_ts in doomed:
+            out.append("UNDONE %s page %s" % (pin_ts, "confirmed" if confirmed else "did not confirm"))
     return out
 
 
@@ -1434,7 +1434,7 @@ def listener_answers():
     try:
         with open(os.path.join(dir_path, "port"), "r", encoding="utf-8") as handle:
             port = handle.read().strip()
-        with local_request("GET", port, "/health", os.path.join(dir_path, "token"), 2) as response:
+        with local_request("GET", port, "/health", os.path.join(dir_path, "session-code"), 2) as response:
             return response.status == 200
     except (OSError, ValueError):
         return False
@@ -1562,11 +1562,11 @@ import sys
 
 port = int(sys.argv[1])
 stamp = sys.argv[2]
-token = read_token(sys.argv[3])
+code = read_session_code(sys.argv[3])
 sys.stdout.write(
     "async () => { "
     "window.__craftAnnotatePort = %(port)d; "
-    "window.__craftAnnotateToken = %(token_js)s; "
+    "window.__craftAnnotateCode = %(code_js)s; "
     "%(stamp)s"
     "if (window.__craftAnnotateInstalled) return 'LOADED'; "
     "try { "
@@ -1574,7 +1574,7 @@ sys.stdout.write(
     "let timer = null; "
     "const settle = (status) => { clearTimeout(timer); resolve(status); }; "
     "const el = document.createElement('script'); "
-    "el.src = 'http://127.0.0.1:%(port)d/overlay.js?token=%(token_q)s'; "
+    "el.src = 'http://127.0.0.1:%(port)d/overlay.js?code=%(code_q)s'; "
     "el.setAttribute('data-craft-annotate-injected', ''); "
     "el.onload = () => settle(window.__craftAnnotateInstalled ? 'LOADED' : 'SCRIPT-BLOCKED'); "
     "el.onerror = () => settle('SCRIPT-BLOCKED'); "
@@ -1583,13 +1583,13 @@ sys.stdout.write(
     "}); "
     "} catch (error) { return 'SCRIPT-BLOCKED'; } "
     "}\n" % {
-        "port": port, "stamp": stamp, "token_js": json.dumps(token),
-        "token_q": urllib.parse.quote(token, safe=""),
+        "port": port, "stamp": stamp, "code_js": json.dumps(code),
+        "code_q": urllib.parse.quote(code, safe=""),
     }
 )
 PYEOF
   python3 -c "$LOCAL_OPENER_PY
-$source" "$port" "$stamp" "$(token_file)"
+$source" "$port" "$stamp" "$(session_code_file)"
 }
 
 # run_stamp_js <session-dir> - the statement that stamps the run id, with its
@@ -1609,30 +1609,30 @@ sys.stdout.write("window.__craftAnnotateRun = %s; " % json.dumps(run_id))
 PYEOF
 }
 
-# token_stamp_js <session-dir> - the statement that stamps the session token,
-# with its trailing space; an empty string literal when the session has no token
-token_stamp_js() {
+# code_stamp_js <session-dir> - the statement that stamps the session code,
+# with its trailing space; an empty string literal when the session has no code
+code_stamp_js() {
   local source
   read -r -d '' source <<'PYEOF' || true
 import json
 import sys
 
-sys.stdout.write("window.__craftAnnotateToken = %s; " % json.dumps(read_token(sys.argv[1])))
+sys.stdout.write("window.__craftAnnotateCode = %s; " % json.dumps(read_session_code(sys.argv[1])))
 PYEOF
   python3 -c "$LOCAL_OPENER_PY
-$source" "$1/token"
+$source" "$1/session-code"
 }
 
 # cmd_stamp - the paste-path stamp for a page that blocks the loader: the port,
-# the token and (unless --no-run) the run id, set without loading anything
+# the session code and (unless --no-run) the run id, set without loading anything
 cmd_stamp() {
-  local dir port stamp="" token_js
+  local dir port stamp="" code_js
   dir="$(session_dir)"
   port="$(read_file "$dir/port")"
   is_number "$port" || die "session $SESSION has no port"
   [ "$NO_RUN" = "1" ] || stamp="$(run_stamp_js "$dir")" || exit 1
-  token_js="$(token_stamp_js "$dir")"
-  echo "() => { window.__craftAnnotatePort = $port; ${token_js}${stamp}return 'STAMPED'; }"
+  code_js="$(code_stamp_js "$dir")"
+  echo "() => { window.__craftAnnotatePort = $port; ${code_js}${stamp}return 'STAMPED'; }"
 }
 
 # strip_overlay_py - Python source shared by bake and strip: removes every
@@ -1674,7 +1674,7 @@ $STRIP_PY
 $LOCAL_OPENER_PY
 import json, os, sys
 
-path, port, fence_path, token_file = sys.argv[1:5]
+path, port, fence_path, session_code_file = sys.argv[1:5]
 with open(path, encoding='utf-8', newline='') as handle:
     text = handle.read()
 with open(fence_path, encoding='utf-8', newline='') as handle:
@@ -1688,11 +1688,11 @@ element = (
     '<script id=\"ca-overlay\">\n'
     'window.__craftAnnotatePort = %s;\n'
     'window.__craftAnnotateBaked = true;\n'
-    'window.__craftAnnotateToken = %s;\n'
-    '%s</script>\n' % (port, json.dumps(read_token(token_file)), fence)
+    'window.__craftAnnotateCode = %s;\n'
+    '%s</script>\n' % (port, json.dumps(read_session_code(session_code_file)), fence)
 )
 write_page(path, text[:at] + element + text[at:])
-" "$FILE" "$port" "$fence_file" "$(token_file)")"; then
+" "$FILE" "$port" "$fence_file" "$(session_code_file)")"; then
     rm -f "$fence_file"
     echo "BAKED $FILE PORT $port"
   else
@@ -1811,7 +1811,7 @@ try:
     pins = json.load(sys.stdin)
 except ValueError:
     pins = []
-pages = [pin.get('page') for pin in pins if isinstance(pin, dict)] if isinstance(pins, list) else []
+pages = [one_pin.get('page') for one_pin in pins if isinstance(one_pin, dict)] if isinstance(pins, list) else []
 external = any(isinstance(page, str) and page.strip() and page_is_external(page) for page in pages)
 if external or os.path.isfile(os.path.join(session_dir, 'external.json')):
     revoke_lift(session_dir)" "$dir"
@@ -1956,7 +1956,7 @@ SINCE=""
 ALL=0
 SUBJECT=""
 RESUME=""
-KEY=""
+BLOCK_NAME=""
 SHEET_ADD=0
 SHEET_DROP=""
 APPLY_DROPS=()
@@ -1979,7 +1979,7 @@ while [ $# -gt 0 ]; do
     --all)       ALL=1; shift ;;
     --subject)   [ $# -ge 2 ] || die "--subject needs a value"; SUBJECT="$2"; shift 2 ;;
     --resume)    [ $# -ge 2 ] || die "--resume needs a value"; RESUME="$2"; shift 2 ;;
-    --key)       [ $# -ge 2 ] || die "--key needs a value"; KEY="$2"; shift 2 ;;
+    --key)       [ $# -ge 2 ] || die "--key needs a value"; BLOCK_NAME="$2"; shift 2 ;;
     --page)      [ $# -ge 2 ] || die "--page needs a value"; PAGE="$2"; shift 2 ;;
     --file)      [ $# -ge 2 ] || die "--file needs a value"; FILE="$2"; shift 2 ;;
     --selector)  [ $# -ge 2 ] || die "--selector needs a value"; SELECTOR="$2"; shift 2 ;;

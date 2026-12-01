@@ -98,17 +98,17 @@ function stateDir() {
   return process.env.CRAFT_DEVTOOLS_STATE_DIR || path.join(os.homedir(), '.cache', 'craft', 'devtools');
 }
 
-// A key becomes a file name in the state folder, so one from the environment is
+// A marker name becomes a file name in the state folder, so one from the environment is
 // used only when it is a plain name; anything with a path in it is ignored.
-function safeKey(key) {
-  return typeof key === 'string' && /^[\w.-]+$/.test(key) ? key : null;
+function safeName(name) {
+  return typeof name === 'string' && /^[\w.-]+$/.test(name) ? name : null;
 }
 
-function markerKey() {
-  return safeKey(process.env.CRAFT_DEVTOOLS_KEY) || String(process.ppid);
+function markerName() {
+  return safeName(process.env.CRAFT_DEVTOOLS_MARKER) || String(process.ppid);
 }
 
-function writeMarker(mode, key = markerKey()) {
+function writeMarker(mode, name = markerName()) {
   try {
     const dir = stateDir();
     fs.mkdirSync(dir, { recursive: true });
@@ -118,17 +118,17 @@ function writeMarker(mode, key = markerKey()) {
       version: PINNED_VERSION,
       at: new Date().toISOString(),
     });
-    const tmp = path.join(dir, `.${key}.${process.pid}.tmp`);
+    const tmp = path.join(dir, `.${name}.${process.pid}.tmp`);
     fs.writeFileSync(tmp, body);
-    fs.renameSync(tmp, path.join(dir, `${key}.json`));
+    fs.renameSync(tmp, path.join(dir, `${name}.json`));
   } catch {
     // A marker is a courtesy; losing it must never cost the browser.
   }
 }
 
-function readMarker(key) {
+function readMarker(name) {
   try {
-    const m = JSON.parse(fs.readFileSync(path.join(stateDir(), `${key}.json`), 'utf8'));
+    const m = JSON.parse(fs.readFileSync(path.join(stateDir(), `${name}.json`), 'utf8'));
     if (!m || typeof m.launcher_pid !== 'number') return null;
     if (!['pending', 'shared', 'isolated'].includes(m.mode)) return null;
     if (!defaultProbe.isAlive(m.launcher_pid)) return null;
@@ -155,9 +155,9 @@ function parentMap() {
 }
 
 function findMarker() {
-  const keys = [process.env.CRAFT_DEVTOOLS_KEY, process.env.CLAUDE_PID].map(safeKey).filter(Boolean);
-  for (const key of keys) {
-    const m = readMarker(key);
+  const names = [process.env.CRAFT_DEVTOOLS_MARKER, process.env.CLAUDE_PID].map(safeName).filter(Boolean);
+  for (const name of names) {
+    const m = readMarker(name);
     if (m) return m;
   }
   if (process.platform === 'win32') return null;
@@ -275,7 +275,7 @@ function parseLine(line) {
   }
 }
 
-const idKey = (id) => JSON.stringify(id);
+const idText = (id) => JSON.stringify(id);
 const isRequest = (m) => Boolean(m) && typeof m === 'object' && typeof m.method === 'string' && m.id !== undefined && m.id !== null;
 const isResponse = (m) => Boolean(m) && typeof m === 'object' && m.method === undefined && m.id !== undefined && m.id !== null;
 
@@ -338,16 +338,17 @@ function serve() {
   const history = []; // client lines before the decision, replayed to the twin
   const replayIds = new Set();
   const pendingShared = new Set(); // request ids sent to the shared child, not yet answered
-  const serverRequests = []; // { child, key }: server-initiated requests awaiting a client response
+  const serverRequests = []; // { child, requestId }: server-initiated requests awaiting a client response
   let replayTimer = null;
   let drainTimer = null;
 
   function startChild(isolated, name) {
     const { command, args, shell } = childCommand(isolated);
+    // The browser server inherits this process's environment; update checks stay off.
+    process.env.CHROME_DEVTOOLS_MCP_NO_UPDATE_CHECKS = '1';
     const proc = spawn(command, args, {
       stdio: ['pipe', 'pipe', 'inherit'],
       shell,
-      env: { ...process.env, CHROME_DEVTOOLS_MCP_NO_UPDATE_CHECKS: '1' },
     });
     const child = { name, proc, split: new LineSplitter(), retired: false, dead: false, code: null };
     proc.stdin.on('error', (err) => log(`${name} stdin: ${err && err.code}`));
@@ -538,13 +539,13 @@ function serve() {
     const items = Array.isArray(msg) ? msg : [msg];
     return {
       isCall: items.some((m) => Boolean(m) && typeof m === 'object' && m.method === 'tools/call'),
-      requestKeys: items.filter(isRequest).map((m) => idKey(m.id)),
-      responseKey: !Array.isArray(msg) && isResponse(msg) ? idKey(msg.id) : null,
+      requestIds: items.filter(isRequest).map((m) => idText(m.id)),
+      responseId: !Array.isArray(msg) && isResponse(msg) ? idText(msg.id) : null,
     };
   }
 
-  function takeIssuer(key) {
-    const at = serverRequests.findIndex((r) => r.key === key);
+  function takeIssuer(requestId) {
+    const at = serverRequests.findIndex((r) => r.requestId === requestId);
     if (at < 0) return null;
     return serverRequests.splice(at, 1)[0].child;
   }
@@ -552,9 +553,9 @@ function serve() {
   function handleClientLine(line) {
     if (!inspect) return sendToChild(active, line);
     const info = classifyClient(line);
-    if (info.responseKey !== null) {
+    if (info.responseId !== null) {
       // A reply to a server-initiated request goes to the child that asked: ids can collide across children.
-      const issuer = takeIssuer(info.responseKey);
+      const issuer = takeIssuer(info.responseId);
       if (issuer) return sendToChild(issuer, line);
     }
     if (state === 'switching') {
@@ -566,11 +567,11 @@ function serve() {
       if (process.env.CRAFT_DEVTOOLS_FAULT === 'pump') throw new Error('injected pump fault');
       return decide(line);
     }
-    if (info.responseKey === null) {
+    if (info.responseId === null) {
       history.push(line);
-      for (const key of info.requestKeys) {
-        replayIds.add(key);
-        pendingShared.add(key);
+      for (const requestId of info.requestIds) {
+        replayIds.add(requestId);
+        pendingShared.add(requestId);
       }
     }
     sendToChild(sharedChild, line);
@@ -592,16 +593,16 @@ function serve() {
     if (inspect && line.length <= PARSE_LIMIT) {
       const msg = parseLine(line);
       if (isRequest(msg)) {
-        serverRequests.push({ child, key: idKey(msg.id) });
+        serverRequests.push({ child, requestId: idText(msg.id) });
       } else if (isResponse(msg)) {
-        const key = idKey(msg.id);
+        const requestId = idText(msg.id);
         if (child === sharedChild) {
-          pendingShared.delete(key);
+          pendingShared.delete(requestId);
           sendToClient(child, line);
           checkDrain();
           return;
         }
-        if (child === twinChild && state === 'switching' && replayIds.delete(key)) {
+        if (child === twinChild && state === 'switching' && replayIds.delete(requestId)) {
           checkReplay();
           return;
         }

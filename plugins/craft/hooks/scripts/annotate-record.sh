@@ -208,7 +208,7 @@ def carried_pins():
         pins = json.loads("\n".join(block))
     except ValueError:
         return []
-    return [pin for pin in pins if isinstance(pin, dict)] if isinstance(pins, list) else []
+    return [one_pin for one_pin in pins if isinstance(one_pin, dict)] if isinstance(pins, list) else []
 
 
 PIN_FIELDS = ("selector", "nearText", "candidate", "page", "box", "component", "ts", "x", "y")
@@ -231,19 +231,19 @@ for line in read_text("history.jsonl").splitlines():
 
 # Pins carried from the record this run picked up come first, in their order; a
 # pin of this run with the same identity replaces its old copy where it stands.
-for pin in carried_pins():
-    if pin.get("ts") is not None and str(pin.get("ts")) in withdrawn:
+for one_pin in carried_pins():
+    if one_pin.get("ts") is not None and str(one_pin.get("ts")) in withdrawn:
         continue
-    if pin.get("ts") is not None:
-        key = (pin.get("page"), pin.get("ts"))
+    if one_pin.get("ts") is not None:
+        pin_id = (one_pin.get("page"), one_pin.get("ts"))
     else:
-        key = (pin.get("page"), pin.get("selector"), pin.get("text"))
-    if key not in latest:
-        order.append(key)
-    carried = {"seq": as_seq(pin.get("seq")), "sent_at": pin.get("sent_at"), "text": pin.get("text"), "resolved": pin.get("resolved")}
+        pin_id = (one_pin.get("page"), one_pin.get("selector"), one_pin.get("text"))
+    if pin_id not in latest:
+        order.append(pin_id)
+    carried = {"seq": as_seq(one_pin.get("seq")), "sent_at": one_pin.get("sent_at"), "text": one_pin.get("text"), "resolved": one_pin.get("resolved")}
     for field in PIN_FIELDS:
-        carried[field] = pin.get(field)
-    latest[key] = carried
+        carried[field] = one_pin.get(field)
+    latest[pin_id] = carried
 
 for entry in entries:
     seq = as_seq(entry.get("seq"))
@@ -251,21 +251,21 @@ for entry in entries:
     pins = entry.get("pins")
     if entry.get("cleared") or not isinstance(pins, list):
         continue
-    dicts = [pin for pin in pins if isinstance(pin, dict)]
-    dicts.sort(key=lambda pin: as_seq(pin.get("n")))
-    for pin in dicts:
-        if pin.get("ts") is not None and str(pin.get("ts")) in withdrawn:
+    dicts = [one_pin for one_pin in pins if isinstance(one_pin, dict)]
+    dicts.sort(key=lambda one_pin: as_seq(one_pin.get("n")))
+    for one_pin in dicts:
+        if one_pin.get("ts") is not None and str(one_pin.get("ts")) in withdrawn:
             continue
-        if pin.get("ts") is not None:
-            key = (pin.get("page"), pin.get("ts"))
+        if one_pin.get("ts") is not None:
+            pin_id = (one_pin.get("page"), one_pin.get("ts"))
         else:
-            key = (pin.get("page"), pin.get("selector"), pin.get("text"))
-        if key not in latest:
-            order.append(key)
-        record_pin = {"seq": seq, "sent_at": entry.get("sent_at"), "text": pin.get("text")}
+            pin_id = (one_pin.get("page"), one_pin.get("selector"), one_pin.get("text"))
+        if pin_id not in latest:
+            order.append(pin_id)
+        record_pin = {"seq": seq, "sent_at": entry.get("sent_at"), "text": one_pin.get("text")}
         for field in PIN_FIELDS:
-            record_pin[field] = pin.get(field)
-        latest[key] = record_pin
+            record_pin[field] = one_pin.get(field)
+        latest[pin_id] = record_pin
 
 def load_resolutions():
     """The run's cached resolutions, or an empty cache when absent, unreadable or from another run."""
@@ -289,25 +289,25 @@ def load_resolutions():
 resolutions = load_resolutions()
 
 
-def resolved_for(pin):
+def resolved_for(one_pin):
     """The cached Resolution for a record pin, or None. Cache keys are (page, str(ts))."""
-    page = pin["page"]
+    page = one_pin["page"]
     page_targets = resolutions["targets"].get(page)
     if not isinstance(page_targets, dict):
         return None
-    selector = pin["selector"]
-    if pin["ts"] is not None:
+    selector = one_pin["selector"]
+    if one_pin["ts"] is not None:
         page_pins = resolutions["pins"].get(page)
         if not isinstance(page_pins, dict):
             return None
-        selector = page_pins.get(str(pin["ts"]))
+        selector = page_pins.get(str(one_pin["ts"]))
     found = page_targets.get(selector) if isinstance(selector, str) else None
     return found if isinstance(found, dict) else None
 
 
 pins_out = []
-for ordinal, key in enumerate(order, start=1):
-    source = latest[key]
+for ordinal, pin_id in enumerate(order, start=1):
+    source = latest[pin_id]
     pins_out.append({
         "n": ordinal,
         "seq": source["seq"],
@@ -349,11 +349,11 @@ while True:
 folder = os.path.join(ann_dir, name)
 
 reading = []
-for pin in pins_out:
-    anchor = pin["component"] or pin["nearText"]
-    parts = ['%d. "%s"' % (pin["n"], one_line(pin["text"] if pin["text"] is not None else ""))]
-    if pin["selector"]:
-        parts.append("`%s`" % one_line(pin["selector"]))
+for one_pin in pins_out:
+    anchor = one_pin["component"] or one_pin["nearText"]
+    parts = ['%d. "%s"' % (one_pin["n"], one_line(one_pin["text"] if one_pin["text"] is not None else ""))]
+    if one_pin["selector"]:
+        parts.append("`%s`" % one_line(one_pin["selector"]))
     if anchor:
         parts.append(one_line(anchor))
     reading.append(" - ".join(parts))
@@ -419,7 +419,7 @@ PYEOF
 
   # The picked-up record is continued, not thrown away: it graduates to this one.
   if [ -n "$resumes" ]; then
-    python3 -c "$FRONTMATTER_PY" "$ANN_DIR/$resumes/record.md" "open" "status=graduated" "graduated_to=$(basename "$(dirname "$path")")" >/dev/null 2>&1 \
+    python3 "$FRONTMATTER_PY" "$ANN_DIR/$resumes/record.md" "open" "status=graduated" "graduated_to=$(basename "$(dirname "$path")")" >/dev/null 2>&1 \
       || echo "annotate-record: could not mark $resumes graduated; it stays as it is" >&2
   fi
 }
@@ -429,72 +429,7 @@ PYEOF
 # Exit 3, nothing written, when only-if-status is given and the record reads
 # another status. Prints the path on success. The one atomic write the three
 # writers (graduate, close, lineage) share.
-read -r -d '' FRONTMATTER_PY <<'PYEOF' || true
-import json
-import os
-import re
-import sys
-
-sys.path.insert(0, os.environ["CRAFT_ANNOTATE_SCRIPTS_DIR"])
-import annotate_write
-del sys.path[0]
-
-path, only_if = sys.argv[1], sys.argv[2]
-with open(path, "r", encoding="utf-8") as handle:
-    lines = handle.read().split("\n")
-
-
-def one_line(text):
-    return " ".join(str(text).split())
-
-
-def scalar(text):
-    """A frontmatter value: plain when safe, a JSON string when YAML would misread it."""
-    text = one_line(text)
-    if re.search(r"(^[-?:,\[\]{}#&*!|>'\"%@`])|(: )|( #)|(:$)", text):
-        return json.dumps(text)
-    return text
-
-
-wanted = {}
-for pair in sys.argv[3:]:
-    key, _, value = pair.partition("=")
-    wanted[key] = scalar(value)
-
-if only_if:
-    fences = 0
-    current = None
-    for line in lines:
-        if line == "---":
-            fences += 1
-            if fences == 2:
-                break
-            continue
-        found = re.match(r"status: *(.*)$", line)
-        if fences == 1 and found:
-            current = found.group(1).strip()
-            break
-    if current != only_if:
-        sys.exit(3)
-
-fences = 0
-for index, line in enumerate(lines):
-    if line == "---":
-        fences += 1
-        if fences == 2:
-            break
-        continue
-    found = re.match(r"([a-z_]+):", line)
-    if fences == 1 and found and found.group(1) in wanted:
-        lines[index] = "%s: %s" % (found.group(1), wanted[found.group(1)])
-
-# A temp of this writer's own, so two writers at once never share one; it
-# gets the mode a newly created file gets, the mode the filer gave record.md.
-umask = os.umask(0)
-os.umask(umask)
-annotate_write.write_atomic(path, "\n".join(lines), mode=0o666 & ~umask)
-print(path)
-PYEOF
+FRONTMATTER_PY="$SCRIPT_DIR/annotate-frontmatter.py"
 
 # frontmatter_value <record.md> <key> - the key's raw value from the first frontmatter block
 frontmatter_value() {
@@ -514,7 +449,7 @@ cmd_graduate() {
   file="$ANN_DIR/$RECORD/record.md"
   [ -n "$ROOT" ] && [ -f "$file" ] || die "no such record: $RECORD"
 
-  python3 -c "$FRONTMATTER_PY" "$file" "" "status=graduated" "graduated_to=$TO" "outcome=${OUTCOME:-story}"
+  python3 "$FRONTMATTER_PY" "$file" "" "status=graduated" "graduated_to=$TO" "outcome=${OUTCOME:-story}"
 }
 
 cmd_close() {
@@ -530,7 +465,7 @@ cmd_close() {
     abandoned) echo "$file"; return 0 ;;
     graduated) die "record $RECORD is graduated, so it stays as it is" ;;
   esac
-  python3 -c "$FRONTMATTER_PY" "$file" "" "status=abandoned"
+  python3 "$FRONTMATTER_PY" "$file" "" "status=abandoned"
 }
 
 # One line per cut-short record (status open, outcome error), newest first.
@@ -589,4 +524,4 @@ esac
 
 # Refresh the dashboard graph data. Silenced so callers still read this
 # script's own final line; guarded so a missing wrapper never fails a flow.
-bash "$SCRIPT_DIR/../../scripts/dashboard/dashboard-run.sh" --root "$ROOT" >/dev/null 2>&1 || true
+bash "${SCRIPT_DIR%/hooks/scripts}/scripts/dashboard/dashboard-run.sh" --root "$ROOT" >/dev/null 2>&1 || true

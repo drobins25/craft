@@ -27,7 +27,7 @@ trap 'rm -rf "$TMP"' EXIT
 export CRAFT_DEVTOOLS_STATE_DIR="$TMP/state"
 export TMPDIR="$TMP/tmp"
 mkdir -p "$TMPDIR" "$CRAFT_DEVTOOLS_STATE_DIR"
-unset CLAUDE_PID CRAFT_DEVTOOLS_KEY CRAFT_DEVTOOLS_PROFILE_DIR
+unset CLAUDE_PID CRAFT_DEVTOOLS_MARKER CRAFT_DEVTOOLS_PROFILE_DIR
 
 HOST="$(node -p 'require("os").hostname()')"
 
@@ -129,8 +129,8 @@ COPY='Another session has the browser open, so this one gets a fresh window - yo
 write_marker() { # key mode pid
   printf '{"mode":"%s","launcher_pid":%s,"version":"1.10.1","at":"2026-10-05T00:00:00.000Z"}' "$2" "$3" > "$CRAFT_DEVTOOLS_STATE_DIR/$1.json"
 }
-status_for() { CRAFT_DEVTOOLS_KEY="$1" node "$LAUNCH" status; }
-notice_for() { CRAFT_DEVTOOLS_KEY="$1" node "$LAUNCH" notice "${@:2}"; }
+status_for() { CRAFT_DEVTOOLS_MARKER="$1" node "$LAUNCH" status; }
+notice_for() { CRAFT_DEVTOOLS_MARKER="$1" node "$LAUNCH" notice "${@:2}"; }
 
 expect_eq "status reads NONE without a marker" "$(status_for nokey)" "NONE"
 write_marker s1 shared $$;   expect_eq "status reads SHARED" "$(status_for s1)" "SHARED"
@@ -140,17 +140,17 @@ write_marker s4 isolated "$DEAD"; expect_eq "a dead launcher_pid reads NONE" "$(
 printf 'not json' > "$CRAFT_DEVTOOLS_STATE_DIR/s5.json"
 expect_eq "a garbage marker reads NONE" "$(status_for s5)" "NONE"
 
-# CLAUDE_PID is tried after CRAFT_DEVTOOLS_KEY
+# CLAUDE_PID is tried after CRAFT_DEVTOOLS_MARKER
 write_marker 4242 isolated $$
 expect_eq "status falls back to CLAUDE_PID" "$(CLAUDE_PID=4242 node "$LAUNCH" status)" "ISOLATED"
 
 # keys from the environment never reach outside the state folder
 mkdir -p "$TMP/outside"
 printf '{"mode":"isolated","launcher_pid":%s,"version":"1.10.1","at":"x"}' $$ > "$TMP/outside/m.json"
-expect_eq "a CRAFT_DEVTOOLS_KEY with a path is never read" "$(CRAFT_DEVTOOLS_KEY=../outside/m node "$LAUNCH" status)" "NONE"
+expect_eq "a CRAFT_DEVTOOLS_MARKER with a path is never read" "$(CRAFT_DEVTOOLS_MARKER=../outside/m node "$LAUNCH" status)" "NONE"
 expect_eq "a CLAUDE_PID with a path is never read" "$(CLAUDE_PID=../outside/m node "$LAUNCH" status)" "NONE"
-expect_eq "a rejected CRAFT_DEVTOOLS_KEY still lets CLAUDE_PID through" "$(CRAFT_DEVTOOLS_KEY=../outside/m CLAUDE_PID=4242 node "$LAUNCH" status)" "ISOLATED"
-expect_eq "a key with dots and dashes is still a key" "$(write_marker k.e-y_1 shared $$; CRAFT_DEVTOOLS_KEY=k.e-y_1 node "$LAUNCH" status)" "SHARED"
+expect_eq "a rejected CRAFT_DEVTOOLS_MARKER still lets CLAUDE_PID through" "$(CRAFT_DEVTOOLS_MARKER=../outside/m CLAUDE_PID=4242 node "$LAUNCH" status)" "ISOLATED"
+expect_eq "a key with dots and dashes is still a key" "$(write_marker k.e-y_1 shared $$; CRAFT_DEVTOOLS_MARKER=k.e-y_1 node "$LAUNCH" status)" "SHARED"
 
 # ancestor walk: with no key set, the marker is found by walking parent processes
 write_marker "$$" shared $$
@@ -193,7 +193,7 @@ expect_eq "notice after --quiet prints nothing" "$Q2" ""
 rm -f "$TMPDIR"/craft-devtools-noticed-*
 OUT="$(TMPDIR="$TMP/does-not-exist" notice_for s2)"
 expect_eq "a failed flag write still prints the copy" "$OUT" "$COPY"
-RC=0; CRAFT_DEVTOOLS_KEY=s2 TMPDIR="$TMP/does-not-exist" node "$LAUNCH" notice >/dev/null || RC=$?
+RC=0; CRAFT_DEVTOOLS_MARKER=s2 TMPDIR="$TMP/does-not-exist" node "$LAUNCH" notice >/dev/null || RC=$?
 expect_eq "notice always exits 0" "$RC" "0"
 
 # two simultaneous notices print one line
@@ -249,7 +249,7 @@ start_session() {
     : > "$S/tmp/craft-devtools-noticed-$PRESEED_DEAD_PID"
   fi
   # cat bridges the FIFO to a real pipe: node on macOS never sees EOF on a FIFO stdin.
-  cat "$S/in" | env CRAFT_DEVTOOLS_KEY="$KEY" CRAFT_DEVTOOLS_STATE_DIR="$S/state" CRAFT_DEVTOOLS_PROFILE_DIR="$S/profile" \
+  cat "$S/in" | env CRAFT_DEVTOOLS_MARKER="$KEY" CRAFT_DEVTOOLS_STATE_DIR="$S/state" CRAFT_DEVTOOLS_PROFILE_DIR="$S/profile" \
       TMPDIR="$S/tmp" FAKE_LOG="$S/spawns" "$@" node "$LAUNCH" > "$OUTF" 2> "$ERRF" &
   LAUNCHER_PID=$!
   exec 3> "$S/in"
@@ -345,10 +345,10 @@ expect_eq "a dead launcher's notice flag is pruned at start" "$([ -e "$S/tmp/cra
 end_session
 
 # --- a launcher given a key with a path writes its marker inside the state folder ---
-start_session CRAFT_DEVTOOLS_KEY=../esc/m
+start_session CRAFT_DEVTOOLS_MARKER=../esc/m
 mkdir -p "$S/state/.../esc" "$S/esc"
 handshake; send "$CALL"; wait_for 100 has_id 3 || true
-expect_eq "a path in CRAFT_DEVTOOLS_KEY never writes outside the state folder" "$([ -e "$S/esc/m.json" ] && echo escaped || echo inside)" "inside"
+expect_eq "a path in CRAFT_DEVTOOLS_MARKER never writes outside the state folder" "$([ -e "$S/esc/m.json" ] && echo escaped || echo inside)" "inside"
 expect_eq "the launcher still writes its marker inside the state folder" "$(ls "$S/state" | grep -c '\.json$' || true)" "1"
 end_session
 

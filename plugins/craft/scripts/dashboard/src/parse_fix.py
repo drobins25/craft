@@ -23,7 +23,7 @@ from . import sentinels
 _MULTI_TARGET_FIELDS = frozenset({"graduated_to"})
 
 
-def field_link(nid, fields, record_type, key, links, annotations):
+def field_link(nid, fields, record_type, field_name, links, annotations):
     """Uniform frontmatter link-field policy: absent -> nothing; sentinel or
     empty -> sentinel annotation; a slug wearing a parenthetical or dash
     aside -> a link for the slug plus a prose annotation for the aside; a
@@ -31,29 +31,29 @@ def field_link(nid, fields, record_type, key, links, annotations):
     annotation and no link. resolve.prose_guarded_link is the one place
     this decision lives - parse_story._dep_target uses the same rule.
 
-    A multi-target field's raw value is passed straight through instead -
+    A multi-target field's raw value is handed straight through instead -
     it is not one slug to guard, it is a set of candidates the assembler
     splits later.
 
     Returns (link, note) - most callers ignore it."""
-    if key not in fields:
+    if field_name not in fields:
         return None, None
-    value = fields[key]
+    value = fields[field_name]
     if isinstance(value, list):
         # An unquoted template placeholder ([filled at the destination fork])
         # parses as a YAML flow list; no link field legitimately holds a real
         # list, so restore the bracketed form and let the sentinel rule refuse
         # it.
         value = "[" + ", ".join(str(v) for v in value) + "]"
-    if key in _MULTI_TARGET_FIELDS:
+    if field_name in _MULTI_TARGET_FIELDS:
         if sentinels.is_sentinel(value):
-            note = resolve.annotation(nid, key, value, "sentinel")
+            note = resolve.annotation(nid, field_name, value, "sentinel")
             annotations.append(note)
             return None, note
-        link = resolve.raw_link(nid, record_type, key, value)
+        link = resolve.raw_link(nid, record_type, field_name, value)
         links.append(link)
         return link, None
-    link, note = resolve.prose_guarded_link(nid, record_type, key, value)
+    link, note = resolve.prose_guarded_link(nid, record_type, field_name, value)
     if link is not None:
         links.append(link)
     if note is not None:

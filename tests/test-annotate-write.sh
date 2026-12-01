@@ -53,10 +53,10 @@ begin_test "every former copy calls write_atomic"
 calls() { { grep 'annotate_write\.write_atomic(' "$SCRIPTS_DIR/$1" || true; } | { grep -v '^[[:space:]]*#' || true; } | grep -c . || true; }
 calls_it() { if [ "$(calls "$1")" -ge 1 ]; then echo yes; else echo no; fi; }
 assert_eq "annotate-run.sh calls it: write_text, begin, the sheet, the watch cursor" "yes" "$(calls_it annotate-run.sh)"
-assert_eq "annotate-resolve.sh calls it: the resolutions cache" "yes" "$(calls_it annotate-resolve.sh)"
-assert_eq "annotate-external-gate.sh calls it: the lift" "yes" "$(calls_it annotate-external-gate.sh)"
-assert_eq "annotate-channel.py calls it: replace_json, the token and the port" "yes" "$(calls_it annotate-channel.py)"
-assert_eq "annotate-record.sh calls it: the graduate rewrite" "yes" "$(calls_it annotate-record.sh)"
+assert_eq "annotate-resolve.sh calls it: the resolutions cache" "yes" "$(calls_it annotate-resolve.py)"
+assert_eq "annotate-external-gate.py calls it: the lift" "yes" "$(calls_it annotate-external-gate.py)"
+assert_eq "annotate-channel.py calls it: replace_json, the session code and the port" "yes" "$(calls_it annotate-channel.py)"
+assert_eq "annotate-frontmatter.py (run by annotate-record.sh) calls it: the graduate rewrite" "yes" "$(calls_it annotate-frontmatter.py)"
 
 # --- what each site did, kept ---------------------------------------------
 begin_test "a plain write: same folder, <name>.<random>.tmp, mode 600, no fsync, temp gone"
@@ -110,9 +110,9 @@ print("order", " ".join(order))
 ')"
 assert_contains "fsync comes before the replace" "^order fsync replace$" "$OUT"
 
-begin_test "exclusive=True creates once and never replaces (the session token)"
+begin_test "exclusive=True creates once and never replaces (the session code)"
 OUT="$(helper_py '
-target = os.path.join(base, "tok", "token")
+target = os.path.join(base, "sc", "session-code")
 os.makedirs(os.path.dirname(target))
 print("first", annotate_write.write_atomic(target, "aaaa\n", exclusive=True))
 print("second", annotate_write.write_atomic(target, "bbbb\n", exclusive=True))
@@ -122,9 +122,9 @@ print("left", sorted(os.listdir(os.path.dirname(target))))
 ')"
 assert_contains "the first create returns True" "^first True$" "$OUT"
 assert_contains "a second create returns False" "^second False$" "$OUT"
-assert_contains "the first token is kept" "^kept 'aaaa\\\\n'$" "$OUT"
-assert_contains "the token is mode 600" "^mode 0o600$" "$OUT"
-assert_contains "no temp is left either way" "^left \['token'\]$" "$OUT"
+assert_contains "the first code is kept" "^kept 'aaaa\\\\n'$" "$OUT"
+assert_contains "the session code is mode 600" "^mode 0o600$" "$OUT"
+assert_contains "no temp is left either way" "^left \['session-code'\]$" "$OUT"
 
 begin_test "an error mid-write removes the temp, leaves the target, and re-raises"
 OUT="$(helper_py '

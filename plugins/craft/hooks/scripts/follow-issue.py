@@ -42,9 +42,9 @@ from annotate_write import write_atomic  # noqa: E402
 import cycle_values  # noqa: E402
 import tracker_comments  # noqa: E402
 from tracker_comments import (  # noqa: E402
-    NOW_FORMAT, month_day, newest_stamp, next_stamp, read_key, slug, split_lines, stamp_of)
+    NOW_FORMAT, month_day, newest_stamp, next_stamp, read_field, slug, split_lines, stamp_of)
 from tracker_issue import (  # noqa: E402
-    CHANGE_KEY, has_issue_row, issue_copies, issue_text, issue_type, mark_rows,
+    CHANGE_FIELD, has_issue_row, issue_copies, issue_text, issue_type, mark_rows,
     reconciled_copy, record_change, same_issue)
 
 PASTE_TOOL = 'pasted into the session'
@@ -110,7 +110,7 @@ class Cycle:
         if not os.path.isfile(self.yaml_path):
             raise FollowError('no cycle.yaml in %s' % cycle_dir)
         self.yaml = read_text(self.yaml_path)
-        self.key = read_key(self.yaml, 'source_issue')
+        self.issue_ref = read_field(self.yaml, 'source_issue')
         digits = re.match(r'\d*', os.path.basename(self.dir))
         self.number = digits.group(0) if digits else ''
         self.context = os.path.join(self.dir, 'context')
@@ -126,7 +126,7 @@ class Cycle:
         return text
 
     def recorded(self):
-        return read_key(read_text(self.yaml_path), CHANGE_KEY)
+        return read_field(read_text(self.yaml_path), CHANGE_FIELD)
 
 
 def tool_cell(readme_text, name):
@@ -161,15 +161,15 @@ def empty_result(**given):
 
 def changed_result(cycle):
     """The card fields for a cycle whose issue_changed line is present."""
-    copies = issue_copies(cycle.context, cycle.key)
-    basis = reconciled_copy(cycle.context, cycle.key)
+    copies = issue_copies(cycle.context, cycle.issue_ref)
+    basis = reconciled_copy(cycle.context, cycle.issue_ref)
     if not copies or not basis:
         raise FollowError('%s records a change but has no issue copy to show' % cycle.dir)
     old_text, new_text = read_text(basis), read_text(copies[-1])
     count, first = description_change(old_text, new_text)
     stamp = stamp_of(os.path.basename(copies[-1])) or ''
     return empty_result(
-        verdict='changed', key=cycle.key, cycle=cycle.number,
+        verdict='changed', key=cycle.issue_ref, cycle=cycle.number,
         old_title=issue_text(old_text)[0], new_title=issue_text(new_text)[0],
         changed_lines=count, first_changed=first,
         as_of=month_day(stamp) if stamp else '', issue_type=issue_type(new_text))
@@ -180,7 +180,7 @@ def write_issue_copy(cycle, staged_text, tool, now):
     readme = cycle.readme()
     previous = newest_stamp(cycle.context) or now.strftime('%Y-%m-%dT%H%MZ')
     stamp = next_stamp(cycle.context, now)
-    name = '%s-issue-%s.md' % (slug(cycle.key), stamp)
+    name = '%s-issue-%s.md' % (slug(cycle.issue_ref), stamp)
     row = '| %s | Issue text changed since %s | %s | %s |' % (
         name, previous, now.strftime(NOW_FORMAT), tool.replace('|', '\\|').replace('\n', ' '))
     lines = readme.split('\n')
@@ -207,12 +207,12 @@ def check(args):
         datetime.datetime.now(datetime.timezone.utc).replace(tzinfo=None)
 
     cycle = Cycle(positional[0])
-    if not cycle.key:
+    if not cycle.issue_ref:
         return empty_result(verdict='none')
 
     if issue_path is not None:
         staged = read_text(issue_path)
-        copies = issue_copies(cycle.context, cycle.key)
+        copies = issue_copies(cycle.context, cycle.issue_ref)
         if not copies or not same_issue(staged, read_text(copies[-1])):
             write_issue_copy(cycle, staged, options['--tool'], now)
     # The copies on disk decide whether the cycle still matches its issue, whether or
@@ -221,19 +221,19 @@ def check(args):
     if cycle.recorded():
         return changed_result(cycle)
 
-    basis = reconciled_copy(cycle.context, cycle.key)
+    basis = reconciled_copy(cycle.context, cycle.issue_ref)
     if reason is not None and not (basis and os.path.isfile(cycle.readme_path) and
                                    tool_cell(read_text(cycle.readme_path),
                                              os.path.basename(basis)) == PASTE_TOOL):
-        return empty_result(verdict='unreadable', key=cycle.key, cycle=cycle.number,
-                            say=UNREADABLE_SAY[reason] % (cycle.key, cycle.number))
-    return empty_result(verdict='current', key=cycle.key, cycle=cycle.number)
+        return empty_result(verdict='unreadable', key=cycle.issue_ref, cycle=cycle.number,
+                            say=UNREADABLE_SAY[reason] % (cycle.issue_ref, cycle.number))
+    return empty_result(verdict='current', key=cycle.issue_ref, cycle=cycle.number)
 
 
 def settle(cycle, stamp, edit=None):
     """Mark the README rows for the recorded copy, apply an optional yaml edit, clear the record."""
     readme = cycle.readme()
-    name = next((os.path.basename(p) for p in issue_copies(cycle.context, cycle.key)
+    name = next((os.path.basename(p) for p in issue_copies(cycle.context, cycle.issue_ref)
                  if stamp_of(os.path.basename(p)) == stamp), None)
     if name is None:
         raise FollowError('no issue copy carries the recorded stamp %s' % stamp)
@@ -253,13 +253,13 @@ def open_cycle_with_record(args, with_value=(), repeated=()):
     if len(positional) != 1:
         raise FollowError('expected one <cycle-dir>')
     cycle = Cycle(positional[0])
-    if not cycle.key:
+    if not cycle.issue_ref:
         raise FollowError('%s records no source_issue' % cycle.dir)
     stamp = cycle.recorded()
     if not stamp:
         raise FollowError('%s has no recorded issue change to answer' % cycle.dir)
     if not any(stamp_of(os.path.basename(p)) == stamp
-               for p in issue_copies(cycle.context, cycle.key)):
+               for p in issue_copies(cycle.context, cycle.issue_ref)):
         # The copy the record pointed at is gone: let the copies on disk decide again.
         stamp = record_change(cycle.dir)
         if not stamp:
@@ -272,7 +272,7 @@ def keep(args):
     cycle, stamp, _ = open_cycle_with_record(args)
     settle(cycle, stamp)
     return empty_result(say="Planning against cycle %s as it is. I'll ask again only if %s changes again."
-                        % (cycle.number, cycle.key))
+                        % (cycle.number, cycle.issue_ref))
 
 
 def replace_line(lines, name, new_text):
@@ -285,7 +285,7 @@ def replace_line(lines, name, new_text):
 
 def recorded_title(cycle, stamp):
     """The title of the issue copy whose stamp is the recorded change."""
-    for path in issue_copies(cycle.context, cycle.key):
+    for path in issue_copies(cycle.context, cycle.issue_ref):
         if stamp_of(os.path.basename(path)) == stamp:
             title = one_line(issue_text(read_text(path))[0])
             if not title:
@@ -320,7 +320,7 @@ def update(args):
         return ''.join(lines)
 
     settle(cycle, stamp, edit)
-    return empty_result(say='Cycle %s now follows %s as of %s.' % (cycle.number, cycle.key, month_day(stamp)))
+    return empty_result(say='Cycle %s now follows %s as of %s.' % (cycle.number, cycle.issue_ref, month_day(stamp)))
 
 
 COMMANDS = {'check': check, 'keep': keep, 'update': update}

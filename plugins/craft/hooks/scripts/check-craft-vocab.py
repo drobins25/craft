@@ -28,8 +28,8 @@ def parse_state_file(path):
             if not line or line.startswith("#"):
                 continue
             if "=" in line:
-                key, _, value = line.partition("=")
-                data[key.strip()] = value.strip().strip('"')
+                name, _, value = line.partition("=")
+                data[name.strip()] = value.strip().strip('"')
     return data
 
 
@@ -69,10 +69,11 @@ def find_hits(content):
 
 
 def git_env():
-    """Environment for git calls: no inherited GIT_* repo selection, no index lock."""
-    env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
-    env["GIT_OPTIONAL_LOCKS"] = "0"
-    return env
+    """Git runs with a fresh environment holding only what it needs: PATH to find
+    programs and HOME for the user's own git config. No setting from the caller's
+    shell reaches it, so nothing outside the repository can change what it reports."""
+    return {"PATH": os.environ.get("PATH", ""), "HOME": os.environ.get("HOME", ""),
+            "GIT_OPTIONAL_LOCKS": "0"}
 
 
 _git_hung = []
@@ -85,7 +86,7 @@ def run_git(directory, *args):
         raise subprocess.TimeoutExpired("git", GIT_TIMEOUT)
     try:
         return subprocess.run(["git", "-C", directory, "--literal-pathspecs", *args],
-                              env=git_env(), capture_output=True,
+                              capture_output=True, env=git_env(),
                               stdin=subprocess.DEVNULL, timeout=GIT_TIMEOUT)
     except subprocess.TimeoutExpired:
         _git_hung.append(True)
@@ -143,7 +144,7 @@ def added_lines(path):
 
 
 def split_lists(args):
-    """Validators pass one comma-separated list; an argument with a comma that is
+    """Validators give one comma-separated list; an argument with a comma that is
     not itself a path is that list, split before any other check reads it."""
     paths = []
     for a in args:
@@ -170,7 +171,7 @@ def deleted_in_git(path):
 
 def scan(paths, whole_files=False):
     """Exit 1 on any hit, or when paths were given and none could be read: a scan
-    that read nothing never passes. One unreadable path beside readable ones is
+    that read nothing never clears. One unreadable path beside readable ones is
     named but does not fail, since a story can list a file it never created."""
     found, read, unread = False, 0, 0
     for p in split_lists(paths):

@@ -35,7 +35,7 @@ every request reads the one fence in commands/references/annotate-overlay.md,
 so an edit or a plugin update is served on the next load.
 
 Every route refuses (403, the allow-origin header kept, connection closed) a
-request whose `token` query value is not the one in <session-dir>/token or
+request whose `code` query value is not the one in <session-dir>/session-code or
 whose Host is not 127.0.0.1 or localhost; the CORS preflight is checked for
 Host alone. A request with Transfer-Encoding is answered 411, and a connection
 that stalls longer than --socket-timeout is closed.
@@ -60,7 +60,6 @@ import json
 import os
 import queue
 import re
-import secrets
 import select
 import socket
 import sys
@@ -187,7 +186,7 @@ def replace_json(path, data):
     annotate_write.write_atomic(path, json.dumps(data), sync=True)
 
 
-def ts_key(value):
+def ts_text(value):
     """A pin's ts as the string every reader keys it by: an integral float
     becomes an int first, so 5, 5.0 and "5" meet. None when unusable."""
     if isinstance(value, bool):
@@ -201,21 +200,21 @@ def ts_key(value):
 def compute_changes(latest, seq, pins, deleted):
     """The changes one write makes against what was already logged.
 
-    latest maps (page, ts_key) to the last logged text, or DELETED, and is
+    latest maps (page, ts_text) to the last logged text, or DELETED, and is
     updated in place. A pin not seen before is added, a different text is
     edited, an equal text is nothing; a deleted ts that names a live entry on
     any page is deleted once. The label n renumbers when a pin is deleted, so
     only the text decides an edit.
     """
     changes = []
-    for pin in pins:
-        if not isinstance(pin, dict) or not isinstance(pin.get("page"), str):
+    for one_pin in pins:
+        if not isinstance(one_pin, dict) or not isinstance(one_pin.get("page"), str):
             continue
-        key = ts_key(pin.get("ts"))
-        if key is None:
+        pin_ts = ts_text(one_pin.get("ts"))
+        if pin_ts is None:
             continue
-        entry = (pin["page"], key)
-        text = pin.get("text")
+        entry = (one_pin["page"], pin_ts)
+        text = one_pin.get("text")
         if entry not in latest:
             kind = "added"
         elif latest[entry] is DELETED or latest[entry] == text:
@@ -223,14 +222,14 @@ def compute_changes(latest, seq, pins, deleted):
         else:
             kind = "edited"
         latest[entry] = text
-        changes.append({"seq": seq, "kind": kind, "page": pin["page"], "ts": key, "pin": pin})
+        changes.append({"seq": seq, "kind": kind, "page": one_pin["page"], "ts": pin_ts, "pin": one_pin})
     for raw in deleted:
-        key = ts_key(raw)
-        if key is None:
+        pin_ts = ts_text(raw)
+        if pin_ts is None:
             continue
-        for entry in [e for e in latest if e[1] == key and latest[e] is not DELETED]:
+        for entry in [e for e in latest if e[1] == pin_ts and latest[e] is not DELETED]:
             latest[entry] = DELETED
-            changes.append({"seq": seq, "kind": "deleted", "page": entry[0], "ts": key})
+            changes.append({"seq": seq, "kind": "deleted", "page": entry[0], "ts": pin_ts})
     return changes
 
 
@@ -290,10 +289,10 @@ class Registry:
 class Channel(ThreadingHTTPServer):
     daemon_threads = True
 
-    def __init__(self, session_dir, token, socket_timeout=DEFAULT_SOCKET_TIMEOUT):
+    def __init__(self, session_dir, session_code, socket_timeout=DEFAULT_SOCKET_TIMEOUT):
         super().__init__(("127.0.0.1", 0), Handler)
         self.session_dir = session_dir
-        self.token = token
+        self.session_code = session_code
         self.socket_timeout = socket_timeout
         self.current_path = os.path.join(session_dir, "current.json")
         self.history_path = os.path.join(session_dir, "history.jsonl")
@@ -329,9 +328,9 @@ class Channel(ThreadingHTTPServer):
             if not isinstance(held, dict):
                 held = {}
             for item in items:
-                key = ts_key(item.get("ts")) if isinstance(item, dict) else None
-                if key is not None:
-                    held[key] = item
+                item_ts = ts_text(item.get("ts")) if isinstance(item, dict) else None
+                if item_ts is not None:
+                    held[item_ts] = item
             replace_json(self.probes_path, held)
 
     def hold_report(self, report):
@@ -452,7 +451,7 @@ class Handler(BaseHTTPRequestHandler):
         """True when the request may be served; otherwise it has been answered.
         Checks in order, all before any body is read or any state changes: the
         Host names this machine (defeats DNS rebinding), no Transfer-Encoding
-        (the listener frames bodies by Content-Length only), and the token
+        (the listener frames bodies by Content-Length only), and the code
         query value equals the session's."""
         if not host_is_local(self.headers.get("Host")):
             self._refuse(403, "forbidden")
@@ -460,8 +459,8 @@ class Handler(BaseHTTPRequestHandler):
         if self.headers.get("Transfer-Encoding") is not None:
             self._refuse(411, "length required")
             return False
-        supplied = (parse_qs(route.query).get("token") or [""])[0]
-        if not hmac.compare_digest(supplied.encode("utf-8"), self.server.token.encode("utf-8")):
+        supplied = (parse_qs(route.query).get("code") or [""])[0]
+        if not hmac.compare_digest(supplied.encode("utf-8"), self.server.session_code.encode("utf-8")):
             self._refuse(403, "forbidden")
             return False
         return True
@@ -481,7 +480,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_OPTIONS(self):
         # The preflight URL carries the page's query, but the browser sends no
-        # token on a preflight, so only the Host is checked.
+        # code on a preflight, so only the Host is checked.
         if not host_is_local(self.headers.get("Host")):
             self._refuse(403, "forbidden")
             return
@@ -662,40 +661,40 @@ class Handler(BaseHTTPRequestHandler):
             self._send(404, {"ok": False, "error": "not found"})
 
 
-TOKEN_FILE = "token"
-TOKEN_PATTERN = re.compile(r"^[0-9a-f]{32}$")
+SESSION_CODE_FILE = "session-code"
+SESSION_CODE_PATTERN = re.compile(r"^[0-9a-f]{32}$")
 
 
-def load_or_create_token(session_dir):
-    """Return the session's token, creating the file when it does not exist.
+def load_or_create_session_code(session_dir):
+    """Return the session's code, creating the file when it does not exist.
 
     The file is 32 lowercase hex characters, mode 0600, and lives as long as
-    the session folder, so a re-armed listener keeps the token that pages and
+    the session folder, so a re-armed listener keeps the code that pages and
     baked mockups already carry. A malformed file is replaced atomically.
 
-    A new token is written to a temp file first and only then put at the
+    A new code is written to a temp file first and only then put at the
     path, so the path never exists half-written: a reader racing a creator
-    sees no file or the whole token, never an empty file it would replace."""
-    path = os.path.join(session_dir, TOKEN_FILE)
+    sees no file or the whole code, never an empty file it would replace."""
+    path = os.path.join(session_dir, SESSION_CODE_FILE)
     for _ in range(3):
         try:
             with open(path, "r", encoding="utf-8") as handle:
                 existing = handle.read().strip()
-            if TOKEN_PATTERN.match(existing):
+            if SESSION_CODE_PATTERN.match(existing):
                 return existing
             replace = True
         except FileNotFoundError:
             replace = False
         except OSError:
             replace = True
-        token = secrets.token_hex(16)
+        session_code = os.urandom(16).hex()
         # A malformed file is replaced; a missing one gets the exclusive create,
-        # which returns False when another caller put its token there first,
+        # which returns False when another caller put its code there first,
         # and the loop then reads that one.
-        if not annotate_write.write_atomic(path, token + "\n", exclusive=not replace):
+        if not annotate_write.write_atomic(path, session_code + "\n", exclusive=not replace):
             continue
-        return token
-    raise OSError("could not settle the session token file")
+        return session_code
+    raise OSError("could not settle the session code file")
 
 
 def main():
@@ -727,10 +726,10 @@ def main():
         parser.error("--dir is required unless --print-overlay or --print-clear is given")
 
     os.makedirs(args.dir, exist_ok=True)
-    # The token file exists before the port is announced, so the arm that reads
-    # the port can stamp the token at once. Callers read it from the file.
-    token = load_or_create_token(args.dir)
-    server = Channel(args.dir, token, args.socket_timeout)
+    # The session-code file exists before the port is announced, so the arm that reads
+    # the port can stamp the code at once. Callers read it from the file.
+    session_code = load_or_create_session_code(args.dir)
+    server = Channel(args.dir, session_code, args.socket_timeout)
     port = server.server_address[1]
     # A listener started as a background command prints to its own log, so the
     # session folder carries the port for every command that needs it.

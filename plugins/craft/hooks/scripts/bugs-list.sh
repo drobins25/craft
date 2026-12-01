@@ -3,9 +3,9 @@
 # Usage: bugs-list.sh [--summary] [--status=open|fixed|wont-fix|closed]
 #   Unknown flags are ignored.
 #
-# This script runs inside a slash-command shell injection: a non-zero exit
-# aborts the whole invocation and stderr is merged into the prompt text. So it
-# exits 0 on every path and never writes to stderr (no `set -e`).
+# The /craft:bugs command runs this as its first step: a non-zero exit shows
+# as a failed command and stderr lands in the prompt text. So it exits 0 on
+# every path and never writes to stderr (no `set -e`).
 #
 # A record is a file whose basename is <YYYY-MM-DD>-<slug>.md AND whose text
 # opens with a --- fence holding `type: bug`. That keeps README.md and

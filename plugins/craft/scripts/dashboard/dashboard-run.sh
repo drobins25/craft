@@ -25,7 +25,7 @@ while [ $# -gt 0 ]; do
   esac
 done
 
-# A caller that passes --root with an empty value found no project for the
+# A caller that gives --root with an empty value found no project for the
 # record it was handed: build nothing, anywhere, rather than guess from the
 # current directory.
 if [ "$ROOT_GIVEN" = "1" ] && [ -z "$ROOT" ]; then

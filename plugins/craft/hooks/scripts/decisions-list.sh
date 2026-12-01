@@ -150,7 +150,7 @@ def story_identity(story_path, frontmatter):
 
 
 # Build slug -> [claiming story names] for every non-complete story that
-# lists the slug in its decisions: field. One glob, one pass, memoized
+# lists the slug in its decisions: field. One glob, one sweep, memoized
 # before any record is emitted. Under --no-scan the whole block is skipped
 # - no glob, no story reads - and DISPOSITION/STORIES emit empty.
 story_map = {}

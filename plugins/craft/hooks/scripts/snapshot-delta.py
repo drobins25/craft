@@ -44,7 +44,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from annotate_write import write_atomic  # noqa: E402
 import tracker_comments  # noqa: E402
 from tracker_comments import (  # noqa: E402
-    NOW_FORMAT, month_day, newest_stamp, next_stamp, parse_blocks, read_key, slug)
+    NOW_FORMAT, month_day, newest_stamp, next_stamp, parse_blocks, read_field, slug)
 from tracker_issue import issue_copies, record_change, same_issue  # noqa: E402
 
 
@@ -97,23 +97,23 @@ def new_blocks(staged, earlier):
     """
     times = [b.ts_utc for b in earlier if b.ts_utc is not None]
     latest = max(times) if times else None
-    copied = {(b.kind, b.author, b.ts_raw) for b in earlier}
+    copied = {(b.kind, b.poster, b.ts_raw) for b in earlier}
     fresh = []
     for block in staged:
         if latest is not None and block.ts_utc is not None and block.ts_utc > latest:
             fresh.append(block)
         elif latest is not None and block.ts_utc is not None and block.ts_utc < latest:
             continue
-        elif (block.kind, block.author, block.ts_raw) not in copied:
+        elif (block.kind, block.poster, block.ts_raw) not in copied:
             fresh.append(block)
     return fresh
 
 
-def comments_text(key, previous, fresh, first_number):
-    parts = ['# %s comments added since %s, oldest first\n' % (key, previous)]
+def comments_text(issue_ref, previous, fresh, first_number):
+    parts = ['# %s comments added since %s, oldest first\n' % (issue_ref, previous)]
     for offset, block in enumerate(fresh):
         header = '## %s %d - %s - %s' % (block.kind, first_number + offset,
-                                         block.author, block.ts_raw)
+                                         block.poster, block.ts_raw)
         parts.append('\n'.join([header, ''] + ([block.body] if block.body else [])) + '\n')
     return '\n'.join(parts)
 
@@ -131,8 +131,8 @@ def refresh(cycle_dir, comments_path, issue_path, tool, now):
     yaml_path = os.path.join(cycle_dir, 'cycle.yaml')
     if not os.path.isfile(yaml_path):
         raise RefreshError('no cycle.yaml in %s' % cycle_dir)
-    key = read_key(read_text(yaml_path), 'source_issue')
-    if not key:
+    issue_ref = read_field(read_text(yaml_path), 'source_issue')
+    if not issue_ref:
         raise RefreshError('%s records no source_issue' % cycle_dir)
     context = os.path.join(cycle_dir, 'context')
     readme_path = os.path.join(context, 'README.md')
@@ -145,11 +145,11 @@ def refresh(cycle_dir, comments_path, issue_path, tool, now):
     staged = parse_blocks(read_text(comments_path))
     staged_issue = read_text(issue_path) if issue_path else None
 
-    base = glob.escape(os.path.join(context, slug(key)))
+    base = glob.escape(os.path.join(context, slug(issue_ref)))
     earlier = []
     for path in sorted(glob.glob(base + '-comments-*.md')):
         earlier.extend(parse_blocks(read_text(path)))
-    copies = issue_copies(context, key)
+    copies = issue_copies(context, issue_ref)
     newest = newest_stamp(context)
     previous = newest or now.strftime('%Y-%m-%dT%H%MZ')
     since = month_day(previous)
@@ -167,14 +167,14 @@ def refresh(cycle_dir, comments_path, issue_path, tool, now):
         writes = []
         if fresh:
             first = max([b.n for b in earlier], default=0) + 1
-            name = '%s-comments-%s.md' % (slug(key), stamp)
+            name = '%s-comments-%s.md' % (slug(issue_ref), stamp)
             writes.append((os.path.join(context, name),
-                           comments_text(key, previous, fresh, first)))
+                           comments_text(issue_ref, previous, fresh, first)))
             rows.append('| %s | Comments added since %s: %d | %s | %s |'
                         % (name, previous, len(fresh), retrieved, cell_tool))
             result['comments_file'] = writes[-1][0]
         if issue_changed:
-            name = '%s-issue-%s.md' % (slug(key), stamp)
+            name = '%s-issue-%s.md' % (slug(issue_ref), stamp)
             writes.append((os.path.join(context, name), staged_issue))
             rows.append('| %s | Issue text changed since %s | %s | %s |'
                         % (name, previous, retrieved, cell_tool))
@@ -191,10 +191,10 @@ def refresh(cycle_dir, comments_path, issue_path, tool, now):
     if fresh or issue_changed:
         count = len(fresh)
         say = 'Refreshed %s: %d new comment%s since %s%s.' % (
-            key, count, '' if count == 1 else 's', since,
+            issue_ref, count, '' if count == 1 else 's', since,
             ', and the issue text changed' if issue_changed else '')
     else:
-        say = 'Refreshed %s: nothing new since %s.' % (key, since)
+        say = 'Refreshed %s: nothing new since %s.' % (issue_ref, since)
     result['say'] = say
     return result
 

@@ -1,9 +1,9 @@
 #!/bin/bash
 # test-bugs-scripts.sh - Behavior tests for the bugs scripts (list, capture, close).
 #
-# The list script runs inside a slash-command shell injection: a non-zero
-# exit aborts the whole invocation and stderr is merged into the prompt, so
-# the summary mode must exit 0 and stay silent on stderr for every input.
+# The /craft:bugs command runs the list script as its first step: a non-zero
+# exit shows as a failed command and stderr lands in the prompt, so the
+# summary mode must exit 0 and stay silent on stderr for every input.
 # Usage: bash tests/test-bugs-scripts.sh
 
 source "$(dirname "${BASH_SOURCE[0]}")/test_helper.sh"

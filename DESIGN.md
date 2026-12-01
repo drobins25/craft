@@ -51,7 +51,7 @@ plugins/craft/
 │   ├── craft-dial.md          ← Live value calibration shell (candidates injected into the running app)
 │   ├── craft-mockup.md        ← Live mockup funnel shell (diverge→refine→polish, solidify at acceptance)
 │   ├── craft-notebook.md      ← Low-ceremony capture (ideas/todos/notes); conversational graduate/done
-│   ├── craft-bugs.md          ← /craft:bugs - file a bug without fixing it; opens with the open pile via shell preprocessing (the one command with allowed-tools), reads commands/references/bugs-record.md
+│   ├── craft-bugs.md          ← /craft:bugs - file a bug without fixing it; opens by running the open-pile script as its first step (the one command with allowed-tools), reads commands/references/bugs-record.md
 │   ├── craft-riff.md          ← Riff: the game - two-player idea passing in the main loop; bare invocation seeds from the oldest open notebook idea
 │   ├── craft-planning.md
 │   ├── craft-status.md
@@ -97,11 +97,13 @@ plugins/craft/
 │   ├── validate-chunk/        ← Validation via git diff (not spec file list)
 │   ├── refine-chunk/          ← Targeted fixes for validation failures
 │   └── test-fix/              ← Triage failing tests, fix the right thing
-├── hooks/
-│   ├── hooks.json             ← Hook event definitions
+├── mod/                       ← The progress band, kept apart from every script so none can point into it
+│   ├── modules.json           ← Names the module; plugin.json's `hooks` points here
 │   ├── register.tsx           ← Hooks module (Claude Code 2.1.287+): the progress band and `/craft-progress`
 │   ├── take.ts                ← Reads craft's files and decides what the band shows
-│   ├── draw.tsx               ← Turns the snapshot into the band's two lines
+│   └── draw.tsx               ← Turns the snapshot into the band's two lines
+├── hooks/
+│   ├── hooks.json             ← Hook event definitions
 │   └── scripts/               ← 45+ bash/python hook scripts
 │       ├── annotate-run.sh        ← Single entry seam for the annotation channel (arm / listen / ready / status / wait / clear / announce / begin / watch / sheet / apply / stamp / kind / loader / bake / strip / ensure / send / review-clear / sweep / disarm / style; arm --background prepares the session, listen execs the listener so it can run as a Claude Code background command, ready waits for its port, and plain arm keeps the detached launch; style prints a read-only computed-style lookup for evaluate_script)
 │       ├── devtools-launch.cjs    ← Browser server launcher: pinned chrome-devtools-mcp, statistics off, shared profile or isolated window decided at the first browser call
@@ -109,7 +111,7 @@ plugins/craft/
 │       ├── annotate-record.sh     ← Files a run as .craft/annotations/<date>-<slug>/ (record.md + session.css), graduates it (story, tweak or todo), closes it (abandoned, files kept) and lists the runs cut short (open + outcome error, read-only); the sweep and the next begin file orphaned runs, and a run begun with --resume carries the old record's pins into its own record and graduates the old one
 │       ├── annotate-root.sh       ← Shared folder lookup for the three annotate scripts: --root, then CRAFT_PROJECT_ROOT or the set-up project, then the nearest folder above the current one that already holds the named session or record, so a session armed in a project that never ran init is found without repeating --root; never picks where a new session is made, and commands that name none never walk
 │       ├── annotate-external-gate.sh ← External-page pin boundary: holds tool calls outside a closed allowlist while an annotate session is on a page outside the project (PreToolUse), lifted for one turn by a typed message (UserPromptSubmit)
-│       └── annotate-channel.py    ← Per-session capture listener (dynamic port, serves the overlay at /overlay.js, replace-the-set / tombstone, history.jsonl ledger, CORS, per-session token and Host check on every route, socket timeout, SSE stream, client registry)
+│       └── annotate-channel.py    ← Per-session capture listener (dynamic port, serves the overlay at /overlay.js, replace-the-set / tombstone, history.jsonl ledger, CORS, per-session code and Host check on every route, socket timeout, SSE stream, client registry)
 ├── types/
 │   └── index.d.ts             ← The band's `$.state` contract, named by plugin.json `types`
 ├── tsconfig.json              ← Local type-checking against the engine-written `.claude-plugin/types/`
@@ -269,7 +271,6 @@ All hooks defined in `hooks/hooks.json`. Scripts in `hooks/scripts/`.
 
 ### SessionStart
 - **`session-start.sh`** (once) - Detects active cycle, sets status line, loads context, runs the annotate sweep
-- **`post-compact-reinject.sh`** (on compact) - Re-injects craft context after context compaction
 
 ### SessionEnd
 - **`session-end.sh`** - Removes the ending session's gate file, so a session that ends does not leave its gate behind. A crashed session's file stays until that session is resumed and ends, or until another session takes over its story or workflow, which removes that line from it (and the file, when nothing else is on it). Does the least it can inside the hook's short time budget and always exits 0.
@@ -292,9 +293,6 @@ All hooks defined in `hooks/hooks.json`. Scripts in `hooks/scripts/`.
 ### PostToolUseFailure
 - **`handle-tool-failure.py`** (async) - Logs tool failures, appends to recovery log
 
-### PreCompact
-- **`export-progress.sh`** - Exports current progress state before context window compaction
-
 ### UserPromptSubmit
 - **`inject-craft-context.sh`** - Injects active cycle/story context into every prompt
 - **`annotate-external-gate.sh prompt`** - Lifts the external-page boundary for one turn when the user types a message: records that turn's `prompt_id`, and a tool call is lifted only when its own `prompt_id` matches. Prompts that open with a task notification or another session's message, or carry an `EXTERNAL ADDED` / `EXTERNAL EDITED` line, never lift and remove any lift. Prints nothing. `annotate-run.sh` also removes the lift before it prints or sends any external pin, so a pin never rides an earlier yes.
@@ -303,18 +301,17 @@ All hooks defined in `hooks/hooks.json`. Scripts in `hooks/scripts/`.
 - **`stop-hook-guard.sh`** - Guards against unclean session stops, ensures state consistency
 
 ### Hooks module
-`hooks/register.tsx`, listed under `modules` in `hooks/hooks.json`, runs on Claude Code 2.1.287 and later; older versions skip it and the rest of craft is unaffected (the ready row's button needs 2.1.295). It draws one progress band above the prompt with two views, planning and building, and registers one command. The module is split three ways along the I/O line: `register.tsx` wires the hooks and holds the session state, `take.ts` reads craft's files and decides what the band shows, and `draw.tsx` turns that into the two lines.
+`mod/register.tsx`, listed under `modules` in `mod/modules.json` (which `plugin.json` names under `hooks`), runs on Claude Code 2.1.287 and later; older versions skip it and the rest of craft is unaffected (the ready row's button needs 2.1.295). It draws one progress band above the prompt with two views, planning and building, and registers one command. The module is split three ways along the I/O line: `register.tsx` wires the hooks and holds the session state, `take.ts` reads craft's files and decides what the band shows, and `draw.tsx` turns that into the two lines.
 
 - **`session.start`** - Reads craft's state and starts a three-second refresh and a frame timer for the sheen; a non-interactive run (`-p` or the SDK) has nothing to draw on, so it reads nothing and starts no timer
 - **`command.run` for `craft-progress`** - Hides or shows the whole band, in either view
 - **`ui.render` for `AbovePrompt`** - Draws the planning view or the building view; it yields only to a survey (a question card does not hide it)
-- **`turn.start` / `turn.complete`** - A new main-loop turn clears a question card an aborted turn left open; a validator's turn end returns the state to `building`
+- **`turn.start` / `turn.complete`** - A new main-loop turn clears a question card an aborted turn left open; the first turn of a chunk validator or claims auditor (found by its id in the agent list) moves the building state to `validating`, and its turn end returns the state to `building`
 - **`tool.call`** - A question card up in this session adds `waiting on you` and freezes the sheen; a call to the stage script (`planning-stage.sh`) names the story this session is planning
-- **`agent.spawn`** - The chunk validator or the claims auditor spawning moves the building state to `validating`
 
 Both views read `✶ <View> Story N · <state> · <title>` with the second line indented under the view word. The building view draws one ball per chunk of the story being built (a green ring on the chunk in progress, a filled green ball once it passes) and the state `building`, `validating` or `complete`. The planning view draws one ball per step of the six-step planning flow, `step k of 6`, the minutes since the stage first appeared and `next: <step>`; with several stories mid-planning and none of them this session's it reads `Planning N stories`. Precedence: the story this session is planning, then the building view while a story is current, then any story carrying a stage, then the finished story's complete row, then nothing.
 
-The planning view reads the `planning_stage` field in story frontmatter, which plan-chunks writes at each phase through `planning-stage.sh` and clears when planning ends or stops by a path the flow handles (a killed session leaves it until the story's status changes), so every terminal on the project sees it and nothing is added to the state files. When this session's story loses its stage and reads ready, this terminal alone holds a still `ready to implement` row in session memory, writing nothing to disk; its state text is a button that turns the band into a two-line chooser: the row's own story first, then the active cycle's ready stories. Choosing one asks for confirmation; start re-checks the story and the slot, then runs `/craft:story-implement` with the story's `.craft/` path. While a story is implementing, the row reads `ready to implement · after Story N` and is not pressable.
+The planning view reads the `planning_stage` field in story frontmatter, which plan-chunks writes at each phase through `planning-stage.sh` and clears when planning ends or stops by a path the flow handles (a killed session leaves it until the story's status changes), so every terminal on the project sees it and nothing is added to the state files. When this session's story loses its stage and reads ready, this terminal alone holds a still `ready to implement` row in session memory, writing nothing to disk; its state text is a button that turns the band into a two-line chooser: the row's own story first, then the active cycle's ready stories. Choosing one asks for confirmation; start re-checks the story and the slot, then puts `/craft:story-implement` with the story's `.craft/` path in the prompt box for the user to run with Enter. The band runs no command itself (the directory refuses a mod that does). Text already in the box stays: the command goes on its own line after it, and a box that already holds that command is left as it is. While a story is implementing, the row reads `ready to implement · after Story N` and is not pressable.
 
 The sheen is a two-letter highlight sweeping the view word, 12 frames at 5 a second. It follows the story, not the conversation: it keeps moving while the story builds in background agents, and freezes while a card is up, for another session's planning story, and on the `ready to implement` and `complete` rows. `progress_band_motion: false` in `.craft/settings.yaml` stops all movement; an absent key means on and craft never writes it.
 
@@ -547,7 +544,7 @@ A story carries only the decisions the user names for it. The planner and the al
 
 `/craft:bugs` files a bug without fixing it, for a person mid-conversation or an agent mid-run. A bug found during a long test pass cannot be fixed on the spot because the run's own state depends on the code staying still, so the record has to hold enough to reproduce the bug from scratch. One file per bug lives in `.craft/bugs/` as `YYYY-MM-DD-slug.md`; the first line names the symptom in the user's terms, never a suspected cause, and the slug follows it. Seven fields are required at filing (symptom line, `found_during`, Expected, Actual, Consequences, Blocks my next step, Reproduce) and `bugs-capture.sh` refuses a record missing any of them. There is no severity field; the Consequences section is what a reader ranks the pile by.
 
-There are two rooms. The open folder holds what is still broken, and closing a bug (`bugs-close.sh`, after one confirmation, or with none when an adhoc fix closes the bug it was started from) moves it to `closed/` with a stamped close time and a Log line, so "what is still open" never costs a read of every record that ever existed. Status is `fixed` or `wont-fix`; the verdict (`bug`, `unspecified`, `spec-gap`, `not-reproducible`) records whether it was ever a bug and stays blank until triaged. The command opens with the open pile through shell preprocessing (`bugs-list.sh --summary`), `session-start.sh` injects the same `Bugs: N open` header every session, and the dashboard reads both rooms as a `bug` type.
+There are two rooms. The open folder holds what is still broken, and closing a bug (`bugs-close.sh`, after one confirmation, or with none when an adhoc fix closes the bug it was started from) moves it to `closed/` with a stamped close time and a Log line, so "what is still open" never costs a read of every record that ever existed. Status is `fixed` or `wont-fix`; the verdict (`bug`, `unspecified`, `spec-gap`, `not-reproducible`) records whether it was ever a bug and stays blank until triaged. The command opens by running `bugs-list.sh --summary` as its first step, `session-start.sh` injects the same `Bugs: N open` header every session, and the dashboard reads both rooms as a `bug` type.
 
 Three trigger tiers decide how the command is reached, mirroring the notebook. Naming it ("file a bug", "log a bug", "bug ticket") is the invocation: it runs with what the session has, no offer and no question. A deferral word plus a defect ("don't let me forget, the save button is broken"), or a bare defect named while a story or chunk is in progress, earns one ignorable inline offer naming `/craft:bugs`, because dropping active work to chase a side sighting is what the feature exists to prevent; nothing is filed until the user says yes. A bare defect in an idle session routes to `/craft:adhoc` as before. Nothing guesses from vocabulary beyond those three signals.
 

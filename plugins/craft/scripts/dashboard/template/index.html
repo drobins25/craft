@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="craft-template-version" content="9">
+<meta name="craft-template-version" content="10">
 <title>Craft Browser</title>
 <style>
   * { margin: 0; padding: 0; box-sizing: border-box; }
@@ -537,7 +537,7 @@
   #stage #cards.shown .card { pointer-events: auto; }
   #stage #cards.suppressed .card { pointer-events: none; }
   /* While the record panel owns the right edge, the insight layer bows out -
-     the mark pass reads this same class to stop drawing marks. Declared
+     the mark step reads this same class to stop drawing marks. Declared
      after .shown so it wins when both classes are present. */
   #stage #cards.suppressed { opacity: 0; }
   /* Below desktop sizes the edge slots start eating the luminous core, so
@@ -840,7 +840,7 @@ class Sim {
     const alphaRetain = Math.pow(1 - this.alphaDecay, dt * 60);
     this.alpha = this.alphaTarget + (this.alpha - this.alphaTarget) * alphaRetain;
     const nodes = this.nodes, n = nodes.length;
-    // True-stillness fast path: once settled, skip the O(n^2) force pass
+    // True-stillness fast path: once settled, skip the O(n^2) force step
     // entirely rather than compute forces that round to nothing.
     if (this.isAtRest()) return;
 
@@ -1190,7 +1190,7 @@ const LABEL_RAMP = 0.9;       // zoom-units over which alpha fades 0->1
 
 // Appends one line of record text as text runs and inline elements, left to
 // right, in order - the only shape that keeps the verbatim law: no character
-// is added, reordered, or removed, and record text never passes through
+// is added, reordered, or removed, and record text never goes through
 // innerHTML. Backtick code wins first at any position, then double-marker
 // bold, then single-marker emphasis; a matcher earlier in the alternation
 // always takes an overlapping span before a later one gets the chance.
@@ -1284,12 +1284,12 @@ class GraphView {
     this.heat = {};
     // Rim colour is the node's own hue lifted +16 lightness (clamped), so it
     // needs the HSL triple, not the precomputed RGB.
-    const bake = (key, hsl) => {
+    const bake = (type, hsl) => {
       const rgb = hsl2rgb(hsl[0], hsl[1], hsl[2]);
       const rim = hsl2rgb(hsl[0], hsl[1], Math.min(90, hsl[2] + 16));
-      this.fill[key] = {};
-      for (const b of SIZE_BUCKETS) this.fill[key][b.key] = bakeFlatCircle(rgb, b.bakeR, rim);
-      this.heat[key] = bakeHeatBlob(rgb, 320);
+      this.fill[type] = {};
+      for (const b of SIZE_BUCKETS) this.fill[type][b.key] = bakeFlatCircle(rgb, b.bakeR, rim);
+      this.heat[type] = bakeHeatBlob(rgb, 320);
     };
     for (const t in TYPE_HSL) bake(t, TYPE_HSL[t]);
     bake(FALLBACK_TYPE, FALLBACK_HSL);
@@ -1377,8 +1377,8 @@ class GraphView {
 
     const iso = dt => dt.toISOString().slice(0, 10);
     const monday = t => { const p = ymd(t); const dt = new Date(Date.UTC(p.y, p.m - 1, p.d)); dt.setUTCDate(dt.getUTCDate() - ((dt.getUTCDay() + 6) % 7)); return iso(dt); };
-    const keyOf = { day: t => t, week: monday, month: t => t.slice(0, 7), year: t => t.slice(0, 4) }[unit];
-    const nextKey = {
+    const periodOf = { day: t => t, week: monday, month: t => t.slice(0, 7), year: t => t.slice(0, 4) }[unit];
+    const nextPeriod = {
       day:   k => { const p = ymd(k); return iso(new Date(Date.UTC(p.y, p.m - 1, p.d + 1))); },
       week:  k => { const p = ymd(k); return iso(new Date(Date.UTC(p.y, p.m - 1, p.d + 7))); },
       month: k => { const y = +k.slice(0, 4), m = +k.slice(5, 7); return m === 12 ? (y + 1) + '-01' : y + '-' + String(m + 1).padStart(2, '0'); },
@@ -1386,14 +1386,14 @@ class GraphView {
     }[unit];
 
     // Walk the calendar end to end so an idle week or month is a visible gap.
-    const firstKey = keyOf(items[0].date), lastKey = keyOf(items[items.length - 1].date);
-    const keys = [firstKey];
-    for (let k = firstKey; k !== lastKey && keys.length < 4000; ) { k = nextKey(k); keys.push(k); }
-    const slot = new Map(keys.map((k, i) => [k, i]));
-    const cols = keys.map(() => []);
-    items.forEach(n => { const i = slot.get(keyOf(n.date)); cols[i === undefined ? 0 : i].push(n); });
+    const firstPeriod = periodOf(items[0].date), lastPeriod = periodOf(items[items.length - 1].date);
+    const periods = [firstPeriod];
+    for (let k = firstPeriod; k !== lastPeriod && periods.length < 4000; ) { k = nextPeriod(k); periods.push(k); }
+    const slot = new Map(periods.map((k, i) => [k, i]));
+    const cols = periods.map(() => []);
+    items.forEach(n => { const i = slot.get(periodOf(n.date)); cols[i === undefined ? 0 : i].push(n); });
 
-    const nCols = keys.length;
+    const nCols = periods.length;
     const gridW = nCols * CELL_W + (nCols - 1) * GAP;
     const tallest = Math.max.apply(null, cols.map(c => c.length).concat([1]));
 
@@ -1719,15 +1719,15 @@ class GraphView {
   // panel chrome already shows are omitted mechanically - a fixed list,
   // never a per-key judgment.
   renderYamlFields(el, text) {
-    const OMIT_KEYS = { name: true, title: true, status: true, created: true, updated: true };
-    const keyRe = /^([A-Za-z_][A-Za-z0-9_-]*):[ \t]*(.*)$/;
+    const OMIT_FIELDS = { name: true, title: true, status: true, created: true, updated: true };
+    const fieldRe = /^([A-Za-z_][A-Za-z0-9_-]*):[ \t]*(.*)$/;
     const listRe = /^\s*-\s?(.*)$/;
     const fields = [];
     let field = null;
     String(text == null ? '' : text).replace(/\r\n/g, '\n').split('\n').forEach(line => {
-      const km = keyRe.exec(line);
+      const km = fieldRe.exec(line);
       if (km) {
-        field = { key: km[1], values: [] };
+        field = { name: km[1], values: [] };
         fields.push(field);
         const inline = km[2].trim();
         if (inline) field.values.push({ text: inline, isList: false });
@@ -1738,13 +1738,13 @@ class GraphView {
       field.values.push(lm ? { text: lm[1], isList: true } : { text: line.trim(), isList: false });
     });
     fields.forEach(f => {
-      if (OMIT_KEYS[f.key]) return;
+      if (OMIT_FIELDS[f.name]) return;
       const fieldEl = document.createElement('div');
       fieldEl.className = 'yaml-field';
-      const keyEl = document.createElement('div');
-      keyEl.className = 'yaml-key';
-      keyEl.textContent = f.key;
-      fieldEl.appendChild(keyEl);
+      const nameEl = document.createElement('div');
+      nameEl.className = 'yaml-key';
+      nameEl.textContent = f.name;
+      fieldEl.appendChild(nameEl);
       f.values.forEach(v => {
         const valEl = document.createElement('div');
         valEl.className = 'yaml-val';
@@ -1875,7 +1875,7 @@ class GraphView {
     const free = CARD_SLOTS.map((s, i) => i);
     cards.forEach((card, ci) => {
       // Evidence centroid in screen space - the same projection expression
-      // the label pass uses, so there is exactly one mapping to drift.
+      // the label step uses, so there is exactly one mapping to drift.
       let cx = w / 2, cy = h / 2;
       if (card.nodes.length) {
         let sx = 0, sy = 0;
@@ -1939,7 +1939,7 @@ class GraphView {
         el.appendChild(witness);
       }
       this.cardsEl.appendChild(el);
-      // The leader pass derives its geometry from this entry: the element's
+      // The leader step derives its geometry from this entry: the element's
       // untransformed layout box (offsetLeft/offsetTop are immune to the
       // translateY entrance) and the evidence hue. The cached leader
       // geometry lands on the same entry when the throttled march runs.
@@ -2136,7 +2136,7 @@ class GraphView {
             this.dragging = true;
             this.dragNode = this.dragCandidate;
             // Mirror the held node onto the simulation: the rest predicate
-            // reads it, and the tow pass pulls its direct neighbours toward
+            // reads it, and the tow step pulls its direct neighbours toward
             // it - captured here, emptied on release, never pinned.
             this.sim.dragNode = this.dragNode;
             this.sim.towed = (this.sim.adj.get(this.dragNode.id) || []).map(r => r.other);
@@ -2236,7 +2236,7 @@ class GraphView {
     const connectedIds = active ? new Set(sim.adj.get(active.id).map(e => e.other.id)) : null;
 
     // Label candidates are gathered here (screen position projected under
-    // the world transform) but drawn in a separate screen-space pass below,
+    // the world transform) but drawn in a separate screen-space step below,
     // so label text stays a constant size at every zoom level.
     const labelCandidates = [];
     for (const n of sim.nodes) {
@@ -2296,7 +2296,7 @@ class GraphView {
     // its evidence hue, riding a 3px dark casing - the label-halo idiom -
     // ending in a filled arrowhead at the first node contact along the ray,
     // standoff included, so no leader ever crosses a dot. Geometry re-derives
-    // from live projected positions (throttled), and the whole pass shares
+    // from live projected positions (throttled), and the whole step shares
     // the reading panel's suppression seam. Evidence that stopped resolving
     // simply draws nothing: the card stays, the pointer goes quiet.
     if (this.cardsShown && this.cardMeta.length && cardsViewportOk() &&
@@ -2407,7 +2407,7 @@ class GraphView {
        every frame both fire, collapsing the page to a crawl. */
     if (still && !this.rafId) this.rafId = requestAnimationFrame(this.tick);
     // The hover gate lifts here, on the load clock rather than the sim's
-    // energy: once the entrance's violent fling window has passed, pointing
+    // energy: once the entrance's violent fling window has ended, pointing
     // at nodes feels natural again. Latched - later re-heats (a drag warms
     // the sim back up) never re-close it; only Replay does.
     if ((now - this.entranceStart) > HOVER_CALM_MS) this.calm = true;

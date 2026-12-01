@@ -25,7 +25,7 @@ if [ -z "$STORY_NAME" ] || [ -z "$CHUNK_NUMBER" ]; then
   exit 1
 fi
 
-# Normalize STORY_NAME: strip path and .md extension if a full path was passed
+# Normalize STORY_NAME: strip path and .md extension if a full path was given
 STORY_NAME="$(basename "$STORY_NAME" .md)"
 
 # Resolve project root

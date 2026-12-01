@@ -153,15 +153,7 @@ if [ -n "$STDIN_FLAG" ]; then
     echo "Error: --stdin and --quote= are two ways to give the same answer - use one" >&2
     exit 1
   fi
-  QUOTE=$(python3 -c '
-import sys
-lines = sys.stdin.buffer.read().decode("utf-8").split("\n")
-while lines and not lines[0].strip():
-    lines.pop(0)
-while lines and not lines[-1].strip():
-    lines.pop()
-sys.stdout.buffer.write("\n".join(lines).encode("utf-8"))
-')
+  QUOTE=$(python3 "$SCRIPT_DIR/trim-blank-edge-lines.py")
 fi
 
 # ── retag: any room, any status, no card, no quote, no approval line. ────
@@ -186,10 +178,10 @@ if [ "$ACTION" = "retag" ]; then
     SLUGS+=("$s")
   done
 
-  # Pass 1 (writes nothing): resolve every slug via decisions-list.sh
+  # Sweep 1 (writes nothing): resolve every slug via decisions-list.sh
   # --no-scan, refuse on not-found or ambiguous room, and split the
   # validated set into records already on the target (ALREADY, never
-  # touched) and records queued for pass 2.
+  # touched) and records queued for sweep 2.
   ALREADY=0
   QUEUE_SLUGS=()
   QUEUE_FILES=()
@@ -238,15 +230,15 @@ if [ "$ACTION" = "retag" ]; then
   MOVED=${#QUEUE_FILES[@]}
   PATHS=""
 
-  # Pass 2 (one python3 invocation, all-or-nothing): parse every queued
+  # Sweep 2 (one python3 invocation, all-or-nothing): parse every queued
   # file, confirm each has a tags: line, and build every file's new
   # content IN MEMORY before the first byte of any file is written. A
-  # fence-valid record with no tags: field still passes pass 1 (list
+  # fence-valid record with no tags: field still clears sweep 1 (list
   # emits TAGS= empty either way), so this is the only place that can
   # tell that record apart from one that simply has no tags yet.
   if [ "$MOVED" -gt 0 ]; then
     PY_ARGS=("$TAG")
-    for i in "${!QUEUE_FILES[@]}"; do
+    for ((i = 0; i < MOVED; i++)); do
       PY_ARGS+=("${QUEUE_SLUGS[$i]}" "${QUEUE_FILES[$i]}")
     done
     PATHS=$(python3 - "${PY_ARGS[@]}" <<'PYEOF'
@@ -314,7 +306,7 @@ esac
 # ── Find the record. decisions-list.sh is the single source of truth for
 # room/status/title - re-implementing the parse here would let the two
 # scripts drift apart. Only room and status are needed for accept, decline
-# and craft, so those actions pass --no-scan and never pay for the
+# and craft, so those actions give --no-scan and never pay for the
 # story-claim scan. deprecate additionally needs the derived disposition
 # to refuse a crafted record, so it runs WITH the scan. ────────────────
 if [ "$ACTION" = "deprecate" ]; then

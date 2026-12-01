@@ -19,9 +19,9 @@ REPO="$SCRIPT_DIR/../plugins/craft"
 REPO_ROOT="$SCRIPT_DIR/.."
 HOOKS_JSON="$REPO/hooks/hooks.json"
 PLUGIN_JSON="$REPO/.claude-plugin/plugin.json"
-MODULE="$REPO/hooks/register.tsx"
-TAKE="$REPO/hooks/take.ts"
-DRAW="$REPO/hooks/draw.tsx"
+MODULE="$REPO/mod/register.tsx"
+TAKE="$REPO/mod/take.ts"
+DRAW="$REPO/mod/draw.tsx"
 BAND_FILES="$MODULE $TAKE $DRAW"
 TYPES="$REPO/types/index.d.ts"
 GATE="$REPO/hooks/scripts/check-craft-vocab.py"
@@ -45,13 +45,18 @@ with open(sys.argv[2], encoding="utf-8") as f:
 PY
 }
 
-echo "=== hooks.json keeps eight events and names the module ==="
+echo "=== hooks.json keeps seven events and names the module ==="
 if jq -e . "$HOOKS_JSON" >/dev/null 2>&1; then pass "hooks.json parses"; else fail "hooks.json parses"; fi
-MODULES=$(jq -c '.modules' "$HOOKS_JSON" 2>/dev/null || echo "invalid")
-if [ "$MODULES" = '["./register.tsx"]' ]; then pass "modules names ./register.tsx"; else fail "modules names ./register.tsx" '["./register.tsx"]' "$MODULES"; fi
 EVENTS=$(jq '.hooks | length' "$HOOKS_JSON" 2>/dev/null || echo "invalid")
-if [ "$EVENTS" = "8" ]; then pass "hooks still holds eight events"; else fail "hooks still holds eight events" "8" "$EVENTS"; fi
-if [ -f "$MODULE" ]; then pass "hooks/register.tsx exists"; else fail "hooks/register.tsx exists"; fi
+if [ "$EVENTS" = "7" ]; then pass "hooks still holds seven events"; else fail "hooks still holds seven events" "7" "$EVENTS"; fi
+# The band lives in mod/, away from the scripts, and plugin.json points Claude Code at it.
+HOOKS_MODULES=$(jq -c '.modules // empty' "$HOOKS_JSON" 2>/dev/null || echo "invalid")
+if [ -z "$HOOKS_MODULES" ]; then pass "hooks.json names no module"; else fail "hooks.json names no module" "" "$HOOKS_MODULES"; fi
+MOD_HOOKS=$(jq -r '.hooks // empty' "$PLUGIN_JSON" 2>/dev/null || true)
+if [ "$MOD_HOOKS" = "./mod/modules.json" ]; then pass "plugin.json hooks points at ./mod/modules.json"; else fail "plugin.json hooks points at ./mod/modules.json" "./mod/modules.json" "$MOD_HOOKS"; fi
+MODULES=$(jq -c '.modules' "$REPO/mod/modules.json" 2>/dev/null || echo "invalid")
+if [ "$MODULES" = '["./register.tsx"]' ]; then pass "mod/modules.json names ./register.tsx"; else fail "mod/modules.json names ./register.tsx" '["./register.tsx"]' "$MODULES"; fi
+if [ -f "$MODULE" ]; then pass "mod/register.tsx exists"; else fail "mod/register.tsx exists"; fi
 
 echo "=== plugin.json names the types contract and the file exists ==="
 TYPES_REF=$(jq -r '.types // empty' "$PLUGIN_JSON" 2>/dev/null || true)
@@ -104,7 +109,7 @@ if ! grep -nE '\b(weight|size|mono|tabular)=' $BAND_FILES >/dev/null; then
 else
   fail "no weight/size/mono/tabular prop in the module's files" "none" "$(grep -nE '\b(weight|size|mono|tabular)=' $BAND_FILES | head -3)"
 fi
-if [ -f "$TAKE" ] && grep -q "\$.env.get('CRAFT_PROJECT_ROOT')" "$TAKE"; then
+if [ -f "$MODULE" ] && grep -q "\$.env.get('CRAFT_PROJECT_ROOT')" "$MODULE"; then
   pass "module reads CRAFT_PROJECT_ROOT as a literal"
 else
   fail "module reads CRAFT_PROJECT_ROOT as a literal"
@@ -118,14 +123,15 @@ fi
 echo "=== the module splits along the I/O line and loads under the engine ==="
 if grep -q "from './take'" "$MODULE" && grep -q "from './draw'" "$MODULE"; then pass "register.tsx imports ./take and ./draw with import declarations"; else fail "register.tsx imports ./take and ./draw with import declarations"; fi
 if grep -nE '\bimport\(' $BAND_FILES >/dev/null; then fail "no dynamic import() in the module's files" "none" "$(grep -nE '\bimport\(' $BAND_FILES | head -3)"; else pass "no dynamic import() in the module's files"; fi
-if ! grep -nE 'EngineInterface|\$\.' "$REPO/hooks/draw.tsx" >/dev/null; then pass "draw.tsx touches no engine call"; else fail "draw.tsx touches no engine call" "none" "$(grep -nE 'EngineInterface|\$\.' "$REPO/hooks/draw.tsx" | head -3)"; fi
+if ! grep -nE 'EngineInterface|\$\.' "$DRAW" >/dev/null; then pass "draw.tsx touches no engine call"; else fail "draw.tsx touches no engine call" "none" "$(grep -nE 'EngineInterface|\$\.' "$DRAW" | head -3)"; fi
 if ! grep -nE '^(let|var) ' "$TAKE" "$DRAW" >/dev/null; then pass "take.ts and draw.tsx hold no module memory"; else fail "take.ts and draw.tsx hold no module memory" "no top-level let or var" "$(grep -nE '^(let|var) ' "$TAKE" "$DRAW" | head -3)"; fi
 SHAPES=$(grep -c "shape: 'progress-2'" "$MODULE" || true)
 if [ "$SHAPES" -eq 2 ]; then pass "progress and ownPlanning both carry shape 'progress-2'"; else fail "progress and ownPlanning both carry shape 'progress-2'" "2" "$SHAPES"; fi
 if ! grep -q "progress-1" $BAND_FILES; then pass "the old shape tag is gone from the module's files"; else fail "the old shape tag is gone from the module's files"; fi
 CATCHES=$(grep -c '\.catch((\$, e, next) => next(e))' "$MODULE" || true)
-if [ "$CATCHES" -eq 3 ]; then pass "both tool.call hooks and the agent.spawn hook carry the catch guard"; else fail "both tool.call hooks and the agent.spawn hook carry the catch guard" "3" "$CATCHES"; fi
-if grep -q "on('tool.call'" "$MODULE" && grep -q "on('agent.spawn'" "$MODULE"; then pass "the module hooks tool.call and agent.spawn"; else fail "the module hooks tool.call and agent.spawn"; fi
+if [ "$CATCHES" -eq 2 ]; then pass "both tool.call hooks carry the catch guard"; else fail "both tool.call hooks carry the catch guard" "2" "$CATCHES"; fi
+if grep -q "on('tool.call'" "$MODULE" && grep -q "on('turn.start'" "$MODULE"; then pass "the module hooks tool.call and turn.start"; else fail "the module hooks tool.call and turn.start"; fi
+if ! grep -q "on('agent.spawn'" "$MODULE"; then pass "the module leaves agent.spawn alone"; else fail "the module leaves agent.spawn alone"; fi
 
 echo "=== the look: theme keys, one grammar, no yellow, no hex ==="
 for key in "BUILD_BASE = 'green_FOR_SUBAGENTS_ONLY'" "BUILD_SWEEP = 'success'" "PLAN_BASE = 'claudeBlue_FOR_SYSTEM_SPINNER'" "PLAN_SWEEP = 'claudeBlueShimmer_FOR_SYSTEM_SPINNER'"; do
@@ -144,15 +150,18 @@ if grep -q "planning_stage" "$TAKE"; then pass "take.ts reads the planning_stage
 # A step is never chosen from the chunk count, the progress counter or the story's status.
 STAGE_FN=$(sed -n '/^export function stageOf/,/^}/p' "$TAKE")
 if [ -n "$STAGE_FN" ] && ! echo "$STAGE_FN" | grep -qE "chunks_total|chunks_complete|'status'"; then pass "stageOf reads no chunk count and no status"; else fail "stageOf reads no chunk count and no status"; fi
-if grep -qF "\$.command.run({ command: 'craft:story-implement', args:" "$MODULE" && ! grep -qF "command: 'craft:story-implement' })" $BAND_FILES; then pass "start runs /craft:story-implement with the chosen story's path, never bare"; else fail "start runs /craft:story-implement with the chosen story's path, never bare"; fi
+if grep -qF 'const command = `/craft:story-implement ${' "$MODULE" && grep -qF "mode: 'append'" "$MODULE" && ! grep -qF "story-implement \`" $BAND_FILES && ! grep -qF "story-implement'" $BAND_FILES; then pass "start appends /craft:story-implement and the chosen story's path to the prompt box, never bare"; else fail "start appends /craft:story-implement and the chosen story's path to the prompt box, never bare"; fi
 RUN_CALLS=$(cat $BAND_FILES | grep -c '\$\.command\.run(' || true)
-if [ "$RUN_CALLS" -eq 1 ]; then pass "the band files make exactly one command run"; else fail "the band files make exactly one command run" "1" "$RUN_CALLS"; fi
+if [ "$RUN_CALLS" -eq 0 ]; then pass "the band files run no command themselves"; else fail "the band files run no command themselves" "0" "$RUN_CALLS"; fi
+FILL_CALLS=$(cat $BAND_FILES | grep -c '\$\.prompt\.fill(' || true)
+if [ "$FILL_CALLS" -eq 1 ]; then pass "the band files make exactly one prompt-box fill"; else fail "the band files make exactly one prompt-box fill" "1" "$FILL_CALLS"; fi
+if ! grep -qE '\$\.prompt\.submit\(' $BAND_FILES; then pass "the band files submit no prompt"; else fail "the band files submit no prompt"; fi
 if ! grep -nE "plan-band|'◐'|◐" $BAND_FILES >/dev/null; then pass "no plan-band text and no half circle in the module's files"; else fail "no plan-band text and no half circle in the module's files" "none" "$(grep -nE "plan-band|◐" $BAND_FILES | head -3)"; fi
 if ! grep -nE '\b(autoFocus|action|variant)=|<(Input|Select)\b|ui\.focus' $BAND_FILES >/dev/null; then pass "the band draws no input, select, action, variant or focus call"; else fail "the band draws no input, select, action, variant or focus call" "none" "$(grep -nE '\b(autoFocus|action|variant)=|<(Input|Select)\b|ui\.focus' $BAND_FILES | head -3)"; fi
 HOTKEYS=$(cat $BAND_FILES | grep -oE 'hotkey=[^ ]+' | sort | tr '\n' ' ')
 if [ "$HOTKEYS" = 'hotkey="n" hotkey="x" ' ]; then pass "the chooser's only hotkeys are x (cancel) and n (back), one each"; else fail "the chooser's only hotkeys are x (cancel) and n (back), one each" 'hotkey="n" hotkey="x"' "$HOTKEYS"; fi
 if grep -q "<Button label={READY} plain onPress={onPress}>" "$DRAW"; then pass "the ready control is a plain Button with its label"; else fail "the ready control is a plain Button with its label"; fi
-if grep -q "pressLocked" "$MODULE" && grep -q "starting" "$MODULE" && grep -q "whyNotStart" "$MODULE" && sed -n '/^export async function whyNotStart/,/^}/p' "$TAKE" | grep -q "readSlot"; then pass "start is locked, guarded while it checks, and re-reads the story slot"; else fail "start is locked, guarded while it checks, and re-reads the story slot"; fi
+if grep -q "starting" "$MODULE" && grep -q "whyNotStart" "$MODULE" && grep -q 'prompt\.read()' "$MODULE" && sed -n '/^export async function whyNotStart/,/^}/p' "$TAKE" | grep -q "readSlot"; then pass "start is guarded while it checks, re-reads the story slot, and reads the prompt box before filling it"; else fail "start is guarded while it checks, re-reads the story slot, and reads the prompt box before filling it"; fi
 
 echo "=== the validator agents the band watches exist ==="
 if grep -q 'chunk-validator|claims-auditor' "$MODULE"; then pass "register.tsx names both validator agent types"; else fail "register.tsx names both validator agent types"; fi

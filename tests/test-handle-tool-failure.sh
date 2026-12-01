@@ -31,7 +31,7 @@ CYCLE_DIR="$TEST_DIR/.craft/cycles/1-test-cycle"
 
 # BUG NOTE: handle-tool-failure.py uses relative path os.path.join(".craft", ".global-state")
 # (line 37), so we MUST cd to the project root for it to work.
-# This is a known bug — same class as export-progress.sh relative path issue.
+# This is a known bug.
 
 # Set global state at project root
 cat > "$TEST_DIR/.craft/.global-state" << 'EOF'

@@ -45,12 +45,12 @@ def parse(text):
 
     for line in text.split('\n'):
         if line in SECTIONS:
-            key = SECTIONS[line]
-            if key == current or key in found:
+            section = SECTIONS[line]
+            if section == current or section in found:
                 sys.stderr.write("Error: repeated heading '{}' on stdin\n".format(line))
                 sys.exit(1)
             close()
-            current, buf = key, []
+            current, buf = section, []
         elif line.startswith('## '):
             sys.stderr.write("Error: unknown heading '{}' on stdin\n".format(line))
             sys.exit(1)
@@ -72,8 +72,8 @@ def main():
     if len(sys.argv) != 2:
         sys.stderr.write('Usage: decision-body-parser.py "<body text>"\n')
         sys.exit(2)
-    for key, value in parse(sys.argv[1]).items():
-        sys.stdout.write('{}={}\n'.format(key, base64.b64encode(value.encode('utf-8')).decode('ascii')))
+    for section, value in parse(sys.argv[1]).items():
+        sys.stdout.write('{}={}\n'.format(section, base64.b64encode(value.encode('utf-8')).decode('ascii')))
 
 
 if __name__ == '__main__':

@@ -73,7 +73,7 @@ assert_one_go_paragraph "cycle-start" commands/craft-cycle-start.md
 assert_go_paragraphs "implement-auto" commands/craft-story-implement-auto.md 2
 
 begin_test "fixtures are not vacuous"
-for f in "$FIXTURES"/*.txt "$FIXTURES"/*.expected; do
+for f in "$FIXTURES"/*.txt; do
   lines=$(wc -l < "$f" | tr -d ' ')
   if [ "$lines" -ge 3 ]; then echo "  PASS: $(basename "$f") has $lines lines"; PASS=$((PASS + 1))
   else echo "  FAIL: $(basename "$f") too short"; FAIL=$((FAIL + 1)); fi

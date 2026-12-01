@@ -27,7 +27,6 @@ evals/
 # .craft/.chunk-state
 # .craft/.active-fix
 # .craft/.pinned-project
-# .craft/.exports/
 # .craft/cycles/*/.state
 # .craft/cycles/.state
 # .craft/cycles/*/.events/

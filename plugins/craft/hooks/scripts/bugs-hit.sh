@@ -104,9 +104,9 @@ def one_line(text):
     return re.sub(r'\s+', ' ', text).strip()
 
 
-def set_key(fm, key, value):
-    line = key + ': ' + value
-    pattern = r'^' + re.escape(key) + r':.*$'
+def set_field(fm, name, value):
+    line = name + ': ' + value
+    pattern = r'^' + re.escape(name) + r':.*$'
     if re.search(pattern, fm, re.MULTILINE):
         return re.sub(pattern, lambda mm: line, fm, count=1, flags=re.MULTILINE)
     return fm + '\n' + line
@@ -114,7 +114,7 @@ def set_key(fm, key, value):
 
 current = re.search(r'^hits:[ \t]*(\d+)[ \t]*$', fm, re.MULTILINE)
 hits = (int(current.group(1)) if current else 1) + 1
-fm = set_key(fm, 'hits', str(hits))
+fm = set_field(fm, 'hits', str(hits))
 
 entry = '- ' + today + ' hit again: ' + one_line(where)
 

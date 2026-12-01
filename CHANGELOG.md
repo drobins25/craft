@@ -2,6 +2,13 @@
 
 Notable, user-facing changes per version. Internal changes (tests, refactors, contributor tooling) bump the version without an entry, so version numbers here may skip.
 
+## 2.21.2 - 2026-11-29
+
+- Fixed the progress band's Start button running the build for you. It now fills your prompt box with `/craft:story-implement` for that story and you press Enter to run it. If you had already typed something, your draft stays and the command goes on the line after it.
+- Fixed `/craft:bugs` failing to show your open pile when Claude Code keeps its plugins in a folder with a space in its path.
+- Changed six skills (adhoc, approve, browser, plan-chunks, test-fix and validate-chunk) to stop pre-approving shell commands, so your own permission settings decide what runs without asking. In Claude Code's default mode you may now be asked before commands these skills used to run silently.
+- Removed Craft's own save-and-restore step around compaction, since Claude Code now brings back what a running build needs by itself. Craft no longer drops a snapshot file in your project's Craft folder every time the conversation compacts.
+
 ## 2.21.1 - 2026-11-27
 
 - Fixed Craft's hooks failing when Claude Code keeps its plugins in a folder with a space in its path. Session start, the write gate and the rest of Craft's hooks now run there like anywhere else.

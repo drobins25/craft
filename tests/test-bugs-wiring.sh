@@ -1,11 +1,10 @@
 #!/bin/bash
 # test-bugs-wiring.sh - Doc-grep coverage for the /craft:bugs door.
 #
-# The command opens with a shell-preprocessed line that runs before the model
-# reads anything. A non-zero exit from it aborts the whole invocation, and
-# outside auto mode it also aborts unless a permission rule allows it. These
-# tests freeze the exact injected line, the one rule that allows it, and the
-# frontmatter and reference contents the command's behaviour depends on.
+# The command opens with a first step that runs the open-pile script, and one
+# permission rule allows that script. These tests freeze the step's command,
+# the rule, and the frontmatter and reference contents the command's behaviour
+# depends on.
 # Usage: bash tests/test-bugs-wiring.sh
 
 source "$(dirname "${BASH_SOURCE[0]}")/test_helper.sh"
@@ -58,28 +57,24 @@ else
   echo "  FAIL: combined length $TOTAL_LEN"; FAIL=$((FAIL + 1))
 fi
 
-begin_test "exactly one column-0 injected line, the locked command, no other bang-backtick"
-INJECT='!`bash ${CLAUDE_PLUGIN_ROOT}/hooks/scripts/bugs-list.sh --summary`'
-assert_eq "one line equals the locked injected command" "1" \
-  "$(grep -cxF -- "$INJECT" "$CMD")"
-assert_eq "no other bang-backtick sequence anywhere in the file" "1" \
-  "$(grep -cF -- '!`' "$CMD")"
+begin_test "the open pile is the first step Claude runs, with no inline shell line"
+PILE_CMD='bash "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/bugs-list.sh" --summary'
+assert_eq "no bang-backtick sequence anywhere in the file" "0" \
+  "$(grep -cF -- '!`' "$CMD" || true)"
 H1_LINE="$(grep -n '^# ' "$CMD" | head -1 | cut -d: -f1)"
-INJECT_LINE="$(grep -nxF -- "$INJECT" "$CMD" | head -1 | cut -d: -f1)"
-FIRST_AFTER_H1="$(awk -v h="$H1_LINE" 'NR>h && NF{print NR; exit}' "$CMD")"
-assert_eq "the injected line is the first body line after the H1" "$INJECT_LINE" "$FIRST_AFTER_H1"
+FIRST_AFTER_H1="$(awk -v h="$H1_LINE" 'NR>h && NF{print; exit}' "$CMD")"
+assert_contains_literal "the first body line after the H1 runs the pile command" "\`$PILE_CMD\`" "$FIRST_AFTER_H1"
 
-begin_test "allowed-tools holds one rule and it prefixes the injected command"
+begin_test "allowed-tools holds one rule and it prefixes the pile command"
 ALLOWED_LINES="$(printf '%s\n' "$FRONTMATTER" | grep -c '^allowed-tools:')"
 assert_eq "one allowed-tools key" "1" "$ALLOWED_LINES"
 RULE="$(printf '%s\n' "$FRONTMATTER" | grep '^allowed-tools:' | sed 's/^allowed-tools: *//')"
 assert_eq "the rule is the locked literal" \
-  'Bash(bash ${CLAUDE_PLUGIN_ROOT}/hooks/scripts/bugs-list.sh *)' "$RULE"
+  'Bash(bash "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/bugs-list.sh" *)' "$RULE"
 RULE_BODY="${RULE#Bash(}"; RULE_BODY="${RULE_BODY%)}"; PREFIX="${RULE_BODY% \*}"
-INJECT_CMD="${INJECT#!\`}"; INJECT_CMD="${INJECT_CMD%\`}"
-case "$INJECT_CMD" in
-  "$PREFIX"*) echo "  PASS: rule text before ' *' is a literal prefix of the injected command"; PASS=$((PASS + 1)) ;;
-  *) echo "  FAIL: '$PREFIX' is not a prefix of '$INJECT_CMD'"; FAIL=$((FAIL + 1)) ;;
+case "$PILE_CMD" in
+  "$PREFIX"*) echo "  PASS: rule text before ' *' is a literal prefix of the pile command"; PASS=$((PASS + 1)) ;;
+  *) echo "  FAIL: '$PREFIX' is not a prefix of '$PILE_CMD'"; FAIL=$((FAIL + 1)) ;;
 esac
 
 begin_test "when_to_use carries the tiers, both examples, the close trigger, and the Not-for line"

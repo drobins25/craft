@@ -88,7 +88,7 @@ set +e
 (
   cd "$TEST_DIR"
   source "$DENY_SCRIPT"
-  if matches_secret_pattern ".env.local"; then
+  if matches_denied_pattern ".env.local"; then
     exit 3   # hard stop - the add below must never run
   fi
   git add -- ".env.local"

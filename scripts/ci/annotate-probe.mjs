@@ -146,11 +146,11 @@ const waitLine = async (w, prefix, capMs) => (await until(() => !!lineFor(w, pre
 
 // --- reads that never go through the verbs' output ---------------------------
 const listenerBase = () => 'http://127.0.0.1:' + readFileSync(join(sessionDir, 'port'), 'utf8').trim();
-// The listener's own session token, read from the file it writes (never from a verb's output).
-const sessionToken = () => { try { return readFileSync(join(sessionDir, 'token'), 'utf8').trim(); } catch (e) { return ''; } };
-const withToken = path => path + (path.includes('?') ? '&' : '?') + 'token=' + encodeURIComponent(sessionToken());
-const healthClients = async () => (await (await fetch(listenerBase() + withToken('/health'))).json()).clients;
-const postSheet = async id => (await (await fetch(listenerBase() + withToken('/sheet'), {
+// The listener's own session code, read from the file it writes (never from a verb's output).
+const sessionCode = () => { try { return readFileSync(join(sessionDir, 'session-code'), 'utf8').trim(); } catch (e) { return ''; } };
+const withCode = path => path + (path.includes('?') ? '&' : '?') + 'code=' + encodeURIComponent(sessionCode());
+const healthClients = async () => (await (await fetch(listenerBase() + withCode('/health'))).json()).clients;
+const postSheet = async id => (await (await fetch(listenerBase() + withCode('/sheet'), {
   method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id, measure: [], targets: [] })
 })).json()).delivered;
 // The flow's in-page listener check, read out of the flow's own text so the probe runs exactly what the flow sends.
@@ -546,40 +546,40 @@ try {
       detail: `RETURNED ${returned >= 0}; edit saved ${edited >= 0}; both changes landed while the SEND was in flight ${inFlight}; stored A sent ${a && a.sent}, stored B sent ${b && b.sent}, stored edited pin ${JSON.stringify(e ? { text: e.text, sent: e.sent } : null)}; nodes A ${JSON.stringify(nodeA)} B ${JSON.stringify(nodeB)} edited ${JSON.stringify(nodeE)}` };
   });
 
-  // 16. the listener refuses a page that does not hold the session's token
-  await step(16, "the listener refused a request without the token, the flow's in-page check was accepted with the page's token and refused with it changed or removed, and the strip said NOT ARMED for a stale token and for none at all", async () => {
+  // 16. the listener refuses a page that does not hold the session's code
+  await step(16, "the listener refused a request without the code, the flow's in-page check was accepted with the page's code and refused with it changed or removed, and the strip said NOT ARMED for a stale code and for none at all", async () => {
     if ((await freshPage()) !== 'LOADED') return { ok: false, detail: 'the loader did not load the overlay' };
     const probeHealth = query => evaluate(`fetch('http://127.0.0.1:' + window.__craftAnnotatePort + '/health${query}')
       .then(async res => ({ status: res.status, body: await res.text() })).catch(e => ({ error: String(e) }))`);
     const bare = await probeHealth('');
-    const stamped = await probeHealth('?token=' + sessionToken());
-    const realToken = await evaluate('window.__craftAnnotateToken');
+    const stamped = await probeHealth('?code=' + sessionCode());
+    const realCode = await evaluate('window.__craftAnnotateCode');
     const check = inPageCheck();
     const runCheck = () => evaluate(`(() => { ${check} })()`).catch(e => 'rejected: ' + e.message);
     const own = await runCheck();
-    const changed = String(realToken).replace(/[0-9a-f]/g, c => '0123456789abcdef'[(parseInt(c, 16) + 1) % 16]);
-    await evaluate(`window.__craftAnnotateToken = ${JSON.stringify(changed)}`);
+    const changed = String(realCode).replace(/[0-9a-f]/g, c => '0123456789abcdef'[(parseInt(c, 16) + 1) % 16]);
+    await evaluate(`window.__craftAnnotateCode = ${JSON.stringify(changed)}`);
     const withChanged = await runCheck();
-    await evaluate(`delete window.__craftAnnotateToken`);
+    await evaluate(`delete window.__craftAnnotateCode`);
     const withRemoved = await runCheck();
-    await evaluate(`window.__craftAnnotateToken = ${JSON.stringify(realToken)}`);
+    await evaluate(`window.__craftAnnotateCode = ${JSON.stringify(realCode)}`);
     await makePin('.name', null, 'refused pin');
-    await evaluate(`window.__craftAnnotateToken = 'stale'; document.getElementById('ca-status').textContent = ''`);
+    await evaluate(`window.__craftAnnotateCode = 'stale'; document.getElementById('ca-status').textContent = ''`);
     await clickEl('#ca-send');
     const shown = await waitFor(`document.getElementById('ca-status').textContent !== ''`, 5000);
     const strip = await evaluate(`document.getElementById('ca-status').textContent`);
-    // A page baked before tokens existed: the global is gone, not set to some value.
-    await evaluate(`delete window.__craftAnnotateToken; document.getElementById('ca-status').textContent = ''`);
-    const absent = await evaluate(`!('__craftAnnotateToken' in window)`);
+    // A page baked before session codes existed: the global is gone, not set to some value.
+    await evaluate(`delete window.__craftAnnotateCode; document.getElementById('ca-status').textContent = ''`);
+    const absent = await evaluate(`!('__craftAnnotateCode' in window)`);
     await clickEl('#ca-send');
     const shownNone = await waitFor(`document.getElementById('ca-status').textContent !== ''`, 5000);
     const stripNone = await evaluate(`document.getElementById('ca-status').textContent`);
-    await evaluate(`window.__craftAnnotateToken = ${JSON.stringify(realToken)}`);
-    return { ok: bare.status === 403 && /"forbidden"/.test(bare.body || '') && stamped.status === 200 && realToken === sessionToken()
+    await evaluate(`window.__craftAnnotateCode = ${JSON.stringify(realCode)}`);
+    return { ok: bare.status === 403 && /"forbidden"/.test(bare.body || '') && stamped.status === 200 && realCode === sessionCode()
         && own === 200 && withChanged === 403 && withRemoved === 403
         && shown >= 0 && strip === 'NOT ARMED - no craft session listening'
         && absent && shownNone >= 0 && stripNone === 'NOT ARMED - no craft session listening',
-      detail: `without the token ${JSON.stringify(bare)}; with it ${stamped.status}; the in-page check answered ${own} with the page's token, ${withChanged} with it changed, ${withRemoved} with it removed; stale-token SEND showed "${strip}"; with no token at all (global gone ${absent}) SEND showed "${stripNone}"` };
+      detail: `without the code ${JSON.stringify(bare)}; with it ${stamped.status}; the in-page check answered ${own} with the page's code, ${withChanged} with it changed, ${withRemoved} with it removed; stale-code SEND showed "${strip}"; with no code at all (global gone ${absent}) SEND showed "${stripNone}"` };
   });
 
   // 17. a page file baked by `bake`, opened over file://, holds its stream and a SEND returns RETURNED
@@ -616,8 +616,8 @@ try {
     const pin = await makePin('.name', null, 'foreign page pin');
     const returned = await sendPins();
     const added = await waitLine(live, `EXTERNAL ADDED ${pin.ts} `, 8000);
-    const token = await evaluate('window.__craftAnnotateToken');
-    const refused = await evaluate(`fetch('http://external.test:' + window.__craftAnnotatePort + '/health?token=' + encodeURIComponent(${JSON.stringify(token)}))
+    const code = await evaluate('window.__craftAnnotateCode');
+    const refused = await evaluate(`fetch('http://external.test:' + window.__craftAnnotatePort + '/health?code=' + encodeURIComponent(${JSON.stringify(code)}))
       .then(res => res.status).catch(e => String(e))`);
     return { ok: returned && !!added && refused === 403,
       detail: `SEND RETURNED ${returned}; EXTERNAL ADDED line ${added ? 'seen' : 'missing; saw: ' + live.lines.join(' | ')}; /health by foreign Host answered ${refused}` };

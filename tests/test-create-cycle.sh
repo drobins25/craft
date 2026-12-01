@@ -353,11 +353,11 @@ py_read_key() {
 import sys
 sys.path.insert(0, sys.argv[1])
 import tracker_comments
-sys.stdout.write(tracker_comments.read_key(open(sys.argv[2], encoding="utf-8").read(), sys.argv[3]))
+sys.stdout.write(tracker_comments.read_field(open(sys.argv[2], encoding="utf-8").read(), sys.argv[3]))
 ' "$SCRIPTS_DIR" "$1" "$2"
 }
 sh_read_key() {
-  /bin/bash -c 'source "$1"; read_key "$2" "$3"' _ "$READ_KEY_SH" "$1" "$2"
+  /bin/bash -c 'source "$1"; read_field "$2" "$3"' _ "$READ_KEY_SH" "$1" "$2"
 }
 dash_get() {
   python3 -c '

@@ -79,13 +79,6 @@ run_readers() {
   # inject-craft-context, active
   out=$(cd "$p" && unset PROJECT_ROOT CRAFT_PROJECT_ROOT && bash "$SCRIPTS_DIR/inject-craft-context.sh" 2>/dev/null)
   check_text "inject-craft-context (active) shows it" "$out" "Cycle '$t'"
-  # post-compact-reinject
-  out=$(cd "$p" && CRAFT_PROJECT_ROOT="$p" bash "$SCRIPTS_DIR/post-compact-reinject.sh" 2>/dev/null)
-  check_line "post-compact-reinject shows it" "$out" "Active cycle: $t"
-  # export-progress
-  (cd "$p" && CRAFT_PROJECT_ROOT="$p" bash "$SCRIPTS_DIR/export-progress.sh" >/dev/null 2>&1) || true
-  out=$(cat "$p"/.craft/.exports/pre-compact-*.md 2>/dev/null)
-  check_line "export-progress shows it" "$out" "## Cycle State: $t"
   # get-latest-cycle
   out=$(bash "$SCRIPTS_DIR/get-latest-cycle.sh" "$p" 2>/dev/null)
   check_line "get-latest-cycle prints it verbatim" "$out" "CYCLE_TITLE=$t"

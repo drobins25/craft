@@ -49,7 +49,7 @@ CYCLE_NAME=$(basename "$CYCLE_DIR")
 # sits in no project gives an empty root, which builds nothing.
 _DASH_ABS="$CYCLE_DIR"
 if [[ "$_DASH_ABS" != /* ]]; then
-  _DASH_ABS="$PWD/$_DASH_ABS"
+  _DASH_ABS="$(pwd)/$_DASH_ABS"
 fi
 DASHBOARD_ROOT=$(echo "$_DASH_ABS" | sed 's|/.craft/.*||')
 if [ ! -d "$DASHBOARD_ROOT/.craft" ]; then
@@ -77,11 +77,11 @@ EVENTS_DIR="$CYCLE_DIR/.events"
 
 # Refresh the dashboard graph data. Silenced so callers still read this
 # script's own final line; guarded so a missing wrapper never fails a flow.
-bash "$SCRIPT_DIR/../../scripts/dashboard/dashboard-run.sh" --root "$DASHBOARD_ROOT" >/dev/null 2>&1 || true
+bash "${SCRIPT_DIR%/hooks/scripts}/scripts/dashboard/dashboard-run.sh" --root "$DASHBOARD_ROOT" >/dev/null 2>&1 || true
 
 # Display human-readable title
 cycle_title=""
 if [ -f "$CYCLE_DIR/cycle.yaml" ]; then
-  cycle_title=$(read_key "$CYCLE_DIR/cycle.yaml" title)
+  cycle_title=$(read_field "$CYCLE_DIR/cycle.yaml" title)
 fi
 echo "Cycle started: ${cycle_title:-$CYCLE_NAME}"

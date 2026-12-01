@@ -78,10 +78,10 @@ CAPTURED_AT=$(date -u +%Y-%m-%dT%H:%M:%SZ)
 CRAFT_VERSION="$CRAFT_VERSION_OVERRIDE"
 if [ -z "$CRAFT_VERSION" ]; then
   PLUGIN_JSON=""
-  if [ -n "$CLAUDE_PLUGIN_ROOT" ] && [ -f "$CLAUDE_PLUGIN_ROOT/.claude-plugin/plugin.json" ]; then
-    PLUGIN_JSON="$CLAUDE_PLUGIN_ROOT/.claude-plugin/plugin.json"
-  elif [ -f "$SCRIPT_DIR/../../.claude-plugin/plugin.json" ]; then
-    PLUGIN_JSON="$SCRIPT_DIR/../../.claude-plugin/plugin.json"
+  if [ -f "${CLAUDE_PLUGIN_ROOT}/.claude-plugin/plugin.json" ]; then
+    PLUGIN_JSON="${CLAUDE_PLUGIN_ROOT}/.claude-plugin/plugin.json"
+  elif [ -f "${SCRIPT_DIR%/hooks/scripts}/.claude-plugin/plugin.json" ]; then
+    PLUGIN_JSON="${SCRIPT_DIR%/hooks/scripts}/.claude-plugin/plugin.json"
   fi
   if [ -n "$PLUGIN_JSON" ]; then
     CRAFT_VERSION=$(grep '"version"' "$PLUGIN_JSON" 2>/dev/null | head -1 \
@@ -90,7 +90,7 @@ if [ -z "$CRAFT_VERSION" ]; then
 fi
 [ -n "$CRAFT_VERSION" ] || CRAFT_VERSION="unknown"
 
-# Validate and assemble in one pass; nothing touches the project until it
+# Validate and assemble in one sweep; nothing touches the project until it
 # succeeds. The file-name slug comes back through a file.
 python3 - "$WORK_DIR/body.txt" "$WORK_DIR/record.md" "$WORK_DIR/slug.txt" \
   "$DATE" "$CAPTURED_AT" "$MODE" "$STRATEGY" "$REVIEWED" "$REF" "$FOCUS" \
@@ -223,9 +223,9 @@ for i, line in enumerate(body_lines):
     if i in stamps:
         out_body.append(stamps[i])
 
-def field(key, value):
+def field(name, value):
     value = one_line(value)
-    return key + ':' + (' ' + value if value else '')
+    return name + ':' + (' ' + value if value else '')
 
 
 front = [

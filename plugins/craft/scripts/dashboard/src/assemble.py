@@ -1,7 +1,7 @@
 """Graph assembly: discover -> parse all -> resolve -> emit.
 
 Resolution cannot start before every node exists - that ordering is why
-parsers emit raw links instead of edges. One pass builds the complete node
+parsers emit raw links instead of edges. One sweep builds the complete node
 set, then the alias index, then partitions every raw link into an edge or
 an annotation. Nothing is guessed and nothing is silently dropped.
 """
@@ -174,19 +174,19 @@ def _ensure_unique_id(node, links, seen_ids, warnings):
 def _clean_annotations(annotations):
     unique = {}
     for a in annotations:
-        key = (
+        identity = (
             str(a["source_id"]),
             str(a["field"]),
             str(a["value"]),
             str(a["reason"]),
         )
-        unique[key] = {
-            "source_id": key[0],
-            "field": key[1],
-            "value": key[2],
-            "reason": key[3],
+        unique[identity] = {
+            "source_id": identity[0],
+            "field": identity[1],
+            "value": identity[2],
+            "reason": identity[3],
         }
     return [
-        unique[key]
-        for key in sorted(unique, key=lambda k: (k[0], k[1], k[2]))
+        unique[identity]
+        for identity in sorted(unique, key=lambda k: (k[0], k[1], k[2]))
     ]

@@ -31,7 +31,7 @@ CYCLE_DIR="${1:-}"
 
 # Convert relative paths to absolute using PWD
 if [ -n "$CYCLE_DIR" ] && [[ "$CYCLE_DIR" != /* ]]; then
-  CYCLE_DIR="$PWD/$CYCLE_DIR"
+  CYCLE_DIR="$(pwd)/$CYCLE_DIR"
 fi
 
 # If cycle provided, derive PROJECT_ROOT from it
@@ -117,7 +117,7 @@ if [ -n "$STORY_FILE" ] && [ -f "$STORY_FILE" ]; then
   rm -f "$STORY_FILE.bak"
 fi
 
-# Tick the passed chunk's Done When boxes (only when the caller holds the
+# Tick the given chunk's Done When boxes (only when the caller holds the
 # builder's report). Guarded: a failure here, or no python3, must not stop the
 # steps after it. The python block prints its own result line as its last act;
 # when it did not get that far, the line below says no box changed.
@@ -283,7 +283,7 @@ EVENTS_DIR="$CYCLE_DIR/.events"
 
 # Refresh the dashboard graph data. Silenced so callers still read this
 # script's own final line; guarded so a missing wrapper never fails a flow.
-bash "$SCRIPT_DIR/../../scripts/dashboard/dashboard-run.sh" --root "$PROJECT_ROOT" >/dev/null 2>&1 || true
+bash "${SCRIPT_DIR%/hooks/scripts}/scripts/dashboard/dashboard-run.sh" --root "$PROJECT_ROOT" >/dev/null 2>&1 || true
 
 # Signal whether this was the last chunk
 if [ "$NEW_CHUNK" -gt "$TOTAL_CHUNKS" ]; then

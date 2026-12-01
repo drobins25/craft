@@ -32,13 +32,13 @@
 set -uo pipefail
 
 ledger_file() {
-  local root="${1:-$PWD}"
+  local root="${1:-$(pwd)}"
   echo "${root%/}/.craft/.triage-ledger"
 }
 
 # ledger_lookup <path> [root] - prints the recorded decision, or nothing
 ledger_lookup() {
-  local path="$1" root="${2:-$PWD}"
+  local path="$1" root="${2:-$(pwd)}"
   local f
   f="$(ledger_file "$root")"
   [ -f "$f" ] || return 0
@@ -52,7 +52,7 @@ ledger_lookup() {
 # A new path is appended; an existing path has its decision overwritten
 # (pending -> ignore/claim/leave is the triage transition).
 ledger_append() {
-  local path="$1" decision="$2" story="$3" root="${4:-$PWD}"
+  local path="$1" decision="$2" story="$3" root="${4:-$(pwd)}"
   local f tmp
   f="$(ledger_file "$root")"
   tmp="${f}.tmp"
@@ -76,7 +76,7 @@ ledger_append() {
 
 # ledger_list_untriaged [root] - prints paths whose decision is pending
 ledger_list_untriaged() {
-  local root="${1:-$PWD}"
+  local root="${1:-$(pwd)}"
   local f
   f="$(ledger_file "$root")"
   [ -f "$f" ] || return 0
@@ -91,13 +91,13 @@ if [ "${BASH_SOURCE[0]}" = "$0" ]; then
   cmd="${1:-}"
   case "$cmd" in
     lookup)
-      ledger_lookup "${2:?usage: triage-ledger.sh lookup <path> [root]}" "${3:-$PWD}"
+      ledger_lookup "${2:?usage: triage-ledger.sh lookup <path> [root]}" "${3:-$(pwd)}"
       ;;
     append)
-      ledger_append "${2:?path required}" "${3:?decision required}" "${4:?story required}" "${5:-$PWD}"
+      ledger_append "${2:?path required}" "${3:?decision required}" "${4:?story required}" "${5:-$(pwd)}"
       ;;
     list-untriaged)
-      ledger_list_untriaged "${2:-$PWD}"
+      ledger_list_untriaged "${2:-$(pwd)}"
       ;;
     *)
       echo "Usage: triage-ledger.sh {lookup <path>|append <path> <decision> <story>|list-untriaged} [project-root]" >&2

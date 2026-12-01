@@ -34,7 +34,7 @@ esac
 
 # Convert relative paths to absolute using PWD
 if [[ "$STORY_FILE" != /* ]]; then
-  STORY_FILE="$PWD/$STORY_FILE"
+  STORY_FILE="$(pwd)/$STORY_FILE"
 fi
 
 if [ ! -f "$STORY_FILE" ]; then
@@ -56,7 +56,7 @@ fi
 TMP_FILE="$(mktemp "$(dirname "$STORY_FILE")/.planning-stage.XXXXXX")"
 trap 'rm -f "$TMP_FILE"' EXIT
 
-# Two passes over the story: the first notes whether the field exists, the second
+# Two sweeps over the story: the first notes whether the field exists, the second
 # rewrites. Both track the first frontmatter block only (line 1 opens it, the next
 # --- closes it), so a planning_stage: line or a --- rule in the body is never touched.
 # Write: replace an existing line, else insert after status:, else before the closing ---.

@@ -19,9 +19,9 @@ fi
 # Linux-tool-first with an empty-check fallback: a piped fallback after || can
 # never fire (a pipeline's exit status is its last command's), so md5-less
 # machines would silently get an empty SESSION_ID.
-SESSION_ID=$(echo "$PWD" | md5sum 2>/dev/null | cut -c1-8)
+SESSION_ID=$(echo "$(pwd)" | md5sum 2>/dev/null | cut -c1-8)
 if [ -z "$SESSION_ID" ]; then
-  SESSION_ID=$(echo "$PWD" | md5 2>/dev/null | cut -c1-8)
+  SESSION_ID=$(echo "$(pwd)" | md5 2>/dev/null | cut -c1-8)
 fi
 
 # File mtime, portable. Linux-tool-first with an empty-check fallback: GNU's
@@ -50,20 +50,14 @@ CYCLE_TITLE=""; ACTIVE_CYCLE=""; CURRENT_STORY=""; CURRENT_CHUNK=""; TOTAL_CHUNK
 CYCLE_STATE_FILE="${PROJECT_ROOT}.craft/cycles/${ACTIVE_CYCLE}/.state"
 [ -n "$ACTIVE_CYCLE" ] && [ -f "$CYCLE_STATE_FILE" ] && source "$CYCLE_STATE_FILE"
 if [ -n "$ACTIVE_CYCLE" ] && [ -f "${PROJECT_ROOT}.craft/cycles/${ACTIVE_CYCLE}/cycle.yaml" ]; then
-  CYCLE_TITLE=$(read_key "${PROJECT_ROOT}.craft/cycles/${ACTIVE_CYCLE}/cycle.yaml" title)
+  CYCLE_TITLE=$(read_field "${PROJECT_ROOT}.craft/cycles/${ACTIVE_CYCLE}/cycle.yaml" title)
 fi
 [ -z "$CYCLE_TITLE" ] && CYCLE_TITLE="$ACTIVE_CYCLE"
 # The title only ever goes inside the hand-built JSON below, so it is escaped
 # here once: a quote, a backslash or a control character would otherwise break
 # the message a hook must print as valid JSON.
 json_text() { # stdin, less one trailing newline -> escaped for the inside of a JSON string
-  python3 -c '
-import json, sys
-text = sys.stdin.read()
-if text.endswith("\n"):
-    text = text[:-1]
-sys.stdout.write(json.dumps(text, ensure_ascii=False)[1:-1])
-'
+  python3 "$SCRIPT_DIR/json-escape-stdin.py"
 }
 CYCLE_TITLE=$(printf '%s' "$CYCLE_TITLE" | json_text)
 
@@ -95,15 +89,7 @@ crafting_prefix() {
 # Write gate: this session's own file, .craft/.gate/<session id>. The id comes
 # from the stdin JSON through a parser - the input can quote hook text, so a
 # pattern match on the raw text could pick up a quoted id.
-CC_SESSION_ID=$(printf '%s' "$INPUT" | python3 -c '
-import json, re, sys
-try:
-    sid = json.load(sys.stdin).get("session_id")
-except Exception:
-    sid = None
-if isinstance(sid, str) and re.fullmatch(r"[A-Za-z0-9_-]{1,128}", sid):
-    sys.stdout.write(sid)
-' 2>/dev/null) || CC_SESSION_ID=""
+CC_SESSION_ID=$(printf '%s' "$INPUT" | python3 "$SCRIPT_DIR/read-valid-session-id.py" 2>/dev/null) || CC_SESSION_ID=""
 
 # The gate file lives under the root the opener resolved, which may differ from
 # this hook's root in a monorepo: try this root, the git top level, then each

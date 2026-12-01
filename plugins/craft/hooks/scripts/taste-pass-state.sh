@@ -1,5 +1,5 @@
 #!/bin/bash
-# taste-pass-state.sh - read and mutate the taste-pass state and enabled switch.
+# taste-pass-state.sh - read and mutate the taste sweep state and enabled switch.
 #
 # Owns every write to .craft/tweaks/.taste-pass-state and to the taste_pass_enabled
 # key in .craft/settings.yaml. One action per invocation:

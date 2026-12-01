@@ -4,10 +4,12 @@
 
 set -e
 
-PLUGIN_ROOT="${CLAUDE_PLUGIN_ROOT:-$(dirname $(dirname $(dirname "$0")))}"
-TEMPLATES_DIR="$PLUGIN_ROOT/templates"
+# Templates sit in the plugin's templates folder, named from this script's own
+# folder (hooks/scripts), because the Bash tool does not export the plugin root variable.
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+TEMPLATES_DIR="${SCRIPT_DIR%/hooks/scripts}/templates"
 
-# Arguments (passed as environment variables or command line)
+# Arguments (given as environment variables or command line)
 PROJECT_NAME="${PROJECT_NAME:-MyProject}"
 ENERGY="${ENERGY:-solid}"
 PACKAGE_MANAGER="${PACKAGE_MANAGER:-npm}"
@@ -17,7 +19,7 @@ STATE_MANAGEMENT="${STATE_MANAGEMENT:-React Query + Zustand}"
 FORMS="${FORMS:-react-hook-form + zod}"
 API="${API:-Next.js API routes}"
 DATABASE="${DATABASE:-Postgres via Prisma}"
-AUTH="${AUTH:-NextAuth.js}"
+LOGIN_LIBRARY="${LOGIN_LIBRARY:-NextAuth.js}"
 HOSTING="${HOSTING:-Vercel}"
 CI_CD="${CI_CD:-GitHub Actions}"
 
@@ -35,7 +37,7 @@ if [ -f "$TEMPLATES_DIR/craft/project.md" ]; then
        s|{{FORMS}}|$FORMS|g; \
        s|{{API}}|$API|g; \
        s|{{DATABASE}}|$DATABASE|g; \
-       s|{{AUTH}}|$AUTH|g; \
+       s|{{AUTH}}|$LOGIN_LIBRARY|g; \
        s|{{HOSTING}}|$HOSTING|g; \
        s|{{CI_CD}}|$CI_CD|g" \
     "$TEMPLATES_DIR/craft/project.md" > .craft/project.md

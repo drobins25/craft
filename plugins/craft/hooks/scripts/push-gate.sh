@@ -72,17 +72,17 @@ fi
 # --- Check 2: secret-shaped paths in the outgoing range ---
 # Requires an upstream; a local-only repo skips this scan (documented boundary).
 if git -C "$ROOT" rev-parse --abbrev-ref --symbolic-full-name '@{u}' >/dev/null 2>&1; then
-  SECRETS=""
+  FLAGGED_FILES=""
   while IFS= read -r f; do
     [ -z "$f" ] && continue
-    if matches_secret_pattern "$f"; then
-      SECRETS="${SECRETS}${f}
+    if matches_denied_pattern "$f"; then
+      FLAGGED_FILES="${FLAGGED_FILES}${f}
 "
     fi
   done < <(git -C "$ROOT" diff --name-only '@{u}..HEAD' 2>/dev/null || true)
-  if [ -n "$SECRETS" ]; then
+  if [ -n "$FLAGGED_FILES" ]; then
     deny "Push blocked - secret-shaped paths in outgoing commits (@{u}..HEAD):
-${SECRETS}Remove these from the outgoing history before pushing. The pattern list lives in hooks/scripts/secret-deny-patterns.sh."
+${FLAGGED_FILES}Remove these from the outgoing history before pushing. The pattern list lives in hooks/scripts/secret-deny-patterns.sh."
   fi
 fi
 

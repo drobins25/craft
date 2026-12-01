@@ -79,15 +79,15 @@ def annotation(source_id, field, value, reason):
 _PATH_FIELDS = frozenset({"body_path", "reference_materials"})
 
 
-def _not_records_key_matches(key, value):
-    """True when key's `/`-separated segments equal value's LEADING
-    segments, case-insensitively, with a `*` segment in key matching
+def _not_records_pattern_matches(pattern, value):
+    """True when pattern's `/`-separated segments equal value's LEADING
+    segments, case-insensitively, with a `*` segment in pattern matching
     exactly one segment of value."""
-    key_parts = key.lower().split("/")
+    pattern_parts = pattern.lower().split("/")
     value_parts = value.lower().split("/")
-    if len(value_parts) < len(key_parts):
+    if len(value_parts) < len(pattern_parts):
         return False
-    return all(k == "*" or k == v for k, v in zip(key_parts, value_parts))
+    return all(k == "*" or k == v for k, v in zip(pattern_parts, value_parts))
 
 
 def is_not_a_record(raw_value):
@@ -98,7 +98,7 @@ def is_not_a_record(raw_value):
     the same match covers both shapes without a second code path."""
     value = str(raw_value).strip()
     return any(
-        _not_records_key_matches(key, value) for key in vocabulary.NOT_RECORDS
+        _not_records_pattern_matches(pattern, value) for pattern in vocabulary.NOT_RECORDS
     )
 
 
@@ -158,7 +158,7 @@ class AliasIndex:
         if self._frozen:
             raise FrozenIndex(
                 "register() called after freeze_canonical(); "
-                "use register_derived() in pass two"
+                "use register_derived() in the second sweep"
             )
         alias = alias.strip().lower()
         if not alias:
@@ -168,7 +168,7 @@ class AliasIndex:
             self._aliases[alias].append(node_id)
 
     def freeze_canonical(self):
-        """Close pass one. Snapshots every alias registered so far - the
+        """Close the first sweep. Snapshots every alias registered so far - the
         set register_derived() is forbidden to touch - and flips the
         index so a further register() call raises rather than quietly
         adding a second canonical form."""
@@ -176,13 +176,13 @@ class AliasIndex:
         self._frozen = True
 
     def alias_is_claimed(self, alias):
-        """True when alias was registered during pass one, before the
-        freeze - the fact pass two's unclaimed-only rule is checked
+        """True when alias was registered during the first sweep, before the
+        freeze - the fact the second sweep's unclaimed-only rule is checked
         against."""
         return alias.strip().lower() in self._canonical_snapshot
 
     def register_derived(self, alias, node_id):
-        """Pass two's only write path. Refuses any alias already in the
+        """The second sweep's only write path. Refuses any alias already in the
         frozen canonical snapshot - a derived alias may never win a fight
         with a canonical one, and this is the second line of defence
         behind the caller's own unclaimed check in _register_derived.
@@ -190,7 +190,7 @@ class AliasIndex:
         Raises BEFORE the freeze for the same reason register() raises
         after it - the phase boundary is structural, not a reading-order
         convention, and it is enforced from both ends. Called early, the
-        canonical snapshot is still empty, so every alias would pass the
+        canonical snapshot is still empty, so every alias would clear the
         unclaimed check and freeze_canonical() would then snapshot these
         derived forms AS canonical: the silent shadow this class exists
         to prevent, arriving through the other write path."""
@@ -233,7 +233,7 @@ class AliasIndex:
     def derived_report(self):
         """{"proposed", "suppressed_claimed", "suppressed_multiple",
         "registered"} - a build-time measurement of how much the derived
-        pass widened the index and how much of that widening it refused.
+        sweep widened the index and how much of that widening it refused.
         In-memory only; never added to the graph envelope."""
         return dict(self._derived_report)
 
@@ -283,8 +283,8 @@ def _cycle_of_path(path):
 
 
 def _register_canonical(index, nodes):
-    """Pass one: exact canonical surface forms, unchanged from before the
-    two-pass split. Each node registers its id; its .craft-relative path
+    """First sweep: exact canonical surface forms, unchanged from before the
+    two-sweep split. Each node registers its id; its .craft-relative path
     with and without extension; its filename stem; its frontmatter
     name/slug; stories additionally the stem with the numeric prefix
     stripped; cycles additionally both the numbered directory name and
@@ -396,30 +396,30 @@ def _folder_candidate(node):
 
 
 def _register_derived(index, nodes):
-    """Pass two: COLLECT every node's derived candidates into one
+    """Second sweep: COLLECT every node's derived candidates into one
     alias -> {node id} map first, then commit only the aliases that are
     (a) absent from the frozen canonical snapshot and (b) proposed by
     exactly one node.
 
     Collecting before committing is what makes the outcome independent of
-    node order: checking against pass one's frozen snapshot alone stops a
+    node order: checking against the first sweep's frozen snapshot alone stops a
     derived alias from beating a canonical one, but two derived aliases
-    from different nodes could still race each other inside pass two if
+    from different nodes could still race each other inside the second sweep if
     each committed as soon as it found itself unclaimed. Requiring a
     single proposer, decided from the complete map, closes that gap
     without depending on which node happened to run first.
     """
     proposals = {}
-    folder_keys = set()
+    folder_aliases = set()
     for node in nodes:
         folder_candidate = _folder_candidate(node)
         for alias in _derived_candidates(node):
-            key = alias.strip().lower()
-            if not key:
+            normalized = alias.strip().lower()
+            if not normalized:
                 continue
-            proposals.setdefault(key, set()).add(node["id"])
-            if folder_candidate is not None and key == folder_candidate:
-                folder_keys.add(key)
+            proposals.setdefault(normalized, set()).add(node["id"])
+            if folder_candidate is not None and normalized == folder_candidate:
+                folder_aliases.add(normalized)
 
     claimed = 0
     multiple = 0
@@ -433,7 +433,7 @@ def _register_derived(index, nodes):
             continue
         node_id = next(iter(node_ids))
         index.register_derived(alias, node_id)
-        if alias in folder_keys:
+        if alias in folder_aliases:
             index.mark_record_folder(alias, node_id)
         registered += 1
 
@@ -448,7 +448,7 @@ def _register_derived(index, nodes):
 
 
 def build_index(nodes):
-    """Build the alias index from the COMPLETE node set, in two passes
+    """Build the alias index from the COMPLETE node set, in two sweeps
     with a freeze between them: register canonical forms exactly as
     before, freeze, then register derived forms - see _register_canonical
     and _register_derived for what each half writes.

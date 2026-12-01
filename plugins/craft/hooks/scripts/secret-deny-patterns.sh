@@ -9,7 +9,7 @@
 # hard-stop keyboard.ts, key-utils.sh, monkey.png).
 
 # Deny patterns (basename globs)
-SECRET_DENY_PATTERNS=(
+DENY_PATTERNS=(
   ".env" ".env.*"
   "*.pem"
   "*.key" "*.keystore" "*.jks"
@@ -21,23 +21,23 @@ SECRET_DENY_PATTERNS=(
 
 # Negations: conventional safe-to-commit templates that .env.* would catch.
 # Applied before the deny list - a negation match always wins.
-SECRET_ALLOW_PATTERNS=(
+ALLOW_PATTERNS=(
   ".env.example" ".env.sample" ".env.template"
 )
 
-# matches_secret_pattern <path> - exit 0 if the path is secret-shaped,
+# matches_denied_pattern <path> - exit 0 if the path is secret-shaped,
 # exit 1 otherwise. Matches against the basename only.
-matches_secret_pattern() {
-  local base pat
+matches_denied_pattern() {
+  local base glob
   base="$(basename "$1")"
-  for pat in "${SECRET_ALLOW_PATTERNS[@]}"; do
+  for glob in "${ALLOW_PATTERNS[@]}"; do
     case "$base" in
-      $pat) return 1 ;;
+      $glob) return 1 ;;
     esac
   done
-  for pat in "${SECRET_DENY_PATTERNS[@]}"; do
+  for glob in "${DENY_PATTERNS[@]}"; do
     case "$base" in
-      $pat) return 0 ;;
+      $glob) return 0 ;;
     esac
   done
   return 1
@@ -45,7 +45,7 @@ matches_secret_pattern() {
 
 # CLI convenience when executed directly: secret-deny-patterns.sh <path>
 if [ "${BASH_SOURCE[0]}" = "$0" ]; then
-  if matches_secret_pattern "${1:?usage: secret-deny-patterns.sh <path>}"; then
+  if matches_denied_pattern "${1:?usage: secret-deny-patterns.sh <path>}"; then
     echo "match"
     exit 0
   else

@@ -10,9 +10,10 @@ set -e
 # Get project type from argument (default: ui)
 PROJECT_TYPE="${1:-ui}"
 
-# Get the plugin root (templates location)
-PLUGIN_ROOT="${CLAUDE_PLUGIN_ROOT:-$(dirname $(dirname $(dirname "$0")))}"
-TEMPLATES_DIR="$PLUGIN_ROOT/templates"
+# Templates sit in the plugin's templates folder, named from this script's own
+# folder (hooks/scripts), because the Bash tool does not export the plugin root variable.
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+TEMPLATES_DIR="${SCRIPT_DIR%/hooks/scripts}/templates"
 
 # Set design templates directory based on project type
 if [ "$PROJECT_TYPE" = "cli" ]; then
@@ -40,7 +41,6 @@ mkdir -p .craft/backlog
 mkdir -p .craft/cycles
 mkdir -p .craft/projects
 mkdir -p .craft/design
-mkdir -p .craft/.exports
 mkdir -p .craft/requests
 
 # Inspiration directory only for UI projects

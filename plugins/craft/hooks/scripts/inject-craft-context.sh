@@ -6,8 +6,8 @@ set -e
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$SCRIPT_DIR/read-key.sh"
-ORCH_INDEX="$(dirname "$SCRIPT_DIR")/../reference/orchestration-index.min"
-COLD_INDEX="$(dirname "$SCRIPT_DIR")/../reference/cold-start-index.min"
+ORCH_INDEX="${SCRIPT_DIR%/hooks/scripts}/reference/orchestration-index.min"
+COLD_INDEX="${SCRIPT_DIR%/hooks/scripts}/reference/cold-start-index.min"
 
 # Uninitialized project: emit the cold-start index instead of going silent,
 # so Claude knows craft exists and can route to what works before /craft:init.
@@ -61,7 +61,7 @@ if [ -f "${PROJECT_ROOT}.craft/.global-state" ]; then
   if [ -n "$PLANNING_CYCLE" ]; then
     plan_title=""
     if [ -f "${PROJECT_ROOT}.craft/cycles/$PLANNING_CYCLE/cycle.yaml" ]; then
-      plan_title=$(read_key "${PROJECT_ROOT}.craft/cycles/$PLANNING_CYCLE/cycle.yaml" title)
+      plan_title=$(read_field "${PROJECT_ROOT}.craft/cycles/$PLANNING_CYCLE/cycle.yaml" title)
     fi
     plan_display="${plan_title:-$PLANNING_CYCLE}"
     context="[Craft:${project_tag}PLANNING cycle '$plan_display' — stories go to ${PROJECT_ROOT}.craft/cycles/$PLANNING_CYCLE/stories/]"
@@ -69,7 +69,7 @@ if [ -f "${PROJECT_ROOT}.craft/.global-state" ]; then
   elif [ -n "$ACTIVE_CYCLE" ]; then
     cycle_title=""
     if [ -f "${PROJECT_ROOT}.craft/cycles/$ACTIVE_CYCLE/cycle.yaml" ]; then
-      cycle_title=$(read_key "${PROJECT_ROOT}.craft/cycles/$ACTIVE_CYCLE/cycle.yaml" title)
+      cycle_title=$(read_field "${PROJECT_ROOT}.craft/cycles/$ACTIVE_CYCLE/cycle.yaml" title)
     fi
     cycle_display="${cycle_title:-$ACTIVE_CYCLE}"
 
@@ -142,12 +142,7 @@ if [ -n "$CURRENT_WORKFLOW_SESSION" ] && [ -d "$CURRENT_WORKFLOW_SESSION" ]; the
       # terminal); a missing or unusable one counts as not holding the gate.
       wf_sid=""
       if [ ! -t 0 ]; then
-        wf_sid=$(python3 -c 'import json,sys
-try:
-    v = json.load(sys.stdin).get("session_id", "")
-except Exception:
-    v = ""
-sys.stdout.write(v if isinstance(v, str) else "")' 2>/dev/null || true)
+        wf_sid=$(python3 "$SCRIPT_DIR/read-session-id.py" 2>/dev/null || true)
       fi
       wf_hold=$(CLAUDE_CODE_SESSION_ID="$wf_sid" "$SCRIPT_DIR/write-gate.sh" --root "$PROJECT_ROOT" check workflow "$CURRENT_WORKFLOW_SESSION" 2>/dev/null || true)
       wf_writes=""
@@ -169,7 +164,7 @@ fi
 # raw-Read reference files) resolves against a root the reader can see.
 if [ -f "$ORCH_INDEX" ]; then
   echo ""
-  echo "[Craft plugin root: $(cd "$(dirname "$SCRIPT_DIR")/.." && pwd)]"
+  echo "[Craft plugin root: ${SCRIPT_DIR%/hooks/scripts}]"
   cat "$ORCH_INDEX"
 fi
 

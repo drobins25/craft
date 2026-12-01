@@ -49,7 +49,7 @@ annotate_root() {
     return 0
   fi
 
-  dir="$PWD"
+  dir="$(pwd)"
   while [ -n "$dir" ] && [ "$dir" != "/" ]; do
     if [ -d "$dir/.craft/annotations/$name" ]; then
       echo "$dir"

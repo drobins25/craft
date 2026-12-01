@@ -45,7 +45,7 @@ Implement a story that's already been designed. This is pure Implement Phase —
 
 ## Project Root
 
-All `.craft/` paths in this command are relative to `$CRAFT_PROJECT_ROOT` (set at session start). Use `${CRAFT_PROJECT_ROOT:-.}` as prefix when constructing paths. Pass the project root to all subagents.
+All `.craft/` paths in this command are relative to `$CRAFT_PROJECT_ROOT` (set at session start). Use `${CRAFT_PROJECT_ROOT:-.}` as prefix when constructing paths. Give every subagent the project root.
 
 ## Prerequisites & Status Guards
 
@@ -736,7 +736,7 @@ After all chunks:
    Continue to the Claims Audit (Step 5.1b). **Do NOT stop here.**
 
    **If FAILED:**
-   > **FAILED path:** Read `${CLAUDE_PLUGIN_ROOT}/commands/references/validate-fix-loop.md` for the error routing loop. Follow its instructions (pass `MODE: story-final` to re-validation). Fix must succeed before story can complete.
+   > **FAILED path:** Read `${CLAUDE_PLUGIN_ROOT}/commands/references/validate-fix-loop.md` for the error routing loop. Follow its instructions (give re-validation `MODE: story-final`). Fix must succeed before story can complete.
 
    **ALL tests must pass before a story completes. No exceptions.**
 
@@ -950,7 +950,7 @@ After all chunks:
    - **Claim:** check the shared deny-pattern list FIRST - this is a hard stop, not a warning:
      ```bash
      source ${CLAUDE_PLUGIN_ROOT}/hooks/scripts/secret-deny-patterns.sh
-     matches_secret_pattern "[path]" && echo "REFUSED: secret-shaped path"
+     matches_denied_pattern "[path]" && echo "REFUSED: secret-shaped path"
      ```
      If it matches: refuse the claim, tell the user which pattern matched, and leave the entry pending (they can `leave` or `ignore` it instead). If it does not match: `git add -- [path]`, commit it separately with a clear message, and record `claim` in the ledger.
    - **Leave:** record `leave` in the ledger. The file stays untracked and is never asked about again.

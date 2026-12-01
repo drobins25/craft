@@ -1,8 +1,8 @@
 #!/bin/bash
 # test-run-mode-reset.sh - Autonomous mode ends with the run that set it.
 #
-# /craft:story-implement-auto marks RUN_MODE="autonomous" so compaction
-# recovery can resume it. Nothing used to clear it, so every later attended
+# /craft:story-implement-auto marks RUN_MODE="autonomous" so later steps, after
+# compaction included, know the run is unattended. Nothing used to clear it, so every later attended
 # session took the unattended branches. Pins both resets:
 #   - session-start clears a leftover RUN_MODE when no story holds it, and
 #     keeps it while a story is in progress (a live run);

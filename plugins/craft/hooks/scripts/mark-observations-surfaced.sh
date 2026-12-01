@@ -4,7 +4,7 @@
 # Usage: mark-observations-surfaced.sh <sidecar-file> <file:line> [<file:line> ...]
 #
 # Flips `surfaced: false` -> `surfaced: true` on every entry in <sidecar-file> whose
-# `loc` (file:line) matches one of the arguments. Pass a whole cluster's (or the whole
+# `loc` (file:line) matches one of the arguments. Give a whole cluster's (or the whole
 # basket's) locs to flip them in one call.
 #
 # Ordering: the orchestrator runs this LAST, only AFTER the user has acknowledged the

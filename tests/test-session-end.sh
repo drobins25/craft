@@ -151,21 +151,20 @@ assert_eq "A stays denied" "denied" "$(hook_says session-a "$P")"
 rm -rf "$P"
 echo ""
 
-begin_test "post-compact-reinject.sh and export-progress.sh leave every gate file byte-identical"
+begin_test "session-start.sh leaves every gate file byte-identical"
 P=$(create_minimal_craft); P=$(cd "$P" && pwd -P)
 gate_as session-a "$P" open reflect >/dev/null
 gate_as session-b "$P" open docs >/dev/null
 SNAP() { (cd "$P/.craft/.gate" && for f in $(ls -A); do echo "== $f"; cat "$f"; done); }
 BEFORE=$(SNAP)
-(cd "$P" && unset CRAFT_PROJECT_ROOT && bash "$SCRIPTS_DIR/post-compact-reinject.sh" >/dev/null 2>&1) || true
-(cd "$P" && unset CRAFT_PROJECT_ROOT && echo '{"session_id":"session-a"}' | bash "$SCRIPTS_DIR/export-progress.sh" >/dev/null 2>&1) || true
+(cd "$P" && unset CRAFT_PROJECT_ROOT && echo '{"session_id":"session-a"}' | bash "$SCRIPTS_DIR/session-start.sh" >/dev/null 2>&1) || true
 assert_eq "gate folder unchanged" "$BEFORE" "$(SNAP)"
 rm -rf "$P"
 echo ""
 
-begin_test "session-end.sh is executable; hooks.json has 8 events and one SessionEnd entry with timeout 2"
+begin_test "session-end.sh is executable; hooks.json has 7 events and one SessionEnd entry with timeout 2"
 if [ -x "$END" ]; then echo "  PASS: executable"; PASS=$((PASS + 1)); else echo "  FAIL: not executable"; FAIL=$((FAIL + 1)); fi
-assert_eq "8 events" "8" "$(jq '.hooks | length' "$HOOKS_JSON")"
+assert_eq "7 events" "7" "$(jq '.hooks | length' "$HOOKS_JSON")"
 assert_eq "one SessionEnd group" "1" "$(jq '.hooks.SessionEnd | length' "$HOOKS_JSON")"
 assert_eq "one SessionEnd hook" "1" "$(jq '[.hooks.SessionEnd[].hooks[]] | length' "$HOOKS_JSON")"
 assert_eq "it runs session-end.sh with timeout 2" "1" \

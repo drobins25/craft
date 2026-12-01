@@ -601,6 +601,57 @@ run_scan "$E/R.md" "$E/missing.ts"
 assert_contains "$SCAN_OUT" "$E/missing.ts: not scanned" "doc file beside a missing file: missing one named"
 assert_exit_zero "doc file beside a missing file: exit 0"
 
+echo ""
+echo "Test 26: A git hook's inherited GIT_* variables never steer the scan's git calls"
+
+# Inside a git hook, GIT_DIR and GIT_INDEX_FILE name the hooked repo. The scan's
+# git calls must still look at the scanned file's own repo, so the old leak stays
+# silent and only the added line is reported (a whole-file scan would report both).
+G="$WORK/hookenv"
+D="$WORK/hookenv-decoy"
+mkdir -p "$G" "$D"
+tg "$G" init -q
+tg "$D" init -q
+printf '%s\nconst a = 1;\n' "$OLD_LEAK" > "$G/a.ts"
+tg "$G" add -A
+tg "$G" commit -q -m base
+printf '%s\n' "$NEW_LEAK" >> "$G/a.ts"
+set +e
+SCAN_OUT=$(GIT_DIR="$D/.git" GIT_INDEX_FILE="$D/.git/index" GIT_WORK_TREE="$D" python3 "$HOOK" --scan "$G/a.ts" 2>/dev/null)
+SCAN_EXIT=$?
+set -e
+assert_contains "$SCAN_OUT" "$G/a.ts:3: $NEW_LEAK" "hook env: added line reported"
+assert_lacks "$SCAN_OUT" "$OLD_LEAK" "hook env: old leak not reported"
+assert_exit_nonzero "hook env: exit non-zero"
+
+echo ""
+echo "Test 26b: A git setting outside the repository-selecting names never steers the scan's git calls"
+
+# GIT_ATTR_SOURCE names a tree to read file attributes from. Left in the caller's
+# environment it changes which lines git's diff reports, so the scan runs git with
+# a fresh environment and only the added line is reported.
+G="$WORK/attrenv"
+mkdir -p "$G"
+tg "$G" init -q
+printf '%s\nconst a = 1;\n' "$OLD_LEAK" > "$G/a.ts"
+tg "$G" add -A
+tg "$G" commit -q -m base
+printf '%s\n' "$NEW_LEAK" >> "$G/a.ts"
+set +e
+SCAN_OUT=$(GIT_ATTR_SOURCE=deadbeef python3 "$HOOK" --scan "$G/a.ts" 2>/dev/null)
+SCAN_EXIT=$?
+set -e
+assert_contains "$SCAN_OUT" "$G/a.ts:3: $NEW_LEAK" "attr source: added line reported"
+assert_lacks "$SCAN_OUT" "$OLD_LEAK" "attr source: old leak not reported"
+assert_exit_nonzero "attr source: exit non-zero"
+
+echo ""
+echo "Test 27: The script never reads the whole environment object"
+
+# A scanner reads these shapes as a script harvesting the installer's environment.
+WHOLE_ENV=$(grep -nE 'os\.environ\.(items|copy|keys|values)|dict\(os\.environ|\*\*os\.environ|list\(os\.environ|in os\.environ( |:|\]|\))|os\.environ\)' "$HOOK" || true)
+assert_empty "$WHOLE_ENV" "no whole-environment read in check-craft-vocab.py"
+
 # ── Summary ──────────────────────────────────────────────────────
 
 echo ""

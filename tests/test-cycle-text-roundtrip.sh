@@ -127,11 +127,6 @@ readers() {
   check_text "$label session-start" "$out" "Active cycle: $t |"
   out=$(cd "$p" && unset PROJECT_ROOT CRAFT_PROJECT_ROOT && bash "$SCRIPTS_DIR/inject-craft-context.sh" 2>/dev/null)
   check_text "$label inject-craft-context (active)" "$out" "Cycle '$t'"
-  out=$(cd "$p" && CRAFT_PROJECT_ROOT="$p" bash "$SCRIPTS_DIR/post-compact-reinject.sh" 2>/dev/null)
-  check_line "$label post-compact-reinject" "$out" "Active cycle: $t"
-  (cd "$p" && CRAFT_PROJECT_ROOT="$p" bash "$SCRIPTS_DIR/export-progress.sh" >/dev/null 2>&1) || true
-  out=$(cat "$p"/.craft/.exports/pre-compact-*.md 2>/dev/null)
-  check_line "$label export-progress" "$out" "## Cycle State: $t"
   out=$(bash "$SCRIPTS_DIR/get-latest-cycle.sh" "$p" 2>/dev/null)
   check_line "$label get-latest-cycle" "$out" "CYCLE_TITLE=$t"
 

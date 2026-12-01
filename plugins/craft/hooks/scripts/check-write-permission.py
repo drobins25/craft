@@ -6,7 +6,7 @@ PreToolUse hook — allows writes if:
   2. File is outside the project workspace
   3. dev_mode: true in .craft/settings.yaml
   4. The writing session holds a gate file, .craft/.gate/<session_id>
-     (a workflow session's writes pass here too, on the gate of the session
+     (a workflow session's writes clear here too, on the gate of the session
      running it; an active session.md alone allows nothing)
 
 Otherwise blocks with guidance to use craft workflow.
@@ -31,8 +31,8 @@ def parse_state_file(path):
             if not line or line.startswith("#"):
                 continue
             if "=" in line:
-                key, _, value = line.partition("=")
-                data[key.strip()] = value.strip().strip('"')
+                name, _, value = line.partition("=")
+                data[name.strip()] = value.strip().strip('"')
     return data
 
 
@@ -274,8 +274,8 @@ def main():
         file_path.endswith("/.craft/design/tokens.yaml")
         or file_path == ".craft/design/tokens.yaml"
     ):
-        resolved_tokens = file_path if file_path.startswith("/") else os.path.join(cwd, file_path)
-        if os.path.isfile(resolved_tokens):
+        resolved_design_file = file_path if file_path.startswith("/") else os.path.join(cwd, file_path)
+        if os.path.isfile(resolved_design_file):
             result = {
                 "hookSpecificOutput": {
                     "hookEventName": "PreToolUse",

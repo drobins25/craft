@@ -79,7 +79,7 @@ cat > "$WORK_DIR/body.txt"
 DATE=$(date +%Y-%m-%d)
 CAPTURED_AT=$(date -u +%Y-%m-%dT%H:%M:%SZ)
 
-# Validate and assemble in one pass; nothing touches the project until it
+# Validate and assemble in one sweep; nothing touches the project until it
 # succeeds. The symptom line comes back through a file.
 python3 - "$WORK_DIR/body.txt" "$WORK_DIR/record.md" "$WORK_DIR/symptom.txt" \
   "$DATE" "$CAPTURED_AT" "$FOUND_DURING" "$REQUIREMENT" "$LAYER" \
@@ -159,9 +159,9 @@ def one_line(text):
     return re.sub(r'\s+', ' ', text).strip()
 
 
-def field(key, value):
+def field(name, value):
     value = one_line(value)
-    return key + ':' + (' ' + value if value else '')
+    return name + ':' + (' ' + value if value else '')
 
 
 def add_log(text, entry):
@@ -269,6 +269,6 @@ fi
 
 # Refresh the dashboard graph data. Silenced so callers still read this
 # script's own final line; guarded so a missing wrapper never fails a flow.
-bash "$SCRIPT_DIR/../../scripts/dashboard/dashboard-run.sh" --root "$ROOT" >/dev/null 2>&1 || true
+bash "${SCRIPT_DIR%/hooks/scripts}/scripts/dashboard/dashboard-run.sh" --root "$ROOT" >/dev/null 2>&1 || true
 
 echo "$TARGET_FILE"

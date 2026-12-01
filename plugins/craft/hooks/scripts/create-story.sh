@@ -6,8 +6,9 @@ set -e
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
-PLUGIN_ROOT="${CLAUDE_PLUGIN_ROOT:-$(dirname $(dirname $(dirname "$0")))}"
-TEMPLATES_DIR="$PLUGIN_ROOT/templates"
+# Templates sit in the plugin's templates folder, named from this script's own
+# folder (hooks/scripts), because the Bash tool does not export the plugin root variable.
+TEMPLATES_DIR="${SCRIPT_DIR%/hooks/scripts}/templates"
 
 # Resolve project root (CRAFT_PROJECT_ROOT set by session-start, or find-workshop.sh fallback)
 if [ -n "$CRAFT_PROJECT_ROOT" ]; then
@@ -90,6 +91,6 @@ fi
 
 # Refresh the dashboard graph data. Silenced so callers still read this
 # script's own final line; guarded so a missing wrapper never fails a flow.
-bash "$SCRIPT_DIR/../../scripts/dashboard/dashboard-run.sh" --root "$ROOT" >/dev/null 2>&1 || true
+bash "${SCRIPT_DIR%/hooks/scripts}/scripts/dashboard/dashboard-run.sh" --root "$ROOT" >/dev/null 2>&1 || true
 
 echo "$story_file"
