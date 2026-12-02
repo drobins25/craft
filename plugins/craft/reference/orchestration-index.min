@@ -26,7 +26,7 @@ Per chunk 1..N:
 3.INVOKE chunk-validator via Task (haiku)
 4.PASSED:complete-chunk.sh→next chunk | FAILED:Read commands/references/validate-fix-loop.md→fix(Skill)→re-validate
 5.Loop to 1
-After all: chunk-validator final→claims-audit→self-critique→complete-story.sh
+After all: chunk-validator final→claims-audit→complete-story.sh
 =CHAINS
 story-implement→[checkpoint→implementer(Task)→chunk-validator(haiku)→pass:complete-chunk.sh→fail:Read commands/references/validate-fix-loop.md→fix(Skill)→re-validate]×N→chunk-validator final→claims-audit→complete-story.sh
 test-fix→triage→HAND BACK TO story-implement

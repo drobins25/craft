@@ -146,17 +146,17 @@ Per-chunk mode (final chunk):
 Story-final mode:
 - Clean up any OLD breadcrumb: `rm -f "${CRAFT_PROJECT_ROOT:-.}/.craft/.continuation"`
 - Emit validation event (Phase 5)
-- **Write a NEW continuation breadcrumb** for the Step 5 completion flow. This is the most critical breadcrumb in the chain - without it, the orchestrator stops after story-final passes and never runs self-critique or complete-story.sh:
+- **Write a NEW continuation breadcrumb** for the finish. This is the most critical breadcrumb in the chain - without it, the orchestrator stops after story-final passes and never runs the claims audit or complete-story.sh:
 ```bash
 cat > "${CRAFT_PROJECT_ROOT:-.}/.craft/.continuation" << CRUMB
-ACTION: Story-final PASSED. Continue Step 5 of craft-story-implement: Self-Critique, Usage Summary, Learnings, Spark Verification, then run complete-story.sh. DO NOT STOP until complete-story.sh has run.
+ACTION: Story-final PASSED. Continue the finish of craft-story-implement: Pitch check, claims audit, commit manifest, then run complete-story.sh. DO NOT STOP until complete-story.sh has run.
 SKILL: craft:craft-story-implement
-ARGS: STORY_FINAL_PASSED — Continue Step 5 completion flow. Run self-critique, usage summary, learnings check, spark verification, then complete-story.sh.
+ARGS: STORY_FINAL_PASSED - continue the finish. Pitch check, claims audit, commit manifest, then complete-story.sh.
 WRITTEN_BY: validate-chunk (story-final)
 TIMESTAMP: $(date -u +%Y-%m-%dT%H:%M:%S)
 CRUMB
 ```
-- Output validation summary, then immediately proceed to Step 5 in the orchestrator flow
+- Output validation summary, then immediately continue the finish in the orchestrator flow
 
 ### If FAILED — Validate-Fix-Revalidate Loop
 
@@ -342,9 +342,9 @@ Output a structured summary, then **immediately execute the next action.** You A
 ```
 
 **NEXT ACTION by scenario:**
-- **Per-chunk PASSED (not final):** Continue Step 4 loop - checkpoint, implementer for chunk [N+1], validate-chunk
-- **Per-chunk PASSED (final chunk):** Proceed to Step 5: Story Completion - invoke story-final validation
-- **Story-final PASSED:** Continue Step 5 - Self-Critique, Usage Summary, complete-story.sh
+- **Per-chunk PASSED (not final):** Continue the chunk loop - checkpoint, implementer for chunk [N+1], validate-chunk
+- **Per-chunk PASSED (final chunk):** Proceed to the finish - invoke story-final validation
+- **Story-final PASSED:** Continue the finish - Pitch check, claims audit, commit manifest, complete-story.sh
 - **FAILED:** Invoke [test-fix|refine-chunk], then re-validate this chunk
 - **Escalation (REFINE_COUNT >= 4):** No NEXT ACTION - stop, salvage, offer rollback
 

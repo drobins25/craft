@@ -203,8 +203,8 @@ describe('checkout flow', () => {
 Read `.craft/project.md` and extract the `package_manager` field from the frontmatter.
 Use that value for all package manager commands (e.g., `pnpm test`, `pnpm install`).
 
-The orchestrator (`craft-story-implement`) always writes `package_manager` to `project.md`
-before invoking you. Do NOT run bash to detect it — just read the file.
+If the field is not there, use what the lockfile shows (pnpm-lock.yaml, yarn.lock, bun.lockb,
+package-lock.json, in that order), and npm when there is none.
 
 ## Your Process
 

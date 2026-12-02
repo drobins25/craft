@@ -1,6 +1,6 @@
 # Validate-Fix Loop
 
-You are in story-implement Step 4. The chunk-validator agent returned **FAILED**. Follow this loop to fix and re-validate.
+You are in story-implement, at a chunk's verdict (Each chunk, step 5) or the story-final verdict (Finish, step 1). The chunk-validator agent returned **FAILED**. Follow this loop to fix and re-validate.
 
 ## Initialize
 
@@ -28,7 +28,7 @@ Parse the `**Type:**` field from each error in the `**Errors:**` section of the 
 
 ## Step 2: Invoke Fix Skill
 
-**Before invoking ANY fix skill**, run "Hold This Session's Gate" from `craft:story-implement`'s Resume Support with `[STORY_FILE]`, so the fix never writes into a blocked gate. Then write a continuation breadcrumb so the stop hook catches premature stops:
+**Before invoking ANY fix skill**, run "Hold This Session's Gate" from `craft:story-implement` with `[STORY_FILE]`, so the fix never writes into a blocked gate. Then write a continuation breadcrumb so the stop hook catches premature stops:
 
 ```bash
 cat > "${CRAFT_PROJECT_ROOT:-.}/.craft/.continuation" << CRUMB
@@ -107,7 +107,7 @@ Task tool:
 ```
 
 Parse the output:
-- **If PASSED or PARTIAL (non-final):** Clean up breadcrumb and chunk state: `rm -f "${CRAFT_PROJECT_ROOT:-.}/.craft/.continuation" "${CRAFT_PROJECT_ROOT:-.}/.craft/.chunk-state"`. Exit this loop. Return to the inline PASSED/PARTIAL handling in Step 4.
+- **If PASSED or PARTIAL (non-final):** Clean up breadcrumb and chunk state: `rm -f "${CRAFT_PROJECT_ROOT:-.}/.craft/.continuation" "${CRAFT_PROJECT_ROOT:-.}/.craft/.chunk-state"`. Exit this loop. Return to story-implement's PASSED or PARTIAL handling where you left it (Each chunk, step 5; in story-final mode, Finish, step 2).
 - **If FAILED:** Check escalation (Step 4 below), then loop back to Step 1.
 
 ## Step 4: Escalation Check
@@ -119,7 +119,7 @@ Before each new fix attempt, check REFINE_COUNT:
 
 **Before any rollback, salvage partial work:**
 
-Use **Read** on the checkpoint file from Step 4 item 1 -> parse `git_ref:` -> `CHECKPOINT_REF`
+Use **Read** on the chunk's checkpoint file (`.craft/checkpoints/<story name>-chunk-<N>.yaml`, written by `create-checkpoint.sh`) -> parse `git_ref:` -> `CHECKPOINT_REF`
 
 ```bash
 SALVAGE_PATH=$(${CLAUDE_PLUGIN_ROOT}/hooks/scripts/salvage-partial-work.sh \
@@ -173,4 +173,4 @@ REFINE_COUNT: [final count]
 [If REFINE_COUNT >= 2: "Warning: Flagged for mandatory learnings capture"]
 ```
 
-Then return to the inline flow in story-implement Step 4.
+Then return to story-implement where you left it.

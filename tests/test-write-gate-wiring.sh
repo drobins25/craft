@@ -87,20 +87,25 @@ echo ""
 
 begin_test "continuing a story holds this session's gate first"
 IMPL="$REPO/commands/craft-story-implement.md"
-has_text "Resume Support has the Hold This Session's Gate subsection" "$IMPL" "### Hold This Session's Gate"
+has_text "the command has the Hold This Session's Gate subsection" "$IMPL" "### Hold This Session's Gate"
 HOLD_LINE=$(grep -nF "### Hold This Session's Gate" "$IMPL" | head -1 | cut -d: -f1)
-RESUME_LINE=$(grep -nF '## Resume Support' "$IMPL" | head -1 | cut -d: -f1)
-PROGRESS_LINE=$(grep -nF '### Show Progress' "$IMPL" | head -1 | cut -d: -f1)
-if [ -n "$HOLD_LINE" ] && [ "$HOLD_LINE" -gt "$RESUME_LINE" ] && [ "$HOLD_LINE" -lt "$PROGRESS_LINE" ]; then echo "  PASS: the subsection is the first in Resume Support"; PASS=$((PASS + 1)); else echo "  FAIL: the subsection is not first in Resume Support"; FAIL=$((FAIL + 1)); fi
+RESUME_LINE=$(grep -nF '**Resume** an active story' "$IMPL" | head -1 | cut -d: -f1)
+RESUME_HOLD=$(grep -nF "a. Run Hold This Session's Gate (below) before anything else" "$IMPL" | head -1 | cut -d: -f1)
+if [ -n "$RESUME_LINE" ] && [ -n "$RESUME_HOLD" ] && [ -n "$HOLD_LINE" ] && [ "$RESUME_HOLD" -eq $((RESUME_LINE + 1)) ] && [ "$HOLD_LINE" -gt "$RESUME_HOLD" ]; then echo "  PASS: Resume runs Hold This Session's Gate as its first step"; PASS=$((PASS + 1)); else echo "  FAIL: Resume does not run Hold This Session's Gate first"; FAIL=$((FAIL + 1)); fi
 CLAIM_LINE=$(grep -nF 'write-gate.sh claim story' "$IMPL" | head -1 | cut -d: -f1)
 OPEN_LINE=$(grep -nF 'write-gate.sh open story' "$IMPL" | head -1 | cut -d: -f1)
-if [ -n "$CLAIM_LINE" ] && [ "$CLAIM_LINE" -lt "$PROGRESS_LINE" ]; then echo "  PASS: claim story sits above Show Progress"; PASS=$((PASS + 1)); else echo "  FAIL: claim story not above Show Progress"; FAIL=$((FAIL + 1)); fi
-if [ -n "$OPEN_LINE" ] && [ "$OPEN_LINE" -lt "$PROGRESS_LINE" ]; then echo "  PASS: open story sits above Show Progress"; PASS=$((PASS + 1)); else echo "  FAIL: open story not above Show Progress"; FAIL=$((FAIL + 1)); fi
+FIRST_IMPLEMENTER=$(grep -nF 'subagent_type: "craft:implementer"' "$IMPL" | head -1 | cut -d: -f1)
+CHECKPOINT_CALLS=$(grep -cF 'create-checkpoint.sh' "$IMPL" || true)
+CHECKPOINT_CLAIMS=$(grep -F 'create-checkpoint.sh' "$IMPL" | grep -cF '&& ${CLAUDE_PLUGIN_ROOT}/hooks/scripts/write-gate.sh claim story' || true)
+if [ "$CHECKPOINT_CALLS" -ge 1 ] && [ "$CHECKPOINT_CALLS" = "$CHECKPOINT_CLAIMS" ] && [ -n "$CLAIM_LINE" ] && [ -n "$FIRST_IMPLEMENTER" ] && [ "$CLAIM_LINE" -lt "$FIRST_IMPLEMENTER" ]; then echo "  PASS: claim story is in the same Bash call as every checkpoint, above the first implementer launch"; PASS=$((PASS + 1)); else echo "  FAIL: claim story is not in every checkpoint call above the first implementer launch ($CHECKPOINT_CLAIMS of $CHECKPOINT_CALLS)"; FAIL=$((FAIL + 1)); fi
+HOLD_END=$(awk -v s="$HOLD_LINE" 'NR > s && /^#/ {print NR; exit}' "$IMPL")
+if [ -n "$OPEN_LINE" ] && [ -n "$HOLD_LINE" ] && [ -n "$HOLD_END" ] && [ "$OPEN_LINE" -gt "$HOLD_LINE" ] && [ "$OPEN_LINE" -lt "$HOLD_END" ]; then echo "  PASS: open story sits inside Hold This Session's Gate"; PASS=$((PASS + 1)); else echo "  FAIL: open story not inside Hold This Session's Gate"; FAIL=$((FAIL + 1)); fi
 has_text "the takeover question is worded as ruled" "$IMPL" "Another session's gate names [story]. It may be building now. Take it over, or stop?"
-STEP4_HOLD=$(grep -nF "run \"Hold This Session's Gate\"" "$IMPL" | head -1 | cut -d: -f1)
-STEP4_LINE=$(grep -nF '### Step 4: Implementation Loop' "$IMPL" | head -1 | cut -d: -f1)
-IMPLEMENTER_TASK=$(grep -nF 'subagent_type: "craft:implementer"' "$IMPL" | cut -d: -f1 | awk -v s="$STEP4_LINE" '$1 > s {print; exit}')
-if [ -n "$STEP4_HOLD" ] && [ -n "$IMPLEMENTER_TASK" ] && [ "$STEP4_HOLD" -lt "$IMPLEMENTER_TASK" ] && [ "$STEP4_HOLD" -gt "$STEP4_LINE" ]; then echo "  PASS: Step 4 holds the gate before the implementer Task call"; PASS=$((PASS + 1)); else echo "  FAIL: Step 4 does not hold the gate before the implementer Task call"; FAIL=$((FAIL + 1)); fi
+EACH_LINE=$(grep -n '^## Each chunk' "$IMPL" | head -1 | cut -d: -f1)
+GATE_READ=$(grep -nF "read its line as Hold This Session's Gate says before launching anything" "$IMPL" | head -1 | cut -d: -f1)
+LAUNCH_AFTER=$(grep -nF "**Launch the implementer** in the message after the gate's line is read" "$IMPL" | head -1 | cut -d: -f1)
+IMPLEMENTER_TASK=$(grep -nF 'subagent_type: "craft:implementer"' "$IMPL" | cut -d: -f1 | awk -v s="$EACH_LINE" '$1 > s {print; exit}')
+if [ -n "$EACH_LINE" ] && [ -n "$CLAIM_LINE" ] && [ -n "$GATE_READ" ] && [ -n "$LAUNCH_AFTER" ] && [ -n "$IMPLEMENTER_TASK" ] && [ "$EACH_LINE" -lt "$CLAIM_LINE" ] && [ "$CLAIM_LINE" -lt "$GATE_READ" ] && [ "$GATE_READ" -lt "$LAUNCH_AFTER" ] && [ "$LAUNCH_AFTER" -lt "$IMPLEMENTER_TASK" ]; then echo "  PASS: Each chunk holds the gate and reads its line before the implementer Task call"; PASS=$((PASS + 1)); else echo "  FAIL: Each chunk does not hold the gate before the implementer Task call"; FAIL=$((FAIL + 1)); fi
 FIXLOOP="$REPO/commands/references/validate-fix-loop.md"
 HOLD_FIX=$(grep -nF "Hold This Session's Gate" "$FIXLOOP" | head -1 | cut -d: -f1)
 FIX_BREADCRUMB=$(grep -nF 'Before invoking ANY fix skill' "$FIXLOOP" | head -1 | cut -d: -f1)

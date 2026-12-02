@@ -6,7 +6,7 @@ This beat keeps quality gates honest as the project's stack evolves: when the va
 
 ## Guards (check in this order — most runs exit at step 1 or 2)
 
-1. **PASSED reports only.** The validation status is PASSED (or PARTIAL promoted to continue on a non-final chunk). On FAILED, skip this file entirely — never stack an offer on a failure.
+1. **PASSED reports only.** The validation status is PASSED (or a PARTIAL that story-implement lets pass). On FAILED, skip this file entirely — never stack an offer on a failure.
 2. **Steady state exits silently.** From the parsed report, collect:
    - the `Gates` row value
    - any Warnings with Type `rot-warning`

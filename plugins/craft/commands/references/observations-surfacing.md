@@ -6,7 +6,7 @@ This is a Read-inline reference, NOT a skill - invoking it via the Skill tool wo
 
 ## Preconditions
 
-- **Attended session only.** When `RUN_MODE=autonomous`, this routine does NOT run at all - observations are left in their sidecars (`surfaced: false`) and accumulate until a human steps in. The caller (`craft-story-implement.md` Step 5.9a) gates this behind a `RUN_MODE != autonomous` check. Never surface, route, or create a todo unattended.
+- **Attended session only.** When `RUN_MODE=autonomous`, this routine does NOT run at all - observations are left in their sidecars (`surfaced: false`) and accumulate until a human steps in. The caller (`craft-story-implement.md`, "When the chain ends") gates this behind a `RUN_MODE != autonomous` check. Never surface, route, or create a todo unattended.
 - Set `CYCLE_DIR` to the active cycle dir: `${CRAFT_PROJECT_ROOT:-.}/.craft/cycles/$ACTIVE_CYCLE`.
 
 ## Step 1 - Compute the count (digest header)

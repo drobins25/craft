@@ -25,7 +25,7 @@ These templates show the output format from the validate-chunk skill when it wra
 | Tests + Coverage | SKIP |
 | Design Tokens | SKIP |
 
->>> NEXT ACTION: NOW continue with Step 4 implementation loop in craft-story-implement. Invoke checkpoint, then implementer agent for chunk 3/4, then validate-chunk. IMMEDIATELY EXECUTE THIS — DO NOT STOP.
+>>> NEXT ACTION: NOW continue with the chunk loop in craft-story-implement. Invoke checkpoint, then implementer agent for chunk 3/4, then validate-chunk. IMMEDIATELY EXECUTE THIS — DO NOT STOP.
 ```
 
 ---
@@ -48,7 +48,7 @@ Warnings (non-blocking, enforced on final chunk):
 - **Check:** No Any Types | **Type:** any-type-warning | **File:** src/api/routes.ts | **Line:** 8 | **Message:** any type found: handler(req: any)
 - **Check:** Design Tokens | **Type:** token-warning | **File:** src/components/Card.tsx | **Line:** 5 | **Message:** Hex color values found — consider using design tokens
 
->>> NEXT ACTION: NOW continue with Step 4 implementation loop in craft-story-implement. Invoke checkpoint, then implementer agent for chunk 3/4, then validate-chunk. IMMEDIATELY EXECUTE THIS — DO NOT STOP.
+>>> NEXT ACTION: NOW continue with the chunk loop in craft-story-implement. Invoke checkpoint, then implementer agent for chunk 3/4, then validate-chunk. IMMEDIATELY EXECUTE THIS — DO NOT STOP.
 ```
 
 ---
@@ -66,7 +66,7 @@ Warnings (non-blocking, enforced on final chunk):
 | Tests + Coverage | SKIP |
 | Design Tokens | PASS |
 
->>> NEXT ACTION: All chunks validated. NOW proceed to Step 5: Story Completion in craft-story-implement. Invoke story-final validation. IMMEDIATELY EXECUTE THIS — DO NOT STOP.
+>>> NEXT ACTION: All chunks validated. NOW proceed to the finish in craft-story-implement. Invoke story-final validation. IMMEDIATELY EXECUTE THIS — DO NOT STOP.
 ```
 
 ---
@@ -84,7 +84,7 @@ Warnings (non-blocking, enforced on final chunk):
 | Tests + Coverage | PASS |
 | Design Tokens | SKIP |
 
->>> NEXT ACTION: Story-final validation complete. NOW continue Step 5 in craft-story-implement: Self-Critique, then Usage Summary, then complete-story.sh. IMMEDIATELY EXECUTE THIS — DO NOT STOP.
+>>> NEXT ACTION: Story-final validation complete. NOW continue the finish in craft-story-implement: Pitch check, claims audit, commit manifest, then complete-story.sh. IMMEDIATELY EXECUTE THIS — DO NOT STOP.
 ```
 
 ---

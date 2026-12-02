@@ -71,22 +71,23 @@ assert_literal "story-start no-tools line, recorded stage" "$REFRESH" \
 assert_literal "story-start no-tools line, no stage" "$REFRESH" \
   "I can't re-read <KEY> from here, and no Go is on record for it, so craft works as usual."
 assert_literal "say printed only on a change" "$REFRESH" 'Print record-go'"'"'s `say` only on `changed=yes`'
-assert_literal "stage check runs as written" "$REFRESH" "Stage check runs as written"
+assert_literal "stage check runs as written" "$REFRESH" "Story-implement's \"The cycle's stage\" step runs as written and decides."
 assert_literal "record-go call" "$REFRESH" 'python3 "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/record-go.py"'
 assert_literal "snapshot-delta call" "$REFRESH" 'python3 "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/snapshot-delta.py"'
 assert_literal "go-run stage ceiling for a Go run" "$REFRESH" '## At the stage ceiling'
 echo ""
 
-begin_test "re-check sits between Cycle check and Stage check"
-CYC_LN=$(grep -n '^\*\*Cycle check:\*\*' "$IMPL" | head -1 | cut -d: -f1)
-GO_LN=$(grep -n '^\*\*Go re-check:\*\*' "$IMPL" | head -1 | cut -d: -f1)
-STG_LN=$(grep -n '^\*\*Stage check:\*\*' "$IMPL" | head -1 | cut -d: -f1)
-if [ -n "$CYC_LN" ] && [ -n "$GO_LN" ] && [ -n "$STG_LN" ] && [ "$CYC_LN" -lt "$GO_LN" ] && [ "$GO_LN" -lt "$STG_LN" ]; then
-  echo "  PASS: cycle ($CYC_LN) < re-check ($GO_LN) < stage ($STG_LN)"; PASS=$((PASS + 1))
+begin_test "re-check runs in the stage step before its verdict, and the cycle switch comes after"
+GO_LN=$(grep -n "^[0-9][0-9]*\. \*\*The cycle's stage\.\*\*" "$IMPL" | head -1 | cut -d: -f1)
+STA_LN=$(grep -n "^[0-9][0-9]*\. \*\*The story's status\*\*" "$IMPL" | head -1 | cut -d: -f1)
+SW_LN=$(grep -n '^\*\*The cycle switch\.\*\*' "$IMPL" | head -1 | cut -d: -f1)
+BLOCK=$([ -n "$GO_LN" ] && [ -n "$STA_LN" ] && sed -n "${GO_LN},$((STA_LN - 1))p" "$IMPL" || true)
+RECHECK_THEN_VERDICT='run its `## At story start`, then run the script once more; only that second output counts. On `implement=no`'
+if [ -n "$GO_LN" ] && [ -n "$SW_LN" ] && [ "$GO_LN" -lt "$SW_LN" ] && grep -qF -- "$RECHECK_THEN_VERDICT" <<< "$BLOCK"; then
+  echo "  PASS: re-check before the stage verdict in step ($GO_LN), cycle switch after ($SW_LN)"; PASS=$((PASS + 1))
 else
-  echo "  FAIL: order cycle='$CYC_LN' re-check='$GO_LN' stage='$STG_LN'"; FAIL=$((FAIL + 1))
+  echo "  FAIL: order re-check='$GO_LN' cycle switch='$SW_LN', or the re-check does not precede the verdict"; FAIL=$((FAIL + 1))
 fi
-BLOCK=$([ -n "$GO_LN" ] && [ -n "$STG_LN" ] && sed -n "${GO_LN},$((STG_LN - 1))p" "$IMPL" || true)
 assert_contains_literal "reads At story start" '`## At story start`' "$BLOCK"
 assert_contains_literal "asks cycle-stage for source_issue" 'hooks/scripts/cycle-stage.sh' "$BLOCK"
 assert_contains_literal "keyed on source_issue" 'source_issue=' "$BLOCK"
