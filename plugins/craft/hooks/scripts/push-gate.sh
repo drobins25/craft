@@ -66,7 +66,7 @@ UNTRIAGED="$(ledger_list_untriaged "$ROOT" 2>/dev/null || true)"
 if [ -n "$UNTRIAGED" ]; then
   deny "Push blocked - untriaged leftover files in the triage ledger:
 $UNTRIAGED
-Run the leftover triage (one AskUserQuestion per file: ignore / claim / leave - see story-implement sub-step 8b), then retry the push."
+For each file, ask the user one AskUserQuestion (Ignore / Claim / Leave), do what the answer says, then record it with \`bash \"$SCRIPT_DIR/triage-ledger.sh\" append \"<path exactly as listed above>\" <ignore|claim|leave> push-gate \"$ROOT\"\`. Ignore: \`printf '# craft: ignored\n%s\n' \"<path>\" >> \"$ROOT/.gitignore\"\`. Claim: when \`bash -c 'source \"$SCRIPT_DIR/secret-deny-patterns.sh\" && matches_denied_pattern \"\$1\" && echo REFUSED' _ \"<path>\"\` prints REFUSED the path is secret-shaped, so refuse the claim and offer Ignore or Leave instead; otherwise \`git -C \"$ROOT\" add -- \"<path>\"\` and commit that file on its own. Leave: keep it untracked. Then retry the push in a separate command."
 fi
 
 # --- Check 2: secret-shaped paths in the outgoing range ---
