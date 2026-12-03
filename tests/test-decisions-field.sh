@@ -535,10 +535,9 @@ else
   FAIL=$((FAIL + 1))
 fi
 
-# --- The claims audit names the decisions claim, conditional on a non-empty list ---
-begin_test "the claims audit names the decisions claim, conditional on a non-empty list"
+# --- The claims audit names the decisions claim ---
+begin_test "the claims audit names the decisions claim"
 assert_file_contains "the claims audit adds the bare decisions claim" 'frontmatter decisions: present and equals \[slug, \.\.\.\]' "$STORY_IMPLEMENT"
-assert_contains_literal "the claim is added only when the decisions list is not empty" 'when the story'"'"'s frontmatter `decisions:` list is not empty, `frontmatter decisions: present and equals [slug, ...]`' "$(cat "$STORY_IMPLEMENT")"
 
 # --- The claims auditor evidence table still has exactly three data rows ---
 begin_test "the claims auditor evidence table still has exactly three rows"

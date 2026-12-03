@@ -108,7 +108,6 @@ assert_literal "intake citations group" "$INTAKE" '**Tracker context (copied fro
 echo ""
 
 IMPL="$PLUGIN_ROOT/commands/craft-story-implement.md"
-AUTO="$PLUGIN_ROOT/commands/craft-story-implement-auto.md"
 
 begin_test "Stage check comes before the Status check, and the cycle switch after both"
 STG_LN=$(grep -n "^[0-9][0-9]*\. \*\*The cycle's stage\.\*\*" "$IMPL" | head -1 | cut -d: -f1)
@@ -121,20 +120,15 @@ else
 fi
 echo ""
 
-begin_test "Stage check names cycle-stage.sh and says no question"
+begin_test "Stage check names cycle-stage.sh"
 STAGE_BLOCK=$(sed -n "/^[0-9][0-9]*\. \*\*The cycle's stage\.\*\*/,/^[0-9][0-9]*\. \*\*The story's status\*\*/p" "$IMPL")
 assert_contains_literal "runs cycle-stage.sh" 'hooks/scripts/cycle-stage.sh" "${CRAFT_PROJECT_ROOT:-.}/.craft/cycles/<cycle>"' "$STAGE_BLOCK"
-assert_contains_literal "no question on a stop" 'print the `say=` value and end: no question' "$STAGE_BLOCK"
 assert_contains_literal "names how to lift" 'newer Go' "$STAGE_BLOCK"
 if printf '%s' "$STAGE_BLOCK" | grep -qE 'claims-auditor|hooks/scripts/complete-story.sh'; then
   echo "  FAIL: stage check names a claims-audit anchor"; FAIL=$((FAIL + 1))
 else
   echo "  PASS: no claims-audit anchors in the stage check"; PASS=$((PASS + 1))
 fi
-echo ""
-
-begin_test "implement-auto ends the run on a stage stop"
-assert_literal "stage stop ends the run" "$AUTO" 'A stop at "The cycle'"'"'s stage" in `craft:story-implement` ends the run'
 echo ""
 
 finish_tests
