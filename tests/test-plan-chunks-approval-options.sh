@@ -95,4 +95,15 @@ assert_contains_literal "implement prompt" 'question: "Ready to implement this s
 assert_contains_literal "story pick prompt" 'question: "Which story do you want to start?"' "$STEP4_BLOCK"
 assert_contains_literal "hand-off skill" 'skill: "craft:craft-story-implement"' "$STEP4_BLOCK"
 
+begin_test "story-implement takes a chosen story as given and starts it with no question"
+STORY_IMPLEMENT="$PLUGIN_ROOT/commands/craft-story-implement.md"
+SI_WHICH_BLOCK="$(sed -n '/^[0-9][0-9]*\. \*\*Which story\.\*\*/,/^[0-9][0-9]*\. \*\*A backlog story\*\*/p' "$STORY_IMPLEMENT")"
+SI_GIVEN_LINE="$(grep -F 'is taken as given' <<< "$SI_WHICH_BLOCK" || true)"
+SI_START_BLOCK="$(sed -n '/^\*\*Start\*\* a ready story/,/^\*\*Resume\*\* an active story/p' "$STORY_IMPLEMENT")"
+assert_contains_literal "card counts as chosen" 'picked on the /craft card' "$SI_GIVEN_LINE"
+assert_contains_literal "plan-chunks and cycle-start count as chosen" 'handed over by plan-chunks, cycle-start or story-continue' "$SI_GIVEN_LINE"
+assert_contains_literal "args count as chosen" 'named in the arguments' "$SI_GIVEN_LINE"
+assert_contains_literal "review becomes a statement" 'a statement with no question under it' "$SI_START_BLOCK"
+assert_contains_literal "goes straight on with no confirmation" 'go on to step 2 with no confirmation' "$SI_START_BLOCK"
+
 finish_tests

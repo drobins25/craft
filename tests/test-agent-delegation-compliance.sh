@@ -1,8 +1,8 @@
 #!/bin/bash
 # test-agent-delegation-compliance.sh — Verify resume paths delegate to implementer agent
 #
-# craft-story-continue.md must hand off to craft-story-implement.md, whose
-# Each chunk must launch the implementer agent - not implement directly.
+# Both craft-story-continue.md and craft-story-implement.md's Resume steps
+# must route through the implementer agent - not implement directly.
 
 set -e
 
@@ -27,11 +27,18 @@ assert_file_contains \
 
 echo ""
 
-# Test 2: story-implement's Each chunk must launch the implementer agent
-begin_test "story-implement Each chunk launches the implementer agent"
+# Test 2: story-implement's Resume steps must reach the implementer agent
+begin_test "story-implement Resume routes through the implementer agent"
 
-# Each chunk runs from its heading to the next "## " heading and launches the agent.
+# Resume runs from "**Resume** an active story" to the "## Each chunk" heading and hands
+# the chunk to Each chunk; Each chunk runs to the next "## " heading and launches the agent.
+RESUME_SECTION=$(sed -n '/^\*\*Resume\*\* an active story/,/^## Each chunk/p' "$STORY_IMPLEMENT")
 EACH_CHUNK_SECTION=$(sed -n '/^## Each chunk/,/^## [^E]/p' "$STORY_IMPLEMENT")
+
+assert_contains_literal \
+  "Resume hands the chunk to Each chunk, step 1 included" \
+  'Go to Each chunk at N, step 1 included.' \
+  "$RESUME_SECTION"
 
 assert_contains_literal \
   "Each chunk launches craft:implementer" \

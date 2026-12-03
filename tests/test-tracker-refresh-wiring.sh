@@ -71,20 +71,22 @@ assert_literal "story-start no-tools line, recorded stage" "$REFRESH" \
 assert_literal "story-start no-tools line, no stage" "$REFRESH" \
   "I can't re-read <KEY> from here, and no Go is on record for it, so craft works as usual."
 assert_literal "say printed only on a change" "$REFRESH" 'Print record-go'"'"'s `say` only on `changed=yes`'
+assert_literal "stage check runs as written" "$REFRESH" "Story-implement's \"The cycle's stage\" step runs as written and decides."
 assert_literal "record-go call" "$REFRESH" 'python3 "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/record-go.py"'
 assert_literal "snapshot-delta call" "$REFRESH" 'python3 "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/snapshot-delta.py"'
 assert_literal "go-run stage ceiling for a Go run" "$REFRESH" '## At the stage ceiling'
 echo ""
 
-begin_test "re-check runs in the stage step, and the cycle switch comes after"
+begin_test "re-check runs in the stage step before its verdict, and the cycle switch comes after"
 GO_LN=$(grep -n "^[0-9][0-9]*\. \*\*The cycle's stage\.\*\*" "$IMPL" | head -1 | cut -d: -f1)
 STA_LN=$(grep -n "^[0-9][0-9]*\. \*\*The story's status\*\*" "$IMPL" | head -1 | cut -d: -f1)
 SW_LN=$(grep -n '^\*\*The cycle switch\.\*\*' "$IMPL" | head -1 | cut -d: -f1)
 BLOCK=$([ -n "$GO_LN" ] && [ -n "$STA_LN" ] && sed -n "${GO_LN},$((STA_LN - 1))p" "$IMPL" || true)
-if [ -n "$GO_LN" ] && [ -n "$SW_LN" ] && [ "$GO_LN" -lt "$SW_LN" ]; then
-  echo "  PASS: re-check in the stage step ($GO_LN), cycle switch after ($SW_LN)"; PASS=$((PASS + 1))
+RECHECK_THEN_VERDICT='run its `## At story start`, then run the script once more; only that second output counts. On `implement=no`'
+if [ -n "$GO_LN" ] && [ -n "$SW_LN" ] && [ "$GO_LN" -lt "$SW_LN" ] && grep -qF -- "$RECHECK_THEN_VERDICT" <<< "$BLOCK"; then
+  echo "  PASS: re-check before the stage verdict in step ($GO_LN), cycle switch after ($SW_LN)"; PASS=$((PASS + 1))
 else
-  echo "  FAIL: order re-check='$GO_LN' cycle switch='$SW_LN'"; FAIL=$((FAIL + 1))
+  echo "  FAIL: order re-check='$GO_LN' cycle switch='$SW_LN', or the re-check does not precede the verdict"; FAIL=$((FAIL + 1))
 fi
 assert_contains_literal "reads At story start" '`## At story start`' "$BLOCK"
 assert_contains_literal "asks cycle-stage for source_issue" 'hooks/scripts/cycle-stage.sh' "$BLOCK"
