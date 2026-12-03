@@ -112,7 +112,7 @@ This is not "run the build and see if it passes." You must verify the **original
 - **Build/type/lint errors**: Run the specific check that was failing and confirm it passes.
 - **Infrastructure** (chain breaks, state issues): Trace the flow and confirm the safety net exists.
 - **A fix that adds a test or a structural check**: Before applying the edit (or against a copy without it), run the new check and confirm it fails on exactly the bug and nothing else. After the edit, run it again and confirm it passes. Record both runs in the Validation section - a check never run against the broken version has not proven anything. This never asks a fix to add a check it would not otherwise have.
-- **All fixes**: Run `python3 ${CLAUDE_PLUGIN_ROOT}/hooks/scripts/check-craft-vocab.py --scan <files you changed>` and resolve any reported citation before recording validation, so the record cites only terms craft defines.
+- **All fixes**: Run `python3 ${CLAUDE_PLUGIN_ROOT}/hooks/scripts/check-craft-vocab.py --scan <files you changed>` and resolve any reported citation before recording validation, so the record cites only terms craft defines. Write each path in single quotes (a `'` inside written `'\''`), because a file name can hold a space or `$(`.
 
 Run every command on the Solution's Run list and quote each command with its result. Write what you checked and what you observed in the Validation section.
 

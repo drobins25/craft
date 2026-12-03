@@ -60,8 +60,8 @@ Runs after each validated set of edits (a fix's single pass, or each tweak attem
 ```bash
 cd "${CRAFT_PROJECT_ROOT:-.}"
 
-# Stage each file from the record's files_changed list
-git add -- [path from files_changed] [path from files_changed] ...
+# Stage each file from the record's files_changed list, each path in single quotes (a ' inside written '\'')
+git add -- '[path from files_changed]' '[path from files_changed]' ...
 
 # Fallback ONLY if files_changed is empty or 0: stage the tracked changes
 # git diff --name-only HEAD | while IFS= read -r f; do git add -- "$f"; done
