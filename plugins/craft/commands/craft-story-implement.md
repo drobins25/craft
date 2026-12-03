@@ -139,7 +139,7 @@ the story is done.
 3. **Read the implementer's report**, then send one Bash call with what follows from the report. The report's Deviations and Not done, when either has content, are a chunk note: under the chunk number, in your message after the validator's launch.
    - Usage: `${CLAUDE_PLUGIN_ROOT}/hooks/scripts/track-usage.sh "<story file>" <N> implementer <total_tokens> <tool_uses> <duration_ms>`, with the numbers from the Task result. Skip it when the result has none.
    - Observations: for each bullet under `## Observations` shaped `- grade=<g> | severity=<s> | <file:line> | <desc>`, `bash "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/observations-append.sh" ".craft/cycles/<cycle>" "<story name>" '<grade>' '<severity>' '<file:line>' '<desc>'`, each field in single quotes (a `'` inside written `'\''`), because descriptions often hold backticks. A bullet that lacks a field, wraps over lines or does not start `- grade=` is skipped with the chunk note "skipped malformed observation bullet". Skip this parse entirely on a CONTRACT MISMATCH return.
-   - Changed files: `git diff --name-only HEAD` and `git ls-files --others --exclude-standard`. A path git prints inside double quotes is a file name with special characters; use the real name wherever you list it.
+   - Changed files: `{ git diff --name-only HEAD; git ls-files --others --exclude-standard; }` (a `;`, never `&&`: in a repo with no commit yet the first fails). A path git prints inside double quotes is a file name with special characters; use the real name wherever you list it.
 
    After that Bash call, two reports end the chunk instead of going to step 4:
    - **Not done says the chunk was not built:** stop (When something is off). Per-chunk validation does not run the build or the tests, so it cannot catch this.
@@ -180,7 +180,7 @@ the story is done.
        'ARGS: Continue from chunk <N> - next chunk ready' \
        'WRITTEN_BY: story-implement' \
        "TIMESTAMP: $(date -u +%Y-%m-%dT%H:%M:%S)" > .craft/.continuation \
-     && [chunks left: the step 1 call for chunk N+1 | last chunk: git diff --name-only HEAD && git ls-files --others --exclude-standard]
+     && [chunks left: the step 1 call for chunk N+1 | last chunk: { git diff --name-only HEAD; git ls-files --others --exclude-standard; }]
      ```
    - If `complete-chunk.sh` printed `Done When: chunk <N> - no boxes changed (...)`, that is a chunk note: one line under the chunk number, in your message after the next launch.
 
