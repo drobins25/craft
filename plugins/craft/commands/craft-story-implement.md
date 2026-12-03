@@ -75,7 +75,7 @@ Read the story file whole once you know which story it is.
 
 **The cycle switch.** If the story's cycle is not the `ACTIVE_CYCLE`, run `bash "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/start-cycle.sh" "${CRAFT_PROJECT_ROOT:-.}/.craft/cycles/<cycle>"` (the full path; a bare name can match another cycle). Ask nothing. The cycle-switch line is "[cycle title] is now the active cycle (was [previous cycle title])." or, when none was active, "[cycle title] is now the active cycle."; it goes in your message after the first launch. Never edit `.global-state` or a `.state` file by hand.
 
-**Start** a ready story. Do the cycle switch. Then run one Bash call: `bash "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/start-story.sh" "<story file>"`, then `&&` and the checkpoint and gate for chunk 1 (Each chunk, step 1), and go on to step 2 with no confirmation. The ready summary is your message after chunk 1's implementer is launched: a statement with no question under it, written plain as the form shows (no bold). Its last two lines are fixed; the rest comes from the story (its Spark, chunk titles, locked decisions, acceptance criteria).
+**Start** a ready story. Do the cycle switch. Then run one Bash call: `bash "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/start-story.sh" "<story file>" && bash "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/append-event.sh" ".craft/cycles/<cycle>/.events" story_snapshot "<story name>" snapshot="$(bash "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/fix-checks.sh" snapshot "${CRAFT_PROJECT_ROOT:-.}" 2>/dev/null)"`, then `&&` and the checkpoint and gate for chunk 1 (Each chunk, step 1), and go on to step 2 with no confirmation. The ready summary is your message after chunk 1's implementer is launched: a statement with no question under it, written plain as the form shows (no bold). Its last two lines are fixed; the rest comes from the story (its Spark, chunk titles, locked decisions, acceptance criteria).
 ```
 Magic-link sign-in - building now, 4 chunks
 
@@ -100,7 +100,7 @@ the story is done.
 **Resume** an active story. Never run `start-story.sh` on it: that sets the chunk back to 1.
    a. Run Hold This Session's Gate (below) before anything else, so two sessions never build one story.
    b. The chunk to build, N, is the story's `chunks_complete` + 1. Built chunks are read from that counter, never from Done When boxes: an open box in a finished chunk is a note from the implementer. If `<cycle dir>/.state` or `.craft/.global-state` does not name this story at chunk N, set it, changing only what differs: `bash "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/update-cycle-state.sh" "${CRAFT_PROJECT_ROOT:-.}/.craft/cycles/<cycle>" CURRENT_STORY "<story name>"`, the same with `CURRENT_CHUNK <N>` and `TOTAL_CHUNKS <chunks_total>`, and `bash "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/update-global-state.sh" CURRENT_STORY "<story name>" "${CRAFT_PROJECT_ROOT:-.}"`. Then do the cycle switch.
-   c. N is more than `chunks_total` (the finish was interrupted): the resume line is "Resuming [story title]: every chunk is built, finishing the story." Run `git diff --name-only HEAD; git ls-files --others --exclude-standard` for the story-final validator's list, then go to Finish; nothing of an earlier finish is reused.
+   c. N is more than `chunks_total` (the finish was interrupted): the resume line is "Resuming [story title]: every chunk is built, finishing the story." Run the changed-files call (Each chunk, step 3) for the story-final validator's list, then go to Finish; nothing of an earlier finish is reused.
    d. Otherwise, chunk N is half-built when `<cycle dir>/.events/<story name>.jsonl` has an `implementer_launched`, `usage_recorded` or `validation_completed` line for chunk N. A `checkpoint_created` line alone never counts: the Start call and step 6 write it before the chunk's implementer is launched. The resume lines are "Resuming [story title] at chunk [N] of [total]." and, when it is half-built, "Chunk [N] was started, so the implementer finishes what's missing." Go to Each chunk at N, step 1 included.
 
    The resume lines go in your message after the first launch. When story-continue handed the story over in this conversation, leave out only the resume lines: the message keeps the other parts that apply, or is one short line.
@@ -140,7 +140,11 @@ the story is done.
 3. **Read the implementer's report**, then send one Bash call with what follows from the report. The report's Deviations and Not done, when either has content, are a chunk note: under the chunk number, in your message after the validator's launch.
    - Usage: `${CLAUDE_PLUGIN_ROOT}/hooks/scripts/track-usage.sh "<story file>" <N> implementer <total_tokens> <tool_uses> <duration_ms>`, with the numbers from the Task result. Skip it when the result has none.
    - Observations: for each bullet under `## Observations` shaped `- grade=<g> | severity=<s> | <file:line> | <desc>`, `bash "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/observations-append.sh" ".craft/cycles/<cycle>" "<story name>" '<grade>' '<severity>' '<file:line>' '<desc>'`, each field in single quotes (a `'` inside written `'\''`), because descriptions often hold backticks. A bullet that lacks a field, wraps over lines or does not start `- grade=` is skipped with the chunk note "skipped malformed observation bullet". Skip this parse entirely on a CONTRACT MISMATCH return.
-   - Changed files: `{ git diff --name-only HEAD; git ls-files --others --exclude-standard; }` (a `;`, never `&&`: in a repo with no commit yet the first fails). A path git prints inside double quotes is a file name with special characters; use the real name wherever you list it.
+   - Changed files: what changed since the Start call's snapshot, read back from the story's event log, so a file the user had already changed or left in the folder before the story started is not taken for the story's:
+     ```bash
+     { bash "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/fix-checks.sh" changed "${CRAFT_PROJECT_ROOT:-.}" "$(grep -o '"snapshot":"[0-9a-f]*"' ".craft/cycles/<cycle>/.events/<story name>.jsonl" | tail -1 | cut -d'"' -f4)" 2>/dev/null && { git diff --name-only HEAD -- .craft; git ls-files --others --exclude-standard -- .craft; } || { git diff --name-only HEAD; git ls-files --others --exclude-standard; }; }
+     ```
+     What the call prints is the story's. Leave a path off only when it plainly isn't, like a picture the user dropped in mid-build. When unsure, keep it. A path git prints inside double quotes is a file name with special characters; use the real name wherever you list it.
 
    After that Bash call, two reports end the chunk instead of going to step 4:
    - **Not done says the chunk was not built:** stop (When something is off). Per-chunk validation does not run the build or the tests, so it cannot catch this.
@@ -148,7 +152,7 @@ the story is done.
 
    The implementer may report "diagnostic issues" - these are stale IDE diagnostics from the Task tool, not real errors. Only chunk-validator agent results determine pass/fail.
 
-4. **Launch the chunk-validator.** `FILES_CHANGED` is the two git lists plus every path in this chunk's `**Files:**` list, comma-separated and project-relative (empty when all are empty). Use the agent, not the `craft:validate-chunk` skill; that skill is for a user running it by hand.
+4. **Launch the chunk-validator.** `FILES_CHANGED` is step 3's changed files plus every path in this chunk's `**Files:**` list, comma-separated and project-relative (empty when all are empty). Use the agent, not the `craft:validate-chunk` skill; that skill is for a user running it by hand.
    ```
    subagent_type: "craft:chunk-validator"
    model: "haiku"
@@ -181,7 +185,7 @@ the story is done.
        'ARGS: Continue from chunk <N> - next chunk ready' \
        'WRITTEN_BY: story-implement' \
        "TIMESTAMP: $(date -u +%Y-%m-%dT%H:%M:%S)" > .craft/.continuation \
-     && [chunks left: the step 1 call for chunk N+1 | last chunk: { git diff --name-only HEAD; git ls-files --others --exclude-standard; }]
+     && [chunks left: the step 1 call for chunk N+1 | last chunk: step 3's changed-files call]
      ```
    - If `complete-chunk.sh` printed `Done When: chunk <N> - no boxes changed (...)`, that is a chunk note: one line under the chunk number, in your message after the next launch.
 
@@ -217,7 +221,7 @@ Write the report verbatim to `.craft/checkpoints/<story name>-chunk-<N>-mismatch
       {"label": "Halt story", "description": "Stop here; the story needs replanning"}]}]}
   ```
   On an amendment, you make the edit, never the implementer: change the contract line in the story file, keeping its source note (`checked: ...`, `new` or `from Chunk N`), and add an `**Amendments:**` entry to the chunk (date, what changed, what the plan missed). Then SendMessage to the same implementer: "Amendment approved and recorded - the contract now reads [X]. Continue from your work state." If it cannot be reached, launch a fresh implementer with the half-built line and the saved report. Its next report goes through step 3 again. Halt story, or no amendment agreed: stop; the story stays `active`.
-- **Unattended:** check once before parking. Open the line the report cites, find code or a test in the project that relies on what the contract says, and run it. If it shows the contract can be met as written, SendMessage to the same implementer "the contract holds: [file:line] already does this - continue from your work state" (once per chunk); if it cannot be reached, launch a fresh implementer with the half-built line and the saved report. Otherwise park the story: `bash "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/append-event.sh" ".craft/cycles/<cycle>/.events" contract_mismatch "<story name>" chunk="<N>"`, leave it `active`, end the run with the story named as blocked on this chunk by a contract mismatch: the parked story's uncommitted files would otherwise flow into the next story's commit. Never rewrite the contract yourself.
+- **Unattended:** check once before parking. Open the line the report cites, find code or a test in the project that relies on what the contract says, and run it. If it shows the contract can be met as written, SendMessage to the same implementer "the contract holds: [file:line] already does this - continue from your work state" (once per chunk); if it cannot be reached, launch a fresh implementer with the half-built line and the saved report. Otherwise park the story: `bash "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/append-event.sh" ".craft/cycles/<cycle>/.events" contract_mismatch "<story name>" chunk="<N>"`, leave it `active`, end the run with the story named as blocked on this chunk by a contract mismatch: the parked story's `.craft/` records, or all its uncommitted files when the next story has no snapshot, would otherwise flow into the next story's commit. Never rewrite the contract yourself.
 
 ### After four fixes
 
@@ -225,7 +229,7 @@ When `validate-fix-loop.md` ends at REFINE_COUNT 4 or more: unattended, follow t
 
 ## Finish
 
-1. **Launch the story-final chunk-validator.** `FILES_CHANGED` is the two git lists plus every chunk's `**Files:**` paths.
+1. **Launch the story-final chunk-validator.** `FILES_CHANGED` is the changed files from the last chunk's step 6 call (or Resume step c) plus every chunk's `**Files:**` paths.
    ```
    subagent_type: "craft:chunk-validator"
    model: "haiku"
@@ -285,7 +289,7 @@ When `validate-fix-loop.md` ends at REFINE_COUNT 4 or more: unattended, follow t
    Write each of the manifest's paths in single quotes in that `git status` command (a `'` inside written `'\''`), as for the observations line: file names can hold spaces, `$(`, backticks or `;`.
    When it returns, the story's outcome is known and the end report is owed ("Which message carries it" says where). Its first line follows whether the story's files are committed, because the script can exit 0 without committing and can fail after committing:
    - HEAD moved, or it did not and `git status` printed nothing for the manifest's paths (they were already committed): `[story title] - done and working`. If the script exited non-zero, its message goes under Not done. Go to step 6.
-   - HEAD did not move and `git status` still lists those paths: `[story title] - incomplete: built and passing, not committed`. Under Not done, the script's message if it gave one, and that the story is marked complete without its commit. Do not go on to another story: its changed-files list would take this story's files. Go to "When the chain ends".
+   - HEAD did not move and `git status` still lists those paths: `[story title] - incomplete: built and passing, not committed`. Under Not done, the script's message if it gave one, and that the story is marked complete without its commit. Do not go on to another story: its commit would take this story's `.craft/` records, and this story's other files would get no commit of their own. Go to "When the chain ends".
 
 6. **The cycle**, from the statuses step 5 printed:
    - Every story in the cycle is `complete`: "All [N] stories complete! Running cycle-complete..." then Skill `craft:craft-cycle-complete`.
