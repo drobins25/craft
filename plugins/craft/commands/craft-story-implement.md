@@ -297,7 +297,7 @@ When `validate-fix-loop.md` ends at REFINE_COUNT 4 or more: unattended, follow t
    - None ready and a `planning` story not yet tried in this run (the first in story number order): "No ready stories left. [N] stories still need plan-chunks." then Skill `craft:plan-chunks` with args `[story path] - Mid-cycle planning: previous story just completed.` and the lines `DIRECTION_CONFIRMED: true`, `STORY: [story name]`, `CYCLE: [cycle]`, `CYCLE_GOAL: [the goal in the cycle's cycle.yaml]`. Never plan inline. When it returns, check the statuses again (the `grep` that ends step 5's call); a story that comes back still `planning` is not planned again in this run.
    - Otherwise (a story is still `planning` after its try, or `active`): build none of them and go to "When the chain ends". The end report's Next says which stories still need planning and which are in progress.
 
-**When the chain ends** without handing off, and a person is there, run `bash "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/observations-count.sh" ".craft/cycles/<ACTIVE_CYCLE>"`; if it prints "N unread / M stories", the end report closes with the form's "Not from this story" line, naming each story the notes came from (the `.yaml` files in that cycle's `.observations` folder that hold `surfaced: false`). When the user asks for the notes, Read `${CLAUDE_PLUGIN_ROOT}/commands/references/observations-surfacing.md` and run it inline. Unattended, observations wait for a person; cycle-complete surfaces them itself.
+**When the chain ends** without handing off, and a person is there, run `bash "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/observations-count.sh" ".craft/cycles/<ACTIVE_CYCLE>"`; if it prints "N unread / M stories", the end report closes with the form's "Notes waiting" line, naming each story the notes came from (the `.yaml` files in that cycle's `.observations` folder that hold `surfaced: false`). When the user asks for the notes, Read `${CLAUDE_PLUGIN_ROOT}/commands/references/observations-surfacing.md` and run it inline. Unattended, observations wait for a person; cycle-complete surfaces them itself.
 
 ## The end report
 
@@ -321,7 +321,7 @@ Proven:
 - Build and type check are clean.
 - Committed as 3f2a91c.
 
-Not from this story: 2 notes from story 4, "Password reset". Say "notes" to read them.
+Notes waiting: 2 from story 4, "Password reset". Say "notes" to read them.
 ```
 
 ## When something is off
