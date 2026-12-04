@@ -282,7 +282,7 @@ When `validate-fix-loop.md` ends at REFINE_COUNT 4 or more: unattended, follow t
    - `RECEIPT MISMATCH`: the receipt was another story's. Rewrite it and launch the auditor once more; if it says so again, say so in one line and go on as if the audit had not run.
    - The call errored, or any other answer with no verdict table or no `Unsupported:` count: print "Claims audit failed to run - skipping (optional quality layer)". Do not launch it again. Proven then claims only what the validator's report shows.
    - `Unsupported: 0`: print "Claims audit: N/N supported".
-   - `Unsupported` above 0: ask nothing. Change each unsupported claim in the draft so it says only what the evidence backs, and end the Proven paragraph with one sentence saying what was corrected. Unattended: also write the unsupported rows into the story file as a `## Claims Audit` section and include them in the run summary.
+   - `Unsupported` above 0: ask nothing. Change each unsupported claim in the draft so it says only what the evidence backs, and end Proven with one bullet saying what was corrected. Unattended: also write the unsupported rows into the story file as a `## Claims Audit` section and include them in the run summary.
 
 5. **Commit**, in one message: Write `.craft/.commit-manifest`, then one Bash call. The manifest's line 1 is `story: <story name>`; then one project-relative path per line: the story-final `FILES_CHANGED` plus any file a fix wrote after it, keeping only paths that exist or that git shows as deleted, and never `.craft/.continuation`, `.craft/.chunk-state`, `.craft/.commit-manifest` or `.craft/.chunk-not-done.txt`; plus `.craft/.validation-receipt.md`, and `.craft/.learnings.yaml` when step 3's call listed it. A comma in a line makes the script refuse.
    `git rev-parse HEAD; bash "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/complete-story.sh" "<story file>"; echo "complete-story exit $?"; git rev-parse HEAD; git status --porcelain -- <the manifest's paths>; rm -f .craft/.continuation; grep -m1 -H '^status:' .craft/cycles/<cycle>/stories/*.md`
@@ -297,7 +297,7 @@ When `validate-fix-loop.md` ends at REFINE_COUNT 4 or more: unattended, follow t
    - None ready and a `planning` story not yet tried in this run (the first in story number order): "No ready stories left. [N] stories still need plan-chunks." then Skill `craft:plan-chunks` with args `[story path] - Mid-cycle planning: previous story just completed.` and the lines `DIRECTION_CONFIRMED: true`, `STORY: [story name]`, `CYCLE: [cycle]`, `CYCLE_GOAL: [the goal in the cycle's cycle.yaml]`. Never plan inline. When it returns, check the statuses again (the `grep` that ends step 5's call); a story that comes back still `planning` is not planned again in this run.
    - Otherwise (a story is still `planning` after its try, or `active`): build none of them and go to "When the chain ends". The end report's Next says which stories still need planning and which are in progress.
 
-**When the chain ends** without handing off, and a person is there, run `bash "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/observations-count.sh" ".craft/cycles/<ACTIVE_CYCLE>"`; if it prints "N unread / M stories", Read `${CLAUDE_PLUGIN_ROOT}/commands/references/observations-surfacing.md` and run it inline. Unattended, observations wait for a person; cycle-complete surfaces them itself.
+**When the chain ends** without handing off, and a person is there, run `bash "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/observations-count.sh" ".craft/cycles/<ACTIVE_CYCLE>"`; if it prints "N unread / M stories", the end report closes with the form's "Not from this story" line, naming each story the notes came from (the `.yaml` files in that cycle's `.observations` folder that hold `surfaced: false`). When the user asks for the notes, Read `${CLAUDE_PLUGIN_ROOT}/commands/references/observations-surfacing.md` and run it inline. Unattended, observations wait for a person; cycle-complete surfaces them itself.
 
 ## The end report
 
@@ -311,18 +311,17 @@ Product words, no Craft internals (two exceptions, both under Not done: `complet
 ```
 Magic-link sign-in - done and working
 
-What you can do now: ask for a sign-in link on the login page, open it
-within 5 minutes, and you're signed in. An expired or reused link says
-"This link has expired" and takes you back to ask for a new one.
+What you can do now:
+- Ask for a sign-in link on the login page.
+- Open it within 5 minutes and you are signed in.
+- An expired or reused link says "This link has expired".
 
-Proven: 14 new tests pass, and the full suite (212) passes. Build and
-type check are clean.
+Proven:
+- 14 new tests pass. The full suite passes (212 tests).
+- Build and type check are clean.
+- Committed as 3f2a91c.
 
-Not done: links still go out from the default no-reply address,
-because the story never named a sender.
-
-Next: set the sender address in the email settings, then try a real
-sign-in from your phone.
+Not from this story: 2 notes from story 4, "Password reset". Say "notes" to read them.
 ```
 
 ## When something is off
