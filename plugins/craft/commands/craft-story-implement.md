@@ -225,7 +225,7 @@ Write the report verbatim to `.craft/checkpoints/<story name>-chunk-<N>-mismatch
 
 ### After four fixes
 
-When `validate-fix-loop.md` ends at REFINE_COUNT 4 or more: unattended, follow the Failure Handling Override in `${CLAUDE_PLUGIN_ROOT}/commands/craft-story-implement-auto.md`. Attended, say in plain words what still fails after four fixes, offer rollback or stop, and wait. Stop: the end report's first line is `broken:` and the story stays `active`. Rollback: salvage and log as `validate-fix-loop.md` Step 4 gives them, then roll back; the end report's first line is `incomplete:`.
+When `validate-fix-loop.md` ends at REFINE_COUNT 4 or more: unattended, follow the Failure Handling Override in `${CLAUDE_PLUGIN_ROOT}/commands/craft-story-implement-auto.md`. Attended, say in plain words what still fails after four fixes, offer rollback or stop, and wait. Stop: the end report's first line is `broken:` and the story stays `active`. Rollback: salvage and log as `validate-fix-loop.md` Step 4 gives them, then roll back; the end report's first line is `[story title] - incomplete: rolled back, no chunks in place`, and Not done says where the work was saved.
 
 ## Finish
 
