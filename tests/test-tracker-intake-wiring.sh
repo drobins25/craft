@@ -110,21 +110,21 @@ echo ""
 IMPL="$PLUGIN_ROOT/commands/craft-story-implement.md"
 AUTO="$PLUGIN_ROOT/commands/craft-story-implement-auto.md"
 
-begin_test "Stage check sits between Cycle and Status checks"
-CYC_LN=$(grep -n '^\*\*Cycle check:\*\*' "$IMPL" | head -1 | cut -d: -f1)
-STG_LN=$(grep -n '^\*\*Stage check:\*\*' "$IMPL" | head -1 | cut -d: -f1)
-STA_LN=$(grep -n '^\*\*Status check:\*\*' "$IMPL" | head -1 | cut -d: -f1)
-if [ -n "$CYC_LN" ] && [ -n "$STG_LN" ] && [ -n "$STA_LN" ] && [ "$CYC_LN" -lt "$STG_LN" ] && [ "$STG_LN" -lt "$STA_LN" ]; then
-  echo "  PASS: cycle ($CYC_LN) < stage ($STG_LN) < status ($STA_LN)"; PASS=$((PASS + 1))
+begin_test "Stage check comes before the Status check, and the cycle switch after both"
+STG_LN=$(grep -n "^[0-9][0-9]*\. \*\*The cycle's stage\.\*\*" "$IMPL" | head -1 | cut -d: -f1)
+STA_LN=$(grep -n "^[0-9][0-9]*\. \*\*The story's status\*\*" "$IMPL" | head -1 | cut -d: -f1)
+SW_LN=$(grep -n '^\*\*The cycle switch\.\*\*' "$IMPL" | head -1 | cut -d: -f1)
+if [ -n "$STG_LN" ] && [ -n "$STA_LN" ] && [ -n "$SW_LN" ] && [ "$STG_LN" -lt "$STA_LN" ] && [ "$STA_LN" -lt "$SW_LN" ]; then
+  echo "  PASS: stage ($STG_LN) < status ($STA_LN) < cycle switch ($SW_LN)"; PASS=$((PASS + 1))
 else
-  echo "  FAIL: order cycle='$CYC_LN' stage='$STG_LN' status='$STA_LN'"; FAIL=$((FAIL + 1))
+  echo "  FAIL: order stage='$STG_LN' status='$STA_LN' cycle switch='$SW_LN'"; FAIL=$((FAIL + 1))
 fi
 echo ""
 
 begin_test "Stage check names cycle-stage.sh and says no question"
-STAGE_BLOCK=$(sed -n '/^\*\*Stage check:\*\*/,/^\*\*Status check:\*\*/p' "$IMPL")
-assert_contains_literal "runs cycle-stage.sh" 'hooks/scripts/cycle-stage.sh" "${CRAFT_PROJECT_ROOT:-.}/.craft/cycles/[cycle-name]"' "$STAGE_BLOCK"
-assert_contains_literal "no question on a stop" 'No AskUserQuestion' "$STAGE_BLOCK"
+STAGE_BLOCK=$(sed -n "/^[0-9][0-9]*\. \*\*The cycle's stage\.\*\*/,/^[0-9][0-9]*\. \*\*The story's status\*\*/p" "$IMPL")
+assert_contains_literal "runs cycle-stage.sh" 'hooks/scripts/cycle-stage.sh" "${CRAFT_PROJECT_ROOT:-.}/.craft/cycles/<cycle>"' "$STAGE_BLOCK"
+assert_contains_literal "no question on a stop" 'print the `say=` value and end: no question' "$STAGE_BLOCK"
 assert_contains_literal "names how to lift" 'newer Go' "$STAGE_BLOCK"
 if printf '%s' "$STAGE_BLOCK" | grep -qE 'claims-auditor|hooks/scripts/complete-story.sh'; then
   echo "  FAIL: stage check names a claims-audit anchor"; FAIL=$((FAIL + 1))
@@ -134,7 +134,7 @@ fi
 echo ""
 
 begin_test "implement-auto ends the run on a stage stop"
-assert_literal "stage stop ends the run" "$AUTO" 'A Stage check stop from `craft:story-implement` ends the run'
+assert_literal "stage stop ends the run" "$AUTO" 'A stop at "The cycle'"'"'s stage" in `craft:story-implement` ends the run'
 echo ""
 
 finish_tests

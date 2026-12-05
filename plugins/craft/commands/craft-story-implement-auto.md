@@ -19,15 +19,15 @@ Skill tool:
   args: "[story-file-path]"
 ```
 
-The skill contains the full implementation loop — agent invocation, validation, learnings, everything. This command only specifies what's different when no user is present. Apply the overrides below to every decision point in the skill's flow.
+The skill contains the full implementation loop: agent invocation, validation, the finish. This command only specifies what's different when no user is present. Apply the overrides below to every decision point in the skill's flow.
 
 ## Autonomous Behavior
 
 - **No AskUserQuestion calls,** except the gate takeover question at launch (see Startup Sanity Check) and the Gate Pre-Flight offer. At every other decision point in `craft:story-implement`, choose the recommended option automatically. Never wait for user input.
 - **Auto-pick stories.** Select the next `status: ready` story in the active cycle, in filename order. No story selection prompt.
 - **Chain stories.** After completing a story, pick the next ready one. Continue until no more ready stories or failure.
-- **Auto-answer defaults.** Package manager: auto-detect from lockfiles, default to npm. Test infra: set up Vitest if missing. Spark verification: self-check acceptance criteria — only stop on provably unmet (file doesn't exist, test doesn't pass), not subjective judgments.
-- **Validation via skill.** Same `craft:validate-chunk` skill invocation as `craft:story-implement`. The skill handles all routing autonomously — no AskUserQuestion calls needed since refine-chunk and test-fix are already non-interactive.
+- **Auto-answer defaults.** Pitch check (Finish, step 2): self-check, and stop only on a provably unmet item (file doesn't exist, test doesn't pass), not on subjective judgments.
+- **Validation as in the skill.** The same `craft:chunk-validator` agent launches and the same `validate-fix-loop.md` routing as `craft:story-implement`. No AskUserQuestion calls are needed: refine-chunk and test-fix are already non-interactive.
 
 ## Startup Sanity Check
 
@@ -37,7 +37,7 @@ First, read `.global-state` and handle stale state from a crashed previous run:
 |-----------|--------|
 | No `ACTIVE_CYCLE` | "No active cycle." EXIT. |
 | `CURRENT_STORY` set, story is `complete` | Stale state — clear CURRENT_STORY and cycle state, and run `${CLAUDE_PLUGIN_ROOT}/hooks/scripts/write-gate.sh close story "<story file>"` (this session's own gate file only). Proceed to story selection. |
-| `CURRENT_STORY` set, story is `active`, all chunks done | Crashed before `complete-story.sh`. Skip to story completion flow. NOTE: the dead session's `.craft/.commit-manifest` is gone (session-start clears it), so if you resume past the manifest-write sub-step (story-implement 7b) without re-writing it, `complete-story.sh` makes NO commit by design ("no manifest found"). Re-run sub-step 7b before Mark Complete, or surface "completion commit skipped (no manifest)" in the final report. |
+| `CURRENT_STORY` set, story is `active`, all chunks done | Crashed before `complete-story.sh`. Skip to story completion flow. NOTE: the dead session's `.craft/.commit-manifest` is gone (session-start clears it), so if you resume past the manifest write (story-implement's Commit step) without re-writing it, `complete-story.sh` makes NO commit by design ("no manifest found"). Write the manifest again before `complete-story.sh` runs, or surface "completion commit skipped (no manifest)" in the final report. |
 | `CURRENT_STORY` set, story is `active`, chunks incomplete | Resume from current chunk. Trust story frontmatter (`chunks_complete + 1`) as ground truth. |
 | Clean state | Normal start. Proceed to story selection. |
 
@@ -83,11 +83,11 @@ Replace the interactive failure behavior from `craft:story-implement`:
 
 - **REFINE_COUNT >= 2:** Instead of asking the user, salvage partial work (`salvage-partial-work.sh`), rollback to checkpoint, and try a meaningfully different approach. If no different approach is identifiable, stop immediately.
 - **REFINE_COUNT >= 4:** Stop the cycle. Log via `append-recovery-log.sh`. Clear CURRENT_STORY and run `${CLAUDE_PLUGIN_ROOT}/hooks/scripts/write-gate.sh close story "<story file>"`. Story stays `active` so the next run resumes from the failing chunk. EXIT — do not continue to next story.
-- **ALL tests must pass.** Never skip or dismiss test failures. The validate-chunk skill enforces verdicts — do not override them.
+- **ALL tests must pass.** Never skip or dismiss test failures. The chunk-validator's verdict stands: do not override it.
 
 ## Cycle Stop
 
-On unresolvable failure, the cycle stops. No skipping to the next story — subsequent stories likely depend on the blocked one. A Stage check stop from `craft:story-implement` ends the run, because every story in the cycle shares the cycle's stage, and the final report's `Cycle status:` shows `stopped - <say line>`. When `start-story.sh` exits non-zero with a line starting `write-gate:` (the write gate's preflight or open failed), that is a Cycle Stop the same way, because a run whose gate cannot open would stall unseen: the run ends, and `Cycle status:` reads `stopped - <the gate script's message>`.
+On unresolvable failure, the cycle stops. No skipping to the next story — subsequent stories likely depend on the blocked one. A stop at "The cycle's stage" in `craft:story-implement` ends the run, because every story in the cycle shares the cycle's stage, and the final report's `Cycle status:` shows `stopped - <say line>`. When `start-story.sh` exits non-zero with a line starting `write-gate:` (the write gate's preflight or open failed), that is a Cycle Stop the same way, because a run whose gate cannot open would stall unseen: the run ends, and `Cycle status:` reads `stopped - <the gate script's message>`.
 
 ## Story Selection Guards
 

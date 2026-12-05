@@ -6,7 +6,7 @@ This is a Read-inline reference, NOT a skill - invoking it via the Skill tool wo
 
 ## Preconditions
 
-- **Attended session only.** When `RUN_MODE=autonomous`, this routine does NOT run at all - observations are left in their sidecars (`surfaced: false`) and accumulate until a human steps in. The caller (`craft-story-implement.md` Step 5.9a) gates this behind a `RUN_MODE != autonomous` check. Never surface, route, or create a todo unattended.
+- **Attended session only.** When `RUN_MODE=autonomous`, this routine does NOT run at all - observations are left in their sidecars (`surfaced: false`) and accumulate until a human steps in. The caller (`craft-story-implement.md`, "When the chain ends") gates this behind a `RUN_MODE != autonomous` check. Never surface, route, or create a todo unattended.
 - Set `CYCLE_DIR` to the active cycle dir: `${CRAFT_PROJECT_ROOT:-.}/.craft/cycles/$ACTIVE_CYCLE`.
 
 ## Step 1 - Compute the count (digest header)
@@ -84,12 +84,12 @@ Invoke `/craft:craft-story-new` with the cluster's observations pre-filled as th
 **Order matters.** Execute the user's chosen destinations first. Then, as the LAST action, mark the acted-on entries surfaced:
 
 ```bash
-bash ${CLAUDE_PLUGIN_ROOT}/hooks/scripts/mark-observations-surfaced.sh "$CYCLE_DIR/.observations/<story-name>.yaml" <file:line> [<file:line> ...]
+bash ${CLAUDE_PLUGIN_ROOT}/hooks/scripts/mark-observations-surfaced.sh "$CYCLE_DIR/.observations/<story-name>.yaml" '<file:line>' ['<file:line>' ...]
 ```
 
 mark-surfaced runs **LAST, only after the user has acknowledged and routed** - never before presenting. Marking before presenting would lose the signal forever on a mid-routing crash; marking after acknowledgment re-presents the digest at worst. mark-surfaced is idempotent and best-effort, so a missing key or a re-run is harmless.
 
-Pass each story's own sidecar path with the locs that belong to it. A loc's story is the entry's `story` field; group locs by sidecar before calling.
+Pass each story's own sidecar path with the locs that belong to it. Write each loc in single quotes (a `'` inside written `'\''`), because a file name can hold a space or `$(`. A loc's story is the entry's `story` field; group locs by sidecar before calling.
 
 ### 5b - Circle back (the consolidated rollup)
 

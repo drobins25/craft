@@ -98,7 +98,7 @@ options:
 
 ⛔ **DO NOT implement the chunk yourself. Hand off to craft:story-implement which uses the implementer agent.**
 
-After Steps 1-3 have established context and verified state, invoke `craft:story-implement` with the story name. It already handles `status: active` stories via its Resume Support section and routes through the implementer agent for every chunk.
+After Steps 1-3 have established context and verified state, invoke `craft:story-implement` with the story name. It already handles `status: active` stories via its Resume steps and routes through the implementer agent for every chunk.
 
 ```
 Skill tool:

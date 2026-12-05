@@ -2,6 +2,16 @@
 
 Notable, user-facing changes per version. Internal changes (tests, refactors, contributor tooling) bump the version without an entry, so version numbers here may skip.
 
+## 2.22.0 - 2026-12-04
+
+- Rewrote the command that builds a story. `/craft:story-implement` runs on 333 lines where it ran on 1,191, and a build asks less of you and costs less. In our measurements a two-chunk build went from about $1.53 to about $1.20.
+- Changed how a build starts. A ready story starts building right away and shows a short summary of what you will get, with no "ready?" question first.
+- Changed picking a build back up. An interrupted story resumes with one line saying which chunk it is on, and a story in another cycle switches to that cycle and tells you. Neither asks a question anymore.
+- Changed the end of a story to one short report you can read at a glance. It opens with one of three verdicts (done and working, incomplete, or broken), then what you can do now and what was proven, in short bullets. Notes the builder left about other code wait behind one line and open when you ask.
+- Removed questions and steps that slowed a build down: the package manager question, the test set-up question, the leftover-file question, the learnings question after each chunk, and the self-critique and usage table at the end.
+- Fixed a story's commit picking up files you had already changed before the story started. A story now commits only what changed since it began.
+- Fixed file names with spaces or brackets being skipped by Craft's checks in story builds and adhoc fixes.
+
 ## 2.21.2 - 2026-11-29
 
 - Fixed the progress band's Start button running the build for you. It now fills your prompt box with `/craft:story-implement` for that story and you press Enter to run it. If you had already typed something, your draft stays and the command goes on the line after it.

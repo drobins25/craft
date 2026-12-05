@@ -181,4 +181,4 @@ Your goal: Get validation green with surgical precision.
 
 ## Orchestrator Integration
 
-The orchestrator tracks how many times refine-chunk is invoked per chunk (REFINE_COUNT). If invoked 2+ times for the same chunk, the error pattern is flagged for mandatory learnings capture. You don't need to track this yourself — just report your fixes clearly so the orchestrator can parse them.
+The orchestrator tracks how many times refine-chunk is invoked per chunk (REFINE_COUNT). You don't need to track this yourself - just report your fixes clearly so the orchestrator can parse them.

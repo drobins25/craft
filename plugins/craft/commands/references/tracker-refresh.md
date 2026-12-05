@@ -9,7 +9,7 @@ This file is read by `tracker-intake.md` when the issue already has a cycle, and
 ## When this runs
 
 - **Pickup:** intake's `## Detect` found a planning, ready or active cycle for `<KEY>`. `<cycle-dir>` is its `cycle_dir`. No gate and no new cycle. Run `## Read` through `## Continue`.
-- **Story start:** story-implement's `**Go re-check:**` found a `source_issue`. Run `## At story start` instead.
+- **Story start:** story-implement's stage check ("The cycle's stage") found a `source_issue`. Run `## At story start` instead.
 
 Set `slug` to the key lowercased, with each run of characters outside `a-z0-9` replaced by one `-`. An earlier copy is never edited: refresh only adds new dated files.
 
@@ -69,7 +69,7 @@ One comments read (`## Read`, comments only), then `## Copy what changed`, then 
 - Print record-go's `say` only on `changed=yes`. Print nothing on `changed=no`.
 - On `changed=yes` while this conversation is running a Go run, re-derive with `go-brief.py <cycle-dir>` as go-run.md's `## When a run is a Go run` says.
 - Run `question-answers.py` with `--new-in <comments_file>` and print its lines (the `line=` values), when snapshot-delta wrote a comments file.
-- Print nothing else, and do not continue the cycle. Story-implement's Stage check runs as written and decides.
+- Print nothing else, and do not continue the cycle. Story-implement's "The cycle's stage" step runs as written and decides.
 
 ## No tracker tools
 
