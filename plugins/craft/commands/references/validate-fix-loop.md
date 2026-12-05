@@ -107,7 +107,7 @@ Task tool:
 ```
 
 Parse the output:
-- **If PASSED or PARTIAL (non-final):** Clean up breadcrumb and chunk state: `rm -f "${CRAFT_PROJECT_ROOT:-.}/.craft/.continuation" "${CRAFT_PROJECT_ROOT:-.}/.craft/.chunk-state"`. Exit this loop. Return to story-implement's PASSED or PARTIAL handling where you left it (Each chunk, step 5; in story-final mode, Finish, step 2).
+- **If PASSED or PARTIAL:** Clean up breadcrumb and chunk state: `rm -f "${CRAFT_PROJECT_ROOT:-.}/.craft/.continuation" "${CRAFT_PROJECT_ROOT:-.}/.craft/.chunk-state"`. Exit this loop. Return to story-implement's PASSED or PARTIAL handling where you left it (Each chunk, step 5; in story-final mode, Finish, step 2).
 - **If FAILED:** Check escalation (Step 4 below), then loop back to Step 1.
 
 ## Step 4: Escalation Check

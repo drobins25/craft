@@ -244,7 +244,7 @@ When `validate-fix-loop.md` ends at REFINE_COUNT 4 or more: unattended, follow t
      MODE: story-final
      PLUGIN_ROOT: [resolved ${CLAUDE_PLUGIN_ROOT} - the subagent cannot resolve the variable itself]"
    ```
-   FAILED: record the event with `result="FAILED" chunk="final"`, then follow `validate-fix-loop.md` with `MODE: story-final`. When it ends PASSED or PARTIAL (a PARTIAL ends it here too, though that file says "non-final"), go to Finish step 2 and leave the first line (the event) out of step 3's call. When it ends at REFINE_COUNT 4 or more, go to "After four fixes". The story cannot complete until this passes.
+   FAILED: record the event with `result="FAILED" chunk="final"`, then follow `validate-fix-loop.md` with `MODE: story-final`. When it ends PASSED or PARTIAL, go to Finish step 2 and leave the first line (the event) out of step 3's call. When it ends at REFINE_COUNT 4 or more, go to "After four fixes". The story cannot complete until this passes.
 
 2. **On PASSED or PARTIAL, check the Pitch and draft the report.** This step sends no message of its own; its findings become step 3's claims. Use the story's `## The Pitch` (an older story has `## Delivery`; one with neither is checked against its Spark). Never ask the user.
    - An intention in the Spark has no implementation: do not mark the story complete. Record the story-final event (the first line of step 3's call), then stop (When something is off) with the gap under Not done and, as Next, planning an additional chunk for it.
