@@ -180,29 +180,38 @@ The step-by-step guide is [plugins/craft/docs/annotate.md](https://github.com/dr
 
 ## The Notebook: project memory across sessions
 
-The notebook is one-line capture for thoughts that aren't story-shaped yet. You never fill out a form. You just talk:
+The best idea often shows up mid-story, while you're working on something else. The notebook keeps it without breaking your flow.
 
-> "Can you check our notebook todos?"
+**1. Say it in passing.** Mid-story, say "create a notebook todo" (or idea, or note) and keep going.
 
-> "Create a notebook entry for a `craft:reskin` command with optional token extraction."
+<picture><source media="(max-width: 600px)" srcset="https://raw.githubusercontent.com/drobins25/craft/assets/readme/notebook-capture-phone.svg"><img src="https://raw.githubusercontent.com/drobins25/craft/assets/readme/notebook-capture-wide.svg" width="100%" alt="You say: Create a notebook todo: add the slot page's spin animation to the home screen. Craft says: Captured todo."></picture>
 
-- **Three kinds of entry.** Ideas that may mature into stories, todos that need doing, and notes: durable project facts future-you will want recalled.
-- **Context rides along.** The active story or cycle and the code you were discussing land in the entry, so a thought here is work paused, not a promise to reconstruct from zero.
-- **Craft offers, never interrupts.** Say "later", "don't let me forget", "side note", "unrelated but", "before I forget", "for next time" or "remember to" mid-story, and craft offers the notebook in one ignorable line. Never a popup.
-- **Entries graduate.** An idea or todo becomes a story on your word, and the entry is stamped with the story it turned into. A todo that an adhoc tweak happens to satisfy is offered for closing when you accept the tweak.
-- **Some entries won't be yours.** When enough tweaks you loved have stacked up, three by default, craft offers a victory lap: its scout looks for the other surfaces that taste belongs on and writes one todo per surface, origin tweak attached, ready for `/craft:mockup`.
+It's filed with what you were working on, so it comes back already knowing where it came from.
 
-> *Pricing cards - spread the hero card's taste. Your last three tweaks kept warming the palette, and these are still cold.*
+**2. Facts come back when they matter.** Notes are the things you'd otherwise re-explain. Create one once, and craft keeps it in view every session and brings it up when the work it's about comes around.
 
-You didn't ask for that one. Craft was paying attention.
+<picture><source media="(max-width: 600px)" srcset="https://raw.githubusercontent.com/drobins25/craft/assets/readme/notebook-notes-phone.svg"><img src="https://raw.githubusercontent.com/drobins25/craft/assets/readme/notebook-notes-wide.svg" width="100%" alt="You say: Create a notebook note: post in #deploys on Slack before testing a feature branch. Craft says: Noted. Next session, when you start testing a feature branch, craft says: Before we start: your notebook note says to post in #deploys on Slack first."></picture>
 
-That's the real reason the notebook exists: **your taste compounds.** Every design you love is recorded, not spent, and every move craft proposes from it links back to the tweak where it started. Most tools forget what you liked when the session ends. Craft keeps score.
+**3. Todos close themselves.** When a tweak or fix does what a todo asked, accepting the work closes the todo too.
+
+<picture><source media="(max-width: 600px)" srcset="https://raw.githubusercontent.com/drobins25/craft/assets/readme/notebook-close-phone.svg"><img src="https://raw.githubusercontent.com/drobins25/craft/assets/readme/notebook-close-wide.svg" width="100%" alt="Craft says: The home screen now spins in with the slot page's animation. How does it look? Accepting also closes todo add-the-slot-pages-spin-animation-to-the-home-screen. You say: Love it."></picture>
+
+What else it does:
+
+- **More than memory.** Claude's memory keeps facts. The notebook keeps the work moving: ideas turn into stories, todos close when the work is done, and every entry is dated.
+- **Three kinds of entry.** Ideas that may grow into stories, todos that need doing, and notes worth recalling.
+- **Temporal by design.** Every entry is dated, so craft knows what was true when, and reads an old note as "as of" its date instead of as gospel.
+- **Ideas graduate.** An idea or todo becomes a story on your word, and the entry remembers where it went.
+- **Bugs have their own home.** A defect goes to `/craft:bugs`, with how to reproduce it and when it's done.
+- **Craft adds some itself.** After a few tweaks you loved, it files todos for other surfaces that could share that taste.
+
+Capture syntax, lifecycle, and where files live: [Notebook](#notebook), below.
+
+## Dashboard
 
 ![Craft's dashboard rendering a real project as a living galaxy - records cluster into colored regions with glowing heat behind them, finished work cooled to quiet grey, observation cards quoting the project's own history with arrows into the sky, the whole thing swirling into place and settling still.](https://raw.githubusercontent.com/drobins25/craft/assets/craft-galaxy.gif)
 
 **Not a demo - this ships with the plugin.** Run `/craft:dashboard` and it's your own project in here: every story, fix, riff, and idea you've worked through, linked and alive. Your second brain, filling itself in while you build.
-
-*Capture syntax, lifecycle, and where files live: [Notebook](#notebook), below.*
 
 ## Why we built it this way
 
