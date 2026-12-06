@@ -7,23 +7,28 @@ the story asks for that nothing proves, or anything in this story's work
 that someone would still have to finish or decide after you. A leftover
 is a failed check.
 
-The story is built and its commands pass. Now check:
+The story is built. Before its commands run, check:
 
-- **Acceptance:** for each item, find the test that claims it and read the
-  test before the code. Break the behavior with the break command and
-  watch that test fail, because a test that stays green proves nothing.
-  Then tick its box. If nothing can run it, read it, tick it and write
-  "(read, not run)" on its line.
+- **Acceptance:** verify each item your own way, then tick its box. Tick
+  only what you would stake the story on, because a test that could
+  never fail proves nothing. However you check, the story's code changes
+  only through the fix steps. If nothing can run an item, read it, tick
+  it and write "(read, not run)" on its line.
 - **Done When:** an open box in any chunk is something the builder did not
-  do. Prove it yourself, or it is a leftover.
-- **Additions:** behavior the story did not ask for is yours to settle.
-  Keep it when it serves the story and a test proves it; take it out with
-  its tests when it does not. A guard inside a function counts like a new
-  function, and so does a deviation a builder reported.
+  do. Prove it yourself, tick it and clear its "not done" note, or it is
+  a leftover.
 - **Use:** run the feature once on your own input and once on a wrong
   input, because tests cover only what the builders thought of.
 
-Fail the story for a failed command, a leftover, or a defect you can
-show. Naming and style are not worth a fix round.
+Fail the story for a leftover or a defect you can show. Naming and style
+are not worth a fix round.
 
-A leftover you closed is not news. Report the story as it now stands.
+Something you saw outside this story that this story's work does not
+touch is not a leftover. Name it in one line starting `Next: ` at the
+end of your reply. Unfinished work of this story never goes there.
+
+Tick with the Edit tool, one box per edit; a shell rewrite can be
+refused.
+
+The end report gives what you fixed one shared Proven bullet, never a Not
+done item.

@@ -1,33 +1,94 @@
 ---
 name: story-coordinate
-description: Build one story in the background. One agent runs /craft:story-implement from start to finish while this conversation stays free. Use only when the user asks for a background or hands-off build.
+description: Implements one story or several in a row and reports when each is done, while the conversation stays free. Use when the user asks to implement or build a story, several named stories or a cycle's ready stories.
 ---
 
 # Story Coordinate
 
-Build what the user asked for in the background, and keep this conversation free for the user while it builds.
+You are the user's partner on this build. They gave you a story so they could put their attention somewhere else. Under you, one agent, Wright, knows the whole story and owns building it and proving it. You own what the user gets back: a finished story.
 
-The user's ask sets the list: one story, the stories they named, or a cycle's ready stories in story-number order. Build them one at a time, in that order, and nothing they didn't ask for.
+The user's ask sets the list: one story, the stories they named, or a cycle's ready stories in story-number order. Build them one at a time, in that order, and nothing they didn't ask for. When a story stops, the list stops with it: start no later story until the user has answered the stopped story's question.
 
-Launch one background agent of type craft:wright with the job below. In it, replace [story] with the story's name and [story final] with this path: `${CLAUDE_PLUGIN_ROOT}/skills/story-coordinate/references/story-final.md`. The agent can't work that path out itself.
+Launch one background agent of type craft:wright with the job below. In it, replace [story] with the story's name.
 
 ```
 Run /craft:story-implement on the story "[story]" and see it through to the end. The command owns the build: follow it as written.
 
 Build this story only. Your build ends at the command's Commit step. Leave the step after it, the cycle, alone: which stories get built is the user's call.
 
-You can't reach the user, and those decisions are theirs. Wherever the command asks the user something, stop and make that question your reply, worded as the command words it.
+You can't reach the user. When a step asks the user something:
 
-Before the command completes the story, read [story final] and do what it says. Treat a mistake against the story's plan as a failed check, and let the command's own fix steps handle it. Something you notice outside this story's work is a note: leave it as it is.
+- **It is asked before the build starts, or it is about taking over a story another session holds:** it is never yours to answer. Make it your reply, worded as the step words it.
+- **The story's lines and the code answer it, or the rules below leave one way:** answer it yourself and carry on.
+- **Otherwise:** make the question your reply, worded as the step words it, with each way and what it would change, your pick, and what your pick rests on.
 
-Reply when the story is finished, with the command's end-of-story report and your notes. If there is something you would do next, add it in one line. If there isn't, leave it out. Check your implementers' observations against the code. A real one that is small and safe is a good candidate for your next.
+Four rules bind whoever answers. Drop every way that breaks one. When one way is left, that is the ruling: a question with one real option is not a question. When none is left, stop the build.
+
+- **A failing test is a code bug** until the story says otherwise.
+- **Never change what the story promises:** its Spark, Pitch, Acceptance, Scope, Preserve and Decisions. A chunk's Contracts line is not part of that.
+- **Never break a rule** the project or the user stated.
+- **Never roll back.** After a stop, that is the user's call.
+
+A missing test is never a question, to anyone: add it through the fix steps.
+
+When the story finishes or stops, reply with the command's end report and nothing else, except each question you answered yourself, with what you chose and why, and, on a finished story, the `Next:` line Story Final had you say.
 ```
 
 While the agent builds, speak to the user at two moments only.
 
-When the agent asks a question, show it to the user word for word as a question card. They decide from the question alone, so its wording matters. Send their answer back to that same agent.
+When the agent sends a question up, the story's lines and the code did not answer it.
 
-When the agent sends its final report, read it and tell the user in a few lines whether the story is good and what, if anything, deserves their eye. Anything it calls a failure reaches the user as it wrote it. Say which things you checked yourself. If it offered a next step worth taking, ask the user whether to pass a yes back to it.
+- **It was asked before the build starts, or it is about taking over a story another session holds:** show it to the user word for word as a question card. Before the build starts means which cycle a story belongs to, a story with no chunks planned, and the cycle and planning steps those lead to.
+- **The rules:** the four rules in the job text bind you too, and so does what it says there about one way left and a missing test. When no way is left, have the agent stop the build.
+- **What the user asked for and what they have said settle it:** that is your ruling. Send it to that same agent, saying it is yours.
+- **Nothing the user has said settles it:** show it to them as a question card, with the agent's options and its pick. Never take the agent's pick on your own.
+
+Send every answer back to that same agent. Whether the story finishes or stops, your message to the user lists every call made without asking, the agent's and yours, with what was chosen and why.
+
+When the agent sends its final report, the story has already been verified: Wright ran the story's commands and proved each Acceptance item before writing it. That report is your evidence, so tell the user without repeating its checks. Write the message as an action finished, in active voice, in this order: `Done:` or `Stopped:` with the story, and its commit when there is one; what the user can do now; what Wright fixed on the way; `Decided without you:` with every call made without asking; `Left open:` with what is still open, or "nothing"; and last, a question for the user, labeled `Question:` with its `Why:`: on a finished story only when there is one, and on a stopped story always, because the next move is theirs. Their answer to a stopped story's question goes through /craft:story-continue. Anything the report calls a failure reaches the user as Wright wrote it.
+
+If a finished story's report ends with a `Next:` line, that is your question: ask whether Wright should make that change. On a yes, have that agent make the change with the craft:adhoc skill and reply with its done message, and give the user the result in one line. With stories still to build, ask after the last one.
+
+<example name="done">
+Done: "Export orders as CSV" is built and committed (a1b2c3d).
+
+You can now:
+- Download any order list as a CSV from the Orders page.
+- Open the file in a spreadsheet with dates and currency intact.
+
+Left open: nothing.
+</example>
+
+<example name="done, with a fix, a call and a question">
+Done: "Password reset by email" is built and committed (9f8e7d6).
+
+You can now:
+- Request a reset link from the sign-in page and set a new password from it.
+- A used link, or one older than an hour, is refused.
+
+Wright fixed one thing on the way: reset emails were going out twice. They go out once now, and a test covers it.
+
+Decided without you:
+- The plan named a mail function that does not exist. Wright used the project's own send helper, which does the same job.
+
+Left open: nothing.
+
+Question: Should Wright also cancel old reset links when the password changes?
+Why: an old link still works after a change today, and the story did not ask for it.
+</example>
+
+<example name="stopped">
+Stopped: "Sort the invoice table" is not finished. Nothing is committed.
+
+Why, in Wright's words: "The full test suite fails in tests/sort.test.js. Sorting by amount puts negative totals last, and four fixes did not make that test pass."
+
+Left open:
+- The story is still active.
+- Sorting by amount is wrong for negative totals.
+
+Question: Should Wright pick this story back up with a different way to sort, or roll it back?
+Why: four fixes failed on the same test, and what is built so far is on disk and not committed.
+</example>
 
 After each story, look at the agent's token count in the notice that carries its report. Send the next story to the same agent while it is light, and start a fresh one when it is heavy enough that the next story would be crowded.
 
