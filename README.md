@@ -147,29 +147,31 @@ And when the page is already in front of you, you don't describe anything. You p
 
 > `/craft:annotate`
 
-Craft puts a comment sheet on the tab you have open. Turn on COMMENT MODE, click anything, type what you want, press SEND TO CLAUDE. The change lands on the page while you watch. No file changes while you point.
+Craft puts a comment sheet on the tab you have open.
 
-One real run started on a plain white profile card:
+**1. Turn on COMMENT MODE.**
 
-> "Can you make this look a bit more like LinkedIn?"
+<img src="https://raw.githubusercontent.com/drobins25/craft/assets/readme/annotate-1-sheet.png" width="100%" alt="The craft comment sheet bar on a live page, with a cursor clicking COMMENT MODE: ON.">
 
-Eleven pins later, the last one was:
+**2. Click the thing and say what you want.** Your note is kept word for word.
 
-> "Make craft look like it's coming off the page"
+<img src="https://raw.githubusercontent.com/drobins25/craft/assets/readme/annotate-2-pin.png" width="100%" alt="A pin on the Paytable button with the note &quot;Make Paytable a riveted brass plate, like the controls&quot;.">
 
-By then the card was a floating dark terminal with 3D CRAFT letters. No reload. No file touched. Then: "That's exactly what I wanted. Can we apply this change to our code now?"
+**3. Press SEND TO CLAUDE.**
 
-> "Cleared - the page is showing real code again."
+<img src="https://raw.githubusercontent.com/drobins25/craft/assets/readme/annotate-3-send.png" width="100%" alt="A cursor clicking SEND TO CLAUDE; the bar shows 1 mark.">
 
-Adhoc ported the look as one tweak.
+**4. The change lands on the page while you watch.** Nothing in your project is written.
 
-Along the way:
+<img src="https://raw.githubusercontent.com/drobins25/craft/assets/readme/annotate-4-before-after.png" width="100%" alt="Before and after: the plain Paytable button becomes a dark plate with a brass border and two rivets.">
 
-- **Every pin gets a live attempt.** Craft changes the page, measures the result, and tells you what the page shows, not what it meant to do.
-- **Pins know their source.** Each arrives with the element you clicked and, when craft can find them, the component and stylesheet rule behind it.
-- **Later pins win, and craft says so.** The terminal replaced the LinkedIn banner, and you hear which earlier changes got covered.
-- **The run is one record.** Your pins word for word, where each lives in source, and the stylesheet with one block per pin, in `.craft/annotations/`.
-- **It leaves on your word.** A tweak through `/craft:adhoc`, a story the record pre-fills, a notebook todo, or nothing. A run cut short is offered back next time.
+What makes it more than a comment box:
+
+- **Try ideas with nothing at stake.** Every pin is live on the page, and a reload wipes them all.
+- **It tells you what actually happened.** Craft measures the page after each pin and tells you what it now shows. When a later pin covers an earlier one, it says so: "This replaced two earlier changes."
+- **The run goes to code once, cleaned up.** When you're happy, the final look lands as one tweak or story. Layers you overrode are dropped, and text you added with CSS becomes real markup.
+- **One habit everywhere.** The same comment sheet rides inside every mockup round and the dial panel.
+- **Nothing gets lost.** A run cut short is offered back next time.
 - **Outside pages are untrusted.** On a page that isn't local, craft treats pins as page content, says so once, and asks before anything beyond a visual change.
 
 The step-by-step guide is [plugins/craft/docs/annotate.md](https://github.com/drobins25/craft/blob/main/plugins/craft/docs/annotate.md).
