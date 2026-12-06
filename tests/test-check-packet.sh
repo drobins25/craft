@@ -1,0 +1,1193 @@
+#!/bin/bash
+# test-check-packet.sh - Evals for hooks/scripts/check-packet.sh: the command
+# list it works out from a story and a project, what it runs, the page it
+# writes, what verify holds a results page to, and its exit statuses.
+#
+# Every project and story here is invented and built in a temp folder.
+
+set -e
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+source "$SCRIPT_DIR/test_helper.sh"
+
+CHECK_PACKET="$SCRIPT_DIR/../plugins/craft/hooks/scripts/check-packet.sh"
+
+# Nearly every call below is read for its exit status, failing ones included.
+set +e
+
+ROOT="$(mktemp -d)"
+ROOT="$(cd "$ROOT" && pwd -P)"
+trap 'rm -rf "$ROOT"' EXIT
+
+# --- Assertions the shared helper does not have ---
+ok() { echo "  PASS: $1"; PASS=$((PASS + 1)); }
+no() { echo "  FAIL: $1"; [ -n "${2:-}" ] && echo "    $2"; FAIL=$((FAIL + 1)); return 0; }
+
+assert_has_line() { # <desc> <whole line> <haystack>
+  if grep -qxF -- "$2" <<< "$3"; then ok "$1"; else no "$1" "no line: '$2' in: $(head -12 <<< "$3")"; fi
+}
+assert_lacks() { # <desc> <literal needle, any case> <haystack>; an empty haystack fails
+  if [ -z "$3" ]; then no "$1" "nothing to look in"
+  elif grep -qiF -- "$2" <<< "$3"; then no "$1" "found: '$2'"
+  else ok "$1"; fi
+}
+assert_no_file() { # <desc> <path> <a file that must exist, proving the run happened>
+  if [ ! -f "$3" ]; then no "$1" "the run left no $3"
+  elif [ -e "$2" ]; then no "$1" "exists: $2"
+  else ok "$1"; fi
+}
+
+# --- Running the script ---
+OUT=""; RC=0
+run() { OUT="$("$@" 2>&1)"; RC=$?; }
+list() { run bash "$CHECK_PACKET" list "$1" "$2"; }
+build() { run bash "$CHECK_PACKET" build "$1" "$2" "$3"; }
+commands_of() { grep -E '^[0-9]+\. ' <<< "$1" || true; }
+page() { cat "$1/packet.md" 2>/dev/null || true; }
+no_paths() { printf '%s\n' "${1//$ROOT/}"; }   # the temp folder's own name is not the script's wording
+
+# --- Fixtures ---
+new_project() { # <name> -> path of a git repository with one commit
+  local dir="$ROOT/$1"
+  mkdir -p "$dir"
+  (
+    cd "$dir" && git init -q . && git config user.email tester@example.invalid \
+      && git config user.name Tester && git config commit.gpgsign false \
+      && echo seed > README.md && git add README.md && git commit -q -m seed
+  ) > /dev/null 2>&1
+  echo "$dir"
+}
+
+old_story() { # <path>: a chunked story with no commands of its own
+  cat > "$1" <<'EOF'
+---
+name: lantern-shelf
+title: "Lantern shelf sorting"
+status: active
+---
+
+# Story: Lantern shelf sorting
+
+## Acceptance
+- [ ] Shelves sort by height
+
+## Chunks
+
+### Chunk 1: Sort the shelves
+
+**Goal:** Shelves come back sorted.
+
+**Done When:**
+- [ ] Shelves are sorted
+EOF
+}
+
+gates_file() { mkdir -p "$1/.craft"; cat > "$1/.craft/quality.yaml"; }
+package_file() { cat > "$1/package.json"; }
+
+echo "=== test-check-packet.sh ==="
+echo ""
+
+# =====================================================================================
+begin_test "the story's own commands: several chunks, a repeat, notes, fenced examples"
+
+P="$(new_project plain)"
+cat > "$ROOT/plain-story.md" <<'EOF'
+---
+name: kettle-timer
+title: "Kettle timer rings once"
+---
+
+# Story: Kettle timer rings once
+
+## Acceptance
+- [ ] The timer rings once
+
+## Chunks
+
+An example of the format, which is not part of the plan:
+
+```markdown
+### Chunk 9: An example chunk
+
+**Run:**
+- `echo from-the-example > example.txt`
+```
+
+### Chunk 1: Ring
+
+**Goal:** It rings.
+
+**Run tests the way this project already runs them.** `echo not-a-list > heading.txt`
+
+**Run:**
+- `echo one >> ran.txt`
+- `echo shared >> shared.txt`
+
+**Done When:**
+- [ ] Every command passes
+- `echo done-when >> done.txt`
+
+### Chunk 2: Ring once
+
+**Run:**
+- `echo two >> ran.txt` (the full pass, last)
+- `echo shared >> shared.txt`
+* `echo three >> ran.txt` (use `--slow` when the kettle (the big one) is cold)
+1. `echo four >> ran.txt`
+- `echo five >> ran.txt` (wrapped note that
+  runs on to a second line)
+
+**Done When:**
+- [ ] Every command passes
+
+### Chunk 3: No commands here
+
+**Goal:** Words only.
+EOF
+
+list "$ROOT/plain-story.md" "$P"
+assert_eq "list exits 0 when there are commands" "0" "$RC"
+assert_eq "commands come in chunk order, a repeat once at its first place, notes dropped" \
+"1. echo one >> ran.txt
+2. echo shared >> shared.txt
+3. echo two >> ran.txt
+4. echo three >> ran.txt
+5. echo four >> ran.txt
+6. echo five >> ran.txt" "$(commands_of "$OUT")"
+assert_lacks "a chunk inside a code fence adds no command" "from-the-example" "$OUT"
+assert_lacks "a heading that only starts with the word Run adds no command" "not-a-list" "$OUT"
+assert_lacks "a line under Done When adds no command" "done-when" "$OUT"
+assert_no_file "list runs nothing" "$P/ran.txt" "$P/README.md"
+assert_eq "list writes nothing into the project" "" "$(cd "$P" && git status --porcelain)"
+
+build "$ROOT/plain-story.md" "$P" "$ROOT/plain-out"
+assert_eq "build exits 0 when every command passes" "0" "$RC"
+assert_eq "every command ran once, in order" "one two three four five" "$(tr '\n' ' ' < "$P/ran.txt" 2>/dev/null | sed 's/ $//')"
+assert_eq "the repeated command ran once" "1" "$(wc -l < "$P/shared.txt" 2>/dev/null | tr -d ' ')"
+assert_contains_literal "the summary says all passed" "commands: 6 run, all passed" "$OUT"
+PAGE="$(page "$ROOT/plain-out")"
+assert_has_line "the page lists a command as passed" '| 3 | `echo two >> ran.txt` | passed | 0 |' "$(sed -E 's/\| [0-9]+ \|$/| 0 |/' <<< "$PAGE")"
+assert_has_line "the page names the story" "Story: Kettle timer rings once" "$PAGE"
+assert_has_line "the page numbers the Acceptance item" "1. The timer rings once" "$PAGE"
+assert_lacks "a page with no odd lines has no not-run heading" "Not run" "$PAGE"
+echo ""
+
+# =====================================================================================
+begin_test "lines that are not a plain command are never run and go on the page word for word"
+
+P="$(new_project oddlines)"
+cat > "$ROOT/odd-story.md" <<'EOF'
+# Story: Odd lines
+
+## Acceptance
+- [ ] Nothing odd runs
+
+### Chunk 1: First
+
+**Run:**
+- `echo good >> good.txt`
+- From the tools folder: `touch words-simple.txt`
+- Only when the harbor database (`harbor9`) is up: `touch words-before.txt`
+- `touch expectation-after.txt` prints nothing
+- touch no-backticks.txt
+- `touch first.txt` and then `touch second.txt`
+- `touch nested.txt`
+  - expect twelve passing
+
+### Chunk 2: Second
+
+**Run:**
+Run these from the tools folder:
+```bash
+touch fenced.txt
+```
+- `touch trailing-dot.txt`.
+- `touch unbalanced.txt` (see step 2) and 3)
+EOF
+
+list "$ROOT/odd-story.md" "$P"
+assert_eq "only the plain line is a command" "1. echo good >> good.txt" "$(commands_of "$OUT")"
+assert_contains_literal "list shows the lines it will not run" "Not run, needs a reader:" "$OUT"
+
+build "$ROOT/odd-story.md" "$P" "$ROOT/odd-out"
+assert_eq "build exits 0: the one plain command passed" "0" "$RC"
+assert_file_exists "the plain command ran" "$P/good.txt"
+for name in words-simple words-before expectation-after no-backticks first second nested fenced trailing-dot unbalanced; do
+  assert_no_file "the '$name' line was not run" "$P/$name.txt" "$P/good.txt"
+done
+PAGE="$(page "$ROOT/odd-out")"
+assert_has_line "the page has the not-run heading" "## Not run, needs a reader" "$PAGE"
+assert_has_line "words before the command: shown word for word" '- Only when the harbor database (`harbor9`) is up: `touch words-before.txt`' "$PAGE"
+assert_has_line "an expectation after the command: shown word for word" '- `touch expectation-after.txt` prints nothing' "$PAGE"
+assert_has_line "no backticks: shown word for word" "- touch no-backticks.txt" "$PAGE"
+assert_has_line "two commands on one line: shown word for word" '- `touch first.txt` and then `touch second.txt`' "$PAGE"
+assert_has_line "a nested line keeps its parent out of the commands" "  - expect twelve passing" "$PAGE"
+assert_has_line "plain words under the heading: shown word for word" "Run these from the tools folder:" "$PAGE"
+assert_has_line "a code block under the heading: shown word for word" "touch fenced.txt" "$PAGE"
+assert_has_line "text after the note: shown word for word" '- `touch unbalanced.txt` (see step 2) and 3)' "$PAGE"
+assert_eq "each not-run line names its chunk" "6 4" "$(grep -c '^From chunk 1:$' <<< "$PAGE") $(grep -c '^From chunk 2:$' <<< "$PAGE")"
+assert_contains_literal "the summary counts the not-run lines" "not run, needs a reader: 10" "$OUT"
+echo ""
+
+# =====================================================================================
+begin_test "a story whose lines all need a reader is nothing to run, and does not fall back"
+
+P="$(new_project allodd)"
+package_file "$P" <<'EOF'
+{ "scripts": { "lint": "true", "build": "true", "test": "true" } }
+EOF
+cat > "$ROOT/allodd-story.md" <<'EOF'
+# Story: All odd
+
+## Acceptance
+- A reader checks it
+
+### Chunk 1: Only
+
+**Run:**
+- `true` exits clean
+EOF
+list "$ROOT/allodd-story.md" "$P"
+assert_eq "list exits 3 when every line needs a reader" "3" "$RC"
+assert_contains_literal "list says nothing to run" "Nothing to run" "$OUT"
+assert_lacks "the project's own checks are not used instead" "run lint" "$OUT"
+build "$ROOT/allodd-story.md" "$P" "$ROOT/allodd-out"
+assert_eq "build exits 3 when every line needs a reader" "3" "$RC"
+assert_has_line "the page still shows the line" '- `true` exits clean' "$(page "$ROOT/allodd-out")"
+
+cat > "$ROOT/emptyrun-story.md" <<'EOF'
+# Story: Empty heading
+
+### Chunk 1: Only
+
+**Run:**
+
+**Done When:**
+- [ ] Words landed
+EOF
+list "$ROOT/emptyrun-story.md" "$P"
+assert_eq "a Run heading with no line under it counts as no commands: the project's checks are used" \
+"1. npm run lint
+2. npm run build
+3. npm test" "$(commands_of "$OUT")"
+echo ""
+
+# =====================================================================================
+begin_test "a failing command: FAILED on the page with its last lines, exit 1"
+
+P="$(new_project failing)"
+cat > "$ROOT/fail-story.md" <<'EOF'
+# Story: Failing
+
+## Acceptance
+- It fails loudly
+
+### Chunk 1: Only
+
+**Run:**
+- `echo first-ok`
+- `echo the-reason-it-broke; exit 7`
+- `no-such-program-qzx --flag`
+- `echo last-ok`
+EOF
+build "$ROOT/fail-story.md" "$P" "$ROOT/fail-out"
+assert_eq "build exits 1" "1" "$RC"
+assert_contains_literal "the summary says some FAILED" "commands: 4 run, some FAILED" "$OUT"
+PAGE="$(page "$ROOT/fail-out")"
+assert_contains_literal "the page shows FAILED with the exit code" '| 2 | `echo the-reason-it-broke; exit 7` | FAILED (exit 7) |' "$PAGE"
+assert_has_line "the page introduces the log tail" "Last lines of command 2:" "$PAGE"
+assert_has_line "the page shows the failing output" "the-reason-it-broke" "$PAGE"
+assert_contains_literal "a command that does not exist is a failure here" '| 3 | `no-such-program-qzx --flag` | FAILED (exit 127) |' "$PAGE"
+assert_contains_literal "a command after a failure still runs" '| 4 | `echo last-ok` | passed |' "$PAGE"
+assert_lacks "a passing command gets no log tail" "Last lines of command 1:" "$PAGE"
+echo ""
+
+# =====================================================================================
+begin_test "commands run exactly as written: quotes, pipes, backslashes, variables, bangs, length"
+
+P="$(new_project "special chars")"
+REF="$ROOT/special-ref"; mkdir -p "$REF"
+export LANTERN_WORD='from the environment'
+CMD1="$(cat <<'EOF'
+printf '%s|%s|%s|%s|%s\n' "two  words" 'it'\''s' "back\\slash \$kept" "$LANTERN_WORD" '!bang' | tr a-z A-Z > special.out
+EOF
+)"
+LONG="$(printf '%*s' 5000 '' | tr ' ' 'x')"
+CMD2="echo $LONG | wc -c > long.out"
+CMD3="$(cat <<'EOF'
+! grep -rnE 'plan (note|item)s? [0-9]|\(N[0-9]+\)|\bQ[0-9]+ (§|-) ' README.md 2>/dev/null
+EOF
+)"
+STORY_SP="$ROOT/story with spaces & \$dollar's.md"
+{
+  echo "# Story: Special"
+  echo
+  echo "## Acceptance"
+  echo "- It runs as written"
+  echo
+  echo "### Chunk 1: Only"
+  echo
+  echo "**Run:**"
+  printf '%s\n' "- \`$CMD1\`"
+  printf '%s\n' "- \`$CMD2\`"
+  printf '%s\n' "- \`$CMD3\`"
+  printf '%s\n' '- `` echo `echo inner` > tick.out ``'
+} > "$STORY_SP"
+( cd "$REF" && sh -c "$CMD1" && sh -c "$CMD2" )
+OUTDIR="$ROOT/out dir with spaces"
+build "$STORY_SP" "$P" "$OUTDIR"
+assert_eq "build exits 0 with spaces and a quote in the story, project and out paths" "0" "$RC"
+assert_eq "quotes, pipes, backslashes and variables reach the shell unchanged" "$(cat "$REF/special.out")" "$(cat "$P/special.out" 2>/dev/null)"
+assert_contains_literal "the variable came from the environment" "FROM THE ENVIRONMENT" "$(cat "$P/special.out" 2>/dev/null)"
+assert_eq "a 5000-character command runs whole" "$(cat "$REF/long.out")" "$(cat "$P/long.out" 2>/dev/null)"
+assert_eq "a command wrapped in two backticks keeps its own backticks" "inner" "$(cat "$P/tick.out" 2>/dev/null)"
+PAGE="$(page "$OUTDIR")"
+assert_contains_literal "the page shows the command exactly" "| 1 | \`$CMD1\` | passed |" "$PAGE"
+assert_contains_literal "a leading bang and regex backslashes run and pass" "| 3 | \`$CMD3\` | passed |" "$PAGE"
+assert_contains_literal 'a command holding backticks is shown inside a longer pair' '| 4 | ``echo `echo inner` > tick.out`` | passed |' "$PAGE"
+assert_has_line "the page names the work folder with its space" "Work folder: $P" "$PAGE"
+echo ""
+
+# =====================================================================================
+begin_test "a command that reads its input gets none, and the rest still run"
+
+P="$(new_project stdin)"
+cat > "$ROOT/stdin-story.md" <<'EOF'
+# Story: Input
+
+## Acceptance
+- Nothing waits
+
+### Chunk 1: Only
+
+**Run:**
+- `cat`
+- `echo after > after.txt`
+EOF
+OUT="$(printf 'text-on-standard-input\n' | bash "$CHECK_PACKET" build "$ROOT/stdin-story.md" "$P" "$ROOT/stdin-out" 2>&1)"; RC=$?
+assert_eq "build exits 0 with a command that reads input" "0" "$RC"
+assert_file_exists "the command after it ran" "$P/after.txt"
+assert_eq "the reading command saw no input" "0" "$(wc -c < "$ROOT/stdin-out/command-1.log" 2>/dev/null | tr -d ' ')"
+echo ""
+
+# =====================================================================================
+begin_test "Acceptance: checkboxes, plain bullets, wrapped and nested lines, other sections left out"
+
+P="$(new_project accept)"
+cat > "$ROOT/accept-story.md" <<'EOF'
+# Story: Acceptance shapes
+
+## Acceptance Pre-Flight
+- [ ] This is a different section and never an item
+
+## Acceptance
+- [ ] An open checkbox
+- [x] A ticked checkbox
+- A plain bullet
+- [ ] A wrapped item that runs
+      on to a second line
+- [ ] A parent item:
+  - first nested point
+  - second nested point
+1. A numbered item
+
+**A label between groups:**
+
+- [ ] The item after the label
+
+### Chunk 1: Only
+
+**Run:**
+- `true`
+
+**Done When:**
+- [ ] Not an Acceptance item
+
+## Notes
+- Not an Acceptance item either
+EOF
+build "$ROOT/accept-story.md" "$P" "$ROOT/accept-out"
+PAGE="$(page "$ROOT/accept-out")"
+ITEMS="$(sed -n '/^## Acceptance items$/,$p' <<< "$PAGE")"
+assert_has_line "an open checkbox is item 1" "1. An open checkbox" "$ITEMS"
+assert_has_line "a ticked checkbox is item 2" "2. A ticked checkbox" "$ITEMS"
+assert_has_line "a plain bullet is item 3" "3. A plain bullet" "$ITEMS"
+assert_has_line "a wrapped item is joined into one line" "4. A wrapped item that runs on to a second line" "$ITEMS"
+assert_has_line "a parent item keeps its number" "5. A parent item:" "$ITEMS"
+assert_has_line "nested points stay under their parent" "   - second nested point" "$ITEMS"
+assert_has_line "a numbered item is an item" "6. A numbered item" "$ITEMS"
+assert_has_line "a label between groups is kept, unnumbered" "**A label between groups:**" "$ITEMS"
+assert_has_line "numbering goes on after the label" "7. The item after the label" "$ITEMS"
+assert_lacks "the Pre-Flight section is not used" "different section" "$ITEMS"
+assert_lacks "the section stops at the first chunk" "Not an Acceptance item" "$ITEMS"
+assert_eq "the item count is saved for verify" "7" "$(cat "$ROOT/accept-out/items.count" 2>/dev/null)"
+assert_contains_literal "the summary counts the items" "acceptance items: 7" "$OUT"
+
+cat > "$ROOT/noaccept-story.md" <<'EOF'
+# Story: No list
+
+### Chunk 1: Only
+
+**Run:**
+- `true`
+EOF
+build "$ROOT/noaccept-story.md" "$P" "$ROOT/noaccept-out"
+assert_eq "a story with no Acceptance section still builds" "0" "$RC"
+assert_contains_literal "the page says there is no Acceptance section" "The story has no Acceptance section" "$(page "$ROOT/noaccept-out")"
+assert_eq "its item count is 0" "0" "$(cat "$ROOT/noaccept-out/items.count" 2>/dev/null)"
+echo ""
+
+# =====================================================================================
+begin_test "no commands in the story: lint, build and tests from package.json, then extra gates"
+
+P="$(new_project checked)"
+STORY="$ROOT/old-story.md"; old_story "$STORY"
+mkdir -p "$P/.craft"
+printf '%s\n' '---' 'name: checked' 'package_manager: pnpm' '---' > "$P/.craft/project.md"
+package_file "$P" <<'EOF'
+{
+  "scripts": { "lint": "eslint .", "build": "vite build", "test": "vitest", "lint:check": "x", "ts:check": "x" },
+  "devDependencies": { "vitest": "^3.0.0" }
+}
+EOF
+gates_file "$P" <<'EOF'
+philosophy: pristine
+standards:
+  visual:
+    responsive: true
+gates:
+  # Built-in gates carry no command here.
+  typecheck:
+    enabled: true
+    blocking: true
+
+  lint:
+    enabled: true
+    fix_automatically: true
+    blocking: true
+
+  format:
+    enabled: true
+    blocking: true                # a comment after a value
+    # a comment line between two keys
+    command: "pnpm format:check"
+    verified: 2026-03-04
+
+  tests:
+    enabled: true
+    coverage_threshold: 80
+
+  unstamped:
+    enabled: true
+    command: "echo never-run-without-a-stamp"
+
+  empty-stamp:
+    enabled: true
+    command: "echo never-run-with-an-empty-stamp"
+    verified:
+
+  build:
+    enabled: true
+    command: "echo a-built-in-gate-never-runs-its-own-command"
+    verified: 2026-03-04
+
+  wording:
+    enabled: true
+    blocking: true
+    command: "! grep -rnE 'plan (note|item)s? [0-9]|\\(N[0-9]+\\)|\\bQ[0-9]+ (§|-) |draft[- ][0-9]|\\.notes/|\\b(ember|quartz)\\b' src docs --include='*.txt' --exclude='keep \"me\".txt' 2>/dev/null"
+    # a comment after the command
+    verified: 2026-03-05
+
+polish:
+  loading_states:
+    command: "echo not-a-gate"
+    verified: 2026-03-05
+EOF
+list "$STORY" "$P"
+assert_eq "list exits 0" "0" "$RC"
+assert_eq "lint, build, tests, then each stamped gate in file order, exactly as written" \
+"1. pnpm run lint
+2. pnpm run build
+3. npx vitest run
+4. pnpm format:check
+5. ! grep -rnE 'plan (note|item)s? [0-9]|\(N[0-9]+\)|\bQ[0-9]+ (§|-) |draft[- ][0-9]|\.notes/|\b(ember|quartz)\b' src docs --include='*.txt' --exclude='keep \"me\".txt' 2>/dev/null" "$(commands_of "$OUT")"
+assert_lacks "a command with no stamp is never listed" "never-run-without-a-stamp" "$OUT"
+assert_lacks "a command with an empty stamp is never listed" "never-run-with-an-empty-stamp" "$OUT"
+assert_lacks "a built-in gate's own command is never listed" "a-built-in-gate-never-runs" "$OUT"
+assert_lacks "a command outside the gates section is never listed" "not-a-gate" "$OUT"
+echo ""
+
+# =====================================================================================
+begin_test "the same project with gates switched off"
+
+gates_file "$P" <<'EOF'
+gates:
+  lint:
+    enabled: false
+  build:
+    enabled: False   # any spelling of false
+  tests:
+    enabled: false
+  format:
+    enabled: false
+    command: "pnpm format:check"
+    verified: 2026-03-04
+  wording:
+    enabled: true
+    command: 'echo ''single quoted'''
+    verified: "yes"
+EOF
+list "$STORY" "$P"
+assert_eq "switched-off lint, build, tests and gate are gone; the one left on stays" "1. echo 'single quoted'" "$(commands_of "$OUT")"
+
+gates_file "$P" <<'EOF'
+gates:
+  lint: { enabled: false }
+  tests:
+    enabled: true
+EOF
+list "$STORY" "$P"
+assert_eq "a gate switched off in one-line form is off too" \
+"1. pnpm run build
+2. npx vitest run" "$(commands_of "$OUT")"
+echo ""
+
+# =====================================================================================
+begin_test "older and missing gate files: every built-in check is on"
+
+gates_file "$P" <<'EOF'
+# An older shape with no gates section.
+philosophy: pristine
+validation:
+  pre_story:
+    - typecheck: true
+    - lint: false
+    - build: true
+checkpoints:
+  after_chunk: true
+EOF
+list "$STORY" "$P"
+assert_eq "an older file with no gates section switches nothing off" \
+"1. pnpm run lint
+2. pnpm run build
+3. npx vitest run" "$(commands_of "$OUT")"
+rm -f "$P/.craft/quality.yaml"
+list "$STORY" "$P"
+assert_eq "a missing file switches nothing off" \
+"1. pnpm run lint
+2. pnpm run build
+3. npx vitest run" "$(commands_of "$OUT")"
+echo ""
+
+# =====================================================================================
+begin_test "which package manager and which test command"
+
+P="$(new_project managers)"
+mkdir -p "$P/.craft"
+package_file "$P" <<'EOF'
+{ "scripts": { "lint": "x", "build:app": "x", "test:unit": "x", "lint:check": "x" } }
+EOF
+list "$STORY" "$P"
+assert_eq "only a script named exactly lint, build or test counts; no lockfile means npm" "1. npm run lint" "$(commands_of "$OUT")"
+
+package_file "$P" <<'EOF'
+{ "scripts": { "lint": "x", "test": "x" } }
+EOF
+touch "$P/package-lock.json"
+list "$STORY" "$P"
+assert_eq "package-lock.json means npm; a test script alone runs through the manager" \
+"1. npm run lint
+2. npm test" "$(commands_of "$OUT")"
+touch "$P/bun.lockb"
+list "$STORY" "$P"
+assert_has_line "bun.lockb comes before package-lock.json" "1. bun run lint" "$OUT"
+touch "$P/yarn.lock"
+list "$STORY" "$P"
+assert_has_line "yarn.lock comes before bun.lockb" "1. yarn run lint" "$OUT"
+printf '%s\n' '---' 'package_manager: n/a' '---' > "$P/.craft/project.md"
+list "$STORY" "$P"
+assert_has_line "a project note that names no real manager falls to the lockfile" "1. yarn run lint" "$OUT"
+printf '%s\n' '---' 'package_manager: none (jars are checked in; npm per app)' '---' > "$P/.craft/project.md"
+list "$STORY" "$P"
+assert_has_line "a note that starts with a word that is no manager falls to the lockfile" "1. yarn run lint" "$OUT"
+touch "$P/pnpm-lock.yaml"
+list "$STORY" "$P"
+assert_has_line "pnpm-lock.yaml comes first" "1. pnpm run lint" "$OUT"
+printf '%s\n' '---' 'package_manager: "bun"' '---' > "$P/.craft/project.md"
+list "$STORY" "$P"
+assert_has_line "the project note wins over every lockfile" "1. bun run lint" "$OUT"
+
+touch "$P/jest.config.js"
+list "$STORY" "$P"
+assert_has_line "a jest config runs the manager's test with watch off" "2. bun test -- --watchAll=false" "$OUT"
+touch "$P/vitest.config.ts"
+list "$STORY" "$P"
+assert_has_line "a vitest config wins over a jest config" "2. npx vitest run" "$OUT"
+rm -f "$P/vitest.config.ts" "$P/jest.config.js"
+package_file "$P" <<'EOF'
+{ "scripts": {}, "dependencies": { "vitest": "1.0.0" } }
+EOF
+list "$STORY" "$P"
+assert_eq "vitest as a dependency is enough" "1. npx vitest run" "$(commands_of "$OUT")"
+echo ""
+
+# =====================================================================================
+begin_test "nothing to run is its own status, never a pass"
+
+P="$(new_project empty)"
+list "$STORY" "$P"
+assert_eq "list exits 3 with nothing to run" "3" "$RC"
+assert_contains_literal "list says so" "Nothing to run" "$OUT"
+build "$STORY" "$P" "$ROOT/empty-out"
+assert_eq "build exits 3 with nothing to run" "3" "$RC"
+assert_contains_literal "the summary says nothing was checked" "commands: none to run, nothing was checked" "$OUT"
+assert_lacks "the summary does not say passed" "passed" "$OUT"
+PAGE="$(page "$ROOT/empty-out")"
+assert_contains_literal "the page says nothing was run and that it is not a pass" "Nothing was run" "$PAGE"
+assert_contains_literal "the page says it is not a pass" "this is not a pass" "$PAGE"
+assert_has_line "the page still numbers the Acceptance item" "1. Shelves sort by height" "$PAGE"
+assert_file_exists "the tree fingerprint is still written" "$ROOT/empty-out/tree.before"
+assert_eq "the item count is still written" "1" "$(cat "$ROOT/empty-out/items.count" 2>/dev/null)"
+
+package_file "$P" <<'EOF'
+{ "scripts": { "lint:check": "x", "build:app": "x" } }
+EOF
+gates_file "$P" <<'EOF'
+gates:
+  lint:
+    enabled: true
+  format:
+    enabled: true
+    command: "echo unstamped"
+EOF
+list "$STORY" "$P"
+assert_eq "scripts with other names and an unstamped gate are still nothing to run" "3" "$RC"
+echo ""
+
+# =====================================================================================
+begin_test "results of the project's checks: a gate that does not block, a command that cannot start"
+
+P="$(new_project results)"
+gates_file "$P" <<'EOF'
+gates:
+  steady:
+    enabled: true
+    command: "echo steady-ran >> checks.txt"
+    verified: 2026-03-04
+  advisory:
+    enabled: true
+    blocking: false
+    command: "echo advisory-says-no; exit 5"
+    verified: 2026-03-04
+  vanished:
+    enabled: true
+    blocking: true
+    command: "no-such-program-qzx --check"
+    verified: 2026-03-04
+EOF
+list "$STORY" "$P"
+assert_contains_literal "list marks the gate that does not block" "A failure of command 2 is shown but does not fail the run." "$OUT"
+build "$STORY" "$P" "$ROOT/results-out"
+assert_eq "build exits 0: nothing that blocks failed" "0" "$RC"
+assert_contains_literal "the summary counts the two warnings" "commands: 3 run, none FAILED, 2 shown with a warning" "$OUT"
+PAGE="$(page "$ROOT/results-out")"
+assert_contains_literal "a failing gate that does not block is shown as such" '| 2 | `echo advisory-says-no; exit 5` | FAILED (exit 5), does not block |' "$PAGE"
+assert_has_line "its last lines are still shown" "advisory-says-no" "$PAGE"
+assert_contains_literal "a gate that cannot start is shown, not counted as a failure" '| 3 | `no-such-program-qzx --check` | could not start (exit 127), not counted as a failure |' "$PAGE"
+assert_has_line "the page has the last lines of the command that could not start" "Last lines of command 3:" "$PAGE"
+
+gates_file "$P" <<'EOF'
+gates:
+  strict:
+    enabled: true
+    blocking: true
+    command: "echo strict-says-no; exit 6"
+    verified: 2026-03-04
+EOF
+build "$STORY" "$P" "$ROOT/results-out"
+assert_eq "a gate that blocks fails the run" "1" "$RC"
+assert_contains_literal "it is shown as FAILED" '| 1 | `echo strict-says-no; exit 6` | FAILED (exit 6) |' "$(page "$ROOT/results-out")"
+assert_no_file "a second build drops the logs of commands no longer in the list" "$ROOT/results-out/command-3.log" "$ROOT/results-out/command-1.log"
+
+# lint passes and build cannot start, through a stand-in package manager
+mkdir -p "$ROOT/bin"
+cat > "$ROOT/bin/yarn" <<'EOF'
+#!/bin/sh
+[ "$*" = "run build" ] && exit 127
+echo "stand-in yarn $*"
+EOF
+chmod +x "$ROOT/bin/yarn"
+rm -f "$P/.craft/quality.yaml"; touch "$P/yarn.lock"
+package_file "$P" <<'EOF'
+{ "scripts": { "lint": "x", "build": "x" } }
+EOF
+OUT="$(PATH="$ROOT/bin:$PATH" bash "$CHECK_PACKET" build "$STORY" "$P" "$ROOT/results-out" 2>&1)"; RC=$?
+assert_eq "a build that cannot start does not fail the run when lint passed" "0" "$RC"
+assert_contains_literal "the build check that cannot start is shown as not started" '| 2 | `yarn run build` | could not start (exit 127), not counted as a failure |' "$(page "$ROOT/results-out")"
+
+package_file "$P" <<'EOF'
+{ "scripts": { "build": "x" } }
+EOF
+OUT="$(PATH="$ROOT/bin:$PATH" bash "$CHECK_PACKET" build "$STORY" "$P" "$ROOT/results-out" 2>&1)"; RC=$?
+assert_eq "when no command could start, the exit is 3, not a pass" "3" "$RC"
+assert_contains_literal "the summary says none could start" "commands: 1 listed, none could start, nothing was checked" "$OUT"
+assert_contains_literal "the page says nothing was checked" "None of these commands could start" "$(page "$ROOT/results-out")"
+echo ""
+
+# =====================================================================================
+begin_test "gate commands written other ways: a block, an escape that cannot be read"
+
+P="$(new_project forms)"
+gates_file "$P" <<'EOF'
+"gates":
+  block:
+    enabled: true
+    command: |
+      echo line-one > block.txt
+      echo line-two >> block.txt
+    verified: 2026-03-04
+  hash:
+    enabled: true
+    command: "echo 'a # inside quotes' > hash.txt"   # and a comment outside them
+    verified: 2026-03-04
+  broken:
+    enabled: true
+    command: "echo \q-is-no-escape > broken.txt"
+    verified: 2026-03-04
+EOF
+build "$STORY" "$P" "$ROOT/forms-out"
+assert_eq "build exits 0 with commands written other ways" "0" "$RC"
+assert_eq "a command written as a block runs every line" "line-one line-two" "$(tr '\n' ' ' < "$P/block.txt" 2>/dev/null | sed 's/ $//')"
+assert_eq "a hash inside the quotes is part of the command" "a # inside quotes" "$(cat "$P/hash.txt" 2>/dev/null)"
+assert_no_file "a command that cannot be read is not run" "$P/broken.txt" "$P/hash.txt"
+PAGE="$(page "$ROOT/forms-out")"
+assert_contains_literal "the page says which check was not run" 'The project check named "broken"' "$PAGE"
+assert_contains_literal "a command of several lines shows its first line and where the rest is" '| 1 | `echo line-one > block.txt` (and 1 more lines, in command-1.cmd) | passed |' "$PAGE"
+echo ""
+
+# =====================================================================================
+begin_test "the page and the list never say where the commands came from"
+
+P="$(new_project wording)"
+gates_file "$P" <<'EOF'
+gates:
+  steady:
+    enabled: true
+    command: "true"
+    verified: 2026-03-04
+EOF
+build "$STORY" "$P" "$ROOT/wording-out"
+PAGE="$(no_paths "$(page "$ROOT/wording-out")")"; OUT="$(no_paths "$OUT")"
+assert_has_line "a page from the project's checks was written" "# Check packet" "$PAGE"
+for word in "quality.yaml" "Run list" "gate" "verified" "validator"; do
+  assert_lacks "that page never says '$word'" "$word" "$PAGE"
+  assert_lacks "the build summary never says '$word'" "$word" "$OUT"
+done
+list "$STORY" "$P"; OUT="$(no_paths "$OUT")"
+for word in "quality.yaml" "Run list" "gate" "verified"; do
+  assert_lacks "the list never says '$word'" "$word" "$OUT"
+done
+PAGE="$(no_paths "$(page "$ROOT/odd-out")")"
+assert_has_line "a page from the story's own commands was written" "# Check packet" "$PAGE"
+for word in "quality.yaml" "Run list"; do
+  assert_lacks "that page never says '$word' either" "$word" "$PAGE"
+done
+echo ""
+
+# =====================================================================================
+begin_test "a second build runs the same commands again; CHECK_PACKET_REUSE=1 only rewrites the page"
+
+P="$(new_project again)"
+cat > "$ROOT/again-story.md" <<'EOF'
+# Story: Again
+
+## Acceptance
+- It can be fixed
+
+### Chunk 1: Only
+
+**Run:**
+- `echo run >> count.txt`
+- `test -f fixed.txt`
+EOF
+build "$ROOT/again-story.md" "$P" "$ROOT/again-out"
+assert_eq "the first build fails" "1" "$RC"
+touch "$P/fixed.txt"
+build "$ROOT/again-story.md" "$P" "$ROOT/again-out"
+assert_eq "after the fix the same build passes" "0" "$RC"
+assert_eq "every command ran again" "2" "$(wc -l < "$P/count.txt" 2>/dev/null | tr -d ' ')"
+OUT="$(CHECK_PACKET_REUSE=1 bash "$CHECK_PACKET" build "$ROOT/again-story.md" "$P" "$ROOT/again-out" 2>&1)"; RC=$?
+assert_eq "a reuse build exits with the saved result" "0" "$RC"
+assert_eq "a reuse build runs nothing" "2" "$(wc -l < "$P/count.txt" 2>/dev/null | tr -d ' ')"
+assert_contains_literal "a reuse build still writes the page" '| 2 | `test -f fixed.txt` | passed |' "$(page "$ROOT/again-out")"
+echo ""
+
+# =====================================================================================
+begin_test "verify and break still work on a packet built from a story"
+
+OUTDIR="$ROOT/again-out"
+( cd "$P" && git add -A && git commit -q -m work ) > /dev/null 2>&1
+build "$ROOT/again-story.md" "$P" "$OUTDIR"
+cat > "$OUTDIR/results.md" <<'EOF'
+Verdict: PASS
+
+| # | Proof | Broke it | Result |
+|---|---|---|---|
+| 1 | command 2 | red | pass |
+| U | none | n/a | pass: ran it |
+EOF
+run bash "$CHECK_PACKET" verify "$P" "$OUTDIR"
+assert_eq "verify passes on a filled results page and an unchanged tree" "0" "$RC"
+assert_contains_literal "verify counts the rows from the saved item count" "results: 1 rows and U, all filled" "$OUT"
+echo "word-one" > "$P/breakme.txt"
+build "$ROOT/again-story.md" "$P" "$OUTDIR"
+OUT="$(OLD=word-one NEW=word-two bash "$CHECK_PACKET" break "$P" "$OUTDIR" breakme.txt 'grep -q word-one breakme.txt' 2>&1)"; RC=$?
+assert_contains_literal "break runs the proof against the broken file" "proof exit 1" "$OUT"
+assert_eq "break puts the file back" "word-one" "$(cat "$P/breakme.txt")"
+echo "drift" >> "$P/breakme.txt"
+run bash "$CHECK_PACKET" verify "$P" "$OUTDIR"
+assert_eq "verify fails when the tree changed after build" "1" "$RC"
+assert_contains_literal "verify names the changed tree" "tree: CHANGED" "$OUT"
+echo ""
+
+# =====================================================================================
+begin_test "bad input stops with exit 2, never 0, 1 or 3"
+
+P="$(new_project badinput)"
+run bash "$CHECK_PACKET" list
+assert_eq "list with no arguments exits 2" "2" "$RC"
+assert_contains_literal "and prints how to call it" "check-packet.sh list <story-file> <project-dir>" "$OUT"
+run bash "$CHECK_PACKET" build "$STORY" "$P"
+assert_eq "build with a missing argument exits 2" "2" "$RC"
+build "$ROOT/no-such-story.md" "$P" "$ROOT/bad-out"
+assert_eq "build with a story that is not there exits 2" "2" "$RC"
+assert_contains_literal "and says so" "no such story file" "$OUT"
+list "$STORY" "$ROOT/no-such-project"
+assert_eq "list with a project that is not there exits 2" "2" "$RC"
+assert_contains_literal "and names the folder" "no such project folder" "$OUT"
+package_file "$P" <<'EOF'
+{ "scripts": { "lint": "x" }, this is not json
+EOF
+list "$STORY" "$P"
+assert_eq "a package.json that cannot be read is nothing to run, not a pass" "3" "$RC"
+assert_contains_literal "and the list says it could not be read" "package.json could not be read" "$OUT"
+rm -f "$P/package.json"
+cat > "$ROOT/crash-story.md" <<'EOF'
+# Story: Crash
+
+### Chunk 1: Only
+
+**Run:**
+- `false`
+EOF
+mkdir -p "$ROOT/crash-out/packet.md"
+build "$ROOT/crash-story.md" "$P" "$ROOT/crash-out"
+assert_eq "a page that cannot be written exits 2, not the failing command's 1" "2" "$RC"
+assert_contains_literal "and says it could not finish" "STOP: check-packet.sh could not finish" "$OUT"
+echo ""
+
+# =====================================================================================
+begin_test "a folder that is not a git repository still gets a page and the right exit"
+
+mkdir -p "$ROOT/nogit"
+cat > "$ROOT/nogit-story.md" <<'EOF'
+# Story: No git
+
+## Acceptance
+- It builds
+
+### Chunk 1: Only
+
+**Run:**
+- `true`
+EOF
+OUT="$(GIT_CEILING_DIRECTORIES="$ROOT" bash "$CHECK_PACKET" build "$ROOT/nogit-story.md" "$ROOT/nogit" "$ROOT/nogit-out" 2>&1)"; RC=$?
+assert_eq "build exits 0 outside a git repository" "0" "$RC"
+assert_has_line "the page says there is no repository" "(not a git repository)" "$(page "$ROOT/nogit-out")"
+echo ""
+
+# =====================================================================================
+begin_test "the tree fingerprint: a deleted file, a file that cannot be read, no git repository"
+
+cat > "$ROOT/one-story.md" <<'EOF'
+# Story: One
+
+## Acceptance
+- It holds
+
+### Chunk 1: Only
+
+**Run:**
+- `true`
+EOF
+one_row_pass() { # <out-dir>: a filled results page for the one-item story
+  printf '%s\n' 'Verdict: PASS' '' '| # | Proof | Broke it | Result |' '|---|---|---|---|' \
+    '| 1 | command 1 | red | pass |' '| U | none | n/a | pass: ran it |' > "$1/results.md"
+}
+tree_lines() { grep -c '^tree:' <<< "$1"; }
+
+P="$(new_project deleted)"
+( cd "$P" && echo a > a.txt && echo b > b.txt && git add a.txt b.txt && git commit -q -m two ) > /dev/null 2>&1
+rm "$P/b.txt"
+build "$ROOT/one-story.md" "$P" "$ROOT/deleted-out"
+assert_eq "build exits 0 with a tracked file deleted and not committed" "0" "$RC"
+assert_lacks "build does not say there is no fingerprint when it took one" "no fingerprint" "$OUT"
+assert_contains_literal "the fingerprint holds a file that is still there" "  a.txt" "$(cat "$ROOT/deleted-out/tree.before" 2>/dev/null)"
+assert_lacks "the fingerprint leaves out the deleted file" "b.txt" "$(cat "$ROOT/deleted-out/tree.before" 2>/dev/null)"
+one_row_pass "$ROOT/deleted-out"
+run bash "$CHECK_PACKET" verify "$P" "$ROOT/deleted-out"
+assert_eq "verify exits 0 with a file that was already deleted before build" "0" "$RC"
+assert_has_line "and says the tree is unchanged" "tree: unchanged" "$OUT"
+rm "$P/a.txt"
+run bash "$CHECK_PACKET" verify "$P" "$ROOT/deleted-out"
+assert_eq "a file deleted after build fails verify" "1" "$RC"
+assert_has_line "and verify says the tree changed" "tree: CHANGED" "$OUT"
+assert_has_line "and names the deleted file" "  a.txt" "$OUT"
+
+P="$(new_project unreadable)"
+echo locked > "$P/locked.txt"; chmod 000 "$P/locked.txt"
+if [ -r "$P/locked.txt" ]; then
+  echo "  (skipped: this user can read a file with no permissions)"
+else
+  build "$ROOT/one-story.md" "$P" "$ROOT/unreadable-out"
+  assert_eq "build exits by its commands when a file cannot be read" "0" "$RC"
+  assert_has_line "build says no fingerprint was taken, and the true reason" "tree: no fingerprint taken (a listed file could not be read)" "$OUT"
+  assert_no_file "a half-taken fingerprint is not kept" "$ROOT/unreadable-out/tree.before" "$ROOT/unreadable-out/packet.md"
+  one_row_pass "$ROOT/unreadable-out"
+  run bash "$CHECK_PACKET" verify "$P" "$ROOT/unreadable-out"
+  assert_eq "verify fails while the file still cannot be read" "1" "$RC"
+  assert_has_line "and says no fingerprint could be compared" "tree: NOT COMPARED (a listed file could not be read, so no fingerprint could be taken)" "$OUT"
+  chmod 644 "$P/locked.txt"
+  run bash "$CHECK_PACKET" verify "$P" "$ROOT/unreadable-out"
+  assert_eq "verify fails when build took no fingerprint" "1" "$RC"
+  assert_has_line "and says build took none" "tree: NOT COMPARED (build took no fingerprint of this folder)" "$OUT"
+  assert_eq "with one line about the tree" "1" "$(tree_lines "$OUT")"
+fi
+chmod 644 "$P/locked.txt" 2>/dev/null
+
+mkdir -p "$ROOT/plainfolder"
+OUT="$(GIT_CEILING_DIRECTORIES="$ROOT" bash "$CHECK_PACKET" build "$ROOT/one-story.md" "$ROOT/plainfolder" "$ROOT/plainfolder-out" 2>&1)"; RC=$?
+assert_has_line "outside a git repository build says so" "tree: no fingerprint taken (not a git repository)" "$OUT"
+one_row_pass "$ROOT/plainfolder-out"
+OUT="$(GIT_CEILING_DIRECTORIES="$ROOT" bash "$CHECK_PACKET" verify "$ROOT/plainfolder" "$ROOT/plainfolder-out" 2>&1)"; RC=$?
+assert_eq "outside a git repository verify exits 1, not git's 128" "1" "$RC"
+assert_has_line "and says in one plain line that nothing could be compared" "tree: NOT COMPARED (not a git repository, so no fingerprint could be taken)" "$OUT"
+assert_eq "and prints one line about the tree" "1" "$(tree_lines "$OUT")"
+assert_lacks "and never git's own error" "fatal" "$OUT"
+assert_has_line "and still checks the results page" "results: 1 rows and U, all filled" "$OUT"
+echo ""
+
+# =====================================================================================
+begin_test "verify holds every cited command against the packet's own results"
+
+P="$(new_project cited)"
+cat > "$ROOT/cited-story.md" <<'EOF'
+# Story: Cited
+
+## Acceptance
+- First item
+- Second item
+
+### Chunk 1: Only
+
+**Run:**
+- `true`
+- `echo broke; exit 4`
+EOF
+build "$ROOT/cited-story.md" "$P" "$ROOT/cited-out"
+rows() { # <out-dir> <verdict> <row>...
+  local dir="$1" verdict="$2"; shift 2
+  { printf '%s\n' "Verdict: $verdict" '' '| # | Proof | Broke it | Result |' '|---|---|---|---|'; printf '%s\n' "$@"; } > "$dir/results.md"
+}
+verify() { run bash "$CHECK_PACKET" verify "$1" "$2"; }
+
+rows "$ROOT/cited-out" PASS '| 1 | command 9 | red | pass |' '| 2 | command 1 | red | pass |' '| U | none | n/a | pass: ran it |'
+verify "$P" "$ROOT/cited-out"
+assert_eq "a pass that cites a command the packet does not have fails verify" "1" "$RC"
+assert_has_line "and the row and the command are named" "  row 1: command 9 is not in the packet" "$OUT"
+
+rows "$ROOT/cited-out" PASS '| 1 | command 2 | red | pass |' '| 2 | command 1 | red | pass |' '| U | none | n/a | pass: ran it |'
+verify "$P" "$ROOT/cited-out"
+assert_eq "a pass that cites a command that FAILED fails verify" "1" "$RC"
+assert_has_line "and says the command did not pass" "  row 1: command 2 did not pass (exit 4), so a pass cannot rest on it" "$OUT"
+
+rows "$ROOT/cited-out" PASS '| 1 | command 1 | red | pass |' '| 2 | command 2 | red | read: holds |' '| U | none | n/a | pass: ran it |'
+verify "$P" "$ROOT/cited-out"
+assert_has_line "a read that holds cannot rest on a failed command either" "  row 2: command 2 did not pass (exit 4), so a pass cannot rest on it" "$OUT"
+
+rows "$ROOT/cited-out" PASS '| 1 | command 1 | red | pass |' '| 2 | command 1 | red | pass |' '| U | command 2 | n/a | pass: ran it |'
+verify "$P" "$ROOT/cited-out"
+assert_has_line "the U row is held to the same rule" "  row U: command 2 did not pass (exit 4), so a pass cannot rest on it" "$OUT"
+
+rows "$ROOT/cited-out" FAIL '| 1 | command 1 | red | pass |' '| 2 | command 2 | red | fail: F1 |' '| U | none | n/a | pass: ran it |'
+verify "$P" "$ROOT/cited-out"
+assert_eq "a failing row may cite the failed command, and a pass a passed one" "0" "$RC"
+assert_has_line "and the results line says all filled" "results: 2 rows and U, all filled" "$OUT"
+
+rows "$ROOT/cited-out" FAIL '| 1 | command 1 | red | pass |' '| 2 | command 7 | red | fail: F1 |' '| U | none | n/a | pass: ran it |'
+verify "$P" "$ROOT/cited-out"
+assert_has_line "a failing row that cites a command the packet does not have is a problem too" "  row 2: command 7 is not in the packet" "$OUT"
+
+P="$(new_project citedchecks)"
+cat > "$ROOT/citedchecks-story.md" <<'EOF'
+# Story: Cited checks
+
+## Acceptance
+- First item
+- Second item
+- Third item
+
+### Chunk 1: Words only
+
+**Goal:** Nothing to run here.
+EOF
+gates_file "$P" <<'EOF'
+gates:
+  steady:
+    command: "true"
+    verified: 2026-03-04
+  advisory:
+    blocking: false
+    command: "exit 5"
+    verified: 2026-03-04
+  vanished:
+    command: "no-such-program-qzx --check"
+    verified: 2026-03-04
+EOF
+( cd "$P" && git add -A && git commit -q -m checks ) > /dev/null 2>&1
+build "$ROOT/citedchecks-story.md" "$P" "$ROOT/citedchecks-out"
+assert_eq "the packet itself exits 0: nothing that blocks failed" "0" "$RC"
+rows "$ROOT/citedchecks-out" PASS '| 1 | command 1 | red | pass |' '| 2 | command 2 | red | pass |' '| 3 | command 3 | red | pass |' '| U | none | n/a | pass: ran it |'
+verify "$P" "$ROOT/citedchecks-out"
+assert_eq "a pass resting on a command that does not block or could not start fails verify" "1" "$RC"
+assert_has_line "a failed command that does not block cannot carry a pass" "  row 2: command 2 did not pass (exit 5), so a pass cannot rest on it" "$OUT"
+assert_has_line "a command that could not start cannot carry a pass" "  row 3: command 3 did not pass (exit 127), so a pass cannot rest on it" "$OUT"
+assert_lacks "the command that passed is not a problem" "row 1" "$OUT"
+echo ""
+
+# =====================================================================================
+begin_test "a project check written with an anchor, an alias or a merge key is reported, never run or guessed"
+
+P="$(new_project anchors)"
+gates_file "$P" <<'EOF'
+gates:
+  plain:
+    command: "echo plain"
+    verified: 1
+  anchored: &a
+    command: echo anc
+    verified: 1
+  merged:
+    <<: *a
+  aliased: *a
+  borrowed:
+    command: *shared
+    verified: 1
+  named:
+    command: &shared "echo named"
+    verified: 1
+EOF
+UNREAD='is written in a form this script could not read, so nothing was run for it.'
+list "$STORY" "$P"
+assert_eq "only the check written plainly is a command" "1. echo plain" "$(commands_of "$OUT")"
+assert_contains_literal "a check with an anchor on its name is reported" "The project check named \"anchored\" $UNREAD" "$OUT"
+assert_contains_literal "a check that takes its body through a merge key is reported" "The project check named \"merged\" $UNREAD" "$OUT"
+assert_contains_literal "a check written as an alias is reported" "The project check named \"aliased\" $UNREAD" "$OUT"
+assert_contains_literal "a command written as an alias is reported, not run as text" 'The project check named "borrowed" has a command or a stamp this script could not read' "$OUT"
+assert_contains_literal "a command written with an anchor is reported, not run as text" 'The project check named "named" has a command or a stamp this script could not read' "$OUT"
+build "$STORY" "$P" "$ROOT/anchors-out"
+assert_eq "build runs the plain check and exits 0" "0" "$RC"
+assert_contains_literal "the page carries the notice" "The project check named \"merged\" $UNREAD" "$(page "$ROOT/anchors-out")"
+assert_contains_literal "the summary counts the five notices" "not run, needs a reader: 5" "$OUT"
+
+package_file "$P" <<'EOF'
+{ "scripts": { "lint": "x", "build": "x", "test": "x" } }
+EOF
+gates_file "$P" <<'EOF'
+gates:
+  lint: &base
+    enabled: false
+  build:
+    <<: *base
+  tests:
+    enabled: true
+EOF
+list "$STORY" "$P"
+assert_eq "lint and build written that way are not run on a guess; tests still are" "1. npm test" "$(commands_of "$OUT")"
+assert_contains_literal "the lint check is reported" "The project check named \"lint\" $UNREAD" "$OUT"
+assert_contains_literal "the build check is reported" "The project check named \"build\" $UNREAD" "$OUT"
+
+gates_file "$P" <<'EOF'
+gates:
+  lint:
+    enabled: &off false
+  build:
+    enabled: *off
+  tests:
+    enabled: true
+  extra:
+    enabled: *off
+    command: "echo extra-switched-off"
+    verified: 1
+  soft:
+    blocking: *off
+    command: "echo soft-or-not"
+    verified: 1
+EOF
+list "$STORY" "$P"
+assert_eq "a switch written with an anchor or an alias never runs its check on a guess" "1. npm test" "$(commands_of "$OUT")"
+assert_contains_literal "lint with its switch written that way is reported" "The project check named \"lint\" $UNREAD" "$OUT"
+assert_contains_literal "build with its switch written that way is reported" "The project check named \"build\" $UNREAD" "$OUT"
+assert_contains_literal "a stamped check with its switch written that way is reported" "The project check named \"extra\" $UNREAD" "$OUT"
+assert_contains_literal "a stamped check whose blocking is written that way is reported" "The project check named \"soft\" $UNREAD" "$OUT"
+
+gates_file "$P" <<'EOF'
+gates: &all
+  extra:
+    command: "echo extra"
+    verified: 1
+EOF
+list "$STORY" "$P"
+assert_eq "a whole section written that way runs nothing" "3" "$RC"
+assert_contains_literal "and is reported once" "The project's checks are written in a form this script could not read, so none of them were run." "$OUT"
+assert_lacks "and its command is not listed" "echo extra" "$OUT"
+echo ""
+
+# =====================================================================================
+begin_test "the script holds no raw line-separator character, and still decodes the escapes for them"
+
+RAW="$(python3 -c 'import sys
+text = open(sys.argv[1], encoding="utf-8").read()
+print(sum(text.count(chr(code)) for code in (0x2028, 0x2029, 0x85)))' "$CHECK_PACKET")"
+assert_eq "the script file holds no raw U+2028, U+2029 or U+0085" "0" "$RAW"
+
+P="$(new_project separators)"
+gates_file "$P" <<'EOF'
+gates:
+  separators:
+    command: "printf '%s' 'a\Lb\Pc\Nd' > separators.txt"
+    verified: 2026-03-04
+EOF
+build "$STORY" "$P" "$ROOT/separators-out"
+assert_eq "build exits 0 with those escapes in a quoted command" "0" "$RC"
+assert_eq "a quoted \\L, \\P and \\N reach the command as U+2028, U+2029 and U+0085" \
+  "61e280a862e280a963c28564" "$(od -An -tx1 "$P/separators.txt" 2>/dev/null | tr -d ' \n')"
+echo ""
+
+# =====================================================================================
+begin_test "no page written by any test above says where its commands came from"
+
+PAGES=0
+for file in "$ROOT"/*/packet.md; do
+  [ -f "$file" ] || continue
+  name="$(basename "$(dirname "$file")")"
+  PAGES=$((PAGES + 1))
+  FOUND="$(no_paths "$(cat "$file")" | grep -inE 'quality\.yaml|run list|gate|verified|validator' | head -3)"
+  assert_eq "the page in $name names no source" "" "$FOUND"
+done
+if [ "$PAGES" -ge 15 ]; then ok "at least 15 pages were read"; else no "at least 15 pages were read" "only $PAGES"; fi
+echo ""
+
+# --- Summary ---
+finish_tests
