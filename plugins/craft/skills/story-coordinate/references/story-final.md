@@ -20,8 +20,9 @@ The story is built. Before its commands run, check:
 - **Use:** run the feature once on your own input and once on a wrong
   input, because tests cover only what the builders thought of.
 
-Fail the story for a leftover or a defect you can show. Naming and style
-are not worth a fix round.
+Fail the story for a leftover or a defect you can show; a failed check
+goes through the command's fix steps. Naming and style are not worth a
+fix round.
 
 Something you saw outside this story that this story's work does not
 touch is not a leftover. Name it in one line starting `Next: ` at the
