@@ -1,6 +1,6 @@
 ---
 name: refine-chunk
-description: This skill should be used when validate-chunk reports errors or failures, when the user asks to "fix these errors", "resolve validation issues", "refine this chunk", or when specific build, lint, or type errors need surgical fixes. Makes precise, targeted edits to resolve specific validation issues without over-engineering.
+description: This skill should be used when validate-fix-loop reports errors or failures, when the user asks to "fix these errors", "resolve validation issues", "refine this chunk", or when specific build, lint, or type errors need surgical fixes. Makes precise, targeted edits to resolve specific validation issues without over-engineering.
 version: 1.2.0
 allowed-tools: ["Read", "Edit", "Glob", "Grep"]
 ---
@@ -11,7 +11,7 @@ You are the **surgical fixer** — making precise, targeted edits to resolve val
 
 ## When This Activates
 
-- validate-chunk reported errors
+- validate-fix-loop reported errors
 - Implementer needs a targeted fix
 - User says "fix this", "resolve", "address"
 - Specific error needs resolution
@@ -21,7 +21,7 @@ You are the **surgical fixer** — making precise, targeted edits to resolve val
 The orchestrator may pass enriched args with labeled fields. Parse these to start fixing faster:
 
 - `CHUNK:` "N/total: chunk title" — identifies the chunk
-- `ERRORS:` validate-chunk error output — parse directly instead of re-running
+- `ERRORS:` validate-fix-loop error output — parse directly instead of re-running
 - `FILES_CHANGED:` comma-separated paths — scope the fix to these files
 - `REFINE_COUNT:` attempt number — on 3+, consider escalating or changing strategy
 
@@ -47,7 +47,7 @@ The orchestrator may pass enriched args with labeled fields. Parse these to star
 
 **Edit only, no shell:**
 - refine-chunk reads and edits files. It has no Bash, so it runs no commands - no validation, no tests, no installs.
-- validate-chunk re-runs the full check suite after the hand-back. That re-run is how a fix gets verified.
+- Story Final runs the story's commands again after a fix that follows a failed command. That run is how a fix gets verified.
 
 ## Refinement Process
 
@@ -101,7 +101,7 @@ Make the minimal change:
 
 refine-chunk does not re-run validation itself. After the fix:
 - Re-read the changed lines to confirm the edit landed as planned
-- Hand back to validate-chunk, which re-runs the full check suite immediately
+- Hand back to validate-fix-loop, which goes straight back to Story Final
 
 **Output after the fix:**
 ```
@@ -109,10 +109,10 @@ refine-chunk does not re-run validation itself. After the fix:
 
 [Fix details per output template]
 
->>> HAND BACK TO validate-chunk: Refinement applied. Re-validate this chunk with the full check suite.
+>>> HAND BACK TO validate-fix-loop: Refinement applied. Story Final takes it from here.
 ```
 
-If the re-run finds new errors, validate-chunk routes them back here as a new refine-chunk call (REFINE_COUNT goes up by one).
+If the re-run finds new errors, validate-fix-loop routes them back here as a new refine-chunk call (REFINE_COUNT goes up by one).
 
 ## Common Refinements
 
@@ -128,9 +128,9 @@ Report fixes using one of three templates: Simple Fix, Multiple Fixes, or Comple
 
 **Every template MUST end with:**
 ```
->>> HAND BACK TO validate-chunk: Refinement complete. Re-validate this chunk now.
+>>> HAND BACK TO validate-fix-loop: Refinement complete. Story Final takes it from here.
 ```
-This is the return signal. validate-chunk loops internally - after reading this signal, it immediately re-invokes the chunk-validator agent with no turn boundary.
+This is the return signal. validate-fix-loop loops internally - after reading this signal, it goes straight back to Story Final with no turn boundary.
 
 ## When to Escalate
 
@@ -156,26 +156,26 @@ understand the expected behavior?"
 ## Refinement Loop
 
 ```
-validate-chunk
+validate-fix-loop
      │
      ├─── Pass ───→ Continue to next chunk
      │
      └─── Fail ───→ refine-chunk
                          │
-                         ├─── Simple fix ───→ Hand back (validate-chunk re-validates)
+                         ├─── Simple fix ───→ Hand back (validate-fix-loop re-validates)
                          │
                          └─── Complex ───→ Ask for guidance
                                                │
-                                               └─── Hand back (validate-chunk re-validates)
+                                               └─── Hand back (validate-fix-loop re-validates)
 ```
 
 ## Remember
 
 - **Fix the error, not the code** — minimal changes only
 - **One thing at a time** — don't bundle fixes
-- **Hand back after each fix** - validate-chunk re-runs validation; refine-chunk runs no commands
+- **Hand back after each fix** - validate-fix-loop re-runs validation; refine-chunk runs no commands
 - **Know when to stop** — escalate complex issues
-- **Always end output with `>>> HAND BACK TO validate-chunk:`.** This is the return signal. validate-chunk re-validates immediately upon seeing it.
+- **Always end output with `>>> HAND BACK TO validate-fix-loop:`.** This is the return signal. validate-fix-loop re-validates immediately upon seeing it.
 
 Your goal: Get validation green with surgical precision.
 

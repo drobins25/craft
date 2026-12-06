@@ -1,22 +1,12 @@
 # Gate Reconcile Beat
 
-Read-inline reference. Runs at every PASSED validation, after the report is parsed and BEFORE `complete-chunk.sh`. Both validation surfaces (the story-implement loop and the manual validate-chunk skill) Read and run this file inline — NEVER invoke it via the Skill tool.
+Read-inline reference. Read only by the unattended command's Gate Pre-Flight, at launch, while the user is present. Read and run this file inline - NEVER invoke it via the Skill tool.
 
-This beat keeps quality gates honest as the project's stack evolves: when the validator's coverage row shows a toolchain no gate measures, offer once to wire it up. The answer is written with provenance; enforcement follows the written record.
-
-## Guards (check in this order — most runs exit at step 1 or 2)
-
-1. **PASSED reports only.** The validation status is PASSED (or a PARTIAL that story-implement lets pass). On FAILED, skip this file entirely — never stack an offer on a failure.
-2. **Steady state exits silently.** From the parsed report, collect:
-   - the `Gates` row value
-   - any Warnings with Type `rot-warning`
-
-   If the Gates row is `full coverage` or `coverage unknown (no probe)` AND there are no rot-warnings → nothing to do. Continue to complete-chunk.sh immediately. No output.
-3. **Autonomous runs never prompt mid-run.** If RUN_MODE=autonomous: no-op the entire beat — record nothing, offer nothing. This guard is nearly unreachable by design: the autonomous LAUNCH is an attended moment, and craft-story-implement-auto's Gate Pre-Flight asks the offer question there, before the run takes off — so the only signals that can reach this guard are ones born during the run itself (e.g. the run scaffolds a new toolchain). Those stay visible in every report's coverage row and are asked at the next attended moment.
+This beat keeps quality gates honest as the project's stack evolves: when a toolchain no gate measures is undecided, offer once to wire it up. The answer is written with provenance; enforcement follows the written record.
 
 ## Uncovered signals: the ask-once check
 
-For each uncovered manifest glob named in the Gates row, check the per-signal record:
+For each undecided manifest glob the launch found, check the per-signal record:
 
 ```bash
 bash ${CLAUDE_PLUGIN_ROOT}/hooks/scripts/gate-signals.sh lookup "<glob>"
@@ -27,11 +17,11 @@ bash ${CLAUDE_PLUGIN_ROOT}/hooks/scripts/gate-signals.sh lookup "<glob>"
 
 **The never-re-ask check is this script lookup, not your memory.**
 
-If no uncovered signal is unrecorded → continue to complete-chunk.sh. No output.
+If no uncovered signal is unrecorded → return to the launch. No output.
 
 ## The offer (a question a human answers)
 
-An unmeasured toolchain is a hole in the validation promise — craft requires a decision on it. Surface ONE **AskUserQuestion** naming every unrecorded uncovered signal. NEVER an inline line buried under the report (field-verified 2026-07-08: the line fired after a PASSED validation and the user nearly missed it):
+An unmeasured toolchain is a hole in the validation promise — craft requires a decision on it. Surface ONE **AskUserQuestion** naming every unrecorded uncovered signal. NEVER an inline line buried in a report:
 
 ```
 question: "New since gates were last set: [signal list] - code in these toolchains currently passes validation unmeasured. Wire up gate(s)?"
@@ -64,11 +54,11 @@ There are exactly two answers. Route them:
   ```
   Decline permanence is GLOB-LEVEL: a new toolchain (a glob never seen) is a new question; more manifests of a declined toolchain are still declined. If the confirmation is NOT affirmed, record nothing — the decision stays open.
 
-- **No answer / dialog timeout:** a timeout is not a decision. Record NOTHING and continue the flow (complete-chunk.sh runs; the beat never blocks completion). The question stays pending and is asked again at the next attended PASS — an open required decision remains open until a human closes it.
+- **No answer / dialog timeout:** a timeout is not a decision. Record NOTHING and continue the flow; the beat never blocks the launch. No answer means the question returns at the next unattended launch - an open required decision remains open until a human closes it.
 
 ## The setup beat (on accept only)
 
-You are in the main conversation; the validator stays a cheap judge. For each accepted signal:
+For each accepted signal:
 
 1. **Propose from evidence.** Look at what the manifest exposes (solution/project names, Makefile targets, script entries) and propose concrete command(s):
 
@@ -101,25 +91,8 @@ You are in the main conversation; the validator stays a cheap judge. For each ac
    bash ${CLAUDE_PLUGIN_ROOT}/hooks/scripts/gate-signals.sh record "<glob>" wired
    ```
 
-The standing escape hatch is untouched by all of this: a user may hand-edit quality.yaml and self-stamp `verified:` — the validator honors any non-empty stamp without ceremony.
-
-## Rot re-fire
-
-If the report carries a `rot-warning` (a verified gate's command exited 127 — command not found), the gate's verification is broken, not failing. Ask via **AskUserQuestion** (same visibility reasoning as the offer — a buried line gets missed):
-
-```
-question: "The verified gate for [gate-name] no longer runs (its command can't start - toolchain moved or removed?). Re-verify it?"
-header: "Gate rot"
-options:
-  - label: "Re-verify"
-    description: "Propose the existing command as an editable draft, verify-run it, refresh the stamp"
-  - label: "Leave it"
-    description: "The gate keeps reporting a rot WARN - visible, never silent, never a chunk failure"
-```
-
-- **Re-verify:** run the setup beat for that gate — propose the existing command as the editable draft, verify-run the (possibly edited) candidate, refresh `verified:` on success.
-- **Leave it / no answer:** leave the gate as written. It keeps reporting rot-warning WARN — visible, never silent, never a chunk failure. No answer means the question returns with the next rot-warning report.
+The standing escape hatch is untouched by all of this: a user may hand-edit quality.yaml and self-stamp `verified:` — the story-end command run honors any non-empty stamp without ceremony.
 
 ## Exit
 
-However the beat resolves, control returns to the caller's PASSED path: run complete-chunk.sh and continue the loop. This beat never blocks completion and never fires on FAILED.
+However the beat resolves, control returns to the Gate Pre-Flight, which goes on to launch the run. This beat never blocks the launch.

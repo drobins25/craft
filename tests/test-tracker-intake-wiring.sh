@@ -126,10 +126,10 @@ STAGE_BLOCK=$(sed -n "/^[0-9][0-9]*\. \*\*The cycle's stage\.\*\*/,/^[0-9][0-9]*
 assert_contains_literal "runs cycle-stage.sh" 'hooks/scripts/cycle-stage.sh" "${CRAFT_PROJECT_ROOT:-.}/.craft/cycles/<cycle>"' "$STAGE_BLOCK"
 assert_contains_literal "no question on a stop" 'print the `say=` value and end: no question' "$STAGE_BLOCK"
 assert_contains_literal "names how to lift" 'newer Go' "$STAGE_BLOCK"
-if printf '%s' "$STAGE_BLOCK" | grep -qE 'claims-auditor|hooks/scripts/complete-story.sh'; then
-  echo "  FAIL: stage check names a claims-audit anchor"; FAIL=$((FAIL + 1))
+if printf '%s' "$STAGE_BLOCK" | grep -qE 'hooks/scripts/complete-story.sh'; then
+  echo "  FAIL: stage check names a completion anchor"; FAIL=$((FAIL + 1))
 else
-  echo "  PASS: no claims-audit anchors in the stage check"; PASS=$((PASS + 1))
+  echo "  PASS: no completion anchors in the stage check"; PASS=$((PASS + 1))
 fi
 echo ""
 

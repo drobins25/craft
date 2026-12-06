@@ -17,7 +17,7 @@ Report formats for refinement outcomes. The orchestrator parses these to track f
 + <Form onSubmit={handleSubmit}>
 ```
 
->>> HAND BACK TO validate-chunk: Refinement complete. Re-validate this chunk now.
+>>> HAND BACK TO validate-fix-loop: Refinement complete. Story Final takes it from here.
 ```
 
 ---
@@ -40,7 +40,7 @@ Added 'email' to useEffect dependencies
 
 ---
 
->>> HAND BACK TO validate-chunk: Refinement complete. Re-validate this chunk now.
+>>> HAND BACK TO validate-fix-loop: Refinement complete. Story Final takes it from here.
 ```
 
 ---

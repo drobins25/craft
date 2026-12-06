@@ -94,7 +94,6 @@ assert_contains_literal "keyed on source_issue" 'source_issue=' "$BLOCK"
 echo ""
 
 begin_test "story-implement guards intact"
-assert_not_contains "no claims-auditor in the block" "claims-auditor" "$BLOCK"
 assert_not_contains "no complete-story.sh in the block" "complete-story.sh" "$BLOCK"
 assert_eq "no heading line in the block" "0" "$(printf '%s\n' "$BLOCK" | grep -c '^## ' || true)"
 echo ""

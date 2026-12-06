@@ -30,7 +30,7 @@ const LOOKS = {
 // while this holds.
 export function moves(snap: ProgressSnapshot): boolean {
   if (snap.error || !snap.motion || snap.waitingOnUser) return false
-  if (snap.view === 'building') return snap.storyStatus !== 'complete'
+  if (snap.view === 'building') return snap.storyStatus !== 'complete' && !snap.stopped
   return snap.owned && snap.stage !== 'ready'
 }
 
@@ -52,6 +52,7 @@ const stepName = (stage: PlanStage): string => stage.replace(/-/g, ' ')
 function stateOf(snap: ProgressSnapshot): { text: string; color: string } {
   if (snap.view !== 'building') return { text: stepName(snap.stage as PlanStage), color: PLAN_BASE }
   if (snap.storyStatus === 'complete') return { text: 'complete', color: 'success' }
+  if (snap.stopped) return { text: 'stopped', color: 'inactive' }
   return { text: snap.validating ? 'validating' : 'building', color: BUILD_BASE }
 }
 

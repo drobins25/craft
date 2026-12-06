@@ -18,7 +18,7 @@ import type { BuildingFacts, DiskFacts, SessionFlags, StagedStory } from '../mod
 import type { Choice, ProgressSnapshot } from '../types'
 import { CLEARED_LINE, SET_LINE } from './fixtures/planning-stage-stdout'
 
-const IDLE: SessionFlags = { waiting: 0, validating: false }
+const IDLE: SessionFlags = { waiting: 0 }
 
 const building = (over: Partial<BuildingFacts> = {}): BuildingFacts => ({
   path: '/work/p/.craft/cycles/c/stories/s.md',
@@ -41,6 +41,7 @@ const facts = (over: Partial<DiskFacts> = {}): DiskFacts => ({
   heldComplete: null,
   heldReady: null,
   slot: '',
+  stopped: false,
   motion: true,
   ...over,
 })
@@ -61,7 +62,7 @@ test('compose: a project with nothing running draws nothing', () => {
 test('compose: the building view carries the story and the session flags', () => {
   const snap = compose(
     facts({ building: building(), slot: 's', motion: false }),
-    { waiting: 2, validating: true },
+    { waiting: 2 },
     null,
     0,
   )
@@ -81,13 +82,48 @@ test('compose: the building view carries the story and the session flags', () =>
     owned: false,
     slotHolder: 's',
     holdSlot: '',
-    validating: true,
+    validating: false,
+    stopped: false,
     waitingOnUser: true,
     motion: false,
     since: 0,
     minutes: 0,
     error: '',
   })
+})
+
+const built = (n: number, done: number): BuildingFacts['chunks'] =>
+  Array.from({ length: n }, (_, i) => ({ n: i + 1, state: i < done ? ('done' as const) : ('waiting' as const) }))
+
+test('compose sets validating only when every chunk is done and the story is not complete', () => {
+  const validating = (shown: Partial<BuildingFacts>, over: Partial<DiskFacts> = {}) =>
+    compose(facts({ building: building(shown), slot: 's', ...over }), IDLE, null, 0)?.validating
+
+  expect(validating({ chunks: built(3, 3) })).toBe(true)
+  expect(validating({ chunks: built(3, 2) })).toBe(false)
+  expect(validating({ chunks: built(3, 3), storyStatus: 'complete' })).toBe(false)
+  expect(validating({ chunks: [] })).toBe(false)
+  expect(validating({ chunks: built(3, 3) }, { stopped: true })).toBe(false)
+  // The planning views never read validating.
+  const staged: StagedStory = { path: T_PATH, label: 'Story 6', title: 'T', stage: 'planner' }
+  expect(compose(facts({ staged: [staged] }), IDLE, null, 0)?.validating).toBe(false)
+  expect(compose(facts({ own: [staged] }), IDLE, null, 0)?.validating).toBe(false)
+  expect(compose(facts({ heldReady: { path: T_PATH, label: 'Story 6', title: 'T' } }), IDLE, null, 0)?.validating).toBe(false)
+})
+
+test('compose sets stopped only in the building view of a story that is not complete', () => {
+  const stopped = (shown: Partial<BuildingFacts>) =>
+    compose(facts({ building: building(shown), slot: 's', stopped: true }), IDLE, null, 0)?.stopped
+
+  expect(stopped({})).toBe(true)
+  expect(stopped({ chunks: built(3, 3) })).toBe(true)
+  expect(stopped({ storyStatus: 'complete', chunks: built(3, 3) })).toBe(false)
+  expect(compose(facts({ building: building(), slot: 's' }), IDLE, null, 0)?.stopped).toBe(false)
+  const staged: StagedStory = { path: T_PATH, label: 'Story 6', title: 'T', stage: 'planner' }
+  expect(compose(facts({ staged: [staged], stopped: true }), IDLE, null, 0)?.stopped).toBe(false)
+  expect(compose(facts({ own: [staged], stopped: true }), IDLE, null, 0)?.stopped).toBe(false)
+  const finished = building({ storyStatus: 'complete', chunks: built(3, 3) })
+  expect(compose(facts({ heldComplete: finished, stopped: true }), IDLE, null, 0)?.stopped).toBe(false)
 })
 
 test('compose: waiting counts cards, so zero is not waiting', () => {
@@ -191,6 +227,7 @@ const heldOwn = (over: Partial<ProgressSnapshot> = {}): ProgressSnapshot => ({
   slotHolder: '',
   holdSlot: '',
   validating: false,
+  stopped: false,
   waitingOnUser: false,
   motion: true,
   since: 100,

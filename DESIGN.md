@@ -12,10 +12,9 @@ For definitions of cycle, story, chunk, and the workshop concepts, see README.md
 plugins/craft/
 ├── .claude-plugin/
 │   └── plugin.json            ← Plugin manifest (name, version)
-├── agents/                    ← Isolated-context specialist agents (28 agents)
+├── agents/                    ← Isolated-context specialist agents (27 agents)
 │   ├── alchemist.md           ← CSS interaction physicist (crystallized)
 │   ├── become-researcher.md   ← Psychological material collector for /craft:become
-│   ├── chunk-validator.md     ← Quality check executor (haiku model)
 │   ├── conductor.md           ← AI orchestration architect (crystallized)
 │   ├── creative-analyzer.md   ← Delight moments, viral potential
 │   ├── crystallizer.md        ← Research-to-agent synthesizer (opus model)
@@ -94,8 +93,7 @@ plugins/craft/
 │   ├── adhoc/                 ← Adhoc fix or tweak; shell + references/{fix,fix-handoff,tweak}.md
 │   ├── lock-decision/         ← Formalize approved decisions
 │   ├── plan-chunks/           ← Batch planning with file-based dependency verification
-│   ├── validate-chunk/        ← Validation via git diff (not spec file list)
-│   ├── refine-chunk/          ← Targeted fixes for validation failures
+│   ├── refine-chunk/          ← Targeted fixes for failures found at the end of a story
 │   └── test-fix/              ← Triage failing tests, fix the right thing
 ├── mod/                       ← The progress band, kept apart from every script so none can point into it
 │   ├── modules.json           ← Names the module; plugin.json's `hooks` points here
@@ -252,8 +250,8 @@ Write access restricted to `.craft/` and `.claude/`. Used for story creation, de
 Full write access, gated by the session's own gate file, `.craft/.gate/<session id>`.
 
 **Allowed tools:** Read, Write, Edit, Glob, Grep, Bash, Task
-**Included skills:** validate-chunk, refine-chunk, test-fix
-**Included agents:** implementer, tester, chunk-validator, claims-auditor
+**Included skills:** refine-chunk, test-fix
+**Included agents:** implementer, tester
 **Included commands:** craft:story-implement, craft:story-implement-auto, craft:story-continue
 
 ### Analysis Phase
@@ -306,10 +304,10 @@ All hooks defined in `hooks/hooks.json`. Scripts in `hooks/scripts/`.
 - **`session.start`** - Reads craft's state and starts a three-second refresh and a frame timer for the sheen; a non-interactive run (`-p` or the SDK) has nothing to draw on, so it reads nothing and starts no timer
 - **`command.run` for `craft-progress`** - Hides or shows the whole band, in either view
 - **`ui.render` for `AbovePrompt`** - Draws the planning view or the building view; it yields only to a survey (a question card does not hide it)
-- **`turn.start` / `turn.complete`** - A new main-loop turn clears a question card an aborted turn left open; the first turn of a chunk validator or claims auditor (found by its id in the agent list) moves the building state to `validating`, and its turn end returns the state to `building`
+- **`turn.start` / `turn.complete`** - A new main-loop turn clears a question card an aborted turn left open; a subagent's turns only forward
 - **`tool.call`** - A question card up in this session adds `waiting on you` and freezes the sheen; a call to the stage script (`planning-stage.sh`) names the story this session is planning
 
-Both views read `✶ <View> Story N · <state> · <title>` with the second line indented under the view word. The building view draws one ball per chunk of the story being built (a green ring on the chunk in progress, a filled green ball once it passes) and the state `building`, `validating` or `complete`. The planning view draws one ball per step of the six-step planning flow, `step k of 6`, the minutes since the stage first appeared and `next: <step>`; with several stories mid-planning and none of them this session's it reads `Planning N stories`. Precedence: the story this session is planning, then the building view while a story is current, then any story carrying a stage, then the finished story's complete row, then nothing.
+Both views read `✶ <View> Story N · <state> · <title>` with the second line indented under the view word. The building view draws one ball per chunk of the story being built (a green ring on the chunk in progress, a filled green ball once it passes) and the state `building` while chunks are being built, `validating` once every chunk in the story file is built and the story is not complete, `complete` once it is, or `stopped` (with a still sheen) after story implement stops the build or when no session's write gate holds it. It names no agent. The planning view draws one ball per step of the six-step planning flow, `step k of 6`, the minutes since the stage first appeared and `next: <step>`; with several stories mid-planning and none of them this session's it reads `Planning N stories`. Precedence: the story this session is planning, then the building view while a story is current, then any story carrying a stage, then the finished story's complete row, then nothing.
 
 The planning view reads the `planning_stage` field in story frontmatter, which plan-chunks writes at each phase through `planning-stage.sh` and clears when planning ends or stops by a path the flow handles (a killed session leaves it until the story's status changes), so every terminal on the project sees it and nothing is added to the state files. When this session's story loses its stage and reads ready, this terminal alone holds a still `ready to implement` row in session memory, writing nothing to disk; its state text is a button that turns the band into a two-line chooser: the row's own story first, then the active cycle's ready stories. Choosing one asks for confirmation; start re-checks the story and the slot, then puts `/craft:story-implement` with the story's `.craft/` path in the prompt box for the user to run with Enter. The band runs no command itself (the directory refuses a mod that does). Text already in the box stays: the command goes on its own line after it, and a box that already holds that command is left as it is. While a story is implementing, the row reads `ready to implement · after Story N` and is not pressable.
 

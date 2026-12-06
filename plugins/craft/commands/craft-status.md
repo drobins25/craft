@@ -118,7 +118,7 @@ bash ${CLAUDE_PLUGIN_ROOT}/hooks/scripts/gate-signals.sh scan
 Each output line is `manifest <glob> <count>` (undecided) or `manifest <glob> <count> <state> <date>` (recorded decision). Render:
 - All signals wired or built-in-covered (package.json with runnable scripts) → `Gates: full coverage`
 - Declined signals exist → append them labeled as chosen: `Gates: 1 ungated by choice: *.csproj (declined 2026-07-08)` - the user waived it; this is information, never a prompt
-- Undecided signals exist → `Gates: N undecided: <globs>` - craft will ask at the next attended validation
+- Undecided signals exist → `Gates: N undecided: <globs>` - the next unattended launch asks, or say "wire up <glob>"
 - No manifests found or scan unavailable → omit the line entirely
 
 This line never asks anything. Its job is that a declined toolchain stays visible as the user's choice - and quietly reminds that saying "wire up <glob>" reopens it any time.

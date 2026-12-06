@@ -194,7 +194,7 @@ Extract concept's `## Scope` Included and Excluded lists, filtered to this story
 What must remain working unchanged. Pull from concept's mentions of shipped patterns, sibling components, locked.md references. If concept doesn't explicitly say, mark MISSING.
 
 ### 5. Hardest Constraint
-The biggest risk for THIS story. Look for risk language: "first-of-its-kind", "validates", "concurrency hazard", "risk:", "thread-safety", "chunk-validator FAIL". If found, write 2-4 sentences naming the constraint and explicit FAIL conditions. If MISSING, gap-fill triggers in Phase 4.
+The biggest risk for THIS story. Look for risk language: "first-of-its-kind", "validates", "concurrency hazard", "risk:", "thread-safety". If found, write 2-4 sentences naming the constraint and explicit FAIL conditions. If MISSING, gap-fill triggers in Phase 4.
 
 ### 6. Dependencies (Blocked by / Blocks)
 ADO IDs, story names, predecessor concepts. Look for "Blocked by", "depends on", "after [X] ships". Default to "**Blocked by:** None" if MISSING.

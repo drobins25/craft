@@ -203,7 +203,7 @@ This is the path Claude follows when it has previously offered notebook via inli
 Example:
 - Utterance: "remember to look at the verifier wording - feels too techy"
 - Paragraph 1: `look at the verifier wording - feels too techy`
-- Paragraph 2: `Came up while reviewing chunk-validator output in cycle 9 oss-readiness work. The "FAILED verdict" terminology may read as harsh to first-time users.`
+- Paragraph 2: `Came up while reviewing the verifier output in cycle 9 oss-readiness work. The "FAILED verdict" terminology may read as harsh to first-time users.`
 
 ### 4b: Pick 1-3 session tags (AC20)
 

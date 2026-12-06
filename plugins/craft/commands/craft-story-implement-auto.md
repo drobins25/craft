@@ -19,15 +19,15 @@ Skill tool:
   args: "[story-file-path]"
 ```
 
-The skill contains the full implementation loop: agent invocation, validation, the finish. This command only specifies what's different when no user is present. Apply the overrides below to every decision point in the skill's flow.
+The skill contains the full implementation loop: agent invocation, the finish. This command only specifies what's different when no user is present. Apply the overrides below to every decision point in the skill's flow.
 
 ## Autonomous Behavior
 
 - **No AskUserQuestion calls,** except the gate takeover question at launch (see Startup Sanity Check) and the Gate Pre-Flight offer. At every other decision point in `craft:story-implement`, choose the recommended option automatically. Never wait for user input.
 - **Auto-pick stories.** Select the next `status: ready` story in the active cycle, in filename order. No story selection prompt.
 - **Chain stories.** After completing a story, pick the next ready one. Continue until no more ready stories or failure.
-- **Auto-answer defaults.** Pitch check (Finish, step 2): self-check, and stop only on a provably unmet item (file doesn't exist, test doesn't pass), not on subjective judgments.
-- **Validation as in the skill.** The same `craft:chunk-validator` agent launches and the same `validate-fix-loop.md` routing as `craft:story-implement`. No AskUserQuestion calls are needed: refine-chunk and test-fix are already non-interactive.
+- **Auto-answer defaults.** Spark and Pitch check (Finish, step 2): self-check, and stop only on a provably unmet item (file doesn't exist, test doesn't pass), not on subjective judgments.
+- **Story Final as in the skill.** It runs as attended, with the same `validate-fix-loop.md` routing as `craft:story-implement`, and its fixes count toward four. No AskUserQuestion calls are needed: refine-chunk and test-fix are already non-interactive.
 
 ## Startup Sanity Check
 
@@ -68,10 +68,10 @@ The launch is the last attended moment before craft runs unwatched — the user 
    bash ${CLAUDE_PLUGIN_ROOT}/hooks/scripts/gate-signals.sh scan
    ```
 2. For each reported manifest with NO state annotation (no `declined`/`wired` on its line): it is uncovered-and-undecided unless a verified gate in quality.yaml covers it (package.json counts as covered when the built-ins can run against it).
-3. **If any signal is undecided:** Read `${CLAUDE_PLUGIN_ROOT}/commands/references/gate-reconcile.md` and surface its offer AskUserQuestion here, before any story starts. Accept → run the setup beat now, while the user is watching. Decline → the confirmation, then the record. Timeout → proceed with the run (never block the launch), and note in the final report: "N toolchain(s) ran unmeasured and undecided: [globs] — craft will ask at the next attended validation."
+3. **If any signal is undecided:** Read `${CLAUDE_PLUGIN_ROOT}/commands/references/gate-reconcile.md` and surface its offer AskUserQuestion here, before any story starts. Accept → run the setup beat now, while the user is watching. Decline → the confirmation, then the record. Timeout → proceed with the run (never block the launch), and note in the final report: "N toolchain(s) ran unmeasured and undecided: [globs] - /craft:status lists them, and the next unattended launch asks again."
 4. **If all signals are decided (or none exist):** launch silently.
 
-This is the ONLY gate prompt an autonomous run makes. Mid-run, the reconcile beat's autonomous guard no-ops as always — signals born during the run wait for the next attended moment.
+This is the ONLY gate prompt an autonomous run makes. Signals born during a run wait for the next unattended launch.
 
 **Under a Go run** (this conversation is following `${CLAUDE_PLUGIN_ROOT}/commands/references/go-run.md`): the launch is not attended, because cycle-start handed here without anyone typing this command. Take the offer's no-answer branch without asking: record nothing, launch, and name the undecided toolchains in the Final Report with the same line the timeout branch uses.
 
@@ -79,15 +79,15 @@ This is the ONLY gate prompt an autonomous run makes. Mid-run, the reconcile bea
 
 Replace the interactive failure behavior from `craft:story-implement`:
 
-**REFINE_COUNT restoration:** Before checking escalation thresholds, read `.craft/.chunk-state` to restore `REFINE_COUNT` if it was persisted before compaction. If `.chunk-state` exists and `REFINE_CHUNK` matches the current chunk, use the persisted `REFINE_COUNT`. Otherwise start at 0.
+**REFINE_COUNT restoration:** Before checking escalation thresholds, read `.craft/.chunk-state` to restore `REFINE_COUNT` if it was persisted before compaction. If `.chunk-state` exists and `REFINE_CHUNK` is `final`, use the persisted `REFINE_COUNT`. Otherwise start at 0.
 
-- **REFINE_COUNT >= 2:** Instead of asking the user, salvage partial work (`salvage-partial-work.sh`), rollback to checkpoint, and try a meaningfully different approach. If no different approach is identifiable, stop immediately.
-- **REFINE_COUNT >= 4:** Stop the cycle. Log via `append-recovery-log.sh`. Clear CURRENT_STORY and run `${CLAUDE_PLUGIN_ROOT}/hooks/scripts/write-gate.sh close story "<story file>"`. Story stays `active` so the next run resumes from the failing chunk. EXIT — do not continue to next story.
-- **ALL tests must pass.** Never skip or dismiss test failures. The chunk-validator's verdict stands: do not override it.
+- **REFINE_COUNT >= 2:** Instead of asking the user, the next fix tries a meaningfully different approach, with no rollback, because a rollback at Story Final takes back every chunk. If no different approach is identifiable, stop immediately.
+- **REFINE_COUNT >= 4:** Stop the cycle. Log via `append-recovery-log.sh`. Write the stop record the progress band reads (`bash "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/update-cycle-state.sh" "${CRAFT_PROJECT_ROOT:-.}/.craft/cycles/<cycle>" BUILD_STOPPED "<story name>"`), then clear CURRENT_STORY and run `${CLAUDE_PLUGIN_ROOT}/hooks/scripts/write-gate.sh close story "<story file>"`. Story stays `active` so the next run resumes from the failing chunk. EXIT — do not continue to next story.
+- **ALL tests must pass.** Never skip or dismiss test failures. A failed command stands: never override it or dismiss it as unrelated.
 
 ## Cycle Stop
 
-On unresolvable failure, the cycle stops. No skipping to the next story — subsequent stories likely depend on the blocked one. A stop at "The cycle's stage" in `craft:story-implement` ends the run, because every story in the cycle shares the cycle's stage, and the final report's `Cycle status:` shows `stopped - <say line>`. When `start-story.sh` exits non-zero with a line starting `write-gate:` (the write gate's preflight or open failed), that is a Cycle Stop the same way, because a run whose gate cannot open would stall unseen: the run ends, and `Cycle status:` reads `stopped - <the gate script's message>`.
+On unresolvable failure, the cycle stops. Every Cycle Stop that happens once a story holds the slot first writes the stop record the progress band reads: `bash "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/update-cycle-state.sh" "${CRAFT_PROJECT_ROOT:-.}/.craft/cycles/<cycle>" BUILD_STOPPED "<story name>"`. No skipping to the next story — subsequent stories likely depend on the blocked one. A stop at "The cycle's stage" in `craft:story-implement` ends the run, because every story in the cycle shares the cycle's stage, and the final report's `Cycle status:` shows `stopped - <say line>`. When `start-story.sh` exits non-zero with a line starting `write-gate:` (the write gate's preflight or open failed), that is a Cycle Stop the same way, because a run whose gate cannot open would stall unseen: the run ends, and `Cycle status:` reads `stopped - <the gate script's message>`.
 
 ## Story Selection Guards
 

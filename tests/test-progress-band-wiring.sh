@@ -10,7 +10,8 @@
 #   6. the module draws the band above the prompt, with props every build from 2.1.287 draws,
 #      and reads the project-root setting by a literal name; the ready row's button opens the
 #      story chooser, whose start runs the chosen story's path once and whose only hotkeys are x and n
-#   7. the README names the 2.1.287 requirement once and keeps its 2.1+ badge
+#   7. the module names no agent type: the band reads building, validating and stopped from disk
+#   8. the README names the 2.1.287 requirement once and keeps its 2.1+ badge
 
 set -euo pipefail
 
@@ -125,8 +126,8 @@ if grep -q "from './take'" "$MODULE" && grep -q "from './draw'" "$MODULE"; then 
 if grep -nE '\bimport\(' $BAND_FILES >/dev/null; then fail "no dynamic import() in the module's files" "none" "$(grep -nE '\bimport\(' $BAND_FILES | head -3)"; else pass "no dynamic import() in the module's files"; fi
 if ! grep -nE 'EngineInterface|\$\.' "$DRAW" >/dev/null; then pass "draw.tsx touches no engine call"; else fail "draw.tsx touches no engine call" "none" "$(grep -nE 'EngineInterface|\$\.' "$DRAW" | head -3)"; fi
 if ! grep -nE '^(let|var) ' "$TAKE" "$DRAW" >/dev/null; then pass "take.ts and draw.tsx hold no module memory"; else fail "take.ts and draw.tsx hold no module memory" "no top-level let or var" "$(grep -nE '^(let|var) ' "$TAKE" "$DRAW" | head -3)"; fi
-SHAPES=$(grep -c "shape: 'progress-2'" "$MODULE" || true)
-if [ "$SHAPES" -eq 2 ]; then pass "progress and ownPlanning both carry shape 'progress-2'"; else fail "progress and ownPlanning both carry shape 'progress-2'" "2" "$SHAPES"; fi
+SHAPES=$(grep -c "shape: 'progress-3'" "$MODULE" || true)
+if [ "$SHAPES" -eq 2 ]; then pass "progress and ownPlanning both carry shape 'progress-3'"; else fail "progress and ownPlanning both carry shape 'progress-3'" "2" "$SHAPES"; fi
 if ! grep -q "progress-1" $BAND_FILES; then pass "the old shape tag is gone from the module's files"; else fail "the old shape tag is gone from the module's files"; fi
 CATCHES=$(grep -c '\.catch((\$, e, next) => next(e))' "$MODULE" || true)
 if [ "$CATCHES" -eq 2 ]; then pass "both tool.call hooks carry the catch guard"; else fail "both tool.call hooks carry the catch guard" "2" "$CATCHES"; fi
@@ -163,11 +164,8 @@ if [ "$HOTKEYS" = 'hotkey="n" hotkey="x" ' ]; then pass "the chooser's only hotk
 if grep -q "<Button label={READY} plain onPress={onPress}>" "$DRAW"; then pass "the ready control is a plain Button with its label"; else fail "the ready control is a plain Button with its label"; fi
 if grep -q "starting" "$MODULE" && grep -q "whyNotStart" "$MODULE" && grep -q 'prompt\.read()' "$MODULE" && sed -n '/^export async function whyNotStart/,/^}/p' "$TAKE" | grep -q "readSlot"; then pass "start is guarded while it checks, re-reads the story slot, and reads the prompt box before filling it"; else fail "start is guarded while it checks, re-reads the story slot, and reads the prompt box before filling it"; fi
 
-echo "=== the validator agents the band watches exist ==="
-if grep -q 'chunk-validator|claims-auditor' "$MODULE"; then pass "register.tsx names both validator agent types"; else fail "register.tsx names both validator agent types"; fi
-for agent in chunk-validator claims-auditor; do
-  if [ -f "$REPO/agents/$agent.md" ]; then pass "agents/$agent.md exists"; else fail "agents/$agent.md exists"; fi
-done
+echo "=== the band watches no agent by name ==="
+if ! grep -nE "chunk-validator|claims-auditor|agent\.list" "$MODULE" >/dev/null; then pass "register.tsx names no agent type"; else fail "register.tsx names no agent type" "none" "$(grep -nE "chunk-validator|claims-auditor|agent\.list" "$MODULE" | head -3)"; fi
 
 echo "=== the README names the version the band needs ==="
 README="$REPO_ROOT/README.md"

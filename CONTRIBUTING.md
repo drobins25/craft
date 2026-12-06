@@ -60,16 +60,9 @@ bash plugins/craft/hooks/scripts/complete-chunk.sh
 
 This increments `CURRENT_CHUNK` and updates the story frontmatter.
 
-### 5. Audit your completion claims
+### 5. Finish the story
 
-After the final chunk, verify the suite is green (`./tests/run-all.sh`), then audit your completion claims before completing the story - the audit verifies the narrator, not the code:
-
-- Persist the verification results to `.craft/.validation-receipt.md`, opening with a `story: <name>` header line
-- Reduce every completion statement you intend to report ("all tests pass", "acceptance criteria met") to a bare claim with no justification attached
-- Invoke the `craft:claims-auditor` agent (Task tool, haiku) with the claim list, the receipt path, and the story file path - never your narrative or reasoning
-- An unsupported claim means fix the underlying issue or correct the claim before completing; the audit itself never blocks completion
-
-The canonical flow with all result branches is `plugins/craft/commands/craft-story-implement.md` Step 5.1b.
+After the final chunk, read `plugins/craft/skills/story-coordinate/references/story-final.md` and do what it says, then check the story's Spark and Pitch, then run the story's own commands last (`check-packet.sh list` prints them; the project's own suite is `./tests/run-all.sh`). A failed command goes to the fix steps and the whole list runs again. The canonical flow is the Finish section of `plugins/craft/commands/craft-story-implement.md`.
 
 ### 6. Complete the story
 

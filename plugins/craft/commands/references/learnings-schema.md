@@ -99,4 +99,4 @@ workflows:
 | `user_request` | User asks for a specific automation |
 | `user_explanation` | User explains a pattern or process |
 | `repeated_pattern` | Agent observes a recurring pattern in code |
-| `cli_error` | Infrastructure error captured by validate-chunk Phase 4 |
+| `cli_error` | Infrastructure error captured from a failed command at the end of a build |

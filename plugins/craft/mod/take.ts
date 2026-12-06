@@ -43,12 +43,14 @@ export type DiskFacts = {
   heldReady: { path: string; label: string; title: string } | null
   // The cycle's raw current-story value; '' when no story holds the slot.
   slot: string
+  // Story implement stopped the slot's build (the cycle's stop record names it),
+  // or no session's write gate holds it.
+  stopped: boolean
   motion: boolean
 }
 
-// What the session knows that no file says: a model turn is running, how many
-// question cards are open, a chunk validator or the claims audit is running.
-export type SessionFlags = { waiting: number; validating: boolean }
+// What the session knows that no file says: how many question cards are open.
+export type SessionFlags = { waiting: number }
 
 function trimSlashes(path: string): string {
   return path.replace(/\/+$/, '')
@@ -286,6 +288,28 @@ async function holdFinished(
   return describeStory(held.path, text, 0)
 }
 
+// Whether some session's write gate holds the story's build: a file in the
+// project's gate folder whose first or second line is the story file's absolute
+// path. A suffix match, so a project reached through a symlinked folder still
+// matches. Anything that cannot be read counts as holding, so a failed read
+// never shows a build as stopped; only a gate folder that is not there, or one
+// with no such line, reads as unheld.
+async function gateHolds(disk: Disk, root: string, cycle: string, storyFile: string): Promise<boolean> {
+  const dir = `${root}/.craft/.gate`
+  const suffix = `/.craft/cycles/${cycle}/stories/${storyFile}`
+  try {
+    if (!(await disk.fs.has(dir))) return false
+    for (const entry of await disk.fs.entries(dir)) {
+      if (entry.kind === 'dir') continue
+      const [first = '', second = ''] = (await disk.fs.text(`${dir}/${entry.name}`)).split('\n')
+      if (first.trimEnd().endsWith(suffix) || second.trimEnd().endsWith(suffix)) return true
+    }
+    return false
+  } catch {
+    return true
+  }
+}
+
 // The cycle's raw current-story value, read fresh; '' when free or unreadable.
 export async function readSlot(disk: Disk, known?: string): Promise<string> {
   const root = known || (await findRoot(disk))
@@ -401,6 +425,7 @@ export async function take(
     heldComplete: null,
     heldReady: null,
     slot: '',
+    stopped: false,
     motion,
   }
 
@@ -418,6 +443,11 @@ export async function take(
   if (facts.slot) {
     const path = await findStoryFile(disk,`${cycle}/stories`, facts.slot)
     const text = path ? await readOr(disk,path) : ''
+    if (text) {
+      const recorded = stateField(state, 'BUILD_STOPPED')
+      facts.stopped =
+        (recorded !== '' && recorded === facts.slot) || !(await gateHolds(disk, root, cycleName, fileName(path)))
+    }
     facts.building = text
       ? describeStory(path, text, parseInt(stateField(state, 'CURRENT_CHUNK'), 10) || 0)
       : { path: '', label: '', title: '', storyStatus: '', chunks: [], error: `Can't read story file ${facts.slot}.md` }
@@ -458,7 +488,8 @@ export function compose(
 
   const common = {
     slotHolder: facts.slot,
-    validating: flags.validating,
+    validating: false,
+    stopped: false,
     waitingOnUser: flags.waiting > 0,
     motion: facts.motion,
     error: '',
@@ -517,10 +548,18 @@ export function compose(
     holdSlot,
     ...clock(row.path),
   })
-  const building = (shown: BuildingFacts): ProgressSnapshot => ({
+  // Validating is read from the story file: every chunk built and the story not
+  // complete. A stopped build is neither building nor validating.
+  const building = (shown: BuildingFacts, stopped: boolean): ProgressSnapshot => ({
     ...common,
     view: 'building',
     ...shown,
+    stopped: stopped && shown.storyStatus !== 'complete',
+    validating:
+      !stopped &&
+      shown.storyStatus !== 'complete' &&
+      shown.chunks.length > 0 &&
+      shown.chunks.every(c => c.state === 'done'),
     stage: '',
     stages: [],
     owned: false,
@@ -534,9 +573,9 @@ export function compose(
   const hold = facts.heldReady ? readyHold(facts, held) : null
   // A row that formed while a story was running stays above that story's build.
   if (facts.heldReady && facts.building && hold) return ready(facts.heldReady, hold)
-  if (facts.building) return building(facts.building)
+  if (facts.building) return building(facts.building, facts.stopped)
   if (facts.staged.length > 0) return planning(facts.staged, false)
   if (facts.heldReady && hold !== null) return ready(facts.heldReady, hold)
-  if (facts.heldComplete) return building(facts.heldComplete)
+  if (facts.heldComplete) return building(facts.heldComplete, false)
   return null
 }

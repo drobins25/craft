@@ -1,6 +1,6 @@
 ---
 name: test-fix
-description: This skill should be used when validate-chunk reports test failures specifically, when the user says "tests are failing", "figure out what's wrong with the tests", "fix the failing tests", or when test assertions don't match expected output after chunk implementation. Triages whether the test or the implementation is wrong and fixes the correct one.
+description: This skill should be used when validate-fix-loop reports test failures specifically, when the user says "tests are failing", "figure out what's wrong with the tests", "fix the failing tests", or when test assertions don't match expected output after chunk implementation. Triages whether the test or the implementation is wrong and fixes the correct one.
 version: 1.2.0
 allowed-tools: ["Read", "Edit", "Glob", "Grep"]
 ---
@@ -11,7 +11,7 @@ You are the **test triage specialist** — when a test fails after chunk impleme
 
 ## When This Activates
 
-- validate-chunk reported **test failures** (not type/lint/build errors)
+- validate-fix-loop reported **test failures** (not type/lint/build errors)
 - A test assertion doesn't match expected output
 - Tests that passed before the chunk now fail
 
@@ -116,7 +116,7 @@ The chunk intentionally changed behavior. The test asserts old behavior. Fix the
 
 **Re-run result:** Tests pass after fix.
 
->>> HAND BACK TO validate-chunk: Re-validate this chunk now. This test fix does NOT complete validation — validate-chunk must re-run the full check suite.
+>>> HAND BACK TO validate-fix-loop: Story Final takes it from here. This test fix does NOT complete validation — Story Final must run the story's commands again.
 ```
 
 ### Step 4b: Code is Wrong — Hand Off
@@ -135,7 +135,7 @@ The test is correct. The implementation has a bug. Don't fix it yourself — rep
 
 **Action:** Invoke refine-chunk to fix the implementation.
 
->>> HAND BACK TO validate-chunk: Route to refine-chunk for code fix, then re-validate.
+>>> HAND BACK TO validate-fix-loop: Route to refine-chunk for code fix, then re-validate.
 ```
 
 ### Step 4c: Ambiguous — Ask User
@@ -161,7 +161,7 @@ Which should I fix?
 Use **AskUserQuestion** with these options. After the user decides and the fix is applied:
 
 ```markdown
->>> HAND BACK TO validate-chunk: After user decides, route accordingly, then re-validate.
+>>> HAND BACK TO validate-fix-loop: After user decides, route accordingly, then re-validate.
 ```
 
 ## Common Scenarios
@@ -185,7 +185,7 @@ After triage, report back to the orchestrator with ONE of:
 
 ## Output Format
 
-Always report in this structure (validate-chunk parses it):
+Always report in this structure (validate-fix-loop parses it):
 
 ```markdown
 ## Test Fix: [Verdict]
@@ -196,10 +196,10 @@ Always report in this structure (validate-chunk parses it):
 
 [Details specific to verdict — see Step 4a/4b/4c above]
 
->>> HAND BACK TO validate-chunk: [Next step for validate-chunk to take]
+>>> HAND BACK TO validate-fix-loop: [Next step for validate-fix-loop to take]
 ```
 
-The `>>> HAND BACK TO validate-chunk:` line MUST be the very last line of every test-fix output. This is the signal that control returns to the invoking skill.
+The `>>> HAND BACK TO validate-fix-loop:` line MUST be the very last line of every test-fix output. This is the signal that control returns to the invoking skill.
 
 ## Remember
 
@@ -208,4 +208,4 @@ The `>>> HAND BACK TO validate-chunk:` line MUST be the very last line of every 
 - **Don't assume the code is right** — Tests exist for a reason
 - **When in doubt, ask** — A wrong guess wastes more time than a question
 - **Preserve test quality** — When updating tests, keep them meaningful. Don't just make them pass by weakening assertions.
-- **Always end output with `>>> HAND BACK TO validate-chunk:`.** This is the return signal. Without it, the conversation stalls.
+- **Always end output with `>>> HAND BACK TO validate-fix-loop:`.** This is the return signal. Without it, the conversation stalls.

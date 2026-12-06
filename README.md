@@ -251,11 +251,11 @@ Craft is a Claude Code plugin - it runs inside `claude` CLI sessions and adds op
 
 - **Start building your taste with a mockup or a tweak.** `/craft:mockup` introduces muse and alchemist, your first two crystallized agents: muse asks what it should feel like, alchemist builds three live directions to react to - even in an empty folder. Or tweak something already built - an icon, a wording change. Either way, what you love gets remembered. That's the taste engine starting.
 - **Or fix that bug that's been hanging around.** `/craft:adhoc` names the root cause, checks its confidence with you, then fixes and validates. No ceremony.
-- **Or build something small and new.** `/craft:story-new` → `/craft:story-implement`, and watch the implement → validate → refine loop run for the first time.
+- **Or build something small and new.** `/craft:story-new` → `/craft:story-implement`, and watch the build and its end-of-story check run for the first time.
 
 You don't have to type these commands, by the way - say it in your own words ("mock up a landing page", "that icon's wrong", "fix the login redirect") and craft opens the right door. Whichever it is, you'll have real work shipped within the hour.
 
-**By week two.** Plan a real cycle and run multiple stories through it. Watch the chunk-validator + refine-chunk loop catch failures and route them to fixes without you babysitting. Run the analyzer agents post-cycle via `/craft:analyze`. Consult one of the crystallized experts via `/craft:ask` when you're stuck on a design call.
+**By week two.** Plan a real cycle and run multiple stories through it. Watch the end-of-story check catch failures and route them to `refine-chunk` or `test-fix` without you babysitting. Run the analyzer agents post-cycle via `/craft:analyze`. Consult one of the crystallized experts via `/craft:ask` when you're stuck on a design call.
 
 **After a month.** You stop hand-rolling the prompts you used to write every time. No more ad-hoc planning, no improvised validation chains, no choreographing the steps of a pairing session yourself. The harness owns that loop. You spend your attention on what to build, not on the routine of building.
 
@@ -631,8 +631,7 @@ Not for new features or for choosing between creative directions; adding somethi
 | `design-vibe` | Creative | Visual cohesion review across stories |
 | `lock-decision` | Creative | Formalize approved decisions |
 | `plan-chunks` | Creative | Transform stories into implementation plans. Supports parallel batch mode with file-based dependency verification |
-| `validate-chunk` | Implement | Quick validation after chunk implementation. Derives `FILES_CHANGED` from git diff, not spec file list |
-| `refine-chunk` | Implement | Targeted fixes for validation failures |
+| `refine-chunk` | Implement | Targeted fixes for failures found at the end of a story |
 | `test-fix` | Implement | Triage failing tests, fix the right thing |
 | `adhoc` | Any | Adhoc fix or tweak without story ceremony. Classifies bug vs tweak: fixes gate on root-cause confidence, tweaks on visual fit - your reaction closes them |
 | `approve` | Any | Request scoped write permission from the user. Opens the write gate only after explicit AskUserQuestion approval |
@@ -640,19 +639,18 @@ Not for new features or for choosing between creative directions; adding somethi
 
 ## Agents
 
-28 agents across six categories. See `plugins/craft/docs/agent-catalog.md` for full descriptions, model assignments, and when to use each.
+27 agents across six categories. See `plugins/craft/docs/agent-catalog.md` for full descriptions, model assignments, and when to use each.
 
 **Core Workflow** - run inside the implementation pipeline
 
 | Agent | Role |
 |-------|------|
-| `implementer` | Owns the implement → validate → refine loop per chunk |
+| `implementer` | Builds one chunk |
 | `tester` | Integration tests, E2E, final validation |
 | `smith` | Takes one adhoc fix end to end, reading the code around the problem first |
-| `chunk-validator` | Runs quality checks, returns structured report (haiku model) |
 | `plan-chunks-agent` | Autonomous chunk planning per story - used in batch mode |
 | `project-scanner` | Full project analysis for documentation updates |
-| `claims-auditor` | Verifies completion claims against on-disk artifacts at story-final (haiku model) |
+| `wright` | Wright, the master builder: the one person on a small team who is architect, engineer and UX designer at once, and who carries a whole product end to end in any language or stack. |
 
 **Analysis** - inspect the live app post-cycle
 
@@ -725,7 +723,7 @@ Story creation, design, planning, and locking decisions. Write access restricted
 ### Implement Phase
 *The line.*
 
-Autonomous execution against a ready story. The implementer builds each chunk; chunk-validator checks it; failures route to refine-chunk or test-fix. Full write access, gated by the active story.
+Autonomous execution against a ready story. The implementer builds each chunk; at the end the whole story is checked, and failures route to refine-chunk or test-fix. Full write access, gated by the active story.
 
 ### Analysis Phase
 *Tasting after service.*
@@ -813,29 +811,21 @@ Two kinds of gates run on every story - the ones a script can verify, and the on
 
 ### Automated gates
 
-Run by the `chunk-validator` agent after every chunk:
+At the end of every story the Story Final file and the Spark and Pitch check come first. Then the automated gates run once, as the last thing before the story completes:
 
-1. **TypeScript Strict** - tsconfig.json must have `strict: true`.
-2. **Lint** - the project's lint script must pass.
-3. **No Any Types** - no `any` annotations in production source (test files exempted).
-4. **Build** - story-final only. The project's build script must succeed.
-5. **Tests + Coverage** - story-final only. Affected tests must pass. In a Vitest project craft runs `npx vitest run`; if Vitest isn't installed yet, npx downloads it from npm first.
-6. **Design Tokens** - hardcoded values in UI code that should reference `tokens.yaml` get flagged.
-7. **Visual Binding Assignment** - when a chunk's contract names the token a visual element must use, the element must carry that token, not merely some valid one. Best-effort: a mismatch warns.
-8. **Citation Scan** - story-final only. Code comments citing craft planning artifacts ("Chunk 3", "Story 4", tokens.yaml key paths) get flagged - comments should say why, not which planning step wrote them.
+1. **The story's own commands.** The Run commands its chunks list. For a story planned without them, the project's lint, build and tests and its verified checks.
+2. **Citation Scan.** Code comments citing craft planning artifacts ("Chunk 3", "Story 4", tokens.yaml key paths) get flagged - comments should say why, not which planning step wrote them.
 
-Failures route to `refine-chunk` (build/lint) or `test-fix` (tests). FAIL is FAIL - no override.
+A failure goes to `refine-chunk` (build/lint) or `test-fix` (tests) and the run repeats. After four fixes the build stops. A check of your own that cannot start never fails a story.
 
 ### Beyond npm: verified command gates
 
 The built-ins auto-detect npm-shaped projects. For everything else, .NET, Go, Python, Rust, Java, Ruby, Elixir, Deno, Make, monorepos, craft never guesses. It measures what it can see and says what it can't.
 
-- **A coverage line on every report.** A fast probe fingerprints which toolchain manifests your repo has. When every one is measured, the `Gates` row reads `full coverage`; otherwise it names what isn't.
-- **One real question, once.** When a chunk passes while a toolchain sits unmeasured, craft asks whether to wire up a gate for it. Decline and it confirms what you're waiving, then never asks about that toolchain again. No answer means the question returns next time; a timeout is not a decision. Autonomous runs ask at launch, while you're still at the keyboard.
-- **Declined stays visible.** A waived toolchain shows in every coverage row and in `/craft:status` as your choice, never as an accident. "Wire up the csproj" reopens it any time.
+- **An attended build never asks about gates.** The unattended launch asks once, while you're still at the keyboard, when a toolchain sits unmeasured and undecided. Decline and it confirms what you're waiving, then never asks about that toolchain again. No answer means the question returns at the next unattended launch; a timeout is not a decision.
+- **Declined stays visible.** A waived toolchain shows in `/craft:status` as your choice, never as an accident. "Wire up the csproj" reopens it any time.
 - **Setup is a draft, not a dictate.** Accept and craft proposes a command from the evidence. Your edits become the candidate, which runs once to prove it starts before anything is written. Pre-existing failures get a `blocking: false` option, so the gate catches new breakage only.
 - **Only verified commands run.** The result lands in `quality.yaml` with a `verified:` date. A command without the stamp is inert. Write and verify one by hand and it's honored the same way.
-- **Rot is a warning, not a failure.** If a verified command stops starting, the report warns and offers to re-verify. A gate that can't start never fails your chunk and never goes silent.
 
 Two things worth knowing: `quality.yaml` commands run in your shell, and craft's hooks load `.craft/.global-state` and each cycle's `.state` as shell scripts, so treat a cloned `.craft/` the way you treat package.json scripts. And declined signals live in `.craft/.gate-signals`, per machine, so on projects that gitignore `.craft/` each teammate is asked once.
 
@@ -847,7 +837,7 @@ These can't be unit-tested - they need an agent reading the UI like a person. Th
 - **`style-analyzer`** - design token compliance (colors, spacing, type scale), responsive consistency, and animation styling. Catches drift from `tokens.yaml` and `locked.md`.
 - **`walkthrough-analyzer`** - first-time-user simulation: clicks every element, checks console and network for errors, presses each keyboard binding, captures mobile/tablet/desktop screenshots, and verifies the live experience matches the design intent. It restarts your dev server first, stopping whatever is running on that port.
 
-The chunk-validator confirms code health. The analyzers confirm the experience. Both run; neither replaces the other.
+The end-of-story check confirms code health. The analyzers confirm the experience. Both run; neither replaces the other.
 
 ## A note on the vocabulary
 
@@ -904,7 +894,7 @@ An implementable unit inside a story with a rollback boundary. Each chunk is che
 The creative seed of a story before it's been researched or planned. Captured first; everything else expands outward from it.
 
 ### lock
-A decision that's been approved and is now enforced (by the validator, by analyzers, or by hooks). Locked decisions can be referenced; they can't be silently reversed.
+A decision that's been approved and is now enforced (by the plan and the implementer, by analyzers, or by hooks). Locked decisions can be referenced; they can't be silently reversed.
 
 ### mode
 The harness's current operating context (permission/state model). Determines what writes are allowed, which agents run, and how transitions are gated. Distinct from **phase** below: mode is about what the system is configured to do right now, not which stage of a story you're in.

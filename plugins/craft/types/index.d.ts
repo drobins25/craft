@@ -23,6 +23,8 @@ export type ProgressSnapshot = {
   // The slot value the held ready row waits behind.
   holdSlot: string
   validating: boolean
+  // Story implement stopped this build, or no session's write gate holds it; the band holds still.
+  stopped: boolean
   waitingOnUser: boolean
   motion: boolean
   since: number

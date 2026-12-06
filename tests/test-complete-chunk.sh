@@ -847,17 +847,12 @@ cleanup_test_dir
 echo ""
 
 # Test: build loop wiring
-begin_test "the build loop's passed-chunk call passes the flag, and manual validation's calls do not"
+begin_test "the build loop's passed-chunk call passes the flag"
 IMPL_CMD="$SCRIPT_DIR/../plugins/craft/commands/craft-story-implement.md"
-VALIDATE_SKILL="$SCRIPT_DIR/../plugins/craft/skills/validate-chunk/SKILL.md"
 assert_contains "build loop uses the flag" "complete-chunk.sh --not-done" "$(cat "$IMPL_CMD")"
 LOOP_CALLS=$(grep -c 'bash .*complete-chunk\.sh' "$IMPL_CMD" || true)
 LOOP_FLAGGED=$(grep 'bash .*complete-chunk\.sh' "$IMPL_CMD" | grep -c -- '--not-done' || true)
 assert_eq "every build loop call carries the flag" "$LOOP_CALLS" "$LOOP_FLAGGED"
-VAL_CALLS=$(grep -c 'bash .*complete-chunk\.sh' "$VALIDATE_SKILL" || true)
-VAL_FLAGGED=$(grep 'complete-chunk\.sh' "$VALIDATE_SKILL" | grep -c -- '--not-done' || true)
-assert_eq "manual validation has its three calls" "3" "$VAL_CALLS"
-assert_eq "no manual validation call carries the flag" "0" "$VAL_FLAGGED"
 echo ""
 
 # --- Summary ---

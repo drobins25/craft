@@ -23,23 +23,21 @@ DASHBOARD_OFFER=1 in complete-story.sh output|inline-mention: "Your project's gr
 Per chunk 1..N:
 1.create-checkpoint.sh [story] [chunk]
 2.INVOKE implementer via Task (NEVER implement directly)
-3.INVOKE chunk-validator via Task (haiku)
-4.PASSED:complete-chunk.sh→next chunk | FAILED:Read commands/references/validate-fix-loop.md→fix(Skill)→re-validate
-5.Loop to 1
-After all: chunk-validator final→claims-audit→complete-story.sh
+3.complete-chunk.sh
+4.Loop to 1
+After all: story-final.md→Spark/Pitch check→check-packet.sh list→run all→fail:Read commands/references/validate-fix-loop.md→fix(Skill)→run all again→complete-story.sh
 =CHAINS
-story-implement→[checkpoint→implementer(Task)→chunk-validator(haiku)→pass:complete-chunk.sh→fail:Read commands/references/validate-fix-loop.md→fix(Skill)→re-validate]×N→chunk-validator final→claims-audit→complete-story.sh
-test-fix→triage→HAND BACK TO story-implement
-refine-chunk→surgical fix→HAND BACK TO story-implement
+story-implement→[checkpoint→implementer(Task)→complete-chunk.sh]×N→story-final.md→Spark/Pitch check→check-packet.sh list→run all→fail:Read commands/references/validate-fix-loop.md→fix(Skill)→run all again→complete-story.sh
+test-fix→triage→HAND BACK TO validate-fix-loop
+refine-chunk→surgical fix→HAND BACK TO validate-fix-loop
 cycle-design→content-spark(per story)→creative-spark(opt)→design-vibe→plan-chunks MODE=batch
 story-new→content-spark→creative-spark(opt)→plan-chunks
 adhoc→classify|bug:investigate→confidence→edit→validate|tweak:fit-check→edit→validate→AUQ(record open until user accepts)|unsure:ask user
 =RULES
 !implement chunks directly—ALWAYS invoke implementer via Task
-!validate directly—invoke chunk-validator via Task (validate-chunk skill is manual-only)
 !edit .state/.global-state directly—use transition scripts
 !run_in_background for test/typecheck/lint/build—must be synchronous
-!override FAILED verdict—FAILED means FAILED
+!override a failed command—it stands
 !present story content from memory—Read file fresh
 !run a craft flow from memory when its reference Read fails—"File does not exist" (a tool fact) means: resolve against the plugin root stated above, retry once
 !hard-wall on a Read that fails twice—disclose in ONE line (file, expected path, plugin version from .claude-plugin/plugin.json; "reinstall may fix; if not it's a craft bug—this message is the report: github.com/drobins25/craft/issues"), then AskUserQuestion: continue best-effort | stop
@@ -59,12 +57,12 @@ create-checkpoint.sh [story] [chunk]|YAML state snapshot,no commit(commit at com
 update-global-state.sh KEY VAL|safe .global-state update
 =STATE
 .craft/.global-state|ACTIVE_CYCLE,CURRENT_STORY,PLANNING_CYCLE,RUN_MODE
-.craft/cycles/{c}/.state|CURRENT_CHUNK,TOTAL_CHUNKS,CURRENT_STORY
+.craft/cycles/{c}/.state|CURRENT_CHUNK,TOTAL_CHUNKS,CURRENT_STORY,BUILD_STOPPED
 .craft/cycles/{c}/cycle.yaml|title,goal,status(planning|ready|active|complete)
 Story frontmatter:status|planning→ready→active→complete
 .craft/.continuation|breadcrumb for nested skills(30min TTL,one-shot)
 .craft/settings.yaml|default_mode,parallel planning
-.craft/design/locked.md|locked decisions(enforced by validation)
+.craft/design/locked.md|locked decisions(read by plan-chunks and implementer)
 .craft/design/tokens.yaml|design tokens(enforced by style-analyzer)
 .craft/fixes/*.md|adhoc fix records(category,root cause,validation)
 .craft/tweaks/tweak-*.md|tweak records(surface,kind,attempts,verbatim reactions;open until user accepts)

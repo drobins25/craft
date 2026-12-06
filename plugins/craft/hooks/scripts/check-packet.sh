@@ -76,8 +76,7 @@
 #      expectation after it, no backticks, a code block) is never run: it goes
 #      on the page word for word, with its chunk, for a reader.
 #   2. The project's checks, used only when no chunk holds a Run line. These
-#      are the commands the chunk-validator agent runs in story-final mode
-#      (agents/chunk-validator.md, its Pre-Check and checks 2, 4, 5 and 7):
+#      are the commands that show a project still builds and passes its tests:
 #        lint    "<pm> run lint"  when package.json has a "lint" script
 #        build   "<pm> run build" when package.json has a "build" script
 #        tests   "npx vitest run" when vitest is a dependency or
@@ -826,6 +825,9 @@ def print_list(plan):
         if soft:
             print('')
             print('A failure of command %s is shown but does not fail the run.' % ', '.join(soft))
+        if any(c['kind'] != 'story' for c in commands):
+            print('')
+            print('A command that cannot start (exit 127) does not fail the run.')
     else:
         print('Nothing to run: no command was found for this story.')
     if plan['unread']:
