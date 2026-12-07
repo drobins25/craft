@@ -16,7 +16,7 @@
 
 One comment sheet, built into three commands.
 
-<img src="https://raw.githubusercontent.com/drobins25/craft/assets/craft-annotate.gif" alt="A plain white profile card morphs pin by pin into a glowing dark terminal - comments drop onto the live page one after another, the last one asks to make CRAFT look like it's coming off the page, the letters pop out in 3D, and clearing the pins leaves the finished card." width="520">
+<img src="https://raw.githubusercontent.com/drobins25/craft/assets/readme/annotate-demo.gif" alt="Four pins on a hand-drawn homepage mockup. Each one zooms in as a comment is typed and sent to Claude, then pulls back as the page changes: the sketched sticky notes become taped paper, the Orders card catches a streak of light, evening falls into a starry indigo night, and the headline lights up as white neon." width="720">
 
 <sub><code>/craft:annotate</code> on a real page, sped up. No file changes while you point.</sub>
 
