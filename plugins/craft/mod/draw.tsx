@@ -2,7 +2,7 @@ import type { ElementTable, RenderElement } from 'claude-code'
 
 import type { Choice, Chooser, PlanStage, ProgressSnapshot } from '../types'
 
-import { STAGES, whoHolds } from './take'
+import { STAGES } from './take'
 
 // The sheen: a two-letter highlight sweeps the view word left to right over
 // frames 0 to 8, then the word rests for three frames; 5 frames a second.
@@ -114,9 +114,8 @@ function groupRow(els: ElementTable, snap: ProgressSnapshot): LineTwo {
   }
 }
 
-// Line two of the held ready row: every step done, and how to start the build
-// when nothing is running.
-function readyRow(els: ElementTable, snap: ProgressSnapshot): LineTwo {
+// Line two of the held ready row: every step done, and how to start the build.
+function readyRow(els: ElementTable): LineTwo {
   const { Text } = els
   return {
     whole: [
@@ -124,29 +123,20 @@ function readyRow(els: ElementTable, snap: ProgressSnapshot): LineTwo {
       <Text key="done">{` all ${STAGES.length} steps done`}</Text>,
     ],
     width: rowWidth(STAGES.length, ` all ${STAGES.length} steps done`),
-    hint: snap.slotHolder === '' ? HINT : '',
+    hint: HINT,
   }
 }
 
-// The state slot of line one: a word, the control on a ready row that nothing
-// blocks, or the same words as plain text while a story is running.
+// The state slot of line one: a word, or the control on a ready row.
 // Returns the element and the words it shows, so the caller can count its columns.
 function stateSlot(
   els: ElementTable,
   snap: ProgressSnapshot,
   onPress: () => void,
-  columns: number,
 ): { el: RenderElement; text: string } | null {
   const { Button, Text } = els
   if (snap.view === 'planning-many') return null
   if (snap.stage === 'ready') {
-    if (snap.slotHolder !== '') {
-      // "· after ..." gives way, whole, before the story name is touched: it shows
-      // only when the name fits whole beside it.
-      const full = `${READY} · after ${whoHolds(snap.slotHolder)}`
-      const text = 2 + 8 + 1 + snap.label.length + 3 + full.length <= columns ? full : READY
-      return { el: <Text color="success" bold>{text}</Text>, text }
-    }
     return {
       el: (
         <Button label={READY} plain onPress={onPress}>
@@ -186,7 +176,7 @@ function fit(snap: ProgressSnapshot, state: { text: string } | null, two: LineTw
 function lineTwo(els: ElementTable, snap: ProgressSnapshot): LineTwo {
   if (snap.view === 'building') return chunkRow(els, snap)
   if (snap.view === 'planning-many') return groupRow(els, snap)
-  return snap.stage === 'ready' ? readyRow(els, snap) : stepRow(els, snap)
+  return snap.stage === 'ready' ? readyRow(els) : stepRow(els, snap)
 }
 
 // `onPress` runs when the ready row's control is pressed; the caller owns what it does.
@@ -213,7 +203,7 @@ export function draw(
       {ch}
     </Text>
   ))
-  const state = stateSlot(els, snap, onPress, columns)
+  const state = stateSlot(els, snap, onPress)
   const two = lineTwo(els, snap)
   const shown = fit(snap, state, two, columns)
 

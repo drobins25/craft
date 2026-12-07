@@ -126,8 +126,8 @@ if grep -q "from './take'" "$MODULE" && grep -q "from './draw'" "$MODULE"; then 
 if grep -nE '\bimport\(' $BAND_FILES >/dev/null; then fail "no dynamic import() in the module's files" "none" "$(grep -nE '\bimport\(' $BAND_FILES | head -3)"; else pass "no dynamic import() in the module's files"; fi
 if ! grep -nE 'EngineInterface|\$\.' "$DRAW" >/dev/null; then pass "draw.tsx touches no engine call"; else fail "draw.tsx touches no engine call" "none" "$(grep -nE 'EngineInterface|\$\.' "$DRAW" | head -3)"; fi
 if ! grep -nE '^(let|var) ' "$TAKE" "$DRAW" >/dev/null; then pass "take.ts and draw.tsx hold no module memory"; else fail "take.ts and draw.tsx hold no module memory" "no top-level let or var" "$(grep -nE '^(let|var) ' "$TAKE" "$DRAW" | head -3)"; fi
-SHAPES=$(grep -c "shape: 'progress-3'" "$MODULE" || true)
-if [ "$SHAPES" -eq 2 ]; then pass "progress and ownPlanning both carry shape 'progress-3'"; else fail "progress and ownPlanning both carry shape 'progress-3'" "2" "$SHAPES"; fi
+SHAPES=$(grep -c "shape: 'progress-4'" "$MODULE" || true)
+if [ "$SHAPES" -eq 2 ]; then pass "progress and ownPlanning both carry shape 'progress-4'"; else fail "progress and ownPlanning both carry shape 'progress-4'" "2" "$SHAPES"; fi
 if ! grep -q "progress-1" $BAND_FILES; then pass "the old shape tag is gone from the module's files"; else fail "the old shape tag is gone from the module's files"; fi
 CATCHES=$(grep -c '\.catch((\$, e, next) => next(e))' "$MODULE" || true)
 if [ "$CATCHES" -eq 2 ]; then pass "both tool.call hooks carry the catch guard"; else fail "both tool.call hooks carry the catch guard" "2" "$CATCHES"; fi

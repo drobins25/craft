@@ -378,13 +378,13 @@ async function reloadWithHeldRow($: Engine, on: On, shape: string) {
 }
 
 test('a stored value under the current shape is read, so the held row draws', async ($, on) => {
-  const drawn = await reloadWithHeldRow($, on, 'progress-3')
+  const drawn = await reloadWithHeldRow($, on, 'progress-4')
 
   expect(drawn[STATE]).toBe('complete')
 })
 
-test("a reload's progress-2 held row is ignored and nothing draws", async ($, on) => {
-  expect(await reloadWithHeldRow($, on, 'progress-2')).toEqual(ENGINE)
+test("a reload's progress-3 held row is ignored and nothing draws", async ($, on) => {
+  expect(await reloadWithHeldRow($, on, 'progress-3')).toEqual(ENGINE)
 })
 
 test('kit smoke: the kit loads the module and runs only this file', async ($, on) => {
@@ -1835,7 +1835,7 @@ test("another session's planning story draws no held ready row here when it goes
   expect(texts(await draw($))[STATE]).toBe('triage')
 
   files.set(T_FILE, storyFile({ number: '6', status: 'ready' }))
-  await stageCall($, world, T_FILE)
+  await world.clock.advance(3000)
 
   expect(texts(await draw($))).not.toContain(READY)
 })
@@ -1984,6 +1984,8 @@ async function readyRow($: Engine, on: On, files: Files, o: RowOptions = {}) {
   if (o.slot) {
     setCycleState(files, ROOT, { story: o.slot })
     files.set(`${CYCLE}/stories/${o.slot}.md`, storyFile({ number: '29', title: 'Running title' }))
+    // The slot's story builds in another terminal: this session's gate does not name it.
+    files.delete(GATE)
   }
   const runs: { command: string; args: string }[] = []
   let box: PromptBox = { text: '', ran: [] }
@@ -2132,7 +2134,7 @@ test('the control is present and green when the slot is free', async ($, on) => 
   expect(text[text.length - 1]?.props.color).toBe('inactive')
 })
 
-test('the row waits behind a running story', async ($, on) => {
+test('the row reads plain ready and stays a button while another story is current', async ($, on) => {
   const files: Files = new Map()
   await readyRow($, on, files, { slot: '29-build-progress-band' })
 
@@ -2141,27 +2143,77 @@ test('the row waits behind a running story', async ($, on) => {
   const text = bandText(await ui.findAll({ type: 'Text' }))
   await ui.unmount()
 
-  expect(buttons).toHaveLength(0)
+  expect(labelsOf(buttons)).toEqual([READY])
   const names = text.map(t => t.text)
-  expect(names[STATE]).toBe(`${READY} · after Story 29`)
+  expect(names[STATE]).toBe(READY)
+  expect(names.join('')).not.toContain('after')
   expect(text[STATE]?.props.color).toBe('success')
   expect(text[STATE]?.props.bold).toBe(true)
-  expect(names).not.toContain(HINT)
-  expect(names.slice(-1)).toEqual([' all 6 steps done'])
+  expect(names.slice(-1)).toEqual([HINT])
   expect(names.slice(1, 9)).toEqual(PLAN_WORD)
 })
 
-test('a slot without leading digits shows its raw name', async ($, on) => {
+test('pressing the ready row while another story is building says so on line 1 and starts nothing', async ($, on) => {
   const files: Files = new Map()
-  await readyRow($, on, files, { slot: 'plain-name' })
+  const { runs, box } = await chooserRow($, on, files, { slot: '29-build-progress-band' })
+  const ui = await mountBand($)
+  await pressInto($, ui, READY)
+  const text = await lineOne(ui)
+  await ui.unmount()
 
-  expect(texts(await draw($))[STATE]).toBe(`${READY} · after plain-name`)
+  expect(text).toContain('Story 29 is building')
+  expect(runs).toEqual([])
+  expect(box.text).toBe('')
 })
 
-test('the gated row turns pressable when the slot frees', async ($, on) => {
+test('pressing the ready row while the current story is stopped says it is stopped', async ($, on) => {
+  const files: Files = new Map()
+  const { runs } = await chooserRow($, on, files, { slot: '29-build-progress-band' })
+  setStopRecord(files, '29-build-progress-band')
+  const ui = await mountBand($)
+  await pressInto($, ui, READY)
+  const text = await lineOne(ui)
+  await ui.unmount()
+
+  expect(text).toContain('Story 29 is stopped')
+  expect(text).not.toContain('is building')
+  expect(runs).toEqual([])
+})
+
+test('a stop note naming another story still reads building', async ($, on) => {
+  const files: Files = new Map()
+  await chooserRow($, on, files, { slot: '29-build-progress-band' })
+  setStopRecord(files, '5-other')
+  const ui = await mountBand($)
+  await pressInto($, ui, READY)
+  const text = await lineOne(ui)
+  await ui.unmount()
+
+  expect(text).toContain('Story 29 is building')
+})
+
+test('starting while the current story is stopped: line 1 says Story 7 is stopped', async ($, on) => {
+  const files: Files = new Map()
+  const { world, runs } = await chooserRow($, on, files)
+  const ui = await mountBand($)
+  await pressInto($, ui, READY, 'story-1')
+
+  files.set(`${CYCLE}/stories/7-next.md`, storyFile({ number: '7' }))
+  setCycleState(files, ROOT, { story: '7-next' })
+  setStopRecord(files, '7-next')
+  await ui.press({ key: 'start' })
+  await world.clock.settle()
+  const text = await lineOne(ui)
+  await ui.unmount()
+
+  expect(runs).toEqual([])
+  expect(text).toContain('Story 7 is stopped')
+})
+
+test('the row is the same button before and after the slot frees', async ($, on) => {
   const files: Files = new Map()
   const { world } = await readyRow($, on, files, { slot: '29-build-progress-band' })
-  expect(texts(await draw($))).not.toContain(HINT)
+  expect(texts(await draw($))).toContain(HINT)
 
   setCycleState(files, ROOT, { story: '' })
   await world.clock.advance(3000)
@@ -2173,35 +2225,67 @@ test('the gated row turns pressable when the slot frees', async ($, on) => {
   expect(texts(await draw($))).toContain(HINT)
 })
 
-test('a new story in the slot shows the building view, and the ready row is gone', async ($, on) => {
+test('the row survives another terminal starting a story, row first', async ($, on) => {
   const files: Files = new Map()
-  const { world } = await readyRow($, on, files, { slot: '29-build-progress-band' })
+  const { world } = await readyRow($, on, files)
+  expect(texts(await draw($))[STATE]).toBe(READY)
 
   files.set(`${CYCLE}/stories/30-next.md`, storyFile({ number: '30', title: 'Next' }))
   setCycleState(files, ROOT, { story: '30-next' })
+  files.delete(GATE)
   await world.clock.advance(3000)
-  expect(texts(await draw($))[STATE]).toBe('building')
+  const drawn = texts(await draw($))
+  expect(drawn[STATE]).toBe(READY)
+  expect(drawn[10]).toBe('Story 6')
 
   setCycleState(files, ROOT, { story: '' })
   await world.clock.advance(3000)
-  expect(texts(await draw($))).toEqual(ENGINE)
+  expect(texts(await draw($))[STATE]).toBe(READY)
 })
 
-test('the ready row leaves when building starts', async ($, on) => {
+test('the row survives another terminal holding a story, the other story first', async ($, on) => {
+  const files: Files = new Map()
+  await readyRow($, on, files, { slot: '29-build-progress-band' })
+
+  const drawn = texts(await draw($))
+  expect(drawn[STATE]).toBe(READY)
+  expect(drawn[10]).toBe('Story 6')
+})
+
+test('this terminal shows its own build over its ready row, and the row returns when the build is finished', async ($, on) => {
+  const files: Files = new Map()
+  const { world } = await readyRow($, on, files)
+  files.set(`${CYCLE}/stories/30-next.md`, storyFile({ number: '30', title: 'Next' }))
+  setCycleState(files, ROOT, { story: '30-next' })
+  await world.clock.advance(3000)
+  const building = texts(await draw($))
+  expect(building[STATE]).toBe('building')
+  expect(building[10]).toBe('Story 30')
+
+  files.set(`${CYCLE}/stories/30-next.md`, storyFile({ number: '30', status: 'complete' }))
+  setCycleState(files, ROOT, { story: '' })
+  await world.clock.advance(3000)
+  const after = texts(await draw($))
+  expect(after[STATE]).toBe(READY)
+  expect(after[10]).toBe('Story 6')
+})
+
+test('the ready row leaves when its own story starts building', async ($, on) => {
   const files: Files = new Map()
   const { world } = await readyRow($, on, files)
 
-  files.set(`${CYCLE}/stories/s.md`, storyFile())
-  setCycleState(files, ROOT, { story: 's' })
+  files.set(T_FILE, storyFile({ number: '6', status: 'active' }))
+  setCycleState(files, ROOT, { story: 't' })
   await world.clock.advance(3000)
   expect(texts(await draw($))[STATE]).toBe('building')
 
+  files.set(T_FILE, storyFile({ number: '6', status: 'complete' }))
   setCycleState(files, ROOT, { story: '' })
   await world.clock.advance(3000)
-  expect(texts(await draw($))).toEqual(ENGINE)
+  expect(texts(await draw($))[STATE]).not.toBe(READY)
 })
 
-test('the ready row leaves when planning starts elsewhere', async ($, on) => {
+test('another session planning gives way to this terminal\'s ready row once it ends', async ($, on) => {
   const files: Files = new Map()
   const { world } = await readyRow($, on, files)
 
@@ -2213,7 +2297,22 @@ test('the ready row leaves when planning starts elsewhere', async ($, on) => {
 
   files.set(U_FILE, storyFile({ number: '7', status: 'ready' }))
   await world.clock.advance(3000)
-  expect(texts(await draw($))).toEqual(ENGINE)
+  const after = texts(await draw($))
+  expect(after[STATE]).toBe(READY)
+  expect(after[10]).toBe('Story 6')
+})
+
+test('with several of its stories ready, the row shows the lowest story number', async ($, on) => {
+  const files: Files = new Map()
+  const { world } = await readyRow($, on, files)
+  files.set(U_FILE, storyFile({ number: '3', stage: 'triage' }))
+  await stageCall($, world, U_FILE)
+  files.set(U_FILE, storyFile({ number: '3', status: 'ready' }))
+  await world.clock.advance(3000)
+
+  const drawn = texts(await draw($))
+  expect(drawn[STATE]).toBe(READY)
+  expect(drawn[10]).toBe('Story 3')
 })
 
 // ---- The story chooser: open, list, page, confirm, start ----
@@ -3077,14 +3176,15 @@ test('a wide pane keeps the whole name, the title and the hint', async ($, on) =
   expect(drawn).toContain(' · next: direction')
 })
 
-test('a held ready row drops "after ..." before the story name is cut', async ($, on) => {
+test('a held ready row never adds "after ..." to its words', async ($, on) => {
   const files: Files = new Map()
   await readyRow($, on, files, { slot: '29-build-progress-band' })
 
-  const wide = await drawAt($, 56)
+  const wide = await drawAt($, 120)
   const narrow = await drawAt($, 55)
 
-  expect(wide.join('')).toContain(`Story 6 · ${READY} · after Story 29`)
+  expect(wide.join('')).toContain(`Story 6 · ${READY}`)
+  expect(wide.join('')).not.toContain('after')
   expect(narrow.join('')).toContain(`Story 6 · ${READY}`)
   expect(narrow.join('')).not.toContain('after')
   expect(narrow.join('')).not.toContain('…')

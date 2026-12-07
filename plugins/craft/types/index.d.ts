@@ -20,8 +20,6 @@ export type ProgressSnapshot = {
   owned: boolean
   // The cycle's raw current-story value; '' when no story holds the slot.
   slotHolder: string
-  // The slot value the held ready row waits behind.
-  holdSlot: string
   validating: boolean
   // Story implement stopped this build, or no session's write gate holds it; the band holds still.
   stopped: boolean

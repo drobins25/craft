@@ -81,7 +81,6 @@ test('compose: the building view carries the story and the session flags', () =>
     stages: [],
     owned: false,
     slotHolder: 's',
-    holdSlot: '',
     validating: false,
     stopped: false,
     waitingOnUser: true,
@@ -225,7 +224,6 @@ const heldOwn = (over: Partial<ProgressSnapshot> = {}): ProgressSnapshot => ({
   stages: ['triage'],
   owned: true,
   slotHolder: '',
-  holdSlot: '',
   validating: false,
   stopped: false,
   waitingOnUser: false,
@@ -361,47 +359,23 @@ test('compose: the held ready row, from a live own step, with the slot free', ()
     label: 'Story 6',
     title: 'Ready title',
     slotHolder: '',
-    holdSlot: '',
     chunks: [],
     since: 100,
   })
 })
 
-test('compose: the hold\'s slot rule', () => {
-  const formedBehind = compose(facts({ heldReady: readyRow, building: building(), slot: '29-x' }), IDLE, heldOwn(), 0)
-  expect(formedBehind).toMatchObject({ view: 'planning', stage: 'ready', slotHolder: '29-x', holdSlot: '29-x' })
+test('compose: the building terminal shows its build over the ready row, and the row returns after', () => {
+  const running = compose(facts({ heldReady: readyRow, building: building(), slot: '29-x' }), IDLE, heldOwn(), 0)
+  expect(running?.view).toBe('building')
 
-  const stays = compose(
-    facts({ heldReady: readyRow, building: building(), slot: '29-x' }),
-    IDLE,
-    heldOwn({ stage: 'ready', stages: [], holdSlot: '29-x', slotHolder: '29-x' }),
-    0,
-  )
-  expect(stays).toMatchObject({ view: 'planning', stage: 'ready', slotHolder: '29-x', holdSlot: '29-x' })
+  const finished = compose(facts({ heldReady: readyRow, slot: '' }), IDLE, running, 0)
+  expect(finished).toMatchObject({ view: 'planning', stage: 'ready', slotHolder: '' })
+})
 
-  const freed = compose(
-    facts({ heldReady: readyRow }),
-    IDLE,
-    heldOwn({ stage: 'ready', stages: [], holdSlot: '29-x', slotHolder: '29-x' }),
-    0,
-  )
-  expect(freed).toMatchObject({ stage: 'ready', slotHolder: '', holdSlot: '' })
+test('compose: the ready row stays while another story is current and nothing here builds it', () => {
+  const snap = compose(facts({ heldReady: readyRow, slot: '29-x' }), IDLE, null, 0)
 
-  const otherStory = compose(
-    facts({ heldReady: readyRow, building: building(), slot: '30-y' }),
-    IDLE,
-    heldOwn({ stage: 'ready', stages: [], holdSlot: '29-x', slotHolder: '29-x' }),
-    0,
-  )
-  expect(otherStory?.view).toBe('building')
-
-  const startedFromFree = compose(
-    facts({ heldReady: readyRow, building: building(), slot: '30-y' }),
-    IDLE,
-    heldOwn({ stage: 'ready', stages: [] }),
-    0,
-  )
-  expect(startedFromFree?.view).toBe('building')
+  expect(snap).toMatchObject({ view: 'planning', stage: 'ready', path: T_PATH, slotHolder: '29-x' })
 })
 
 test('compose: planning starting elsewhere replaces the ready row', () => {
@@ -483,6 +457,11 @@ const CYCLE = '/work/p/.craft/cycles/c/stories'
 test('blockReason: a held slot wins over every other reason', () => {
   const c = choice('2-a.md', '2')
   expect(blockReason(c, '', '/other', '', '7-next')).toBe('Story 7 is building')
+})
+
+test('blockReason: a held slot whose stop note names it reads stopped', () => {
+  const c = choice('2-a.md', '2')
+  expect(blockReason(c, '', '/other', '', '7-next', true)).toBe('Story 7 is stopped')
 })
 
 test('blockReason: a cycle story outside the active cycle or unreadable is out of the cycle', () => {

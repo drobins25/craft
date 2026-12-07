@@ -5,7 +5,7 @@ import type { Chooser } from '../types'
 
 import { draw, drawChooser, FRAME_MS, FRAMES, moves } from './draw'
 import type { ChooserActions } from './draw'
-import { compose, findRoot, parseStageLines, readChoices, take, whyNotStart } from './take'
+import { compose, findRoot, parseStageLines, readChoices, readSlot, readStopped, slotReason, take, whyNotStart } from './take'
 import type { Disk, DiskFacts, ScanEntry } from './take'
 
 // The band's session-only values: whether the user hid it, the snapshot it
@@ -14,10 +14,10 @@ import type { Disk, DiskFacts, ScanEntry } from './take'
 // a value an older version left reads as absent and the band redraws from disk.
 export const progressHidden = atom({ plugin: 'craft', key: 'progressHidden' } as const, false)
 export const progress = atom({ plugin: 'craft', key: 'progress' } as const, null, {
-  shape: 'progress-3',
+  shape: 'progress-4',
 })
 export const ownPlanning = atom({ plugin: 'craft', key: 'ownPlanning' } as const, [] as string[], {
-  shape: 'progress-3',
+  shape: 'progress-4',
 })
 export const progressFrame = atom({ plugin: 'craft', key: 'progressFrame' } as const, 0)
 
@@ -158,12 +158,16 @@ function stop(ticker: Ticker): void {
 async function openChooser($: EngineInterface): Promise<void> {
   try {
     const snap = await read($, progress)
-    if (!snap || snap.stage !== 'ready' || snap.slotHolder !== '') return
+    if (!snap || snap.stage !== 'ready') return
     const root = lastFacts?.root || (await findRoot(disk($)))
     if (!root) return
     const choices = await readChoices(disk($), root, snap.path)
     if (choices.length === 0) return
-    await update($, chooser, (): Chooser => ({ mode: 'list', own: snap.path, choices, picked: 0, start: 0, earlier: [], reason: '' }))
+    // Another story is the cycle's current one: the list opens with line 1 saying
+    // why nothing starts, read fresh from the disk. A free cycle opens it plain.
+    const slot = await readSlot(disk($), root)
+    const reason = slot ? slotReason(slot, await readStopped(disk($), root, slot)) : ''
+    await update($, chooser, (): Chooser => ({ mode: 'list', own: snap.path, choices, picked: 0, start: 0, earlier: [], reason }))
   } catch {
     // A failed read leaves the ready row as it was.
   }
