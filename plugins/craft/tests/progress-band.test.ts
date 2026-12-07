@@ -61,6 +61,8 @@ type Latch = { gate: Promise<void> | null; active: number; most: number }
 const failOnce = new Set<string>()
 // Folders whose listing is refused until the test clears the set.
 const noListing = new Set<string>()
+// Whether the engine refuses the session's id until the test clears it.
+let idDenied = false
 
 function stubFiles(on: On, files: Files, sessionRoot: string, latch?: Latch) {
   const calls = { read: [] as string[], exists: [] as string[], list: [] as string[], write: [] as string[] }
@@ -105,6 +107,7 @@ function stubFiles(on: On, files: Files, sessionRoot: string, latch?: Latch) {
     return { value: entries }
   })
   on('session.root', () => ({ value: sessionRoot }))
+  on('session.id', () => (idDenied ? { deny: 'no session id' } : { value: 'session-1' }))
   return calls
 }
 
@@ -149,8 +152,9 @@ function setCycleState(files: Files, root: string, s: { story: string; chunk?: n
   )
   // A running build always has a gate file naming its story, so a world with a
   // story in the slot holds it; a stopped-build test removes the file.
-  if (s.story) files.set(GATE, gateFor(s.story))
-  else files.delete(GATE)
+  const gate = `${root}/.craft/.gate/session-1`
+  if (s.story) files.set(gate, `${root}/.craft/cycles/c/stories/${s.story}.md\nrun-mode\n`)
+  else files.delete(gate)
 }
 
 // The session's write gate file; its first line is the story file's absolute path.
@@ -659,6 +663,8 @@ test('a story file is found by name when its basename differs', async ($, on) =>
   const files: Files = new Map()
   seedProject(files, ROOT, { story: 'build-band' })
   files.set(`${CYCLE}/stories/29-build-band.md`, storyFile({ number: '29' }))
+  // The gate names the story's real file, not the slot's shorter name.
+  files.set(GATE, gateFor('29-build-band'))
   await open($, on, files)
 
   expect(texts(await draw($))[10]).toBe('Story 29')
@@ -942,26 +948,51 @@ test('a complete story reads complete even with a stop record', async ($, on) =>
   expect((await stateWord($))?.text).toBe('complete')
 })
 
-test('a story no session holds reads stopped and holds still', async ($, on) => {
+test('a terminal whose own gate file is missing draws no build', async ($, on) => {
   const files: Files = new Map()
   buildingWorld(files, { held: false })
-  const world = await open($, on, files)
+  await open($, on, files)
 
-  const word = await stateWord($)
-  await world.clock.advance(2400)
-
-  expect(word?.text).toBe('stopped')
-  expect(frameWrites(world)).toBe(0)
+  expect(texts(await draw($))).toEqual(ENGINE)
 })
 
-test('a gate file naming the story on line 2 keeps building', async ($, on) => {
+test("another session's gate file naming the story draws no build here", async ($, on) => {
+  const files: Files = new Map()
+  buildingWorld(files, { held: false })
+  files.set(`${ROOT}/.craft/.gate/session-2`, gateFor('s'))
+  await open($, on, files)
+
+  expect(texts(await draw($))).toEqual(ENGINE)
+})
+
+test('a terminal that is not building shows another session\'s planning story', async ($, on) => {
+  const files: Files = new Map()
+  buildingWorld(files, { held: false })
+  files.set(`${CYCLE}/stories/p.md`, storyFile({ stage: 'planner', number: '6', title: 'Plan title' }))
+  await open($, on, files)
+
+  const drawn = texts(await draw($))
+  expect(drawn).not.toEqual(ENGINE)
+  expect(drawn.join('')).toContain('Plan title')
+  expect((await stateWord($))?.text).toBe('planner')
+})
+
+test('this session\'s gate file naming the story on line 2 keeps building', async ($, on) => {
   const files: Files = new Map()
   buildingWorld(files)
-  files.delete(GATE)
-  files.set(`${ROOT}/.craft/.gate/session-2`, `run-mode\n${CYCLE}/stories/s.md\n`)
+  files.set(GATE, `run-mode\n${CYCLE}/stories/s.md\n`)
   await open($, on, files)
 
   expect((await stateWord($))?.text).toBe('building')
+})
+
+test('the stop record shows stopped in the terminal that holds the build', async ($, on) => {
+  const files: Files = new Map()
+  buildingWorld(files)
+  setStopRecord(files, 's')
+  await open($, on, files)
+
+  expect((await stateWord($))?.text).toBe('stopped')
 })
 
 test('a symlinked project root still matches the gate file by the story path suffix', async ($, on) => {
@@ -973,44 +1004,54 @@ test('a symlinked project root still matches the gate file by the story path suf
   expect((await stateWord($))?.text).toBe('building')
 })
 
-test('a gate file for another story leaves stopped', async ($, on) => {
+test('a gate file for another story draws no build', async ($, on) => {
   const files: Files = new Map()
   buildingWorld(files)
   files.set(GATE, `${CYCLE}/stories/other.md\n`)
   await open($, on, files)
 
-  expect((await stateWord($))?.text).toBe('stopped')
+  expect(texts(await draw($))).toEqual(ENGINE)
 })
 
-test('a gate folder that cannot be listed does not show stopped', async ($, on) => {
+test('a gate file that cannot be read draws no build and the rest of the band keeps drawing', async ($, on) => {
   const files: Files = new Map()
   buildingWorld(files)
-  noListing.add(`${ROOT}/.craft/.gate`)
-  try {
-    await open($, on, files)
-
-    expect((await stateWord($))?.text).toBe('building')
-  } finally {
-    noListing.clear()
-  }
-})
-
-test('a gate file that cannot be read does not show stopped', async ($, on) => {
-  const files: Files = new Map()
-  buildingWorld(files)
-  files.set(GATE, `${CYCLE}/stories/other.md\n`)
   failOnce.add(GATE)
   await open($, on, files)
 
-  expect((await stateWord($))?.text).toBe('building')
+  expect(texts(await draw($))).toEqual(ENGINE)
+})
+
+test('a session id that cannot be read draws no build', async ($, on) => {
+  const files: Files = new Map()
+  buildingWorld(files)
+  idDenied = true
+  try {
+    await open($, on, files)
+
+    expect(texts(await draw($))).toEqual(ENGINE)
+  } finally {
+    idDenied = false
+  }
+})
+
+test('the band lists no gate folder and reads no other session gate file', async ($, on) => {
+  const files: Files = new Map()
+  buildingWorld(files)
+  files.set(`${ROOT}/.craft/.gate/session-2`, gateFor('s'))
+  const world = await open($, on, files)
+  await draw($)
+
+  expect(world.calls.list).not.toContain(`${ROOT}/.craft/.gate`)
+  expect(world.calls.read).not.toContain(`${ROOT}/.craft/.gate/session-2`)
 })
 
 for (const [complete, word] of [[1, 'building'], [3, 'validating']] as const) {
-  test(`a gate file that appears again brings the state back (${complete} of 3 built)`, async ($, on) => {
+  test(`a gate file that appears again brings the build back (${complete} of 3 built)`, async ($, on) => {
     const files: Files = new Map()
     buildingWorld(files, { story: { complete }, chunk: complete + 1, held: false })
     const world = await open($, on, files)
-    expect((await stateWord($))?.text).toBe('stopped')
+    expect(texts(await draw($))).toEqual(ENGINE)
 
     files.set(GATE, gateFor('s'))
     await world.clock.advance(3000)

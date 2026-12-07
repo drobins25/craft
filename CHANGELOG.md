@@ -6,7 +6,7 @@ Notable, user-facing changes per version. Internal changes (tests, refactors, co
 
 - Changed how a story is checked. Nothing checks a chunk between builds anymore; once every chunk is built, the build runs the story's own commands as the last step before the story completes, fixes what fails, and runs them again. A story is only called done after they pass.
 - Changed the end report. It now says what was fixed at the end of the build, and a story with nothing to run says so under Not done.
-- Changed the progress band. It reads "building" while chunks are being built and "validating" once every chunk is built, and shows "stopped" with a still sheen when a build stops or its session ends.
+- Changed the progress band. It reads "building" while chunks are being built and "validating" once every chunk is built, and shows "stopped" with a still sheen when a build stops. It shows a build only in the terminal that is building it, so other terminals on the project no longer read "building" after a build's session ends.
 - Changed gate questions. A build you watch no longer asks to wire up a check or re-verify one; the unattended launch still asks, and `/craft:status` still lists toolchains nobody has decided on.
 - Fixed the docs for agents and skills so they match what ships.
 

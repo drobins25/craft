@@ -57,7 +57,7 @@ let again = false
 let publishing: Promise<void> = Promise.resolve()
 
 // The engine calls take.ts makes, each written as a plain $.noun.method(...) here,
-// so take.ts gets these five and never the engine object.
+// so take.ts gets these six and never the engine object.
 function disk($: EngineInterface): Disk {
   return {
     fs: {
@@ -66,7 +66,7 @@ function disk($: EngineInterface): Disk {
       has: path => $.fs.exists(path),
     },
     projectRoot: () => $.env.get('CRAFT_PROJECT_ROOT'),
-    session: { root: () => $.session.root() },
+    session: { root: () => $.session.root(), id: () => $.session.id() },
   }
 }
 

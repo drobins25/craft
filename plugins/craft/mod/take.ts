@@ -2,7 +2,7 @@ import type { EngineInterface } from 'claude-code'
 
 import type { Choice, PlanStage, ProgressChunk, ProgressSnapshot } from '../types'
 
-// The five engine calls this file makes. register.tsx builds one from the engine
+// The six engine calls this file makes. register.tsx builds one from the engine
 // object, so the engine object itself never leaves that file.
 export type Disk = {
   fs: {
@@ -12,7 +12,10 @@ export type Disk = {
   }
   // The CRAFT_PROJECT_ROOT variable; the engine wants the variable's name written out at the call.
   projectRoot(): ReturnType<EngineInterface['env']['get']>
-  session: { root(): ReturnType<EngineInterface['session']['root']> }
+  session: {
+    root(): ReturnType<EngineInterface['session']['root']>
+    id(): ReturnType<EngineInterface['session']['id']>
+  }
 }
 
 const MAX_CHUNKS = 99
@@ -43,8 +46,7 @@ export type DiskFacts = {
   heldReady: { path: string; label: string; title: string } | null
   // The cycle's raw current-story value; '' when no story holds the slot.
   slot: string
-  // Story implement stopped the slot's build (the cycle's stop record names it),
-  // or no session's write gate holds it.
+  // Story implement stopped the slot's build: the cycle's stop record names it.
   stopped: boolean
   motion: boolean
 }
@@ -288,25 +290,19 @@ async function holdFinished(
   return describeStory(held.path, text, 0)
 }
 
-// Whether some session's write gate holds the story's build: a file in the
-// project's gate folder whose first or second line is the story file's absolute
-// path. A suffix match, so a project reached through a symlinked folder still
-// matches. Anything that cannot be read counts as holding, so a failed read
-// never shows a build as stopped; only a gate folder that is not there, or one
-// with no such line, reads as unheld.
-async function gateHolds(disk: Disk, root: string, cycle: string, storyFile: string): Promise<boolean> {
-  const dir = `${root}/.craft/.gate`
+// Whether this session's own write gate holds the story's build: its gate file,
+// named by the session id, has the story file's absolute path on its first or
+// second line. A suffix match, so a project reached through a symlinked folder
+// still matches. A missing id or file, or one that cannot be read, is not holding.
+async function ownGateHolds(disk: Disk, root: string, cycle: string, storyFile: string): Promise<boolean> {
   const suffix = `/.craft/cycles/${cycle}/stories/${storyFile}`
   try {
-    if (!(await disk.fs.has(dir))) return false
-    for (const entry of await disk.fs.entries(dir)) {
-      if (entry.kind === 'dir') continue
-      const [first = '', second = ''] = (await disk.fs.text(`${dir}/${entry.name}`)).split('\n')
-      if (first.trimEnd().endsWith(suffix) || second.trimEnd().endsWith(suffix)) return true
-    }
-    return false
+    const id = await disk.session.id()
+    if (!id || id.includes('/')) return false
+    const [first = '', second = ''] = (await disk.fs.text(`${root}/.craft/.gate/${id}`)).split('\n')
+    return first.trimEnd().endsWith(suffix) || second.trimEnd().endsWith(suffix)
   } catch {
-    return true
+    return false
   }
 }
 
@@ -440,18 +436,21 @@ export async function take(
   const state = await readOr(disk,`${cycle}/.state`)
   facts.slot = stateField(state, 'CURRENT_STORY')
 
+  // The build draws only in the session whose own gate file names its story;
+  // any other terminal shows what it would with no build running.
   if (facts.slot) {
     const path = await findStoryFile(disk,`${cycle}/stories`, facts.slot)
-    const text = path ? await readOr(disk,path) : ''
-    if (text) {
-      const recorded = stateField(state, 'BUILD_STOPPED')
-      facts.stopped =
-        (recorded !== '' && recorded === facts.slot) || !(await gateHolds(disk, root, cycleName, fileName(path)))
+    if (await ownGateHolds(disk, root, cycleName, path ? fileName(path) : `${facts.slot}.md`)) {
+      const text = path ? await readOr(disk,path) : ''
+      if (text) {
+        const recorded = stateField(state, 'BUILD_STOPPED')
+        facts.stopped = recorded !== '' && recorded === facts.slot
+      }
+      facts.building = text
+        ? describeStory(path, text, parseInt(stateField(state, 'CURRENT_CHUNK'), 10) || 0)
+        : { path: '', label: '', title: '', storyStatus: '', chunks: [], error: `Can't read story file ${facts.slot}.md` }
+      return facts
     }
-    facts.building = text
-      ? describeStory(path, text, parseInt(stateField(state, 'CURRENT_CHUNK'), 10) || 0)
-      : { path: '', label: '', title: '', storyStatus: '', chunks: [], error: `Can't read story file ${facts.slot}.md` }
-    return facts
   }
 
   facts.staged = await scanStaged(disk,`${cycle}/stories`, input.cache)
