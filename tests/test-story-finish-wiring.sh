@@ -95,6 +95,13 @@ has "Contract mismatch carries the record" "$(section "$IMPL" '### Contract mism
 has "the unattended REFINE_COUNT >= 4 stop carries the record" "$(grep -F 'REFINE_COUNT >= 4' "$AUTO")" "$STOP"
 has "the unattended Cycle Stop carries the record" "$(section "$AUTO" '## Cycle Stop')" "$STOP"
 has "the stop goes through update-cycle-state.sh" "$(section "$IMPL" '## When something is off')" 'update-cycle-state.sh'
+OFF="$(section "$IMPL" '## When something is off')"
+has "the stop rule is tied to this session holding the story's gate" "$(printf '%s\n' "$OFF" | grep -F 'BUILD_STOPPED')" "while this session holds the story's write gate"
+lacks "the stop rule no longer waits for the first checkpoint" "$OFF" "first checkpoint"
+has "a stop after the gate printed other writes nothing" "$OFF" "Stop\" at the take-over question"
+has "the take-over Stop answer says it writes no record" "$(section "$IMPL" '### Hold This Session')" "writes no stop record"
+has "the unattended Cycle Stop is tied to holding the gate" "$(section "$AUTO" '## Cycle Stop')" "holds the story's write gate"
+lacks "the unattended Cycle Stop no longer says the slot" "$(section "$AUTO" '## Cycle Stop')" "holds the slot"
 echo ""
 
 begin_test "start and resume clear the stop record"

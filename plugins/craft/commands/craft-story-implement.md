@@ -182,7 +182,7 @@ Before every implementer and before every fix, make sure this session holds the 
       {"label": "Take it over", "description": "This session takes the story's gate and builds"},
       {"label": "Stop", "description": "Build nothing and end here"}]}]}
   ```
-  Take it over: `${CLAUDE_PLUGIN_ROOT}/hooks/scripts/write-gate.sh open story "<story file>" --take-over`, then go on. Stop: build nothing more and stop (When something is off).
+  Take it over: `${CLAUDE_PLUGIN_ROOT}/hooks/scripts/write-gate.sh open story "<story file>" --take-over`, then go on. Stop: build nothing more and stop (When something is off), which writes no stop record here, because the other session may still be building.
 - It, or the take-over, exits non-zero: stop before building, with the gate script's message.
 
 ### Contract mismatch
@@ -283,7 +283,7 @@ Notes waiting: 2 from story 4, "Password reset". Say "notes" to read them.
 
 ## When something is off
 
-- **Every stop after this story's first checkpoint in this run, and every stop in Finish:** send one Bash call, `rm -f .craft/.continuation && bash "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/update-cycle-state.sh" "${CRAFT_PROJECT_ROOT:-.}/.craft/cycles/<cycle>" BUILD_STOPPED "<story name>"` (the stop record the progress band reads; leave `.craft/.chunk-state` to the fix loop and the scripts), then the end report as your last message, its first line `[story title] - incomplete: [chunks_complete] of [total] chunks built` unless the step names another, and what stopped it (a script's message, what you found) under Not done. A stop before that is one message with only its own line. Either way the message starts with a held end report if there is one, then the cycle-switch line if the cycle was switched and its line has not been shown.
+- **Every stop while this session holds the story's write gate**, which it does from the moment `start-story.sh` succeeds at Start (the script opens the gate) or Resume step a goes on, and in Finish: send one Bash call, `rm -f .craft/.continuation && bash "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/update-cycle-state.sh" "${CRAFT_PROJECT_ROOT:-.}/.craft/cycles/<cycle>" BUILD_STOPPED "<story name>"` (the stop record the progress band reads; leave `.craft/.chunk-state` to the fix loop and the scripts), then the end report as your last message, its first line `[story title] - incomplete: [chunks_complete] of [total] chunks built` unless the step names another, and what stopped it (a script's message, what you found) under Not done. A stop before that is one message with only its own line, and so is a stop after the gate printed `other` with no take-over, such as "Stop" at the take-over question, because the other session may still be building the story. Either way the message starts with a held end report if there is one, then the cycle-switch line if the cycle was switched and its line has not been shown.
 - **A script exits non-zero** and its step gives no other route: stop, with its message as what stopped it.
 - **An agent's call errors or its report is empty**, and its step gives no other route: launch it once more; an implementer gets the half-built line, because the first one may have written files. If that fails too, stop.
 - **A result no step routes** (an agent's verdict, a script's exit or the line its step reads, a user's answer): stop, with what you found as what stopped it. Never invent a route. Other lines a script prints change nothing.
