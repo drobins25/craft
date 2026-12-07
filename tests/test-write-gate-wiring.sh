@@ -51,7 +51,7 @@ echo ""
 begin_test "the autonomous run closes only its own gate"
 has_text "auto run closes the story's gate" "$REPO/commands/craft-story-implement-auto.md" 'write-gate.sh close story'
 AUTO_CLOSES=$(count_text "$REPO/commands/craft-story-implement-auto.md" 'write-gate.sh close story')
-assert_eq "stale-state row and give-up each close it" "2" "$AUTO_CLOSES"
+assert_eq "only the stale-state row closes it; the give-up keeps the gate held" "1" "$AUTO_CLOSES"
 has_text "a failed gate step stops the run" "$REPO/commands/craft-story-implement-auto.md" "stopped - <the gate script's message>"
 echo ""
 

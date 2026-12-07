@@ -93,6 +93,9 @@ has "When something is off's stop call carries the record" "$(section "$IMPL" '#
 has "After four fixes carries the record" "$(section "$IMPL" '### After four fixes')" "$STOP"
 has "Contract mismatch carries the record" "$(section "$IMPL" '### Contract mismatch')" "$STOP"
 has "the unattended REFINE_COUNT >= 4 stop carries the record" "$(grep -F 'REFINE_COUNT >= 4' "$AUTO")" "$STOP"
+FOUR="$(grep -F 'REFINE_COUNT >= 4' "$AUTO")"
+lacks "the unattended four-fix stop keeps the story current" "$FOUR" 'clear CURRENT_STORY'
+lacks "the unattended four-fix stop keeps the write gate held" "$FOUR" 'write-gate.sh close'
 has "the unattended Cycle Stop carries the record" "$(section "$AUTO" '## Cycle Stop')" "$STOP"
 has "the stop goes through update-cycle-state.sh" "$(section "$IMPL" '## When something is off')" 'update-cycle-state.sh'
 OFF="$(section "$IMPL" '## When something is off')"
