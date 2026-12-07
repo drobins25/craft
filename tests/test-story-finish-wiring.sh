@@ -221,6 +221,19 @@ assert_eq "exactly one rm of .chunk-state, in the four-fix exit" "1" "$(printf '
 has "that rm is at the four-fix exit" "$(printf '%s\n' "$PASS_LINES")" 'REFINE_COUNT'
 echo ""
 
+begin_test "the fix loop checks the count before it sends a fix"
+LOOP_TXT="$(cat "$LOOP")"
+e2="$(line_of "$LOOP_TXT" 'REFINE_COUNT >= 2')"
+e4="$(line_of "$LOOP_TXT" 'REFINE_COUNT >= 4')"
+inc="$(line_of "$LOOP_TXT" 'Increment `REFINE_COUNT`')"
+inv="$(line_of "$LOOP_TXT" 'INVOKE `craft:test-fix`')"
+if [ -n "$e2" ] && [ -n "$e4" ] && [ -n "$inc" ] && [ -n "$inv" ] && [ "$e2" -lt "$inc" ] && [ "$e4" -lt "$inc" ] && [ "$e4" -lt "$inv" ]; then
+  echo "  PASS: check (>=2 line $e2, >=4 line $e4) < count and send (increment $inc, invoke $inv)"; PASS=$((PASS + 1))
+else
+  echo "  FAIL: order e2=$e2 e4=$e4 inc=$inc inv=$inv"; FAIL=$((FAIL + 1))
+fi
+echo ""
+
 begin_test "the Spark and Pitch step records no event"
 lacks "Finish holds no append-event.sh call" "$FINISH" 'append-event.sh'
 echo ""

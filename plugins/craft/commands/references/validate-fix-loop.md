@@ -27,6 +27,11 @@ The input is what Story Final sent, as sent: for a failed command, its number an
 
 ## Step 2: Invoke Fix Skill
 
+**Escalation check, before each new fix attempt.** Check `REFINE_COUNT` first, ahead of anything below that sends a fix:
+
+- `REFINE_COUNT >= 2`: in an autonomous run (RUN_MODE=autonomous), try a different approach, with no rollback (a rollback at Story Final takes back every chunk). Attended, ask nothing. **Continue the loop.**
+- `REFINE_COUNT >= 4`: **Exit the loop.** Clean up breadcrumb and chunk state: `rm -f "${CRAFT_PROJECT_ROOT:-.}/.craft/.continuation" "${CRAFT_PROJECT_ROOT:-.}/.craft/.chunk-state"`. Go to "After four fixes" in `craft:story-implement`, which offers rollback or stop. Send no fix.
+
 **Before invoking ANY fix skill**, run "Hold This Session's Gate" from `craft:story-implement` with `[STORY_FILE]`, so the fix never writes into a blocked gate. Then write a continuation breadcrumb so the stop hook catches premature stops:
 
 ```bash
@@ -77,12 +82,9 @@ After the fix skill returns (look for the `>>> HAND BACK` prefix in its output),
 - A fix that came from reading the Story Final file returns to step 1 of `## Finish`: carry on as that file says, and run no command now.
 - A fix that follows a failed command returns to step 3 of `## Finish`: the whole command list runs again, and the Story Final file is not read a second time.
 
-## Step 4: Escalation Check
+## Step 4: Salvage Before a Rollback
 
-Before each new fix attempt, check `REFINE_COUNT`:
-
-- `REFINE_COUNT >= 2`: in an autonomous run (RUN_MODE=autonomous), try a different approach, with no rollback (a rollback at Story Final takes back every chunk). Attended, ask nothing. **Continue the loop.**
-- `REFINE_COUNT >= 4`: **Exit the loop.** Clean up breadcrumb and chunk state: `rm -f "${CRAFT_PROJECT_ROOT:-.}/.craft/.continuation" "${CRAFT_PROJECT_ROOT:-.}/.craft/.chunk-state"`. Go to "After four fixes" in `craft:story-implement`, which offers rollback or stop.
+The escalation check is at the top of Step 2, so it runs before every fix is sent.
 
 **Before any rollback, salvage partial work.** Use **Read** on `.craft/checkpoints/<story name>-chunk-1.yaml` (written by `create-checkpoint.sh`; there is no checkpoint for `final`, and a rollback leaves no chunks in place) -> parse `git_ref:` -> `CHECKPOINT_REF`
 
