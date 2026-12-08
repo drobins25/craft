@@ -9,6 +9,7 @@ Notable, user-facing changes per version. Internal changes (tests, refactors, co
 - Changed the progress band. It reads "building" while chunks are being built and "validating" once every chunk is built, and shows "stopped" with a still sheen when a build stops. It shows a build only in the terminal that is building it, so other terminals on the project no longer read "building" after a build's session ends. A terminal that is not building no longer names another terminal's story on its ready row; the row reads "ready to implement", and pressing it while another story is building or stopped tells you which. The row no longer vanishes when another terminal starts a story, and it comes back after your own build finishes.
 - Changed gate questions. A build you watch no longer asks to wire up a check or re-verify one; the unattended launch still asks, and `/craft:status` still lists toolchains nobody has decided on.
 - Fixed the docs for agents and skills so they match what ships.
+- Fixed unattended builds losing track of a story after giving up on it. The story stays where it is, so `/craft`, continue and the next unattended run pick it up instead of building past it.
 
 ## 2.22.0 - 2026-12-04
 
