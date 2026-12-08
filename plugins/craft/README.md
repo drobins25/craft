@@ -45,9 +45,11 @@ Four highlights from a much larger plugin - [all commands](#commands).
 
 ### <picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/drobins25/craft/assets/readme/icon-lock-dark.svg"><img src="https://raw.githubusercontent.com/drobins25/craft/assets/readme/icon-lock-light.svg" width="28" height="28" align="absmiddle" alt=""></picture> Write Gate
 
-<picture><source media="(max-width: 600px)" srcset="https://raw.githubusercontent.com/drobins25/craft/assets/readme/gate-phone.svg"><img src="https://raw.githubusercontent.com/drobins25/craft/assets/readme/gate-wide.svg" width="100%" alt="Claude Code tries to edit package.json and craft answers: BLOCKED: No active story or workflow session."></picture>
+<picture><source media="(max-width: 600px)" srcset="https://raw.githubusercontent.com/drobins25/craft/assets/readme/gate-phone.svg"><img src="https://raw.githubusercontent.com/drobins25/craft/assets/readme/gate-wide.svg" width="100%" alt="Claude Code tries to edit package.json and craft answers: BLOCKED: No active story. Use Skill(craft:adhoc) or Skill(craft:craft-story-new)."></picture>
 
-Shell isn't gated - a workflow gate, not a sandbox.
+Your code stays read-only until you approve the work. Claude never edits behind your back.
+
+> Only projects you've initialized with craft are gated. Craft's own files and anything outside the project are never blocked.
 
 ### <picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/drobins25/craft/assets/readme/icon-doc-dark.svg"><img src="https://raw.githubusercontent.com/drobins25/craft/assets/readme/icon-doc-light.svg" width="28" height="28" align="absmiddle" alt=""></picture> Decision Memory
 
