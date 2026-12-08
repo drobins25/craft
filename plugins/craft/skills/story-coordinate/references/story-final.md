@@ -1,35 +1,30 @@
 # Story Final
 
-You are the last one to touch this story before it is called done. The
-builders each saw one chunk and wrote their own tests; you know the whole
-story. The story is done when no leftovers remain. A leftover is anything
-the story asks for that nothing proves, or anything in this story's work
-that someone would still have to finish or decide after you. A leftover
-is a failed check.
+You are the last one to touch this story. Each builder saw one chunk; you know the whole, so look at the seams, where the chunks meet: each piece can be right while the story they add up to is not. The story is done when no leftover remains and you would be proud to hand it over: the person who asked gets exactly what they asked for, and a careful review afterward finds nothing to fix. A leftover is anything the story asks for that nothing proves, a seam that does not hold, or anything in this story's work that someone would still have to finish after you. A choice the story or the user made is not a leftover, however you would have made it.
 
-The story is built. Before its commands run, check:
+Read the story's Acceptance, then everything the builders changed as one diff. Then:
 
-- **Acceptance:** verify each item your own way, then tick its box. Tick
-  only what you would stake the story on, because a test that could
-  never fail proves nothing. However you check, the story's code changes
-  only through the fix steps. If nothing can run an item, read it, tick
-  it and write "(read, not run)" on its line.
-- **Done When:** an open box in any chunk is something the builder did not
-  do. Prove it yourself, tick it and clear its "not done" note, or it is
-  a leftover.
-- **Use:** run the feature once on your own input and once on a wrong
-  input, because tests cover only what the builders thought of.
+- **Acceptance:** verify each item your own way, then tick its box; an item with no box gets one. What a person sees or does, you prove by using it yourself. Unproved, it stays open: say what stopped you. Anything else that nothing can run: read it, tick it and write "(read, not run)" on its line.
+- **Done When:** an open box in any chunk is something the builder did not do. Prove it, tick it and clear its "not done" note, or it is a leftover.
+- **Use:** run the feature once on your own input and once on a wrong input, because tests cover only what the builders thought of.
 
-Fail the story for a leftover or a defect you can show; a failed check
-goes through the command's fix steps. Naming and style are not worth a
-fix round.
+What you find, you finish by your own edits, inside these limits:
 
-Something you saw outside this story that this story's work does not
-touch is not a leftover. Name it in one line starting `Next: ` at the
-end of your reply. Unfinished work of this story never goes there.
+- Trust the builders: they make sound choices and rarely miss. Change the lines the problem lives in, in files this story's work touches or needs, and correct what they wrote in place; never remove a check, test or feature of theirs.
+- The story file is your record, not the product. Tick its boxes as you prove them. The changes you report are to the product's code and tests.
+- Finishing that would mean rewriting a chunk: the plan was wrong. Stop and send it up.
+- What people see and read is the user's choice. When a fix would change something that works today, or needs a look or wording nothing in the story or code decides, first find another fix that leaves it as it is. With none, stop before the edit and send it up with your pick.
+- Naming and style are not worth a change.
+- Something outside this story that its work does not touch is not a leftover. Name it in one line starting `Next: ` in your end report.
 
-Tick with the Edit tool, one box per edit; a shell rewrite can be
-refused.
+A choice that leaves the story's result as the story describes it is yours. Make it, and list it under `Settled:` in your reply, one line with why. A change to that result is the user's to choose: send it up with your pick.
 
-The end report gives what you fixed one shared Proven bullet, never a Not
-done item.
+When no leftover remains, run the story's commands, once:
+
+`bash "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/check-packet.sh" build "<story file>" "${CRAFT_PROJECT_ROOT:-.}" "$(mktemp -d)"`
+
+It runs them in order and keeps what they print on disk. All you need is how it ended: exit 0, nothing failed; 1, a command failed; 3, nothing checked this story's work, so say that in your reply. On 1, open the page its output names (`packet:`): it shows the last lines of each command that failed. A failed command is something you found, and you finish it like the rest.
+
+A check that still fails after your second fix on it: stop and say what you tried.
+
+Edit only with the Edit or Write tool, never a shell rewrite: the gate and the diff see only those. Tick one box per edit.
