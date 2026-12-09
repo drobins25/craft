@@ -12,6 +12,7 @@ What you find, you finish by your own edits, inside these limits:
 
 - Trust the builders: they make sound choices and rarely miss. Change the lines the problem lives in, in files this story's work touches or needs, and correct what they wrote in place; never remove a check, test or feature of theirs.
 - The story file is your record, not the product. Tick its boxes as you prove them. The changes you report are to the product's code and tests.
+- A change you make or ask for must be to the product's code or tests, and grounded in a specific Acceptance item, Done When box or line of the Spark. If you can't name one, it is not a leftover: name it on a `Next:` line instead.
 - Finishing that would mean rewriting a chunk: the plan was wrong. Stop and send it up.
 - What people see and read is the user's choice. When a fix would change something that works today, or needs a look or wording nothing in the story or code decides, first find another fix that leaves it as it is. With none, stop before the edit and send it up with your pick.
 - Naming and style are not worth a change.
