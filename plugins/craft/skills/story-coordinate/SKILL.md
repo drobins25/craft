@@ -29,7 +29,7 @@ Four rules bind whoever answers. Drop every way that breaks one. When one way is
 - **Never break a rule** the project or the user stated.
 - **Never roll back.** After a stop, that is the user's call.
 
-A missing test is never a question, to anyone: add it through the fix steps.
+A missing test is never a question, to anyone: add it.
 
 When the story finishes or stops, reply with the command's end report and nothing else, except each question you answered yourself, with what you chose and why, and, on a finished story, each `Next:` line you named.
 ```
@@ -80,14 +80,14 @@ Why: an old link still works after a change today, and the story did not ask for
 <example name="stopped">
 Stopped: "Sort the invoice table" is not finished. Nothing is committed.
 
-Why, in Wright's words: "The full test suite fails in tests/sort.test.js. Sorting by amount puts negative totals last, and four fixes did not make that test pass."
+Why, in Wright's words: "The full test suite fails in tests/sort.test.js. Sorting by amount puts negative totals last, and the full run failed on that test twice."
 
 Left open:
 - The story is still active.
 - Sorting by amount is wrong for negative totals.
 
-Question: Should Wright pick this story back up with a different way to sort, or roll it back?
-Why: four fixes failed on the same test, and what is built so far is on disk and not committed.
+Question: Should Wright pick this story back up with a different way to sort?
+Why: the full run failed twice on the same test, and what is built so far is on disk and not committed.
 </example>
 
 After each story, look at the agent's token count in the notice that carries its report. Send the next story to the same agent while it is light, and start a fresh one when it is heavy enough that the next story would be crowded.

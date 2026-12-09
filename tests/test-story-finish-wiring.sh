@@ -90,7 +90,6 @@ echo ""
 begin_test "every stop writes the stop record"
 STOP='BUILD_STOPPED "<story name>"'
 has "When something is off's stop call carries the record" "$(section "$IMPL" '## When something is off')" "$STOP"
-has "After four fixes carries the record" "$(section "$IMPL" '### After four fixes')" "$STOP"
 has "Contract mismatch carries the record" "$(section "$IMPL" '### Contract mismatch')" "$STOP"
 has "the unattended REFINE_COUNT >= 4 stop carries the record" "$(grep -F 'REFINE_COUNT >= 4' "$AUTO")" "$STOP"
 FOUR="$(grep -F 'REFINE_COUNT >= 4' "$AUTO")"
