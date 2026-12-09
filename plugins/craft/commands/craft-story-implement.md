@@ -212,14 +212,12 @@ When `validate-fix-loop.md` ends at REFINE_COUNT 4 or more (it counts fixes sent
 
 ## Finish
 
-Story Final. The steps run in this order, and the full command run (step 3) is the last thing before Commit: if anything in the story changes after it, it runs again. The changed files are the last chunk's changed-files call (or Resume step c) plus every chunk's `**Files:**` paths, plus any file a fix wrote.
-
-**What follows a fix** depends on the step that sent it to `validate-fix-loop.md`. A fix that came out of step 1 returns to step 1, where you carry on as that file says; no command run follows it then, and the full run comes once, at step 3. A fix that follows a failed command (step 3) returns to step 3: run the whole command list again, and do not read the Story Final file a second time. Every fix counts toward the same four (`validate-fix-loop.md`), and four fixes end at "After four fixes". The story cannot complete until step 3 passes.
+Story Final. The steps run in this order. The changed files are the last chunk's changed-files call (or Resume step c) plus every chunk's `**Files:**` paths, plus any file you changed at Story Final.
 
 1. **The Story Final file**, in one message: this Bash call, then a Read.
    ```bash
    printf '%s\n' \
-     'ACTION: Story Final. Read the Story Final file, then the Spark and Pitch check, then run the story commands, then commit. DO NOT STOP.' \
+     'ACTION: Story Final. Read the Story Final file and do what it says, then commit. DO NOT STOP.' \
      'SKILL: craft:craft-story-implement' \
      'ARGS: STORY_FINAL - continue the finish.' \
      'WRITTEN_BY: story-implement (story-final)' \
@@ -227,27 +225,13 @@ Story Final. The steps run in this order, and the full command run (step 3) is t
    ls .craft/.learnings.yaml 2>/dev/null || true
    bash "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/story-snapshot.sh" changes "<story file>" "${CRAFT_PROJECT_ROOT:-.}" start || true
    ```
-   Read `${CLAUDE_PLUGIN_ROOT}/skills/story-coordinate/references/story-final.md` and do what it says. In its command, the plugin root is `${CLAUDE_PLUGIN_ROOT}`. The call's `diff:` line names the file that holds everything the builders changed since the story started, the one diff that file has you read. Whatever you send to `validate-fix-loop.md` from this step is fixed there and counts toward the same four.
+   Read `${CLAUDE_PLUGIN_ROOT}/skills/story-coordinate/references/story-final.md` and do what it says. In its command, the plugin root is `${CLAUDE_PLUGIN_ROOT}`. The call's `diff:` line names the file that holds everything the builders changed since the story started, the one diff that file has you read.
 
-2. **Check the Spark and Pitch and draft the report.** This step sends no message of its own. Use the story's `## The Pitch` (an older story has `## Delivery`; one with neither is checked against its Spark). Never ask the user.
-   - An intention in the Spark has no implementation: do not mark the story complete. Stop (When something is off) with the gap under Not done and, as Next, planning an additional chunk for it.
-   - A Pitch condition is not cashed (its test was never written): it goes under Not done in the end report. Go on.
-   - Draft the end report's body now: "What you can do now", "Proven" and "Not done". Its first line comes in step 4. Do not write the draft out in a message.
+2. **Draft the report.** This step sends no message of its own. Draft the end report's body now: "What you can do now", "Proven" and "Not done". Its first line comes in step 4. Do not write the draft out in a message.
 
-3. **Run the story's commands**, as the last thing before Commit. First one Bash call:
-   `bash "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/check-packet.sh" list "<story file>" "${CRAFT_PROJECT_ROOT:-.}"; echo "check-packet exit $?"`
-   - Exit 0: it printed the commands, numbered. Run every one.
-   - Exit 3: there is nothing to run. This is not a failure: go on to Commit, and the end report's Not done carries exactly `No command checked this story's work.`
-   - Exit 2, or anything else: stop (When something is off) with the script's output.
+3. **What Story Final left.** Its full run failed its second try: stop (When something is off), and the end report's first line is `broken:` with what still fails. Its full run exited 3: the end report's Not done carries exactly `No command checked this story's work.`, and you go to Commit. Anything else: go to Commit.
 
-   Run each numbered command whole (its indented lines included), synchronously, from the project root, never in the background. Send one Bash call per command, all in one message, each ending `; echo "exit $?"` so a failing command never cancels the calls beside it. With a non-empty changed-files list, whatever the list's exit (0 or 3), also run the citation scan in the same message, with every changed path as its own single-quoted argument (a `'` inside written `'\''`), test files included, its exit echoed the same way:
-   `cd "${CRAFT_PROJECT_ROOT:-.}" && python3 "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/check-craft-vocab.py" --scan '<path>' '<path>'; echo "exit $?"`
-
-   A command fails when its exit is not 0, except where a line the list printed says that command's failure, or its not starting, does not fail the run. When every listed command was let off that way, nothing was checked: take the exit 3 route and its Not done line. The scan fails on a non-zero exit, and its `path:line:` hits are what failed. Each line under `Not run, needs a reader:` is read and acted on as written; one you cannot act on goes under the end report's Not done.
-
-   Nothing failed: go to Commit. Something failed: follow `${CLAUDE_PLUGIN_ROOT}/commands/references/validate-fix-loop.md`, sending what failed (a command's number and text, its exit and the last 20 lines of its output; for the scan, its hits). When it returns with a fix done, go to step 3 as "What follows a fix" says. When it ends at REFINE_COUNT 4 or more, go to "After four fixes".
-
-4. **Commit**, in one message: Write `.craft/.commit-manifest`, then one Bash call. The manifest's line 1 is `story: <story name>`; then one project-relative path per line: the changed files plus any file a fix wrote after step 3, keeping only paths that exist or that git shows as deleted, and never `.craft/.continuation`, `.craft/.chunk-state`, `.craft/.commit-manifest` or `.craft/.chunk-not-done.txt`; plus `.craft/.learnings.yaml` when step 1's call listed it. A comma in a line makes the script refuse.
+4. **Commit**, in one message: Write `.craft/.commit-manifest`, then one Bash call. The manifest's line 1 is `story: <story name>`; then one project-relative path per line: the changed files plus any file you changed at Story Final, keeping only paths that exist or that git shows as deleted, and never `.craft/.continuation`, `.craft/.chunk-state`, `.craft/.commit-manifest` or `.craft/.chunk-not-done.txt`; plus `.craft/.learnings.yaml` when step 1's call listed it. A comma in a line makes the script refuse.
    `git rev-parse HEAD; bash "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/complete-story.sh" "<story file>"; echo "complete-story exit $?"; git rev-parse HEAD; git status --porcelain -- <the manifest's paths>; rm -f .craft/.continuation; grep -m1 -H '^status:' .craft/cycles/<cycle>/stories/*.md`
    Write each of the manifest's paths in single quotes in that `git status` command (a `'` inside written `'\''`), as for the observations line: file names can hold spaces, `$(`, backticks or `;`.
    When it returns, the story's outcome is known and the end report is owed ("Which message carries it" says where). Its first line follows whether the story's files are committed, because the script can exit 0 without committing and can fail after committing:

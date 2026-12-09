@@ -7,8 +7,6 @@ status:planning (no chunks)|plan-chunks first
 status:ready|story-implement
 in backlog|cycle-assign first
 mid-chunk (CHUNK>0)|Continue implement loop
-validation FAILED (test)|test-fix (via story-implement)
-validation FAILED (build/lint)|refine-chunk (via story-implement)
 all stories complete|cycle-complete
 post-cycle|analyze (QA,UX,Creative,Style)
 known bug or small tweak to shipped work (no active story)|craft:adhoc (no story needed)
@@ -26,9 +24,9 @@ Per chunk 1..N:
 3.Look at the chunk's changes (story-snapshot.sh changes); a leftover goes back to its builder
 4.complete-chunk.sh, then story-snapshot.sh take
 5.Loop to 1
-After all: story-final.md→Spark/Pitch check→check-packet.sh list→run all→fail:Read commands/references/validate-fix-loop.md→fix(Skill)→run all again→complete-story.sh
+After all: story-final.md→complete-story.sh
 =CHAINS
-story-implement→[checkpoint→implementer(Task)→look at the chunk→complete-chunk.sh]×N→story-final.md→Spark/Pitch check→check-packet.sh list→run all→fail:Read commands/references/validate-fix-loop.md→fix(Skill)→run all again→complete-story.sh
+story-implement→[checkpoint→implementer(Task)→look at the chunk→complete-chunk.sh]×N→story-final.md→complete-story.sh
 test-fix→triage→HAND BACK TO validate-fix-loop
 refine-chunk→surgical fix→HAND BACK TO validate-fix-loop
 cycle-design→content-spark(per story)→creative-spark(opt)→design-vibe→plan-chunks MODE=batch

@@ -132,25 +132,13 @@ assert_eq "the header lists the key" "yes" "$(head -9 "$STATE_SH" | grep -q 'BUI
 echo ""
 
 # =====================================================================
-# Story Final: the story-final file, the Spark and Pitch check, the command run
+# Story Final
 # =====================================================================
 
 CHECK_PACKET="$REPO/hooks/scripts/check-packet.sh"
 FINISH="$(section "$IMPL" '## Finish')"
 [ -n "$FINISH" ] || { echo "  FAIL: '## Finish' section found"; FAIL=$((FAIL + 1)); }
-LIST_CALL='bash "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/check-packet.sh" list "<story file>" "${CRAFT_PROJECT_ROOT:-.}"; echo "check-packet exit $?"'
 line_of() { printf '%s\n' "$1" | grep -nF -- "$2" | head -1 | cut -d: -f1; }
-
-begin_test "Story Final asks check-packet.sh list for the commands"
-has "the exact list call is in Finish" "$FINISH" "$LIST_CALL"
-echo ""
-
-begin_test "exit 3, or every command let off for not starting, goes on to Commit with the Not done line"
-has "the Not done line is in Finish" "$FINISH" "No command checked this story's work."
-has "exit 3 is not a failure" "$FINISH" 'Exit 3: there is nothing to run. This is not a failure'
-has "a command let off for not starting counts as not checked" "$FINISH" 'let off'
-has "exit 2 or anything else stops" "$FINISH" 'Exit 2, or anything else: stop'
-echo ""
 
 begin_test "list on the project's checks prints the cannot-start sentence"
 TMPP="$(mktemp -d)"
@@ -167,34 +155,6 @@ printf '%s\n' '---' 'name: s' '---' '' '## Acceptance' '- [ ] a' '' '## Chunks' 
 out="$(bash "$CHECK_PACKET" list "$TMPP/own.md" "$TMPP" 2>&1 || true)"
 has "the story's command is listed" "$out" 'echo hi'
 lacks "no cannot-start sentence" "$out" 'cannot start'
-echo ""
-
-begin_test "each command call echoes its exit"
-has "the run rule carries echo exit" "$FINISH" '; echo "exit $?"'
-echo ""
-
-begin_test "the citation scan runs from the project root, single-quoted, test files included"
-SCAN="$(printf '%s\n' "$FINISH" | grep -F 'check-craft-vocab.py' | head -1)"
-has "the scan cds to the project root first" "$SCAN" 'cd "${CRAFT_PROJECT_ROOT:-.}" && python3 "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/check-craft-vocab.py" --scan'
-has "every path is single-quoted" "$FINISH" "single-quoted argument"
-has "test files are included" "$FINISH" 'test files included'
-echo ""
-
-begin_test "the order is the Story Final file, the Spark and Pitch check, the full command run, then complete-story.sh"
-a="$(line_of "$FINISH" 'skills/story-coordinate/references/story-final.md')"
-b="$(line_of "$FINISH" 'An intention in the Spark has no implementation')"
-c="$(line_of "$FINISH" 'check-packet.sh" list')"
-d="$(line_of "$FINISH" 'complete-story.sh" "<story file>"')"
-if [ -n "$a" ] && [ -n "$b" ] && [ -n "$c" ] && [ -n "$d" ] && [ "$a" -lt "$b" ] && [ "$b" -lt "$c" ] && [ "$c" -lt "$d" ]; then
-  echo "  PASS: story-final.md ($a) < Spark stop ($b) < list call ($c) < complete-story.sh ($d)"; PASS=$((PASS + 1))
-else
-  echo "  FAIL: order a=$a b=$b c=$c d=$d"; FAIL=$((FAIL + 1))
-fi
-echo ""
-
-begin_test "the Spark and Pitch check stays"
-has "the Spark-intention stop stays" "$FINISH" 'An intention in the Spark has no implementation'
-has "an uncashed Pitch condition goes under Not done" "$FINISH" 'A Pitch condition is not cashed'
 echo ""
 
 begin_test "the chunk close's box rule is scoped to the close"
@@ -281,9 +241,8 @@ lacks "no chunk-validator in the help" "$help" 'chunk-validator'
 lacks "no agents/ in the help" "$help" 'agents/'
 echo ""
 
-begin_test "the index's Story Final runs the list and reads story-final.md"
+begin_test "the index's Story Final reads story-final.md"
 IDX="$(cat "$INDEX")"
-has "index names check-packet.sh list" "$IDX" 'check-packet.sh list'
 has "index names story-final.md" "$IDX" 'story-final.md'
 for w in chunk-validator claims-audit validate-chunk; do lacks "index names no $w" "$IDX" "$w"; done
 echo ""

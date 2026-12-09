@@ -281,12 +281,11 @@ assert_file_contains "has continuation rule" "!stop after chunk/story completes"
 
 echo ""
 
-# Test 12: Orchestration index - Story Final runs the list and reads story-final.md
-begin_test "Orchestration index - Story Final runs the list and reads story-final.md"
+# Test 12: Orchestration index - Story Final reads story-final.md
+begin_test "Orchestration index - Story Final reads story-final.md"
 
 INDEX_FILE="$PLUGIN_ROOT/reference/orchestration-index.min"
 
-assert_file_contains "names check-packet.sh list" "check-packet.sh list" "$INDEX_FILE"
 assert_file_contains "names story-final.md" "story-final.md" "$INDEX_FILE"
 assert_file_not_contains "names no chunk-validator" "chunk-validator" "$INDEX_FILE"
 assert_file_not_contains "names no claims-audit" "claims-audit" "$INDEX_FILE"
