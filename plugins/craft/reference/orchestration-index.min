@@ -23,11 +23,12 @@ DASHBOARD_OFFER=1 in complete-story.sh output|inline-mention: "Your project's gr
 Per chunk 1..N:
 1.create-checkpoint.sh [story] [chunk]
 2.INVOKE implementer via Task (NEVER implement directly)
-3.complete-chunk.sh
-4.Loop to 1
+3.Look at the chunk's changes (story-snapshot.sh changes); a leftover goes back to its builder
+4.complete-chunk.sh, then story-snapshot.sh take
+5.Loop to 1
 After all: story-final.md→Spark/Pitch check→check-packet.sh list→run all→fail:Read commands/references/validate-fix-loop.md→fix(Skill)→run all again→complete-story.sh
 =CHAINS
-story-implement→[checkpoint→implementer(Task)→complete-chunk.sh]×N→story-final.md→Spark/Pitch check→check-packet.sh list→run all→fail:Read commands/references/validate-fix-loop.md→fix(Skill)→run all again→complete-story.sh
+story-implement→[checkpoint→implementer(Task)→look at the chunk→complete-chunk.sh]×N→story-final.md→Spark/Pitch check→check-packet.sh list→run all→fail:Read commands/references/validate-fix-loop.md→fix(Skill)→run all again→complete-story.sh
 test-fix→triage→HAND BACK TO validate-fix-loop
 refine-chunk→surgical fix→HAND BACK TO validate-fix-loop
 cycle-design→content-spark(per story)→creative-spark(opt)→design-vibe→plan-chunks MODE=batch

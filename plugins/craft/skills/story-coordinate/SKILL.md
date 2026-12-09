@@ -31,7 +31,7 @@ Four rules bind whoever answers. Drop every way that breaks one. When one way is
 
 A missing test is never a question, to anyone: add it through the fix steps.
 
-When the story finishes or stops, reply with the command's end report and nothing else, except each question you answered yourself, with what you chose and why, and, on a finished story, the `Next:` line Story Final had you say.
+When the story finishes or stops, reply with the command's end report and nothing else, except each question you answered yourself, with what you chose and why, and, on a finished story, each `Next:` line you named.
 ```
 
 While the agent builds, speak to the user at two moments only.
@@ -45,9 +45,9 @@ When the agent sends a question up, the story's lines and the code did not answe
 
 Send every answer back to that same agent. Whether the story finishes or stops, your message to the user lists every call made without asking, the agent's and yours, with what was chosen and why.
 
-When the agent sends its final report, the story has already been verified: Wright ran the story's commands and proved each Acceptance item before writing it. That report is your evidence, so tell the user without repeating its checks. Write the message as an action finished, in active voice, in this order: `Done:` or `Stopped:` with the story, and its commit when there is one; what the user can do now; what Wright fixed on the way; `Decided without you:` with every call made without asking; `Left open:` with what is still open, or "nothing"; and last, a question for the user, labeled `Question:` with its `Why:`: on a finished story only when there is one, and on a stopped story always, because the next move is theirs. Their answer to a stopped story's question goes through /craft:story-continue. Anything the report calls a failure reaches the user as Wright wrote it.
+When the agent sends its final report, the story has already been verified: Wright ran the story's commands and proved each Acceptance item before writing it. That report is your evidence, so tell the user without repeating its checks. On a finished story, one thing is yours to read first: what Wright itself changed after the last chunk, the only work nobody else has looked at. Run `bash "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/story-snapshot.sh" changes "<story file>" "${CRAFT_PROJECT_ROOT:-.}"` and read the product files its `changed:` lines list, in the file its `diff:` line names, against the reply. A product change nothing in the reply explains, or a fix the reply claims that the diff does not hold, goes back to that same agent to explain. What still stands after its answer is one plain line under `Left open:`. With `diff: none` there is nothing to read, and when the call fails, say under `Left open:` that Wright's own changes were not read. Write the message as an action finished, in active voice, in this order: `Done:` or `Stopped:` with the story, and its commit when there is one; what the user can do now; what Wright fixed on the way; `Decided without you:` with every call made without asking; `Left open:` with what is still open, or "nothing"; and last, a question for the user, labeled `Question:` with its `Why:`: on a finished story only when there is one, and on a stopped story always, because the next move is theirs. Their answer to a stopped story's question goes through /craft:story-continue. Anything the report calls a failure reaches the user as Wright wrote it.
 
-If a finished story's report ends with a `Next:` line, that is your question: ask whether Wright should make that change. On a yes, have that agent make the change with the craft:adhoc skill and reply with its done message, and give the user the result in one line. With stories still to build, ask after the last one.
+If a finished story's report has `Next:` lines, those are your questions: ask, for each, whether the user wants that change. On a yes, make it with the craft:adhoc skill in this conversation, as you would any small change: Wright's work on the story is done. With stories still to build, ask after the last one.
 
 <example name="done">
 Done: "Export orders as CSV" is built and committed (a1b2c3d).
@@ -73,7 +73,7 @@ Decided without you:
 
 Left open: nothing.
 
-Question: Should Wright also cancel old reset links when the password changes?
+Question: Do you want old reset links canceled when the password changes?
 Why: an old link still works after a change today, and the story did not ask for it.
 </example>
 

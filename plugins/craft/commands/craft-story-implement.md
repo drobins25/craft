@@ -25,7 +25,7 @@ The lines before a Skill call go in the same message as the next call.
 
 ## Before building
 
-Read the story file whole once you know which story it is.
+Read the story file whole once you know which story it is, and with it `${CLAUDE_PLUGIN_ROOT}/skills/story-coordinate/references/story-done.md`: it says what done means for this build, at every chunk and at the finish.
 
 1. **Which story.** A story named in the arguments, handed over by plan-chunks, cycle-start or story-continue, or picked on the /craft card is taken as given. With no story, list the stories with `status: ready`: the active cycle's first, in story number order (2, 3, 13), then the backlog's.
    - None: say so and end.
@@ -147,16 +147,21 @@ the story is done.
      What the call prints is the story's. Leave a path off only when it plainly isn't, like a picture the user dropped in mid-build. When unsure, keep it. A path git prints inside double quotes is a file name with special characters; use the real name wherever you list it.
 
    After that Bash call, two reports end the chunk instead of going to step 4:
-   - **Not done says the chunk was not built:** stop (When something is off). Nothing checks a chunk before Story Final, so this is the one place it is caught.
+   - **Not done says the chunk was not built:** stop (When something is off).
    - **The report is a `## CONTRACT MISMATCH`:** the plan is wrong, not the code. Go to Contract mismatch (below); never send it to a fix skill or to a new implementer told to work around it.
 
    The implementer may report "diagnostic issues" - these are stale IDE diagnostics from the Task tool, not real errors. Only Story Final decides whether the story passes.
 
+   **Then look at what this builder changed**, by what `story-done.md` calls a leftover (Read that file again first if its text is no longer in your context). One Bash call lists the chunk's changes and ends with a `diff:` line naming the file that holds them:
+   `bash "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/story-snapshot.sh" changes "<story file>" "${CRAFT_PROJECT_ROOT:-.}"; echo "story-snapshot exit $?"`
+   Judge only what this chunk was planned to deliver, its Goal and its Done When: what a later chunk is planned to build is not missing yet. A leftover in this chunk goes back to the builder who wrote it, while the chunk is still in its mind: SendMessage to that implementer saying what is missing, the line of the story it serves, and that the fix must leave every later chunk's Contracts true. From its reply, run only step 3's usage line, then go to step 4. The look is not a gate: the chunk closes whether or not the builder was asked for anything, and what is still open, including anything `story-done.md` would have you stop for or send up, is yours to finish at Story Final. With nothing to send back, an implementer that cannot be reached, or an exit other than 0 from the call, go to step 4.
+
 4. **Close the chunk**, in one message: the Write below when it applies, then the Bash call.
-   - If the implementer's report for this chunk is still in your context exactly as it returned (the latest one, if it was resumed), Write `.craft/.chunk-not-done.txt` with the Write tool, never through a shell command: line 1 `story: <story name>`, line 2 `chunk: <N>`, then for each Done When box to leave open a `box: ` line and under it a `reason: ` line. Copy each `box:` from the story file exactly as its line reads after `- [ ] ` (the first line only of a wrapped item); if the story's text is no longer in your context word for word, Read the file again first. `reason:` is the implementer's own reason from Not done, on one line. A Not done item about a box lists that box; one that might be about a box lists every box it might be about; one about no box lists nothing; an item drops off only when a later fix showed it done before the chunk passed. In doubt, list the box: a false tick is the one mistake nothing later catches. With nothing to leave open the file holds only the first two lines. In a chunk's close, never tick or edit a box yourself, and never hand the implementer the write.
+   - If the implementer's report for this chunk is still in your context exactly as it returned (the latest one, if it was resumed; after a message from the look, the report and the reply together), Write `.craft/.chunk-not-done.txt` with the Write tool, never through a shell command: line 1 `story: <story name>`, line 2 `chunk: <N>`, then for each Done When box to leave open a `box: ` line and under it a `reason: ` line. Copy each `box:` from the story file exactly as its line reads after `- [ ] ` (the first line only of a wrapped item); if the story's text is no longer in your context word for word, Read the file again first. `reason:` is the implementer's own reason from Not done, on one line. A Not done item about a box lists that box; one that might be about a box lists every box it might be about; one about no box lists nothing; an item drops off only when a later fix showed it done before the chunk passed. In doubt, list the box: a false tick is the one mistake nothing later catches. With nothing to leave open the file holds only the first two lines. In a chunk's close, never tick or edit a box yourself, and never hand the implementer the write.
    - Then this Bash call. Write `--not-done` only while that report is in your context (after a compaction, or in a resumed session, leave the flag out: no box changes then).
      ```bash
      bash ${CLAUDE_PLUGIN_ROOT}/hooks/scripts/complete-chunk.sh --not-done ".craft/cycles/<cycle>" \
+     && { bash "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/story-snapshot.sh" take "<story file>" "${CRAFT_PROJECT_ROOT:-.}" chunk-<N> || true; } \
      && printf '%s\n' \
        'ACTION: Continue implementation loop - if more chunks remain: checkpoint, then implementer for next chunk. If this was the final chunk: proceed to story completion.' \
        'SKILL: craft:craft-story-implement' \
@@ -220,8 +225,9 @@ Story Final. The steps run in this order, and the full command run (step 3) is t
      'WRITTEN_BY: story-implement (story-final)' \
      "TIMESTAMP: $(date -u +%Y-%m-%dT%H:%M:%S)" > .craft/.continuation
    ls .craft/.learnings.yaml 2>/dev/null || true
+   bash "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/story-snapshot.sh" changes "<story file>" "${CRAFT_PROJECT_ROOT:-.}" start || true
    ```
-   Read `${CLAUDE_PLUGIN_ROOT}/skills/story-coordinate/references/story-final.md` and do what it says. Whatever you send to `validate-fix-loop.md` from this step is fixed there and counts toward the same four.
+   Read `${CLAUDE_PLUGIN_ROOT}/skills/story-coordinate/references/story-final.md` and do what it says. In its command, the plugin root is `${CLAUDE_PLUGIN_ROOT}`. The call's `diff:` line names the file that holds everything the builders changed since the story started, the one diff that file has you read. Whatever you send to `validate-fix-loop.md` from this step is fixed there and counts toward the same four.
 
 2. **Check the Spark and Pitch and draft the report.** This step sends no message of its own. Use the story's `## The Pitch` (an older story has `## Delivery`; one with neither is checked against its Spark). Never ask the user.
    - An intention in the Spark has no implementation: do not mark the story complete. Stop (When something is off) with the gap under Not done and, as Next, planning an additional chunk for it.

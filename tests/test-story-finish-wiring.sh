@@ -84,7 +84,9 @@ LOOP_LINES="$(index_section '=LOOP' | awk '/^After all/ { exit } { print }')"
 lacks "the =LOOP per-chunk lines name no chunk-validator" "$LOOP_LINES" 'chunk-validator'
 has "the =LOOP per-chunk lines keep complete-chunk.sh" "$LOOP_LINES" 'complete-chunk.sh'
 CHAIN="$(index_section '=CHAINS' | grep '^story-implement' || true)"
-has "the chain's per-chunk part is checkpoint, implementer, complete-chunk" "$CHAIN" '[checkpoint→implementer(Task)→complete-chunk.sh]×N'
+has "the chain's per-chunk part is checkpoint, implementer, the look, complete-chunk" "$CHAIN" '[checkpoint→implementer(Task)→look at the chunk→complete-chunk.sh]×N'
+has "the =LOOP per-chunk lines name the look" "$LOOP_LINES" "3.Look at the chunk's changes"
+has "the =LOOP per-chunk lines name the snapshot" "$LOOP_LINES" 'story-snapshot.sh take'
 echo ""
 
 begin_test "every stop writes the stop record"
@@ -329,6 +331,115 @@ echo ""
 begin_test "the cycle-start card says the whole story is checked before done"
 has "card line" "$(cat "$REPO/commands/craft-cycle-start.md")" 'Check the whole story before it is called done'
 lacks "old card line gone" "$(cat "$REPO/commands/craft-cycle-start.md")" 'Validate after each chunk'
+echo ""
+
+# =====================================================================
+# What done means is read before the first chunk; Story Final holds only
+# the finish. Each chunk gets a look and a snapshot.
+# =====================================================================
+
+DONE_REF="$REPO/skills/story-coordinate/references/story-done.md"
+FINAL_REF="$REPO/skills/story-coordinate/references/story-final.md"
+BEFORE="$(section "$IMPL" '## Before building')"
+count_in() { grep -cF -- "$2" "$1" || true; }
+
+begin_test "the build reads story-done.md before any chunk"
+[ -f "$DONE_REF" ] && { echo "  PASS: story-done.md exists"; PASS=$((PASS + 1)); } || { echo "  FAIL: story-done.md is missing"; FAIL=$((FAIL + 1)); }
+has "Before building reads story-done.md" "$BEFORE" 'skills/story-coordinate/references/story-done.md'
+has "Story Final points back at it, so it stands alone after a compaction" "$(cat "$FINAL_REF")" 'inside the limits in `story-done.md` beside this file (Read it again if its text is gone)'
+has "Finish says where the plugin root is for Story Final's command" "$FINISH" 'In its command, the plugin root is'
+has "the chunk look reads it again when it has left the context" "$EACH" 'Read that file again first if its text is no longer in your context'
+echo ""
+
+begin_test "each sentence of the split lives in one file"
+for s in \
+  'The story is done when no leftover remains' \
+  'A leftover is anything the story asks for that nothing proves' \
+  'never remove a check, test or feature of theirs' \
+  'A change you make or ask for must be to the product' \
+  'Naming and style are not worth a change.' \
+  'list it under `Settled:`'; do
+  assert_eq "story-done.md holds it once: $s" "1" "$(count_in "$DONE_REF" "$s")"
+  assert_eq "story-final.md does not repeat it: $s" "0" "$(count_in "$FINAL_REF" "$s")"
+done
+for s in \
+  'You are the last one to touch this story.' \
+  '**Acceptance:**' \
+  '**Use:**' \
+  'check-packet.sh" build' \
+  'The full run gets two tries.' \
+  'Tick one box per edit.'; do
+  assert_eq "story-final.md holds it once: $s" "1" "$(count_in "$FINAL_REF" "$s")"
+  assert_eq "story-done.md does not repeat it: $s" "0" "$(count_in "$DONE_REF" "$s")"
+done
+echo ""
+
+begin_test "Story Final names the full run and counts no fixes"
+has "the read order starts at the Spark" "$(cat "$FINAL_REF")" "Read the story's Spark, then its Acceptance"
+has "the full run is named" "$(cat "$FINAL_REF")" 'do the full run'
+lacks "no count of fixes is left" "$(cat "$FINAL_REF")" 'second fix'
+lacks "the all-build file never holds the full run" "$(cat "$DONE_REF")" 'full run'
+echo ""
+
+begin_test "step 3 looks at the chunk and the look is not a gate"
+CHANGES_CALL='bash "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/story-snapshot.sh" changes "<story file>" "${CRAFT_PROJECT_ROOT:-.}"; echo "story-snapshot exit $?"'
+has "the exact changes call is in Each chunk" "$EACH" "$CHANGES_CALL"
+has "the look judges only this chunk" "$EACH" 'Judge only what this chunk was planned to deliver'
+has "a leftover goes back to its builder" "$EACH" 'SendMessage to that implementer'
+has "the fix keeps later Contracts true" "$EACH" "leave every later chunk's Contracts true"
+has "the look is not a gate" "$EACH" 'The look is not a gate'
+lacks "the old claim that nothing checks a chunk is gone" "$(cat "$IMPL")" 'Nothing checks a chunk before Story Final'
+a="$(line_of "$EACH" '3. **Read the implementer')"
+b="$(line_of "$EACH" 'Then look at what this builder changed')"
+c="$(line_of "$EACH" '4. **Close the chunk**')"
+if [ -n "$a" ] && [ -n "$b" ] && [ -n "$c" ] && [ "$a" -lt "$b" ] && [ "$b" -lt "$c" ]; then
+  echo "  PASS: the look sits inside step 3 ($a < $b < $c)"; PASS=$((PASS + 1))
+else
+  echo "  FAIL: the look is not between step 3 and step 4 ($a, $b, $c)"; FAIL=$((FAIL + 1))
+fi
+echo ""
+
+begin_test "a builder's reply to the look cannot stop the build or tick a box by mistake"
+has "the reply runs only the usage line" "$EACH" "From its reply, run only step 3's usage line, then go to step 4."
+lacks "the reply is not read through the two reports that end a chunk" "$EACH" 'Read its reply as step 3 reads a report'
+has "what would be stopped for waits for Story Final" "$EACH" 'including anything `story-done.md` would have you stop for or send up, is yours to finish at Story Final'
+has "the not-done file reads the report and the reply together" "$EACH" 'after a message from the look, the report and the reply together'
+echo ""
+
+begin_test "the partner reads what Wright itself changed, on a finished story only"
+COORD="$(cat "$REPO/skills/story-coordinate/SKILL.md")"
+has "the read is for a finished story" "$COORD" 'On a finished story, one thing is yours to read first'
+has "the partner runs the changes call" "$COORD" 'story-snapshot.sh" changes "<story file>" "${CRAFT_PROJECT_ROOT:-.}"'
+has "it reads product files against the reply" "$COORD" 'read the product files its `changed:` lines list'
+has "what does not match goes back to be explained" "$COORD" 'goes back to that same agent to explain'
+lacks "nothing is fixed after the commit" "$COORD" 'to fix or explain'
+has "every Next line is asked" "$COORD" 'has `Next:` lines, those are your questions'
+has "a yes is made through adhoc in the main conversation" "$COORD" 'make it with the craft:adhoc skill in this conversation'
+lacks "a yes no longer goes back to Wright" "$COORD" 'have that agent make the change'
+echo ""
+
+begin_test "the chunk's snapshot is taken after its boxes are ticked, and never stops the chain"
+TAKE_LINE='{ bash "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/story-snapshot.sh" take "<story file>" "${CRAFT_PROJECT_ROOT:-.}" chunk-<N> || true; }'
+has "the take line is in the close" "$EACH" "$TAKE_LINE"
+a="$(line_of "$EACH" 'complete-chunk.sh --not-done ".craft/cycles/<cycle>"')"
+b="$(line_of "$EACH" 'story-snapshot.sh" take')"
+c="$(line_of "$EACH" "> .craft/.continuation")"
+if [ -n "$a" ] && [ -n "$b" ] && [ -n "$c" ] && [ "$a" -lt "$b" ] && [ "$b" -lt "$c" ]; then
+  echo "  PASS: complete-chunk.sh ($a) < take ($b) < continuation ($c)"; PASS=$((PASS + 1))
+else
+  echo "  FAIL: take is not between complete-chunk.sh and the continuation write ($a, $b, $c)"; FAIL=$((FAIL + 1))
+fi
+echo ""
+
+begin_test "Finish hands Story Final the builders' changes as one diff"
+has "the start call is in Finish" "$FINISH" 'story-snapshot.sh" changes "<story file>" "${CRAFT_PROJECT_ROOT:-.}" start || true'
+a="$(line_of "$FINISH" 'story-snapshot.sh" changes')"
+b="$(line_of "$FINISH" 'skills/story-coordinate/references/story-final.md')"
+if [ -n "$a" ] && [ -n "$b" ] && [ "$a" -lt "$b" ]; then
+  echo "  PASS: the diff call ($a) comes before the Story Final read ($b)"; PASS=$((PASS + 1))
+else
+  echo "  FAIL: the diff call does not come before the Story Final read ($a, $b)"; FAIL=$((FAIL + 1))
+fi
 echo ""
 
 begin_test "the release is recorded"

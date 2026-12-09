@@ -176,7 +176,8 @@ flowchart TD
 
     LOOP --> CHECKPOINT["1. Git checkpoint<br/>Before chunk N"]
     CHECKPOINT --> DELEGATE["2. Spawn implementer agent<br/>Pass chunk details + context"]
-    DELEGATE --> CLOSE["3. Close the chunk<br/>complete-chunk.sh --not-done"]
+    DELEGATE --> LOOK["3. Look at the chunk<br/>A leftover goes back to its builder"]
+    LOOK --> CLOSE["4. Close the chunk<br/>complete-chunk.sh --not-done, then a snapshot"]
     CLOSE --> MORE_CHUNKS{"More chunks?"}
 
     MORE_CHUNKS -->|Yes| RECHECK_PARALLEL["Re-check file conflicts"]
