@@ -332,7 +332,6 @@ set -e
 assert_eq "exits 0" "0" "$EXIT_CODE"
 assert_eq "CURRENT_CHUNK moved" "3" "$(state_chunk)"
 assert_eq "chunks_complete moved" "2" "$(fm_value "$STORY" chunks_complete)"
-assert_file_not_exists "chunk-state removed" "$TEST_DIR/.craft/.chunk-state"
 assert_eq "event appended" "1" "$( (cat "$CYCLE_DIR"/.events/* 2>/dev/null || true) | grep -c chunk_completed || true)"
 assert_contains_literal "reports no boxes changed" "Done When: chunk 2 - no boxes changed (" "$RESULT"
 assert_eq "last line unchanged" "Chunk 2 complete. Now on chunk 3 of 3." "$(last_line "$RESULT")"

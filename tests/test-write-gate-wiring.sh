@@ -106,10 +106,6 @@ GATE_READ=$(grep -nF "read its line as Hold This Session's Gate says before laun
 LAUNCH_AFTER=$(grep -nF "**Launch the implementer** in the message after the gate's line is read" "$IMPL" | head -1 | cut -d: -f1)
 IMPLEMENTER_TASK=$(grep -nF 'subagent_type: "craft:implementer"' "$IMPL" | cut -d: -f1 | awk -v s="$EACH_LINE" '$1 > s {print; exit}')
 if [ -n "$EACH_LINE" ] && [ -n "$CLAIM_LINE" ] && [ -n "$GATE_READ" ] && [ -n "$LAUNCH_AFTER" ] && [ -n "$IMPLEMENTER_TASK" ] && [ "$EACH_LINE" -lt "$CLAIM_LINE" ] && [ "$CLAIM_LINE" -lt "$GATE_READ" ] && [ "$GATE_READ" -lt "$LAUNCH_AFTER" ] && [ "$LAUNCH_AFTER" -lt "$IMPLEMENTER_TASK" ]; then echo "  PASS: Each chunk holds the gate and reads its line before the implementer Task call"; PASS=$((PASS + 1)); else echo "  FAIL: Each chunk does not hold the gate before the implementer Task call"; FAIL=$((FAIL + 1)); fi
-FIXLOOP="$REPO/commands/references/validate-fix-loop.md"
-HOLD_FIX=$(grep -nF "Hold This Session's Gate" "$FIXLOOP" | head -1 | cut -d: -f1)
-FIX_BREADCRUMB=$(grep -nF 'Before invoking ANY fix skill' "$FIXLOOP" | head -1 | cut -d: -f1)
-if [ -n "$HOLD_FIX" ] && [ "$HOLD_FIX" -eq "$FIX_BREADCRUMB" ]; then echo "  PASS: validate-fix-loop holds the gate before invoking a fix skill"; PASS=$((PASS + 1)); else echo "  FAIL: validate-fix-loop does not hold the gate before a fix skill"; FAIL=$((FAIL + 1)); fi
 has_text "story-continue holds the gate" "$REPO/commands/craft-story-continue.md" "Hold This Session's Gate"
 has_text "story-implement-auto holds the gate" "$REPO/commands/craft-story-implement-auto.md" "Hold This Session's Gate"
 has_text "auto run reports takeovers" "$REPO/commands/craft-story-implement-auto.md" "Write gate taken over from another session: [story names, or \"none\"]"

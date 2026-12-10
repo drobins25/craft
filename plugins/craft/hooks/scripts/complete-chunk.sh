@@ -274,9 +274,6 @@ fi
 # Update global last activity
 "$SCRIPT_DIR/update-global-state.sh" LAST_ACTIVITY "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$PROJECT_ROOT"
 
-# Clean up chunk validation state (REFINE_COUNT tracking)
-rm -f "${PROJECT_ROOT}.craft/.chunk-state"
-
 # Emit event
 EVENTS_DIR="$CYCLE_DIR/.events"
 "$SCRIPT_DIR/append-event.sh" "$EVENTS_DIR" "chunk_completed" "$CURRENT_STORY" chunk="$CURRENT_CHUNK" total="$TOTAL_CHUNKS" || true

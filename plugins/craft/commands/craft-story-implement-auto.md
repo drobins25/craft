@@ -27,7 +27,7 @@ The skill contains the full implementation loop: agent invocation, the finish. T
 - **Auto-pick stories.** Select the next `status: ready` story in the active cycle, in filename order. No story selection prompt.
 - **Chain stories.** After completing a story, pick the next ready one. Continue until no more ready stories or failure.
 - **Auto-answer defaults.** Spark and Pitch check (Finish, step 2): self-check, and stop only on a provably unmet item (file doesn't exist, test doesn't pass), not on subjective judgments.
-- **Story Final as in the skill.** It runs as attended, with the same `validate-fix-loop.md` routing as `craft:story-implement`, and its fixes count toward four. No AskUserQuestion calls are needed: refine-chunk and test-fix are already non-interactive.
+- **Story Final as in the skill.** It runs as attended. It asks nothing.
 
 ## Startup Sanity Check
 
@@ -79,10 +79,6 @@ This is the ONLY gate prompt an autonomous run makes. Signals born during a run 
 
 Replace the interactive failure behavior from `craft:story-implement`:
 
-**REFINE_COUNT restoration:** Before checking escalation thresholds, read `.craft/.chunk-state` to restore `REFINE_COUNT` if it was persisted before compaction. If `.chunk-state` exists and `REFINE_CHUNK` is `final`, use the persisted `REFINE_COUNT`. Otherwise start at 0.
-
-- **REFINE_COUNT >= 2:** Instead of asking the user, the next fix tries a meaningfully different approach, with no rollback, because a rollback at Story Final takes back every chunk. If no different approach is identifiable, stop immediately.
-- **REFINE_COUNT >= 4:** Stop the cycle. Log via `append-recovery-log.sh`. Write the stop record the progress band reads (`bash "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/update-cycle-state.sh" "${CRAFT_PROJECT_ROOT:-.}/.craft/cycles/<cycle>" BUILD_STOPPED "<story name>"`). Keep CURRENT_STORY set and keep this session's write gate held: the band reads `stopped` only while both name the story, and `/craft`, story-continue and the next run find the story through CURRENT_STORY. Story stays `active`; every chunk is built, so the next run takes the Startup Sanity Check's all-chunks-done row and reruns Story Final. EXIT — do not continue to next story.
 - **ALL tests must pass.** Never skip or dismiss test failures. A failed command stands: never override it or dismiss it as unrelated.
 
 ## Cycle Stop
@@ -113,7 +109,7 @@ Cycle status: [complete | paused | stopped — blocked on [story], chunk [N]: [r
 Total tokens: [sum]
 ```
 
-**Run end.** Every exit from this command - the EXITs in Startup Sanity Check, Failure Handling Override, Cycle Stop and Story Selection Guards, and the end after this report - finishes by turning autonomous mode off, so the next attended work asks its questions again. The one exception is "Stop" at the gate takeover question: this run has not turned autonomous mode on yet, and the session it stopped for may be an autonomous run that still needs it, so that exit leaves the mode as it found it. When the exit invokes `craft:craft-cycle-complete`, run it after cycle-complete returns, because cycle-complete reads the mode until it turns it off itself at its end, and this catches a cycle-complete that stopped early:
+**Run end.** Every exit from this command - the EXITs in Startup Sanity Check, Cycle Stop and Story Selection Guards, and the end after this report - finishes by turning autonomous mode off, so the next attended work asks its questions again. The one exception is "Stop" at the gate takeover question: this run has not turned autonomous mode on yet, and the session it stopped for may be an autonomous run that still needs it, so that exit leaves the mode as it found it. When the exit invokes `craft:craft-cycle-complete`, run it after cycle-complete returns, because cycle-complete reads the mode until it turns it off itself at its end, and this catches a cycle-complete that stopped early:
 
 ```bash
 ${CLAUDE_PLUGIN_ROOT}/hooks/scripts/update-global-state.sh RUN_MODE ""

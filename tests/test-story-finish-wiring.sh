@@ -11,7 +11,6 @@ source "$SCRIPT_DIR/test_helper.sh"
 REPO="$SCRIPT_DIR/../plugins/craft"
 IMPL="$REPO/commands/craft-story-implement.md"
 AUTO="$REPO/commands/craft-story-implement-auto.md"
-LOOP="$REPO/commands/references/validate-fix-loop.md"
 INDEX="$REPO/reference/orchestration-index.min"
 STATE_SH="$REPO/hooks/scripts/update-cycle-state.sh"
 
@@ -72,13 +71,6 @@ has "step 3 names Story Final as the judge" "$EACH" 'Only Story Final decides wh
 lacks "the chunk-validator judge line is gone" "$EACH" 'Only chunk-validator agent results'
 echo ""
 
-begin_test "the fix loop names no per-chunk entry"
-assert_eq "validate-fix-loop.md has no per-chunk" "0" "$(grep -cF 'per-chunk' "$LOOP" || true)"
-assert_eq "validate-fix-loop.md has no Each chunk, step 5" "0" "$(grep -cF 'Each chunk, step 5' "$LOOP" || true)"
-has "the fix loop names Finish" "$(head -3 "$LOOP")" '## Finish'
-has "the gate line is kept on one line" "$(grep -F 'Before invoking ANY fix skill' "$LOOP")" 'Hold This Session'
-echo ""
-
 begin_test "the index's per-chunk loop has no checker"
 LOOP_LINES="$(index_section '=LOOP' | awk '/^After all/ { exit } { print }')"
 lacks "the =LOOP per-chunk lines name no chunk-validator" "$LOOP_LINES" 'chunk-validator'
@@ -91,10 +83,6 @@ begin_test "every stop writes the stop record"
 STOP='BUILD_STOPPED "<story name>"'
 has "When something is off's stop call carries the record" "$(section "$IMPL" '## When something is off')" "$STOP"
 has "Contract mismatch carries the record" "$(section "$IMPL" '### Contract mismatch')" "$STOP"
-has "the unattended REFINE_COUNT >= 4 stop carries the record" "$(grep -F 'REFINE_COUNT >= 4' "$AUTO")" "$STOP"
-FOUR="$(grep -F 'REFINE_COUNT >= 4' "$AUTO")"
-lacks "the unattended four-fix stop keeps the story current" "$FOUR" 'clear CURRENT_STORY'
-lacks "the unattended four-fix stop keeps the write gate held" "$FOUR" 'write-gate.sh close'
 has "the unattended Cycle Stop carries the record" "$(section "$AUTO" '## Cycle Stop')" "$STOP"
 has "the stop goes through update-cycle-state.sh" "$(section "$IMPL" '## When something is off')" 'update-cycle-state.sh'
 OFF="$(section "$IMPL" '## When something is off')"
@@ -137,7 +125,6 @@ echo ""
 CHECK_PACKET="$REPO/hooks/scripts/check-packet.sh"
 FINISH="$(section "$IMPL" '## Finish')"
 [ -n "$FINISH" ] || { echo "  FAIL: '## Finish' section found"; FAIL=$((FAIL + 1)); }
-line_of() { printf '%s\n' "$1" | grep -nF -- "$2" | head -1 | cut -d: -f1; }
 
 begin_test "list on the project's checks prints the cannot-start sentence"
 TMPP="$(mktemp -d)"
@@ -166,7 +153,7 @@ lacks "Finish holds no subagent_type" "$FINISH" 'subagent_type'
 echo ""
 
 begin_test "nothing launches a checker or writes the receipt"
-for f in "$IMPL" "$LOOP" "$AUTO"; do
+for f in "$IMPL" "$AUTO"; do
   for w in 'craft:chunk-validator' 'craft:claims-auditor' 'claims-audit' 'claims audit' 'validation-receipt' 'validation_completed'; do
     assert_eq "$(basename "$f") has no $w" "0" "$(grep -cF -- "$w" "$f" || true)"
   done
@@ -178,60 +165,8 @@ lacks "the end report section holds no claims audit" "$(section "$IMPL" '## The 
 has "Proven says what was fixed at the end" "$(section "$IMPL" '## The end report')" 'what was fixed'
 echo ""
 
-begin_test "the fix loop counts under REFINE_CHUNK=final and salvages from chunk 1's checkpoint"
-has "counts under final" "$(cat "$LOOP")" 'REFINE_CHUNK=final'
-has "salvages from chunk 1's checkpoint" "$(cat "$LOOP")" '<story name>-chunk-1.yaml'
-lacks "no Type parse" "$(cat "$LOOP")" '**Type:**'
-echo ""
-
-begin_test "a passing list keeps the fix count"
-PASS_LINES="$(grep -n 'chunk-state' "$LOOP" | grep -F 'rm ' || true)"
-assert_eq "exactly one rm of .chunk-state, in the four-fix exit" "1" "$(printf '%s\n' "$PASS_LINES" | grep -c . || true)"
-has "that rm is at the four-fix exit" "$(printf '%s\n' "$PASS_LINES")" 'REFINE_COUNT'
-echo ""
-
-begin_test "the fix loop checks the count before it sends a fix"
-LOOP_TXT="$(cat "$LOOP")"
-e2="$(line_of "$LOOP_TXT" 'REFINE_COUNT >= 2')"
-e4="$(line_of "$LOOP_TXT" 'REFINE_COUNT >= 4')"
-inc="$(line_of "$LOOP_TXT" 'Increment `REFINE_COUNT`')"
-inv="$(line_of "$LOOP_TXT" 'INVOKE `craft:test-fix`')"
-if [ -n "$e2" ] && [ -n "$e4" ] && [ -n "$inc" ] && [ -n "$inv" ] && [ "$e2" -lt "$inc" ] && [ "$e4" -lt "$inc" ] && [ "$e4" -lt "$inv" ]; then
-  echo "  PASS: check (>=2 line $e2, >=4 line $e4) < count and send (increment $inc, invoke $inv)"; PASS=$((PASS + 1))
-else
-  echo "  FAIL: order e2=$e2 e4=$e4 inc=$inc inv=$inv"; FAIL=$((FAIL + 1))
-fi
-echo ""
-
 begin_test "the Spark and Pitch step records no event"
 lacks "Finish holds no append-event.sh call" "$FINISH" 'append-event.sh'
-echo ""
-
-begin_test "after a fix that follows a failed command the whole list runs again and the Story Final file is not read again"
-RET="$(grep -F 'follows a failed command' "$LOOP" || true)"
-has "the return goes to step 3 of Finish" "$RET" 'step 3'
-has "the Story Final file is not read again" "$RET" 'not read'
-echo ""
-
-begin_test "a fix from reading the Story Final file goes back to step 1 with no command run"
-RET1="$(grep -F 'from reading the Story Final file' "$LOOP" || true)"
-has "the return goes to step 1" "$RET1" 'step 1'
-lacks "no command run follows it" "$RET1" 'runs the whole'
-echo ""
-
-begin_test "both fix skills hand back to validate-fix-loop"
-total=0; bad=0
-for f in skills/refine-chunk/SKILL.md skills/refine-chunk/references/output-templates.md skills/refine-chunk/references/refinement-patterns.md skills/test-fix/SKILL.md; do
-  n="$(grep -c 'HAND BACK TO' "$REPO/$f" || true)"; total=$((total + n))
-  b="$(grep 'HAND BACK TO' "$REPO/$f" | grep -vc 'HAND BACK TO validate-fix-loop' || true)"; bad=$((bad + b))
-  assert_eq "$f names no validate-chunk" "0" "$(grep -c 'validate-chunk' "$REPO/$f" || true)"
-done
-assert_eq "every HAND BACK TO line reads validate-fix-loop" "0" "$bad"
-[ "$total" -gt 0 ] && { echo "  PASS: $total hand-back lines found"; PASS=$((PASS + 1)); } || { echo "  FAIL: no hand-back lines"; FAIL=$((FAIL + 1)); }
-echo ""
-
-begin_test "unattended never rolls back at Story Final"
-has "the REFINE_COUNT >= 2 line says no rollback" "$(grep -F 'REFINE_COUNT >= 2' "$AUTO")" 'no rollback'
 echo ""
 
 begin_test "the help text names no agent"
@@ -253,7 +188,7 @@ assert_eq "no line names a removed file" "" "$HITS"
 echo ""
 
 begin_test "the removed files are gone"
-for f in agents/chunk-validator.md agents/claims-auditor.md skills/validate-chunk tests/plugin/hooks/validate-chunk.test.sh; do
+for f in agents/chunk-validator.md agents/claims-auditor.md skills/validate-chunk tests/plugin/hooks/validate-chunk.test.sh skills/refine-chunk skills/test-fix commands/references/validate-fix-loop.md; do
   case "$f" in tests/*) p="$SCRIPT_DIR/../$f" ;; *) p="$REPO/$f" ;; esac
   [ ! -e "$p" ] && { echo "  PASS: $f is gone"; PASS=$((PASS + 1)); } || { echo "  FAIL: $f still exists"; FAIL=$((FAIL + 1)); }
 done

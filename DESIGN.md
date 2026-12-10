@@ -19,7 +19,7 @@ plugins/craft/
 │   ├── creative-analyzer.md   ← Delight moments, viral potential
 │   ├── crystallizer.md        ← Research-to-agent synthesizer (opus model)
 │   ├── doc-writer.md          ← Documentation practitioner (crystallized)
-│   ├── implementer.md         ← Implement → validate → refine loop per chunk
+│   ├── implementer.md         ← Builds one chunk
 │   ├── maze-architect.md      ← Perpendicular review question generator (haiku)
 │   ├── muse.md                ← Emotional job translator (crystallized)
 │   ├── plan-chunks-agent.md   ← Autonomous chunk planning per story
@@ -84,7 +84,7 @@ plugins/craft/
 │       ├── story-from-craft-designs.md ← Story source: search, list, pick and hand-off for the mockups and annotate runs waiting to be built (read by story-new and cycle-design)
 │       ├── story-from-annotate.md ← Story ramp: pre-fill a story from an annotate record (the look carries verbatim, content becomes scope; selector and component are anchors)
 │       └── story-from-mockup.md   ← Story ramp: pre-fill a story from a converged mockup (CSS normative)
-├── skills/                    ← Orchestrator-context skills (11 skills)
+├── skills/                    ← Orchestrator-context skills (9 skills)
 │   ├── approve/               ← Scoped write permission gate (AskUserQuestion + printed approval line)
 │   ├── browser/               ← playwright-cli browser automation launcher
 │   ├── content-spark/         ← Surface content assumptions before creative/planning
@@ -92,9 +92,7 @@ plugins/craft/
 │   ├── design-vibe/           ← Visual cohesion review across stories
 │   ├── adhoc/                 ← Adhoc fix or tweak; shell + references/{fix,fix-handoff,tweak}.md
 │   ├── lock-decision/         ← Formalize approved decisions
-│   ├── plan-chunks/           ← Batch planning with file-based dependency verification
-│   ├── refine-chunk/          ← Targeted fixes for failures found at the end of a story
-│   └── test-fix/              ← Triage failing tests, fix the right thing
+│   └── plan-chunks/           ← Batch planning with file-based dependency verification
 ├── mod/                       ← The progress band, kept apart from every script so none can point into it
 │   ├── modules.json           ← Names the module; plugin.json's `hooks` points here
 │   ├── register.tsx           ← Hooks module (Claude Code 2.1.287+): the progress band and `/craft-progress`
@@ -250,7 +248,6 @@ Write access restricted to `.craft/` and `.claude/`. Used for story creation, de
 Full write access, gated by the session's own gate file, `.craft/.gate/<session id>`.
 
 **Allowed tools:** Read, Write, Edit, Glob, Grep, Bash, Task
-**Included skills:** refine-chunk, test-fix
 **Included agents:** implementer, tester
 **Included commands:** craft:story-implement, craft:story-implement-auto, craft:story-continue
 

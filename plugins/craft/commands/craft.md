@@ -505,7 +505,7 @@ If `.global-state` is missing or corrupt, attempt reconstruction:
 | Phase | When | What Happens |
 |-------|------|--------------|
 | Creative Phase | During story creation | Explore options, lock decisions, plan chunks |
-| Implement Phase | During implementation | Execute chunks, validate, refine |
+| Implement Phase | During implementation | Execute chunks, then check and fix the whole story |
 | Analysis Phase | After implementation | QA, UX, Creative, Style audits |
 
 **Key principle:** The Creative Phase happens in `story-new`. By the time a story exists, it's fully designed and ready to implement.

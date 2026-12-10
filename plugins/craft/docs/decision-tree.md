@@ -188,7 +188,7 @@ flowchart TD
     FINAL_FILE --> SPARK["2. Spark and Pitch check<br/>Gap found: stop and plan another chunk"]
     SPARK --> LIST["3. check-packet.sh list<br/>Run every command, then the citation scan"]
     LIST --> LIST_PASS{"All passed?"}
-    LIST_PASS -->|No| FIX_LOOP["Fix loop: refine-chunk or test-fix<br/>Four fixes, then stop or rollback"]
+    LIST_PASS -->|No| FIX_LOOP["Story Final fixes what failed<br/>Two tries, then stop and keep the work"]
     FIX_LOOP -->|"Run the whole list again"| LIST
     LIST_PASS -->|Yes| MARK_DONE["4. Commit: complete-story.sh<br/>Mark story complete, commit the manifest"]
     MARK_DONE --> LEFTOVER["Leftover triage<br/>Ledger lookup first, never re-ask<br/>Interactive: Ignore / Claim / Leave per file<br/>Autonomous: leave and report"]
@@ -730,7 +730,6 @@ stateDiagram-v2
 %%{init: {'theme': 'dark'}}%%
 flowchart LR
     subgraph During_Work["During Work"]
-        VALIDATE["Fix loop (failed command)"]
         CORRECT["User corrections"]
         OBSERVE["Pattern observations"]
     end
@@ -758,7 +757,6 @@ flowchart LR
         COMMANDS[".claude/commands/*.md"]
     end
 
-    VALIDATE --> MEMORY
     CORRECT --> MEMORY
     OBSERVE --> MEMORY
 
@@ -833,8 +831,6 @@ flowchart LR
 | `design-vibe` | story-new, cycle-design (if UI) | Visual direction, aesthetics |
 | `lock-decision` | story-new, cycle-design | Formalize approved decisions (typed keys) |
 | `plan-chunks` | story-new, cycle-design | Break story into implementable pieces. Batch mode requires Dependencies section |
-| `refine-chunk` | story-implement | Fix validation failures |
-| `test-fix` | story-implement | Triage failing tests, fix the right thing |
 | `adhoc` | /craft:adhoc | Adhoc fix or tweak without story ceremony |
 | `approve` | any (write gate) | Request scoped write permission from the user |
 | `browser` | /craft:browser | Launch persistent playwright-cli browser session |
@@ -974,7 +970,7 @@ See `docs/agent-catalog.md` for full descriptions, model assignments, and usage 
 | State corruption recovery | **Hybrid reconstruct + ask** — scan files, rebuild, ask if ambiguous |
 | Parallel stories | **Bulletproof file conflict detection** — extract files from chunks, block overlaps |
 | Reflect vs cycle-complete | **Reflect owns learnings and harness updates, cycle-complete only offers it** - separation of concerns |
-| Learnings ownership | **The fix loop logs setup errors from failed commands, AskUserQuestion for corrections** |
+| Learnings ownership | **AskUserQuestion for corrections** |
 | 95% alignment check | **Codebase investigation loop before plan-chunks.** Orchestrator spawns Explore agent, surfaces product questions (conflicts, adjacencies, assumptions), loops via SendMessage until zero unasked questions remain. Gate measures user intent capture, not solution confidence. `alignment` frontmatter field (`pending`/`complete`) ensures no story skips the check. See `commands/references/alignment-check.md`. |
 | Design decisions | **Typed keys (layout/component/density/visibility)** — structured for Tokens Studio |
 | Harness freshness | **Superseded** - cycle-complete no longer checks for Claude Code updates or applies harness changes |

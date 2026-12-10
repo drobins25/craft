@@ -10,7 +10,7 @@ Craft agents fall into four categories based on when you encounter them and what
 
 ## Core Workflow Agents
 
-These agents run inside the implementation pipeline. The orchestrator invokes them via the Task tool. You rarely interact with them directly - they're invoked by skills like `plan-chunks` and `refine-chunk`.
+These agents run inside the implementation pipeline. The orchestrator invokes them via the Task tool. You rarely interact with them directly - they're invoked by skills like `plan-chunks`.
 
 | Agent | Model | Purpose |
 |-------|-------|---------|

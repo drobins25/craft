@@ -56,8 +56,7 @@ Each case prints its line as visible text (a plain message to the user, never on
 - A prompt the Go gives no clear answer to prints `This one has no clear answer from the Go, so it's yours.`
 - Going past the stage is stopped by intake's stage check and by `## At the stage ceiling`.
 
-Host tool-permission prompts are never answered or changed: they belong to the person's own settings. The implement-auto path's own salvage-and-rollback failure handling is existing autonomous behavior and is not a destructive step here.
-
+Host tool-permission prompts are never answered or changed: they belong to the person's own settings.
 ## Product forks
 
 A product fork is a choice only the user can make, where the plan is worse if Craft decides. These are always forks:

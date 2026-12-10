@@ -229,9 +229,6 @@ fi
 # Clean up checkpoint YAML files — no longer needed after story commit
 rm -f "${PROJECT_ROOT}.craft/checkpoints/"*.yaml 2>/dev/null
 
-# Clean up chunk validation state
-rm -f "${PROJECT_ROOT}.craft/.chunk-state" 2>/dev/null
-
 # Refresh the dashboard graph data - before the deferred abort exit, because
 # the story's state DID change even when the commit was refused. Silenced so
 # callers still read this script's own output; guarded so a missing wrapper

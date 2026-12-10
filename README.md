@@ -255,7 +255,7 @@ Craft is a Claude Code plugin - it runs inside `claude` CLI sessions and adds op
 
 You don't have to type these commands, by the way - say it in your own words ("mock up a landing page", "that icon's wrong", "fix the login redirect") and craft opens the right door. Whichever it is, you'll have real work shipped within the hour.
 
-**By week two.** Plan a real cycle and run multiple stories through it. Watch the end-of-story check catch failures and route them to `refine-chunk` or `test-fix` without you babysitting. Run the analyzer agents post-cycle via `/craft:analyze`. Consult one of the crystallized experts via `/craft:ask` when you're stuck on a design call.
+**By week two.** Plan a real cycle and run multiple stories through it. Watch the end-of-story check catch failures and fix them without you babysitting. Run the analyzer agents post-cycle via `/craft:analyze`. Consult one of the crystallized experts via `/craft:ask` when you're stuck on a design call.
 
 **After a month.** You stop hand-rolling the prompts you used to write every time. No more ad-hoc planning, no improvised validation chains, no choreographing the steps of a pairing session yourself. The harness owns that loop. You spend your attention on what to build, not on the routine of building.
 
@@ -631,8 +631,6 @@ Not for new features or for choosing between creative directions; adding somethi
 | `design-vibe` | Creative | Visual cohesion review across stories |
 | `lock-decision` | Creative | Formalize approved decisions |
 | `plan-chunks` | Creative | Transform stories into implementation plans. Supports parallel batch mode with file-based dependency verification |
-| `refine-chunk` | Implement | Targeted fixes for failures found at the end of a story |
-| `test-fix` | Implement | Triage failing tests, fix the right thing |
 | `adhoc` | Any | Adhoc fix or tweak without story ceremony. Classifies bug vs tweak: fixes gate on root-cause confidence, tweaks on visual fit - your reaction closes them |
 | `approve` | Any | Request scoped write permission from the user. Opens the write gate only after explicit AskUserQuestion approval |
 | `browser` | Any | Launch a persistent playwright-cli browser session. ~4x cheaper than Chrome DevTools MCP in token cost |
@@ -723,7 +721,7 @@ Story creation, design, planning, and locking decisions. Write access restricted
 ### Implement Phase
 *The line.*
 
-Autonomous execution against a ready story. The implementer builds each chunk; at the end the whole story is checked, and failures route to refine-chunk or test-fix. Full write access, gated by the active story.
+Autonomous execution against a ready story. The implementer builds each chunk; at the end the whole story is checked, and what fails is fixed there. Full write access, gated by the active story.
 
 ### Analysis Phase
 *Tasting after service.*
@@ -816,7 +814,7 @@ At the end of every story the Story Final file and the Spark and Pitch check com
 1. **The story's own commands.** The Run commands its chunks list. For a story planned without them, the project's lint, build and tests and its verified checks.
 2. **Citation Scan.** Code comments citing craft planning artifacts ("Chunk 3", "Story 4", tokens.yaml key paths) get flagged - comments should say why, not which planning step wrote them.
 
-A failure goes to `refine-chunk` (build/lint) or `test-fix` (tests) and the run repeats. After four fixes the build stops. A check of your own that cannot start never fails a story.
+A failure is fixed on the spot and the full run goes again. If it fails a second time the build stops and keeps the work. A check of your own that cannot start never fails a story.
 
 ### Beyond npm: verified command gates
 
