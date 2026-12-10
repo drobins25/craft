@@ -85,6 +85,17 @@ refuse() { # <exit> <line>...: print why, say nothing changed, exit
   exit "$code"
 }
 
+# A story another session took over is that session's to finish. When the gate
+# names the story for another session and not this one, nothing here may change
+# it. "free" (no session names it, or the project has no gate) and a gate this
+# script cannot read (no session id, as on the manual path) are the cases
+# without a gate in play, and go on as before.
+if [ -n "$PROJECT_ROOT" ]; then
+  GATE_ANSWER=$("$SCRIPT_DIR/write-gate.sh" --root "${PROJECT_ROOT%/}" check story "$STORY_FILE" 2>/dev/null || true)
+  [ "$GATE_ANSWER" != "other" ] \
+    || refuse 5 "refused: another session holds this story's write gate (it was taken over), so it finishes the story"
+fi
+
 COMMIT_PLAN=none
 MANIFEST=""
 if [ "$NO_COMMIT" = "1" ] || [ -z "$PROJECT_ROOT" ]; then

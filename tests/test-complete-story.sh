@@ -746,5 +746,41 @@ assert_contains "to the new name" "new-name.txt" "$NAME_STATUS"
 cleanup_test_dir
 echo ""
 
+# Test 25: Another session took the story over - this session cannot complete it
+begin_test "Gate taken over by another session - refused with exit 5, nothing committed, the other gate untouched"
+
+TEST_DIR=$(create_craft_with_story "test-cycle" "login-form" "Login Form" "3" "active")
+STORY_FILE="$TEST_DIR/.craft/cycles/1-test-cycle/stories/1-login-form.md"
+CANON_STORY="$(cd "$(dirname "$STORY_FILE")" && pwd -P)/1-login-form.md"
+git_init_repo "$TEST_DIR"
+GATE="$SCRIPTS_DIR/write-gate.sh"
+(cd "$TEST_DIR" && CLAUDE_CODE_SESSION_ID=session-a bash "$GATE" --root "$TEST_DIR" open story "$STORY_FILE" >/dev/null)
+echo "story work" >> "$TEST_DIR/f1.txt"
+printf 'story: 1-login-form\nf1.txt\n' > "$TEST_DIR/.craft/.commit-manifest"
+record_full_run "$TEST_DIR" "$STORY_FILE"
+(cd "$TEST_DIR" && CLAUDE_CODE_SESSION_ID=session-b bash "$GATE" --root "$TEST_DIR" open story "$STORY_FILE" --take-over >/dev/null)
+assert_eq "session B holds the story" "mine" "$(cd "$TEST_DIR" && CLAUDE_CODE_SESSION_ID=session-b bash "$GATE" --root "$TEST_DIR" check story "$STORY_FILE")"
+
+set +e
+OUT=$(cd "$TEST_DIR" && CLAUDE_CODE_SESSION_ID=session-a bash "$COMPLETE_STORY_SCRIPT" "$STORY_FILE" 2>&1)
+EXIT_CODE=$?
+set -e
+assert_eq "session A: exits 5" "5" "$EXIT_CODE"
+assert_contains "session A: says another session holds the story" "another session holds this story's write gate" "$OUT"
+assert_still_active "taken over" "$TEST_DIR" "$STORY_FILE" "1"
+assert_eq "session B's gate still names the story" "$CANON_STORY" "$(head -1 "$TEST_DIR/.craft/.gate/session-b")"
+
+# The session that holds the story completes it
+set +e
+(cd "$TEST_DIR" && CLAUDE_CODE_SESSION_ID=session-b bash "$COMPLETE_STORY_SCRIPT" "$STORY_FILE" >/dev/null 2>&1)
+EXIT_CODE=$?
+set -e
+assert_eq "session B: exits 0" "0" "$EXIT_CODE"
+assert_eq "session B: the story is committed" "2" "$(cd "$TEST_DIR" && git log --oneline | wc -l | tr -d ' ')"
+assert_file_not_exists "session B: its gate is closed" "$TEST_DIR/.craft/.gate/session-b"
+
+cleanup_test_dir
+echo ""
+
 # --- Summary ---
 finish_tests
