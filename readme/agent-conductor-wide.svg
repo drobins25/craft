@@ -1,18 +1,24 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="816" height="206" viewBox="0 0 816 206">
-<rect width="816" height="206" rx="8" fill="#0f1218"/>
-<rect x="0.5" y="0.5" width="815" height="205" rx="7.5" fill="none" stroke="#2b3340"/>
-<line x1="0" y1="26.5" x2="816" y2="26.5" stroke="#232a35"/>
-<circle cx="16.5" cy="13" r="4.5" fill="#3a4250"/>
-<circle cx="31.5" cy="13" r="4.5" fill="#3a4250"/>
-<circle cx="46.5" cy="13" r="4.5" fill="#3a4250"/>
-<text x="70" y="17" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="11" fill="#7d8794">conductor</text>
+<svg xmlns="http://www.w3.org/2000/svg" width="816" height="255" viewBox="0 0 816 255">
+<defs><clipPath id="hc"><path d="M0 28 V8 a8 8 0 0 1 8 -8 H808 a8 8 0 0 1 8 8 V28 Z"/></clipPath><linearGradient id="cl" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#d97757" stop-opacity="0"/><stop offset=".25" stop-color="#d97757"/><stop offset=".75" stop-color="#d97757"/><stop offset="1" stop-color="#d97757" stop-opacity="0"/></linearGradient><linearGradient id="bd" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#2c333e"/><stop offset="1" stop-color="#21272f"/></linearGradient></defs>
+<rect width="816" height="255" rx="8" fill="#0f1218"/>
+<rect width="816" height="28" fill="#141920" clip-path="url(#hc)"/>
+<rect x="8" y="0" width="800" height="2" fill="url(#cl)" opacity=".8"/>
+<rect x="1" y="38" width="814" height="21" fill="url(#bd)"/>
+<rect x="25.745" y="94" width="2" height="141" fill="#3d444d"/>
+<rect x="0.5" y="0.5" width="815" height="254" rx="7.5" fill="none" stroke="#2f3744"/>
+<line x1="0" y1="28.5" x2="816" y2="28.5" stroke="#232a35"/>
+<circle cx="16.5" cy="14.5" r="4.5" fill="#3a4250"/>
+<circle cx="31.5" cy="14.5" r="4.5" fill="#3a4250"/>
+<circle cx="46.5" cy="14.5" r="4.5" fill="#3a4250"/>
+<text x="70" y="18" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="11" fill="#7d8794">conductor</text>
+<text x="802" y="18" text-anchor="end" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="11" fill="#d97757" fill-opacity=".6">✻ craft</text>
 <g font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="13" xml:space="preserve" style="white-space:pre">
-<text x="14" y="51"><tspan fill="#7d8794">❯ </tspan><tspan fill="#d7dde6">Does telling Claude &quot;don&#x27;t touch prod&quot; actually protect me?</tspan></text>
-<text x="14" y="71"><tspan fill="#7d8794"></tspan></text>
-<text x="14" y="91"><tspan fill="#e3b341">✻ </tspan><tspan fill="#c297ff">conductor</tspan></text>
-<text x="14" y="111"><tspan fill="#d7dde6">  You can, and it&#x27;ll work about 95% of the time - which means it&#x27;s guaranteed to fail</tspan></text>
-<text x="14" y="131"><tspan fill="#d7dde6">  on the exact run you can least afford it to. Instructions are guidance, not</tspan></text>
-<text x="14" y="151"><tspan fill="#d7dde6">  enforcement; a rule in your CLAUDE.md is a request the model can starve out under</tspan></text>
-<text x="14" y="171"><tspan fill="#d7dde6">  context pressure. If breaking this would actually hurt you, that&#x27;s not a prompt -</tspan></text>
-<text x="14" y="191"><tspan fill="#d7dde6">  that&#x27;s a hook. Exit code 2 blocks. A sentence just hopes.</tspan></text>
+<text x="14" y="53"><tspan fill="#7d8794">❯ </tspan><tspan fill="#e6edf3">Does telling Claude &quot;don&#x27;t touch prod&quot; actually protect me?</tspan></text>
+<text x="14" y="83"><tspan fill="#d97757">✻ </tspan><tspan fill="#d2a8ff">conductor</tspan><tspan fill="#d7dde6"> answered:</tspan></text>
+<text x="14" y="109"><tspan fill="#c9d1d9" font-style="italic">    You can, and it&#x27;ll work about 95% of the time - which means it&#x27;s guaranteed to fail on the</tspan></text>
+<text x="14" y="129"><tspan fill="#c9d1d9" font-style="italic">    exact run you can least afford it to.</tspan></text>
+<text x="14" y="159"><tspan fill="#c9d1d9" font-style="italic">    Instructions are guidance, not enforcement; a rule in your CLAUDE.md is a request the model</tspan></text>
+<text x="14" y="179"><tspan fill="#c9d1d9" font-style="italic">    can starve out under context pressure.</tspan></text>
+<text x="14" y="209"><tspan fill="#c9d1d9" font-style="italic">    If breaking this would actually hurt you, that&#x27;s not a prompt - that&#x27;s a hook. Exit code 2</tspan></text>
+<text x="14" y="229"><tspan fill="#c9d1d9" font-style="italic">    blocks. A sentence just hopes.</tspan></text>
 </g></svg>
