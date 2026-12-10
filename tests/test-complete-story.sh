@@ -19,6 +19,19 @@ record_full_run() { # <project-dir> <story-file>
   rm -rf "$out"
 }
 
+# A refused completion changes nothing: the story stays active and current, no
+# commit is made, and the manifest stays on disk for the next try.
+assert_still_active() { # <label> <test-dir> <story-file> <commits expected>
+  local status
+  status=$(grep "^status:" "$3" | sed 's/status: *//')
+  assert_eq "$1: story is still active" "active" "$status"
+  ( source "$2/.craft/.global-state"; [ "$CURRENT_STORY" = "login-form" ] ) \
+    && { echo "  PASS: $1: global CURRENT_STORY still set"; PASS=$((PASS + 1)); } \
+    || { echo "  FAIL: $1: global CURRENT_STORY was cleared"; FAIL=$((FAIL + 1)); }
+  assert_eq "$1: no story commit" "$4" "$(cd "$2" && git log --oneline | wc -l | tr -d ' ')"
+  assert_file_exists "$1: manifest kept for the next try" "$2/.craft/.commit-manifest"
+}
+
 # --- Tests ---
 
 echo "=== test-complete-story.sh ==="
@@ -227,8 +240,8 @@ assert_contains "commit contains f1.txt" "f1.txt" "$COMMITTED"
 cleanup_test_dir
 echo ""
 
-# Test 9: Non-gitignore add failure — aborts commit, clears state, exits non-zero
-begin_test "Non-gitignore add failure — aborts commit, state cleared, exit non-zero"
+# Test 9: A manifest line git has no record of — refused, nothing changes
+begin_test "Manifest line git has no record of — refused with exit 5, story still active"
 
 TEST_DIR=$(create_craft_with_story "test-cycle" "login-form" "Login Form" "3" "active")
 STORY_FILE="$TEST_DIR/.craft/cycles/1-test-cycle/stories/1-login-form.md"
@@ -239,22 +252,13 @@ printf 'story: 1-login-form\nf1.txt\ndoes-not-exist.txt\n' > "$TEST_DIR/.craft/.
 record_full_run "$TEST_DIR" "$STORY_FILE"
 
 set +e
-STDERR_OUT=$(cd "$TEST_DIR" && bash "$COMPLETE_STORY_SCRIPT" "$STORY_FILE" 2>&1 >/dev/null)
+OUT=$(cd "$TEST_DIR" && bash "$COMPLETE_STORY_SCRIPT" "$STORY_FILE" 2>&1)
 EXIT_CODE=$?
 set -e
 
-if [ "$EXIT_CODE" != "0" ]; then
-  echo "  PASS: exits non-zero on add failure"
-  PASS=$((PASS + 1))
-else
-  echo "  FAIL: expected non-zero exit, got 0"
-  FAIL=$((FAIL + 1))
-fi
-assert_contains "stderr names the failing entry" "failed to stage manifest entry" "$STDERR_OUT"
-COMMIT_COUNT=$(cd "$TEST_DIR" && git log --oneline | wc -l | tr -d ' ')
-assert_eq "no commit created" "1" "$COMMIT_COUNT"
-source "$TEST_DIR/.craft/.global-state"
-assert_eq "global CURRENT_STORY still cleared (no stranded state)" "" "$CURRENT_STORY"
+assert_eq "exits 5" "5" "$EXIT_CODE"
+assert_contains "names the failing entry" "failed to stage manifest entry 'does-not-exist.txt'" "$OUT"
+assert_still_active "bad line" "$TEST_DIR" "$STORY_FILE" "1"
 
 cleanup_test_dir
 echo ""
@@ -334,8 +338,8 @@ assert_eq "the commit still carries the ordinary modified entry" "1" "$F1_IN_COM
 cleanup_test_dir
 echo ""
 
-# Test 10: Malformed manifest (comma body line) — treated as absent
-begin_test "Malformed manifest (unsplit comma line) — treated as absent"
+# Test 10: Malformed manifest (comma body line) — refused, nothing changes
+begin_test "Malformed manifest (unsplit comma line) — refused with exit 5, story still active"
 
 TEST_DIR=$(create_craft_with_story "test-cycle" "login-form" "Login Form" "3" "active")
 STORY_FILE="$TEST_DIR/.craft/cycles/1-test-cycle/stories/1-login-form.md"
@@ -344,29 +348,19 @@ git_init_repo "$TEST_DIR"
 printf 'story: 1-login-form\nsrc/a.ts,src/b.ts,tests/c.sh\n' > "$TEST_DIR/.craft/.commit-manifest"
 
 set +e
-STDOUT_OUT=$(cd "$TEST_DIR" && bash "$COMPLETE_STORY_SCRIPT" "$STORY_FILE" 2>/dev/null)
+OUT=$(cd "$TEST_DIR" && bash "$COMPLETE_STORY_SCRIPT" "$STORY_FILE" 2>&1)
 EXIT_CODE=$?
 set -e
 
-assert_eq "exits 0" "0" "$EXIT_CODE"
-assert_contains "logs malformed manifest" "malformed manifest, no commit made" "$STDOUT_OUT"
-COMMIT_COUNT=$(cd "$TEST_DIR" && git log --oneline | wc -l | tr -d ' ')
-assert_eq "no commit created" "1" "$COMMIT_COUNT"
-source "$TEST_DIR/.craft/.global-state"
-assert_eq "global CURRENT_STORY cleared" "" "$CURRENT_STORY"
-if [ -f "$TEST_DIR/.craft/.commit-manifest" ]; then
-  echo "  FAIL: manifest not deleted after read (malformed path)"
-  FAIL=$((FAIL + 1))
-else
-  echo "  PASS: manifest deleted after read (malformed path)"
-  PASS=$((PASS + 1))
-fi
+assert_eq "exits 5" "5" "$EXIT_CODE"
+assert_contains "says the manifest is malformed" "refused: malformed commit manifest" "$OUT"
+assert_still_active "malformed" "$TEST_DIR" "$STORY_FILE" "1"
 
 cleanup_test_dir
 echo ""
 
-# Test 11: Story-identity mismatch — loud abort, no stranded state, manifest consumed
-begin_test "Story-identity mismatch — aborts non-zero without stranding state"
+# Test 11: Story-identity mismatch — refused, nothing changes
+begin_test "Manifest for another story — refused with exit 5, story still active"
 
 TEST_DIR=$(create_craft_with_story "test-cycle" "login-form" "Login Form" "3" "active")
 STORY_FILE="$TEST_DIR/.craft/cycles/1-test-cycle/stories/1-login-form.md"
@@ -377,37 +371,21 @@ echo "feature" > "$TEST_DIR/f1.txt"
 printf 'story: other-story\nf1.txt\n' > "$TEST_DIR/.craft/.commit-manifest"
 
 set +e
-STDERR_OUT=$(cd "$TEST_DIR" && bash "$COMPLETE_STORY_SCRIPT" "$STORY_FILE" 2>&1 >/dev/null)
+OUT=$(cd "$TEST_DIR" && bash "$COMPLETE_STORY_SCRIPT" "$STORY_FILE" 2>&1)
 EXIT_CODE=$?
 set -e
 
-if [ "$EXIT_CODE" != "0" ]; then
-  echo "  PASS: exits non-zero on identity mismatch"
-  PASS=$((PASS + 1))
-else
-  echo "  FAIL: expected non-zero exit, got 0"
-  FAIL=$((FAIL + 1))
-fi
-assert_contains "stderr names both stories" "other-story" "$STDERR_OUT"
-COMMIT_COUNT=$(cd "$TEST_DIR" && git log --oneline | wc -l | tr -d ' ')
-assert_eq "no commit created" "1" "$COMMIT_COUNT"
-source "$TEST_DIR/.craft/.global-state"
-assert_eq "global CURRENT_STORY cleared (no stranded state)" "" "$CURRENT_STORY"
+assert_eq "exits 5" "5" "$EXIT_CODE"
+assert_contains "names both stories" "is for story 'other-story', not '1-login-form'" "$OUT"
+assert_still_active "other story" "$TEST_DIR" "$STORY_FILE" "1"
 source "$CYCLE_DIR/.state"
-assert_eq "cycle CURRENT_STORY cleared (no stranded state)" "" "$CURRENT_STORY"
-if [ -f "$TEST_DIR/.craft/.commit-manifest" ]; then
-  echo "  FAIL: manifest not deleted after read (abort path)"
-  FAIL=$((FAIL + 1))
-else
-  echo "  PASS: manifest deleted after read (abort path)"
-  PASS=$((PASS + 1))
-fi
+assert_eq "cycle CURRENT_STORY still set" "login-form" "$CURRENT_STORY"
 
 cleanup_test_dir
 echo ""
 
-# Test 12: Absent manifest — no commit, no sweep, state cleared, exit 0
-begin_test "Absent manifest — no commit made, no sweep, exits 0"
+# Test 12: Absent manifest in a git repository — refused; --no-commit completes with no commit
+begin_test "Absent manifest — refused with exit 5; --no-commit completes with no commit and no sweep"
 
 TEST_DIR=$(create_craft_with_story "test-cycle" "login-form" "Login Form" "3" "active")
 STORY_FILE="$TEST_DIR/.craft/cycles/1-test-cycle/stories/1-login-form.md"
@@ -416,18 +394,25 @@ git_init_repo "$TEST_DIR"
 echo "SECRET=hunter2" > "$TEST_DIR/secret.env"
 
 set +e
-STDOUT_OUT=$(cd "$TEST_DIR" && bash "$COMPLETE_STORY_SCRIPT" "$STORY_FILE" 2>/dev/null)
+OUT=$(cd "$TEST_DIR" && bash "$COMPLETE_STORY_SCRIPT" "$STORY_FILE" 2>&1)
 EXIT_CODE=$?
 set -e
+assert_eq "no manifest: exits 5" "5" "$EXIT_CODE"
+assert_contains "no manifest: says so" "refused: no commit manifest for this story" "$OUT"
+STATUS=$(grep "^status:" "$STORY_FILE" | sed 's/status: *//')
+assert_eq "no manifest: story is still active" "active" "$STATUS"
 
-assert_eq "exits 0" "0" "$EXIT_CODE"
-assert_contains "logs no-manifest" "no manifest found, no commit made" "$STDOUT_OUT"
+set +e
+OUT=$(cd "$TEST_DIR" && bash "$COMPLETE_STORY_SCRIPT" --no-commit "$STORY_FILE" 2>&1)
+EXIT_CODE=$?
+set -e
+assert_eq "--no-commit: exits 0" "0" "$EXIT_CODE"
 COMMIT_COUNT=$(cd "$TEST_DIR" && git log --oneline | wc -l | tr -d ' ')
-assert_eq "no commit created" "1" "$COMMIT_COUNT"
+assert_eq "--no-commit: no commit created" "1" "$COMMIT_COUNT"
 UNTRACKED=$(cd "$TEST_DIR" && git status --porcelain secret.env)
-assert_contains "untracked secret never swept" "?? secret.env" "$UNTRACKED"
+assert_contains "--no-commit: untracked secret never swept" "?? secret.env" "$UNTRACKED"
 source "$TEST_DIR/.craft/.global-state"
-assert_eq "global CURRENT_STORY cleared" "" "$CURRENT_STORY"
+assert_eq "--no-commit: global CURRENT_STORY cleared" "" "$CURRENT_STORY"
 
 cleanup_test_dir
 echo ""
@@ -468,14 +453,12 @@ assert_not_contains "no offer flag once the page exists" "DASHBOARD_OFFER=1" "$S
 cleanup_test_dir
 echo ""
 
-# Test 15: Aborted commit — no offer flag rides the failure turn, still exits 1
-begin_test "Dashboard offer flag never prints on the aborted-commit path"
+# Test 15: Refused commit — no offer flag rides the refusal
+begin_test "Dashboard offer flag never prints on a refused commit"
 
 TEST_DIR=$(create_craft_with_story "test-cycle" "login-form" "Login Form" "3" "active")
 STORY_FILE="$TEST_DIR/.craft/cycles/1-test-cycle/stories/1-login-form.md"
 git_init_repo "$TEST_DIR"
-
-echo "feature" > "$TEST_DIR/f1.txt"
 printf 'story: other-story\nf1.txt\n' > "$TEST_DIR/.craft/.commit-manifest"
 
 set +e
@@ -483,8 +466,70 @@ STDOUT_OUT=$(cd "$TEST_DIR" && bash "$COMPLETE_STORY_SCRIPT" "$STORY_FILE" 2>/de
 EXIT_CODE=$?
 set -e
 
-assert_eq "exits 1" "1" "$EXIT_CODE"
-assert_not_contains "no offer flag on the aborted path" "DASHBOARD_OFFER=1" "$STDOUT_OUT"
+assert_eq "exits 5" "5" "$EXIT_CODE"
+assert_not_contains "no offer flag on the refused path" "DASHBOARD_OFFER=1" "$STDOUT_OUT"
+
+cleanup_test_dir
+echo ""
+
+# Test 15b: Work someone else staged stays out of the story's commit, and stays staged
+begin_test "A file staged before the story completes is not committed with it and stays staged"
+
+TEST_DIR=$(create_craft_with_story "test-cycle" "login-form" "Login Form" "3" "active")
+STORY_FILE="$TEST_DIR/.craft/cycles/1-test-cycle/stories/1-login-form.md"
+git_init_repo "$TEST_DIR"
+echo "story work" >> "$TEST_DIR/f1.txt"
+echo "another session's work" > "$TEST_DIR/unrelated.txt"
+(cd "$TEST_DIR" && git add unrelated.txt)
+printf 'story: 1-login-form\nf1.txt\n' > "$TEST_DIR/.craft/.commit-manifest"
+record_full_run "$TEST_DIR" "$STORY_FILE"
+
+set +e
+(cd "$TEST_DIR" && bash "$COMPLETE_STORY_SCRIPT" "$STORY_FILE" >/dev/null 2>&1)
+EXIT_CODE=$?
+set -e
+
+assert_eq "exits 0" "0" "$EXIT_CODE"
+COMMITTED=$(cd "$TEST_DIR" && git show --name-only --format= HEAD)
+assert_contains "the commit holds the story's file" "f1.txt" "$COMMITTED"
+assert_not_contains "the commit leaves the staged file out" "unrelated.txt" "$COMMITTED"
+STAGED=$(cd "$TEST_DIR" && git diff --cached --name-only)
+assert_eq "the other file is still staged, and only it" "unrelated.txt" "$STAGED"
+
+cleanup_test_dir
+echo ""
+
+# Test 15c: A failed git commit changes nothing, and a later try completes the story
+begin_test "git commit fails — refused with exit 5, story still active; once it can commit, it completes"
+
+TEST_DIR=$(create_craft_with_story "test-cycle" "login-form" "Login Form" "3" "active")
+STORY_FILE="$TEST_DIR/.craft/cycles/1-test-cycle/stories/1-login-form.md"
+git_init_repo "$TEST_DIR"
+echo "story work" >> "$TEST_DIR/f1.txt"
+printf 'story: 1-login-form\nf1.txt\n' > "$TEST_DIR/.craft/.commit-manifest"
+record_full_run "$TEST_DIR" "$STORY_FILE"
+# No author identity: git commit refuses.
+(cd "$TEST_DIR" && git config user.useConfigOnly true && git config --unset user.name && git config --unset user.email)
+
+set +e
+OUT=$(cd "$TEST_DIR" && HOME="$TEST_DIR" XDG_CONFIG_HOME="$TEST_DIR" GIT_CONFIG_GLOBAL=/dev/null \
+  GIT_AUTHOR_NAME= GIT_AUTHOR_EMAIL= GIT_COMMITTER_NAME= GIT_COMMITTER_EMAIL= \
+  bash "$COMPLETE_STORY_SCRIPT" "$STORY_FILE" 2>&1)
+EXIT_CODE=$?
+set -e
+assert_eq "exits 5" "5" "$EXIT_CODE"
+assert_contains "reports the commit failure" "refused: git commit failed" "$OUT"
+assert_still_active "failed commit" "$TEST_DIR" "$STORY_FILE" "1"
+
+(cd "$TEST_DIR" && git config user.name "craft-test" && git config user.email "craft-test@example.com")
+set +e
+(cd "$TEST_DIR" && bash "$COMPLETE_STORY_SCRIPT" "$STORY_FILE" >/dev/null 2>&1)
+EXIT_CODE=$?
+set -e
+assert_eq "retry: exits 0" "0" "$EXIT_CODE"
+assert_eq "retry: the story is committed" "2" "$(cd "$TEST_DIR" && git log --oneline | wc -l | tr -d ' ')"
+STATUS=$(grep "^status:" "$STORY_FILE" | sed 's/status: *//')
+assert_eq "retry: story is complete" "complete" "$STATUS"
 
 cleanup_test_dir
 echo ""

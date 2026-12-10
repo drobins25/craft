@@ -1187,7 +1187,11 @@ recorded = entries(head_lines[3] if len(head_lines) > 3 else b'')
 
 with open(manifest, 'rb') as handle:
     listed = [p for p in handle.read().split(b'\n')[1:] if p and not p.startswith(b'.craft/')]
-paths = [p for p in listed if git('check-ignore', '-q', '--', p).returncode != 0]
+plain = dict(os.environ)
+plain.pop('GIT_LITERAL_PATHSPECS', None)  # check-ignore refuses literal pathspecs
+paths = [p for p in listed
+         if subprocess.run(['git', '-C', work, 'check-ignore', '-q', '--', p], env=plain,
+                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode != 0]
 
 real = git('rev-parse', '--git-path', 'index').stdout.strip()
 real = real if os.path.isabs(real) else os.path.join(work.encode(), real)

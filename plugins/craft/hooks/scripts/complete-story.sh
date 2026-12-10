@@ -1,23 +1,39 @@
 #!/bin/bash
 # complete-story.sh — Transition: Mark a story as complete
-# Usage: complete-story.sh <story-file>
+# Usage: complete-story.sh [--no-commit] <story-file>
 #
 # Updates:
 # - Story: status = complete (via frontmatter)
 # - Cycle: CURRENT_STORY cleared, CURRENT_CHUNK cleared
 # - Global: CURRENT_STORY cleared
 #
-# Exit 4 or 5 changes nothing: a build's manifest for this story was not covered
-# by its last full run (4), or that could not be checked (5). See the guard below.
+# In a git repository the story is committed first, from .craft/.commit-manifest,
+# and only a story whose commit is made (or has nothing left to commit) is marked
+# complete. Every refusal changes nothing: the story stays active, its gate stays
+# held and its manifest stays on disk, and the exit says why:
+#   4  the files to commit changed after the last full run, or no run of this
+#      story is on record: run it again, then complete again
+#   5  anything else that keeps the commit from being made: no manifest, a
+#      malformed one or one for another story, a check that cannot be made, a
+#      path git cannot stage, or a failed git commit
+# --no-commit completes the story with no commit and no manifest (the manual
+# path in CONTRIBUTING). Outside a git repository there is never a commit.
+# Exit 1 is a bad call, or a decision record that could not be flipped after
+# the story was completed and committed.
 
 set -e
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
+NO_COMMIT=0
+if [ "${1:-}" = "--no-commit" ]; then
+  NO_COMMIT=1
+  shift
+fi
 STORY_FILE="$1"
 
 if [ -z "$STORY_FILE" ]; then
-  echo "Usage: complete-story.sh <story-file>"
+  echo "Usage: complete-story.sh [--no-commit] <story-file>"
   exit 1
 fi
 
@@ -48,35 +64,158 @@ else
   PROJECT_ROOT=""
 fi
 
-# --- The full run must cover what is committed ---
+# --- The commit comes first, and nothing changes unless it is made ---
 #
-# A build's manifest for this story is committed only on a full run of the files it
-# lists: one taken after the last change to them. check-packet.sh fresh compares the
-# record the full run left with the files now. A refusal (4) or a check that cannot
-# be made (5) stops here, before anything changes: the story stays active, the gate
-# stays held and the manifest stays on disk. A manifest for another story or a
-# malformed one keeps its own handling below. Outside a git repository no commit is
-# made at all, so there is nothing to check.
-if [ -n "$PROJECT_ROOT" ] && [ -f "${PROJECT_ROOT}.craft/.commit-manifest" ] \
-   && git -C "$PROJECT_ROOT" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
-  GUARD_MANIFEST="${PROJECT_ROOT}.craft/.commit-manifest"
-  GUARD_HEADER=$(head -1 "$GUARD_MANIFEST")
-  if [ "${GUARD_HEADER#story: }" = "$(basename "$STORY_FILE" .md)" ] \
-     && ! tail -n +2 "$GUARD_MANIFEST" | grep -q ','; then
-    FRESH_RC=0
-    FRESH_OUT=$(bash "$SCRIPT_DIR/check-packet.sh" fresh "$STORY_FILE" "${PROJECT_ROOT%/}" "$GUARD_MANIFEST" 2>&1) || FRESH_RC=$?
-    case "$FRESH_RC" in
-      0) ;;
-      4) echo "$FRESH_OUT"; echo "Nothing was marked complete or committed."; exit 4 ;;
-      5) echo "$FRESH_OUT"; echo "Nothing was marked complete or committed."; exit 5 ;;
-      *) echo "cannot verify: the full-run check did not finish: $FRESH_OUT"
-         echo "Nothing was marked complete or committed."; exit 5 ;;
-    esac
-  fi
+# The commit is a receipt of validated work, not a working-tree snapshot.
+# Staging is driven entirely by .craft/.commit-manifest (written by the build's
+# Commit step): first line is a "story: <name>" identity header, then one
+# project-relative path per line. It is built in a separate index that starts
+# from HEAD, so the commit holds the manifest's paths and nothing else: a file
+# someone else staged is neither committed nor unstaged. Every refusal below
+# exits before the story's status, the cycle, the global state or the gate is
+# touched.
+
+STORY_NAME=$(basename "$STORY_FILE" .md)
+
+refuse() { # <exit> <line>...: print why, say nothing changed, exit
+  local code="$1"
+  shift
+  printf '%s\n' "$@"
+  echo "Nothing was marked complete or committed. The story is still active."
+  exit "$code"
+}
+
+COMMIT_PLAN=none
+MANIFEST=""
+if [ "$NO_COMMIT" = "1" ] || [ -z "$PROJECT_ROOT" ]; then
+  :
+elif ! git -C "$PROJECT_ROOT" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+  echo "not a git repository, no commit made"
+else
+  MANIFEST="${PROJECT_ROOT}.craft/.commit-manifest"
+  [ -f "$MANIFEST" ] || refuse 5 "refused: no commit manifest for this story (.craft/.commit-manifest)"
+  MANIFEST_HEADER=$(head -1 "$MANIFEST")
+  MANIFEST_STORY="${MANIFEST_HEADER#story: }"
+  MANIFEST_BODY=$(tail -n +2 "$MANIFEST")
+  [ "$MANIFEST_STORY" = "$STORY_NAME" ] \
+    || refuse 5 "refused: the commit manifest is for story '$MANIFEST_STORY', not '$STORY_NAME'"
+  # A comma means an unsplit comma-joined file list leaked in.
+  ! grep -q ',' <<< "$MANIFEST_BODY" || refuse 5 "refused: malformed commit manifest (a line holds a comma)"
+
+  # The full run must cover what is committed: check-packet.sh fresh compares the
+  # record the last full run left with the manifest's files now.
+  FRESH_RC=0
+  FRESH_OUT=$(bash "$SCRIPT_DIR/check-packet.sh" fresh "$STORY_FILE" "${PROJECT_ROOT%/}" "$MANIFEST" 2>&1) || FRESH_RC=$?
+  case "$FRESH_RC" in
+    0) ;;
+    4) refuse 4 "$FRESH_OUT" ;;
+    5) refuse 5 "$FRESH_OUT" ;;
+    *) refuse 5 "cannot verify: the full-run check did not finish: $FRESH_OUT" ;;
+  esac
+  COMMIT_PLAN=commit
 fi
 
-# Update story status to complete (frontmatter only)
+COMMIT_ERROR=""
+COMMIT_MADE=""
+commit_story() { # builds the story's commit in its own index; sets COMMIT_ERROR on failure
+  local scratch index entry old new paths=() renames
+  cd "${PROJECT_ROOT}"
+  # Paths are file names, never patterns. git check-ignore refuses this setting,
+  # so it is given only to the commands that take the manifest's paths.
+  local lit="GIT_LITERAL_PATHSPECS=1"
+  scratch=$(mktemp -d) || { COMMIT_ERROR="refused: could not create a scratch folder"; return 1; }
+  index="$scratch/index"
+  if git rev-parse -q --verify HEAD >/dev/null; then
+    GIT_INDEX_FILE="$index" git read-tree HEAD 2>/dev/null
+  else
+    GIT_INDEX_FILE="$index" git read-tree --empty 2>/dev/null
+  fi || { rm -rf "$scratch"; COMMIT_ERROR="refused: could not read HEAD into a fresh index"; return 1; }
+
+  # A rename staged in the shared index whose new name is listed brings its old
+  # name along, so the commit carries the rename and not a copy.
+  renames=$(git diff --cached --name-status -M 2>/dev/null | awk -F'\t' '$1 ~ /^R/ {print $2 "\t" $3}')
+  while IFS= read -r entry; do
+    [ -z "$entry" ] && continue
+    [ "$entry" = ".craft/.full-run" ] && continue
+    # A gitignored path is an intentional exclusion: warn and continue.
+    if git check-ignore -q -- "$entry" 2>/dev/null; then
+      echo "Warning: skipping gitignored manifest entry: $entry" >&2
+      continue
+    fi
+    paths+=("$entry")
+    while IFS=$'\t' read -r old new; do
+      [ -n "$new" ] && [ "$new" = "$entry" ] && paths+=("$old")
+    done <<< "$renames"
+  done <<< "$MANIFEST_BODY"
+
+  # Each path takes its working-tree state: new, changed, deleted or renamed.
+  # A path git has no record of anywhere is a bad manifest line.
+  local seen=$'\n'
+  for entry in ${paths[@]+"${paths[@]}"}; do
+    case "$seen" in *$'\n'"$entry"$'\n'*) continue ;; esac
+    seen="$seen$entry"$'\n'
+    # Gone from the folder and from the fresh index, but in HEAD: its deletion is
+    # already staged there. Gone from all three: a bad manifest line, refused below.
+    if [ ! -e "$entry" ] && [ ! -L "$entry" ] \
+       && [ -z "$(env "$lit" GIT_INDEX_FILE="$index" git ls-files -- "$entry" 2>/dev/null)" ] \
+       && git cat-file -e "HEAD:./$entry" 2>/dev/null; then
+      continue
+    fi
+    if ! env "$lit" GIT_INDEX_FILE="$index" git add -A -- "$entry" >/dev/null 2>&1; then
+      rm -rf "$scratch"
+      COMMIT_ERROR="refused: failed to stage manifest entry '$entry'"
+      return 1
+    fi
+  done
+
+  if git rev-parse -q --verify HEAD >/dev/null \
+     && GIT_INDEX_FILE="$index" git diff --cached --quiet HEAD 2>/dev/null; then
+    rm -rf "$scratch"
+    COMMIT_MADE="nothing to commit"
+    return 0
+  fi
+
+  local title chunk_body="" line desc message commit_out
+  title=$(grep "^title:" "$STORY_FILE" 2>/dev/null | sed 's/title: *//' | tr -d '"' | tr -d '\r')
+  while IFS= read -r line; do
+    desc=$(echo "$line" | sed 's/### Chunk [0-9]*: //')
+    chunk_body="${chunk_body}
+- ${desc}"
+  done < <(grep "^### Chunk [0-9]" "$STORY_FILE" 2>/dev/null)
+  message="feat: ${title:-$STORY_NAME}"
+  [ -z "$chunk_body" ] || message="${message}
+${chunk_body}"
+
+  if ! commit_out=$(GIT_INDEX_FILE="$index" git commit -q -m "$message" --no-verify 2>&1); then
+    rm -rf "$scratch"
+    COMMIT_ERROR="refused: git commit failed: $(printf '%s' "$commit_out" | tail -3 | tr '\n' ' ')"
+    return 1
+  fi
+  rm -rf "$scratch"
+  COMMIT_MADE=$(git rev-parse --short HEAD)
+  # The shared index now matches the new commit for the story's paths; whatever
+  # else was staged there stays staged.
+  if [ "${#paths[@]}" -gt 0 ] && ! env "$lit" git reset -q -- "${paths[@]}" 2>/dev/null; then
+    echo "Warning: committed, but the shared index could not be updated for the story's paths" >&2
+  fi
+  return 0
+}
+
+# The story is marked complete just before its commit, so a tracked story file
+# is committed as complete. If the commit is not made, the file is put back.
+STORY_BACKUP=$(mktemp)
+cp "$STORY_FILE" "$STORY_BACKUP"
 "$SCRIPT_DIR/update-story-status.sh" "$STORY_FILE" complete
+if [ "$COMMIT_PLAN" = "commit" ]; then
+  if commit_story; then
+    rm -f "$MANIFEST"
+  else
+    cp "$STORY_BACKUP" "$STORY_FILE"
+    rm -f "$STORY_BACKUP"
+    refuse 5 "${COMMIT_ERROR:-refused: the commit was not made}"
+  fi
+fi
+rm -f "$STORY_BACKUP"
 
 # Aggregate knowledge-gap failures for reflect pipeline
 python3 "$SCRIPT_DIR/aggregate-failures.py" "$PROJECT_ROOT" 2>/dev/null || true
@@ -124,110 +263,6 @@ if [ -n "$DECISIONS_RAW" ]; then
   done
 fi
 
-# --- Git commit: one commit per story, staged from the validated manifest ---
-#
-# The commit is a receipt of validated work, not a working-tree snapshot.
-# Staging is driven entirely by .craft/.commit-manifest (written by the
-# orchestrator after validation): first line is a "story: <name>" identity
-# header, then one project-relative path per line. No manifest means no
-# commit - there is deliberately no fallback that sweeps the tree.
-
-COMMIT_ABORTED=0
-
-if [ -n "$PROJECT_ROOT" ]; then
-  cd "${PROJECT_ROOT}"
-
-  MANIFEST="${PROJECT_ROOT}.craft/.commit-manifest"
-  STORY_NAME=$(basename "$STORY_FILE" .md)
-
-  if [ ! -f "$MANIFEST" ]; then
-    echo "no manifest found, no commit made"
-  else
-    MANIFEST_HEADER=$(head -1 "$MANIFEST")
-    MANIFEST_STORY="${MANIFEST_HEADER#story: }"
-    MANIFEST_BODY=$(tail -n +2 "$MANIFEST")
-
-    # Delete after read - a consumed (or bad) manifest must never re-fire
-    rm -f "$MANIFEST"
-
-    # A comma in a body line means an unsplit comma-joined file list leaked
-    # in: the manifest is malformed. Treated exactly like an absent manifest.
-    MALFORMED=0
-    while IFS= read -r entry; do
-      case "$entry" in
-        *,*) MALFORMED=1; break ;;
-      esac
-    done <<< "$MANIFEST_BODY"
-
-    if [ "$MALFORMED" = "1" ]; then
-      echo "malformed manifest, no commit made"
-    elif [ "$MANIFEST_STORY" != "$STORY_NAME" ]; then
-      # Wrong story's manifest. Abort the commit loudly, but defer the
-      # non-zero exit to the end of the script: status is already set to
-      # complete above, so bailing here would strand cycle/global state.
-      echo "Error: commit manifest is for story '$MANIFEST_STORY', not '$STORY_NAME' - no commit made" >&2
-      COMMIT_ABORTED=1
-    else
-      # Parse story title from frontmatter
-      STORY_TITLE=$(grep "^title:" "$STORY_FILE" 2>/dev/null | sed 's/title: *//' | tr -d '"' | tr -d '\r')
-
-      # Parse chunk descriptions from chunk headings
-      CHUNK_BODY=""
-      while IFS= read -r line; do
-        # Strip "### Chunk N: " prefix, keep just the description
-        desc=$(echo "$line" | sed 's/### Chunk [0-9]*: //')
-        CHUNK_BODY="${CHUNK_BODY}
-- ${desc}"
-      done < <(grep "^### Chunk [0-9]" "$STORY_FILE" 2>/dev/null)
-
-      # Build commit message
-      COMMIT_MSG="feat: ${STORY_TITLE:-$STORY_NAME}"
-      if [ -n "$CHUNK_BODY" ]; then
-        COMMIT_MSG="${COMMIT_MSG}
-${CHUNK_BODY}"
-      fi
-
-      # Stage each manifest entry individually. A gitignored path is an
-      # intentional exclusion: warn and continue. Any other staging failure
-      # poisons the receipt: commit nothing and exit non-zero at script end.
-      while IFS= read -r entry; do
-        [ -z "$entry" ] && continue
-        [ "$entry" = ".craft/.full-run" ] && continue
-        if git check-ignore -q "$entry" 2>/dev/null; then
-          echo "Warning: skipping gitignored manifest entry: $entry" >&2
-          continue
-        fi
-        # An entry gone from the worktree is either a bad manifest line
-        # (abort, below) or a change the implementer already staged: the old
-        # name of a `git mv` rename, or a file removed with `git rm`. Git
-        # records both - the path appears as the SOURCE of a staged rename
-        # (R) or as a staged deletion (D) - and only those cases are safe to
-        # skip: the change is already in the index and rides the commit.
-        # `git add` cannot touch such a path (it is in neither the worktree
-        # nor the index). A path git has no record of still aborts.
-        if [ ! -e "$entry" ] && git diff --cached --name-status -M 2>/dev/null \
-             | awk -F'\t' '$1 ~ /^[RD]/ {print $2}' | grep -qxF -- "$entry"; then
-          continue
-        fi
-        if ! git add -- "$entry" 2>/dev/null; then
-          echo "Error: failed to stage manifest entry '$entry' - no commit made" >&2
-          COMMIT_ABORTED=1
-          break
-        fi
-      done <<< "$MANIFEST_BODY"
-
-      if [ "$COMMIT_ABORTED" = "0" ]; then
-        if git diff --cached --quiet 2>/dev/null; then
-          # Nothing to commit
-          true
-        else
-          git commit -m "$COMMIT_MSG" --no-verify 2>/dev/null || true
-        fi
-      fi
-    fi
-  fi
-fi
-
 # Get cycle from story frontmatter
 cycle_name=$(grep "^cycle:" "$STORY_FILE" 2>/dev/null | sed 's/cycle: *//' | tr -d '\r')
 
@@ -261,29 +296,20 @@ fi
 rm -f "${PROJECT_ROOT}.craft/checkpoints/"*.yaml 2>/dev/null
 rm -f "${PROJECT_ROOT}.craft/.full-run"
 
-# Refresh the dashboard graph data - before the deferred abort exit, because
-# the story's state DID change even when the commit was refused. Silenced so
-# callers still read this script's own output; guarded so a missing wrapper
-# never fails a flow.
+# Refresh the dashboard graph data - before the deferred flip-failure exit,
+# because the story's state did change. Silenced so callers still read this
+# script's own output; guarded so a missing wrapper never fails a flow.
 bash "${SCRIPT_DIR%/hooks/scripts}/scripts/dashboard/dashboard-run.sh" --root "$PROJECT_ROOT" >/dev/null 2>&1 || true
 
 # The Crafted: lines are buffered from the flip above and print here, right
-# before the deferred abort exit, so they are present on every run - clean
-# or refused - because the flip's writes already happened regardless of
-# what the commit block decided.
+# before the deferred flip-failure exit, so they are present whenever the flip
+# ran. A refused commit exits before the flip, so it prints none.
 printf '%s' "$CRAFTED_LINES"
 
-# Deferred abort exit: state transitions above must complete even when the
-# commit was aborted or a decision record failed to flip, so the non-zero
-# exit is the very last thing that happens. The two failure sources report
-# distinct messages so neither is ever mistaken for the other.
-if [ "${COMMIT_ABORTED:-0}" = "1" ] || [ "${DECISIONS_FLIP_FAILED:-0}" = "1" ]; then
-  if [ "${COMMIT_ABORTED:-0}" = "1" ]; then
-    echo "Error: story state transitions completed, but the commit was aborted - see messages above" >&2
-  fi
-  if [ "${DECISIONS_FLIP_FAILED:-0}" = "1" ]; then
-    echo "Error: story state transitions completed, but ${DECISIONS_FAIL_COUNT} decision record(s) could not be flipped to crafted - see messages above" >&2
-  fi
+# Deferred flip-failure exit: the story is committed and its state transitions
+# are complete, so a decision record that failed to flip is reported last.
+if [ "${DECISIONS_FLIP_FAILED:-0}" = "1" ]; then
+  echo "Error: story state transitions completed, but ${DECISIONS_FAIL_COUNT} decision record(s) could not be flipped to crafted - see messages above" >&2
   exit 1
 fi
 
@@ -294,4 +320,5 @@ if [ -n "$PROJECT_ROOT" ] && [ ! -f "${PROJECT_ROOT}.craft/dashboard.html" ]; th
   echo "DASHBOARD_OFFER=1"
 fi
 
+[ -z "$COMMIT_MADE" ] || echo "commit: $COMMIT_MADE"
 echo "Story completed: $STORY_FILE"

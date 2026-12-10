@@ -47,15 +47,15 @@ TOTAL_FILES=$(grep -rlF "$ANCHOR_STR" "$HOOKS" | wc -l | tr -d ' ')
 assert_eq "exactly the eighteen wired scripts reference the wrapper" "18" "$TOTAL_FILES"
 echo ""
 
-begin_test "complete-story.sh rebuilds before its deferred abort exit"
+begin_test "complete-story.sh rebuilds before its deferred flip-failure exit"
 
 INVOKE_LINE=$(grep -nF "$ANCHOR_STR" "$HOOKS/complete-story.sh" | head -1 | cut -d: -f1)
-ABORT_LINE=$(grep -n 'COMMIT_ABORTED:-0' "$HOOKS/complete-story.sh" | tail -1 | cut -d: -f1)
+ABORT_LINE=$(grep -n 'DECISIONS_FLIP_FAILED:-0' "$HOOKS/complete-story.sh" | tail -1 | cut -d: -f1)
 if [ -n "$INVOKE_LINE" ] && [ -n "$ABORT_LINE" ] && [ "$INVOKE_LINE" -lt "$ABORT_LINE" ]; then
-  echo "  PASS: invocation (line $INVOKE_LINE) precedes the deferred abort exit (line $ABORT_LINE)"
+  echo "  PASS: invocation (line $INVOKE_LINE) precedes the deferred flip-failure exit (line $ABORT_LINE)"
   PASS=$((PASS + 1))
 else
-  echo "  FAIL: invocation line '$INVOKE_LINE' does not precede abort guard line '$ABORT_LINE'"
+  echo "  FAIL: invocation line '$INVOKE_LINE' does not precede the flip-failure exit line '$ABORT_LINE'"
   FAIL=$((FAIL + 1))
 fi
 echo ""
