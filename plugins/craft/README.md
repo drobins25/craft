@@ -59,7 +59,11 @@ Name rulings in `/craft:decisions` and list them on a story.
 
 ### <picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/drobins25/craft/assets/readme/icon-heart-dark.svg"><img src="https://raw.githubusercontent.com/drobins25/craft/assets/readme/icon-heart-light.svg" width="28" height="28" align="absmiddle" alt=""></picture> Taste Engine
 
-<picture><source media="(max-width: 600px)" srcset="https://raw.githubusercontent.com/drobins25/craft/assets/readme/taste-phone.svg"><img src="https://raw.githubusercontent.com/drobins25/craft/assets/readme/taste-wide.svg" width="100%" alt="Craft says: That's 3 loved tweaks now - want a victory lap? I'll look for other surfaces that could use the same taste. Otherwise moving on."></picture>
+<picture><source media="(max-width: 600px)" srcset="https://raw.githubusercontent.com/drobins25/craft/assets/readme/taste-lap-phone.svg"><img src="https://raw.githubusercontent.com/drobins25/craft/assets/readme/taste-lap-wide.svg" width="100%" alt="Craft says: That's 3 loved tweaks now - want a victory lap? You say yes. Craft lists the surfaces that could wear the riveted brass: the Balance and Bet plates, and the Big win! screen. You say both. Craft says: Start with the first one in /craft:mockup? Or 'trust you, go' and I'll march the whole family."></picture>
+
+Accept a mockup, or share a site you love, and everything you approved, down to how it moves, becomes your design tokens. Every tweak and story after that checks them first, and a new value is added only if you say yes. After about three loved tweaks, craft offers a victory lap: other screens that could wear the same look.
+
+That's the taste engine - a style that grows with your product.
 
 ### <picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/drobins25/craft/assets/readme/icon-bug-dark.svg"><img src="https://raw.githubusercontent.com/drobins25/craft/assets/readme/icon-bug-light.svg" width="28" height="28" align="absmiddle" alt=""></picture> QA That Files Its Own Bugs
 
