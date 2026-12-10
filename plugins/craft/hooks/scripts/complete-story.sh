@@ -6,6 +6,9 @@
 # - Story: status = complete (via frontmatter)
 # - Cycle: CURRENT_STORY cleared, CURRENT_CHUNK cleared
 # - Global: CURRENT_STORY cleared
+#
+# Exit 4 or 5 changes nothing: a build's manifest for this story was not covered
+# by its last full run (4), or that could not be checked (5). See the guard below.
 
 set -e
 
@@ -43,6 +46,33 @@ if [ -d "${PROJECT_ROOT}/.craft" ]; then
   PROJECT_ROOT="${PROJECT_ROOT}/"
 else
   PROJECT_ROOT=""
+fi
+
+# --- The full run must cover what is committed ---
+#
+# A build's manifest for this story is committed only on a full run of the files it
+# lists: one taken after the last change to them. check-packet.sh fresh compares the
+# record the full run left with the files now. A refusal (4) or a check that cannot
+# be made (5) stops here, before anything changes: the story stays active, the gate
+# stays held and the manifest stays on disk. A manifest for another story or a
+# malformed one keeps its own handling below. Outside a git repository no commit is
+# made at all, so there is nothing to check.
+if [ -n "$PROJECT_ROOT" ] && [ -f "${PROJECT_ROOT}.craft/.commit-manifest" ] \
+   && git -C "$PROJECT_ROOT" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+  GUARD_MANIFEST="${PROJECT_ROOT}.craft/.commit-manifest"
+  GUARD_HEADER=$(head -1 "$GUARD_MANIFEST")
+  if [ "${GUARD_HEADER#story: }" = "$(basename "$STORY_FILE" .md)" ] \
+     && ! tail -n +2 "$GUARD_MANIFEST" | grep -q ','; then
+    FRESH_RC=0
+    FRESH_OUT=$(bash "$SCRIPT_DIR/check-packet.sh" fresh "$STORY_FILE" "${PROJECT_ROOT%/}" "$GUARD_MANIFEST" 2>&1) || FRESH_RC=$?
+    case "$FRESH_RC" in
+      0) ;;
+      4) echo "$FRESH_OUT"; echo "Nothing was marked complete or committed."; exit 4 ;;
+      5) echo "$FRESH_OUT"; echo "Nothing was marked complete or committed."; exit 5 ;;
+      *) echo "cannot verify: the full-run check did not finish: $FRESH_OUT"
+         echo "Nothing was marked complete or committed."; exit 5 ;;
+    esac
+  fi
 fi
 
 # Update story status to complete (frontmatter only)
@@ -162,6 +192,7 @@ ${CHUNK_BODY}"
       # poisons the receipt: commit nothing and exit non-zero at script end.
       while IFS= read -r entry; do
         [ -z "$entry" ] && continue
+        [ "$entry" = ".craft/.full-run" ] && continue
         if git check-ignore -q "$entry" 2>/dev/null; then
           echo "Warning: skipping gitignored manifest entry: $entry" >&2
           continue
@@ -228,6 +259,7 @@ fi
 
 # Clean up checkpoint YAML files — no longer needed after story commit
 rm -f "${PROJECT_ROOT}.craft/checkpoints/"*.yaml 2>/dev/null
+rm -f "${PROJECT_ROOT}.craft/.full-run"
 
 # Refresh the dashboard graph data - before the deferred abort exit, because
 # the story's state DID change even when the commit was refused. Silenced so

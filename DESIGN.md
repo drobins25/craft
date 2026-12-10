@@ -335,7 +335,7 @@ The band reads `.craft/.global-state`, the active cycle's `.state`, story files'
 | `start-cycle.sh` | Set active cycle in .global-state |
 | `start-story.sh` | Set active story, enable writes |
 | `complete-chunk.sh` | Mark chunk done, update .state; ticks the passed chunk's Done When boxes when the build loop passes the open-box list |
-| `complete-story.sh` | Mark story complete, disable writes |
+| `complete-story.sh` | Mark story complete, disable writes. With a build's manifest it first asks `check-packet.sh fresh`, and refuses (exit 4 or 5, nothing changed) when the last full run does not cover the files to commit |
 | `complete-cycle.sh` | Complete cycle, trigger learnings |
 | `start-workflow-session.sh` | Initialize a workflow session directory and state |
 | `complete-workflow-session.sh` | Mark a workflow session complete |
@@ -344,7 +344,7 @@ The band reads `.craft/.global-state`, the active cycle's `.state`, story files'
 | `update-global-state.sh` | Update .global-state key-value pairs |
 | `fix-checks.sh` | The checks an adhoc fix passes before it is committed: a snapshot of the working tree before the fix, then its undecided readers, its hits marked wrong, the files it changed that it did not declare, a record not yet validated, and files the user had already staged |
 | `story-snapshot.sh` | Name moments of a story's build and show which product files changed between two of them: one snapshot as each chunk closes, read back by story name so no id is carried around. Leaves `.craft/` out on purpose |
-| `check-packet.sh` | Run a finished story's commands and write one page of their results (Story Final runs `build`): the commands come from the story's Run lists, or from the project's lint, build, test and verified gate commands when the story has none, and the page holds each command's result, what changed and the story's Acceptance items, numbered; `list` prints the commands without running them, and `break` and `verify` check a reader's results against that page |
+| `check-packet.sh` | Run a finished story's commands and write one page of their results (Story Final runs `build`): the commands come from the story's Run lists, or from the project's lint, build, test and verified gate commands when the story has none, and the page holds each command's result, what changed and the story's Acceptance items, numbered; `list` prints the commands without running them, and `break` and `verify` check a reader's results against that page; every `build` that ran its commands leaves `.craft/.full-run` (the story, the exit and what git would stage), and `fresh` checks a commit manifest against it |
 | `update-cycle-state.sh` | Update cycle .state file |
 | `update-story-status.sh` | Change story status in frontmatter; clears the story's planning stage on ready, active and complete |
 | `planning-stage.sh` | Write, rewrite or clear a story's `planning_stage` frontmatter field, the one line the progress band's planning view reads |

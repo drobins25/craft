@@ -1208,4 +1208,119 @@ if [ "$PAGES" -ge 15 ]; then ok "at least 15 pages were read"; else no "at least
 echo ""
 
 # --- Summary ---
+begin_test "the full run leaves a record, and fresh holds a commit to it"
+
+fresh() { run bash "$CHECK_PACKET" fresh "$1" "$2" "$3"; }
+P="$(new_project fresh)"
+mkdir -p "$P/.craft"
+S="$P/.craft/lantern-shelf.md"; old_story "$S"
+echo one > "$P/a.txt"; echo two > "$P/sp ace.txt"; printf 'x' > "$P/back\\slash.txt"
+mkdir -p "$P/dir"; echo c1 > "$P/dir/child.txt"; ln -s dir "$P/dirlink"
+echo target1 > "$P/t1.txt"; echo target2 > "$P/t2.txt"; ln -s t1.txt "$P/link"
+(
+  mkdir -p "$P/sub" && cd "$P/sub" && git init -q . && git config user.email tester@example.invalid \
+    && git config user.name Tester && git config commit.gpgsign false \
+    && echo s1 > s.txt && git add s.txt && git commit -q -m s1 \
+    && cd "$P" && git add sub && git commit -q -m sub
+) > /dev/null 2>&1
+build "$S" "$P" "$ROOT/fresh-out"
+assert_eq "a story with nothing to run exits 3" "3" "$RC"
+assert_lacks "a nested repository and a link to a folder no longer stop the fingerprint" "no fingerprint taken" "$OUT"
+REC="$(head -3 "$P/.craft/.full-run" 2>/dev/null)"
+assert_has_line "the record names the story" "story: lantern-shelf" "$REC"
+assert_has_line "the record keeps the run's exit" "exit: 3" "$REC"
+assert_has_line "the record holds a fingerprint" "fingerprint: taken" "$REC"
+
+M="$P/.craft/.commit-manifest"
+printf 'story: lantern-shelf\na.txt\nsp ace.txt\nback\\slash.txt\ndir\nlink\nsub\nnever-existed.txt\n.craft/lantern-shelf.md\n' > "$M"
+fresh "$S" "$P" "$M"
+assert_eq "fresh passes on files unchanged since the run" "0" "$RC"
+echo tick >> "$S"; echo stray > "$P/outside.txt"
+fresh "$S" "$P" "$M"
+assert_eq ".craft/ files and files outside the manifest never count" "0" "$RC"
+
+echo more >> "$P/a.txt"
+fresh "$S" "$P" "$M"
+assert_eq "a file edited after the run is refused" "4" "$RC"
+assert_has_line "and fresh says why" "refused: changed since the full run:" "$OUT"
+assert_has_line "and names the file" "  a.txt" "$OUT"
+echo one > "$P/a.txt"
+fresh "$S" "$P" "$M"
+assert_eq "the same content again passes" "0" "$RC"
+
+ln -sfn t2.txt "$P/link"
+fresh "$S" "$P" "$M"
+assert_eq "a link pointed elsewhere is refused" "4" "$RC"
+assert_has_line "and named" "  link" "$OUT"
+ln -sfn t1.txt "$P/link"
+
+echo c2 > "$P/dir/child.txt"
+fresh "$S" "$P" "$M"
+assert_eq "a changed file inside a listed folder is refused" "4" "$RC"
+assert_has_line "and named" "  dir/child.txt" "$OUT"
+echo c1 > "$P/dir/child.txt"; echo new > "$P/dir/new.txt"
+fresh "$S" "$P" "$M"
+assert_eq "a new file inside a listed folder is refused" "4" "$RC"
+rm "$P/dir/new.txt"
+
+(cd "$P/sub" && echo s2 > s.txt && git commit -q -am s2) > /dev/null 2>&1
+fresh "$S" "$P" "$M"
+assert_eq "a submodule moved to another commit is refused" "4" "$RC"
+assert_has_line "and named" "  sub" "$OUT"
+
+build "$S" "$P" "$ROOT/fresh-out"
+fresh "$S" "$P" "$M"
+assert_eq "a new run after the changes covers them" "0" "$RC"
+
+cp "$P/.craft/.full-run" "$ROOT/fresh-record"
+CHECK_PACKET_REUSE=1 build "$S" "$P" "$ROOT/fresh-out"
+if cmp -s "$ROOT/fresh-record" "$P/.craft/.full-run"; then ok "a reuse build, which runs nothing, leaves the record alone"; else no "a reuse build rewrote the record"; fi
+
+sed -i.bak 's/^story: .*/story: another-story/' "$P/.craft/.full-run"
+fresh "$S" "$P" "$M"
+assert_eq "a record of another story does not cover this one" "4" "$RC"
+assert_has_line "and fresh says so" "refused: no full run of this story on record" "$OUT"
+rm -f "$P/.craft/.full-run" "$P/.craft/.full-run.bak"
+fresh "$S" "$P" "$M"
+assert_eq "no record is refused" "4" "$RC"
+
+gates_file "$P" <<'GATES'
+gates:
+  strict:
+    enabled: true
+    blocking: true
+    command: "exit 6"
+    verified: 2026-03-04
+GATES
+build "$S" "$P" "$ROOT/fresh-out"
+assert_has_line "a failed run is recorded as failed" "exit: 1" "$(head -3 "$P/.craft/.full-run")"
+fresh "$S" "$P" "$M"
+assert_eq "a failed run covers nothing" "4" "$RC"
+assert_has_line "and fresh says so" "refused: the last full run failed" "$OUT"
+
+gates_file "$P" <<'GATES'
+gates:
+  steady:
+    enabled: true
+    command: "true"
+    verified: 2026-03-04
+GATES
+build "$S" "$P" "$ROOT/fresh-out"
+assert_has_line "a passing run is recorded as passing" "exit: 0" "$(head -3 "$P/.craft/.full-run")"
+fresh "$S" "$P" "$M"
+assert_eq "a passing run covers the files" "0" "$RC"
+
+echo locked > "$P/locked.txt"; chmod 000 "$P/locked.txt"
+if [ -r "$P/locked.txt" ]; then
+  echo "  (skipped: this user can read a file with no permissions)"
+else
+  build "$S" "$P" "$ROOT/fresh-out"
+  assert_has_line "a run that cannot read a file records no fingerprint" "fingerprint: none (git could not read every file)" "$(head -3 "$P/.craft/.full-run")"
+  fresh "$S" "$P" "$M"
+  assert_eq "a record with no fingerprint cannot verify anything" "5" "$RC"
+  assert_has_line "and fresh says why" "cannot verify: the full run took no fingerprint (git could not read every file)" "$OUT"
+fi
+chmod 644 "$P/locked.txt" 2>/dev/null
+echo ""
+
 finish_tests

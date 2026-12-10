@@ -9,6 +9,15 @@ source "$SCRIPT_DIR/test_helper.sh"
 source "$SCRIPT_DIR/fixtures/with-story.sh"
 
 COMPLETE_STORY_SCRIPT="$SCRIPTS_DIR/complete-story.sh"
+CHECK_PACKET_SCRIPT="$SCRIPTS_DIR/check-packet.sh"
+
+# A build commits only on a full run taken after its last change: take one, the way
+# Story Final does, so .craft/.full-run covers the files as they are now.
+record_full_run() { # <project-dir> <story-file>
+  local out; out=$(mktemp -d)
+  bash "$CHECK_PACKET_SCRIPT" build "$2" "$1" "$out" >/dev/null 2>&1 || true
+  rm -rf "$out"
+}
 
 # --- Tests ---
 
@@ -158,6 +167,7 @@ git_init_repo "$TEST_DIR"
 echo "tracked change" >> "$TEST_DIR/f1.txt"
 echo "SECRET=hunter2" > "$TEST_DIR/secret.env"
 printf 'story: 1-login-form\nf1.txt\n' > "$TEST_DIR/.craft/.commit-manifest"
+record_full_run "$TEST_DIR" "$STORY_FILE"
 
 set +e
 (cd "$TEST_DIR" && bash "$COMPLETE_STORY_SCRIPT" "$STORY_FILE" >/dev/null 2>&1)
@@ -200,6 +210,7 @@ git_init_repo "$TEST_DIR"
 echo "feature" > "$TEST_DIR/f1.txt"
 echo "learnings: []" > "$TEST_DIR/.craft/.learnings.yaml"
 printf 'story: 1-login-form\nf1.txt\n.craft/.learnings.yaml\n' > "$TEST_DIR/.craft/.commit-manifest"
+record_full_run "$TEST_DIR" "$STORY_FILE"
 
 set +e
 STDERR_OUT=$(cd "$TEST_DIR" && bash "$COMPLETE_STORY_SCRIPT" "$STORY_FILE" 2>&1 >/dev/null)
@@ -225,6 +236,7 @@ git_init_repo "$TEST_DIR"
 
 echo "feature" > "$TEST_DIR/f1.txt"
 printf 'story: 1-login-form\nf1.txt\ndoes-not-exist.txt\n' > "$TEST_DIR/.craft/.commit-manifest"
+record_full_run "$TEST_DIR" "$STORY_FILE"
 
 set +e
 STDERR_OUT=$(cd "$TEST_DIR" && bash "$COMPLETE_STORY_SCRIPT" "$STORY_FILE" 2>&1 >/dev/null)
@@ -258,6 +270,7 @@ git_init_repo "$TEST_DIR"
 # The story-final manifest can carry the OLD name when a chunk spec listed a
 # file the implementer later renamed - so both names land in the manifest.
 printf 'story: 1-login-form\nold-name.txt\nnew-name.txt\n' > "$TEST_DIR/.craft/.commit-manifest"
+record_full_run "$TEST_DIR" "$STORY_FILE"
 
 set +e
 STDERR_OUT=$(cd "$TEST_DIR" && bash "$COMPLETE_STORY_SCRIPT" "$STORY_FILE" 2>&1 >/dev/null)
@@ -296,6 +309,7 @@ echo "changed" >> "$TEST_DIR/f1.txt"
 # names it because the chunk spec listed it as a delete target.
 (cd "$TEST_DIR" && git rm -q gone.txt)
 printf 'story: 1-login-form\nf1.txt\ngone.txt\n' > "$TEST_DIR/.craft/.commit-manifest"
+record_full_run "$TEST_DIR" "$STORY_FILE"
 
 set +e
 STDERR_OUT=$(cd "$TEST_DIR" && bash "$COMPLETE_STORY_SCRIPT" "$STORY_FILE" 2>&1 >/dev/null)
@@ -471,6 +485,108 @@ set -e
 
 assert_eq "exits 1" "1" "$EXIT_CODE"
 assert_not_contains "no offer flag on the aborted path" "DASHBOARD_OFFER=1" "$STDOUT_OUT"
+
+cleanup_test_dir
+echo ""
+
+# Test 19: A file changed after the full run blocks the commit, and nothing changes
+begin_test "A manifest file changed after the full run - refused with exit 4, story still active, nothing committed"
+
+TEST_DIR=$(create_craft_with_story "test-cycle" "login-form" "Login Form" "3" "active")
+STORY_FILE="$TEST_DIR/.craft/cycles/1-test-cycle/stories/1-login-form.md"
+git_init_repo "$TEST_DIR"
+echo "feature" >> "$TEST_DIR/f1.txt"
+printf 'story: 1-login-form\nf1.txt\n' > "$TEST_DIR/.craft/.commit-manifest"
+record_full_run "$TEST_DIR" "$STORY_FILE"
+echo "a correction after the run" >> "$TEST_DIR/f1.txt"
+
+set +e
+OUT=$(cd "$TEST_DIR" && bash "$COMPLETE_STORY_SCRIPT" "$STORY_FILE" 2>&1)
+EXIT_CODE=$?
+set -e
+
+assert_eq "exits 4" "4" "$EXIT_CODE"
+assert_contains "names the changed file" "f1.txt" "$OUT"
+assert_contains "says nothing was marked or committed" "Nothing was marked complete or committed." "$OUT"
+STATUS=$(grep "^status:" "$STORY_FILE" | sed 's/status: *//')
+assert_eq "story is still active" "active" "$STATUS"
+source "$TEST_DIR/.craft/.global-state"
+assert_eq "global CURRENT_STORY still set" "login-form" "$CURRENT_STORY"
+COMMIT_COUNT=$(cd "$TEST_DIR" && git log --oneline | wc -l | tr -d ' ')
+assert_eq "no story commit" "1" "$COMMIT_COUNT"
+assert_file_exists "manifest kept for the next try" "$TEST_DIR/.craft/.commit-manifest"
+
+# The full run taken again after the correction covers it
+record_full_run "$TEST_DIR" "$STORY_FILE"
+set +e
+(cd "$TEST_DIR" && bash "$COMPLETE_STORY_SCRIPT" "$STORY_FILE" >/dev/null 2>&1)
+EXIT_CODE=$?
+set -e
+assert_eq "after a fresh run: exits 0" "0" "$EXIT_CODE"
+COMMIT_COUNT=$(cd "$TEST_DIR" && git log --oneline | wc -l | tr -d ' ')
+assert_eq "after a fresh run: the story is committed" "2" "$COMMIT_COUNT"
+COMMITTED=$(cd "$TEST_DIR" && git show --name-only --format= HEAD)
+assert_not_contains "the record is never committed" ".full-run" "$COMMITTED"
+if [ -f "$TEST_DIR/.craft/.full-run" ]; then
+  echo "  FAIL: the record is left behind after the commit"; FAIL=$((FAIL + 1))
+else
+  echo "  PASS: the record is removed after the commit"; PASS=$((PASS + 1))
+fi
+
+cleanup_test_dir
+echo ""
+
+# Test 20: No run on record, or a run with no fingerprint, never commits
+begin_test "No full run on record - exit 4; a run with no fingerprint - exit 5; nothing changes"
+
+TEST_DIR=$(create_craft_with_story "test-cycle" "login-form" "Login Form" "3" "active")
+STORY_FILE="$TEST_DIR/.craft/cycles/1-test-cycle/stories/1-login-form.md"
+git_init_repo "$TEST_DIR"
+echo "feature" >> "$TEST_DIR/f1.txt"
+printf 'story: 1-login-form\nf1.txt\n' > "$TEST_DIR/.craft/.commit-manifest"
+
+set +e
+(cd "$TEST_DIR" && bash "$COMPLETE_STORY_SCRIPT" "$STORY_FILE" >/dev/null 2>&1)
+EXIT_CODE=$?
+set -e
+assert_eq "no record: exits 4" "4" "$EXIT_CODE"
+STATUS=$(grep "^status:" "$STORY_FILE" | sed 's/status: *//')
+assert_eq "no record: story is still active" "active" "$STATUS"
+
+printf 'story: 1-login-form\nexit: 0\nfingerprint: none (git could not read every file)\n' > "$TEST_DIR/.craft/.full-run"
+set +e
+OUT=$(cd "$TEST_DIR" && bash "$COMPLETE_STORY_SCRIPT" "$STORY_FILE" 2>&1)
+EXIT_CODE=$?
+set -e
+assert_eq "no fingerprint: exits 5" "5" "$EXIT_CODE"
+assert_contains "no fingerprint: says it cannot verify" "cannot verify:" "$OUT"
+STATUS=$(grep "^status:" "$STORY_FILE" | sed 's/status: *//')
+assert_eq "no fingerprint: story is still active" "active" "$STATUS"
+COMMIT_COUNT=$(cd "$TEST_DIR" && git log --oneline | wc -l | tr -d ' ')
+assert_eq "no fingerprint: no story commit" "1" "$COMMIT_COUNT"
+
+cleanup_test_dir
+echo ""
+
+# Test 21: Outside a git repository there is no commit to guard - behavior as before
+begin_test "Manifest outside a git repository - no check, story completes as before"
+
+TEST_DIR=$(create_craft_with_story "test-cycle" "login-form" "Login Form" "3" "active")
+STORY_FILE="$TEST_DIR/.craft/cycles/1-test-cycle/stories/1-login-form.md"
+echo "feature" > "$TEST_DIR/f1.txt"
+printf 'story: 1-login-form\nf1.txt\n' > "$TEST_DIR/.craft/.commit-manifest"
+
+set +e
+(cd "$TEST_DIR" && bash "$COMPLETE_STORY_SCRIPT" "$STORY_FILE" >/dev/null 2>&1)
+EXIT_CODE=$?
+set -e
+if [ "$EXIT_CODE" = "4" ] || [ "$EXIT_CODE" = "5" ]; then
+  echo "  FAIL: the check ran outside a git repository (exit $EXIT_CODE)"; FAIL=$((FAIL + 1))
+else
+  echo "  PASS: the check does not run outside a git repository"; PASS=$((PASS + 1))
+fi
+STATUS=$(grep "^status:" "$STORY_FILE" | sed 's/status: *//')
+assert_eq "story is marked complete as before" "complete" "$STATUS"
 
 cleanup_test_dir
 echo ""

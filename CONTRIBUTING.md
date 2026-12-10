@@ -72,7 +72,7 @@ bash plugins/craft/hooks/scripts/complete-story.sh <story-file-path>
 
 This sets the story status to `complete` and clears `CURRENT_STORY`. The story commit is staged from `.craft/.commit-manifest` (a validated file list with a `story:` identity header) - never from a working-tree sweep, so leftover untracked files stay out of the commit.
 
-**Self-hosting note:** the manifest-write sub-step lives in `plugins/craft/commands/craft-story-implement.md` (Finish, step 4: Commit), which does not run on the manual path. The manual procedure has no manifest-write step, so `complete-story.sh` here takes the absent-manifest path by design: it logs "no manifest found, no commit made" and makes NO commit. Commit your story changes manually per the conventions below (or write a manifest yourself before running the script if you want it to create the commit).
+**Self-hosting note:** the manifest-write sub-step lives in `plugins/craft/commands/craft-story-implement.md` (Finish, step 4: Commit), which does not run on the manual path. The manual procedure has no manifest-write step, so `complete-story.sh` here takes the absent-manifest path by design: it logs "no manifest found, no commit made" and makes NO commit. Commit your story changes manually per the conventions below (or write a manifest yourself before running the script if you want it to create the commit; the script then also needs a full run of the story taken after your last change, `check-packet.sh build`, or it refuses with exit 4 and changes nothing).
 
 ### 7. Commit
 

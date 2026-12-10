@@ -165,6 +165,15 @@ lacks "the end report section holds no claims audit" "$(section "$IMPL" '## The 
 has "Proven says what was fixed at the end" "$(section "$IMPL" '## The end report')" 'what was fixed'
 echo ""
 
+begin_test "the commit refuses files changed after the full run"
+has "Finish routes a refusal back to the full run" "$FINISH" 'When it printed `complete-story exit 4`, nothing was marked complete or committed'
+has "the refusal gets one retry" "$FINISH" 'on exit 0 or 3, do this step again, once'
+has "a second refusal stops" "$FINISH" '`complete-story exit 4` a second time: stop (When something is off)'
+has "a check that cannot be made stops" "$FINISH" 'When it printed `complete-story exit 5`, nothing was marked or committed'
+has "the record is never in the manifest" "$FINISH" '`.craft/.full-run`'
+has "a failed read of Wright's changes stops the build" "$(cat "$REPO/skills/story-coordinate/SKILL.md")" 'when the call fails, nothing is committed: tell the same agent to stop the build'
+echo ""
+
 begin_test "Finish records no event"
 lacks "Finish holds no append-event.sh call" "$FINISH" 'append-event.sh'
 echo ""
