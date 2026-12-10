@@ -46,8 +46,8 @@ echo ""
 
 begin_test "a chunk's close appends no validation_completed"
 lacks "Each chunk holds no validation_completed" "$EACH" 'validation_completed'
-has "the close keeps complete-chunk.sh --not-done" "$EACH" 'complete-chunk.sh --not-done'
-has "the close keeps the continuation write" "$EACH" '.craft/.continuation'
+has "the close keeps complete-chunk.sh --not-done" "$EACH" 'complete-chunk.sh" --not-done "<story file>" <N>'
+lacks "the close writes no continuation note" "$EACH" '> .craft/.continuation'
 lacks "the ACTION line no longer says then validate" "$EACH" 'then validate'
 has "the close is step 4, Close the chunk" "$EACH" '4. **Close the chunk**'
 lacks "no step 5 or 6 is left in Each chunk" "$EACH" '5. **'

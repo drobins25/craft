@@ -176,7 +176,7 @@ flowchart TD
     LOOP --> CHECKPOINT["1. State snapshot<br/>Before chunk N, no commit"]
     CHECKPOINT --> DELEGATE["2. Spawn implementer agent<br/>Pass chunk details + context"]
     DELEGATE --> LOOK["3. Look at the chunk<br/>A leftover goes back to its builder"]
-    LOOK --> CLOSE["4. Close the chunk<br/>complete-chunk.sh --not-done, then a snapshot"]
+    LOOK --> CLOSE["4. Close the chunk<br/>complete-chunk.sh --not-done story N<br/>(snapshot first)"]
     CLOSE --> MORE_CHUNKS{"More chunks?"}
 
     MORE_CHUNKS -->|Yes| RECHECK_PARALLEL["Re-check file conflicts"]

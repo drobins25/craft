@@ -22,7 +22,7 @@ Per chunk 1..N:
 1.create-checkpoint.sh [story] [chunk]
 2.INVOKE implementer via Task (NEVER implement directly)
 3.Look at the chunk's changes (story-snapshot.sh changes); a leftover goes back to its builder
-4.complete-chunk.sh, then story-snapshot.sh take
+4.complete-chunk.sh --not-done <story file> <N> (snapshot, boxes, counters, event; refuses a wrong story or N)
 5.Loop to 1
 After all: story-final.md→complete-story.sh
 =CHAINS
@@ -49,7 +49,7 @@ start-cycle.sh [cycle]|activate,set ACTIVE_CYCLE
 complete-cycle.sh|archive,clear ACTIVE_CYCLE
 start-story.sh [file]|set CURRENT_STORY,CHUNK=1,status=active
 complete-story.sh [file]|clear CURRENT_STORY,status=complete
-complete-chunk.sh|increment CURRENT_CHUNK
+complete-chunk.sh [story] [N]|close chunk N: snapshot, boxes, chunks_complete=N, CURRENT_CHUNK=N+1
 create-checkpoint.sh [story] [chunk]|YAML state snapshot,no commit(commit at complete-story.sh)
 update-global-state.sh KEY VAL|safe .global-state update
 =STATE

@@ -8,8 +8,7 @@
 #
 # Each test runs the build's own command text, read out of
 # craft-story-implement.md, in a scratch project. The real snapshot scripts run;
-# complete-chunk.sh is a stub that leaves a mark, so a test can see whether the
-# build moved on.
+# a stand-in line after each call shows whether the build moved on.
 
 set -uo pipefail
 
@@ -28,9 +27,9 @@ echo ""
 START_CMD="$(grep -F '**Start** a ready story.' "$IMPL" | sed -n 's/.*Then run one Bash call: `\([^`]*\)`.*/\1/p')"
 # Each chunk, step 3: the changed-files call.
 CHANGED_CMD="$(grep -F 'fix-checks.sh" changed' "$IMPL" | grep -F 'git ls-files' | sed 's/^ *//')"
-# Resume step b: the snapshot check, with its take for a resume at chunk 2.
-RESUME_CMD="$(grep -F "Then check the story's snapshots" "$IMPL" \
-  | sed -n 's/.*Then check the story.s snapshots[^`]*`\([^`]*\)`, and when N is more than 1 add `\([^`]*\)`.*/\1 \2/p')"
+# Resume step b: the start-snapshot check.
+RESUME_CMD="$(grep -F "Then check the story's start snapshot" "$IMPL" \
+  | sed -n 's/.*Then check the story.s start snapshot[^`]*`\([^`]*\)`.*/\1/p')"
 # Finish step 1: the whole story's changes for Story Final.
 FINAL_CMD="$(grep -F 'story-snapshot.sh" changes "<story file>" "${CRAFT_PROJECT_ROOT:-.}" start' "$IMPL" | sed 's/^ *//')"
 # Each chunk, step 4: the close call, its last line standing in for whatever runs next.
@@ -42,12 +41,14 @@ CLOSE_CMD="$(awk '/Then this Bash call\./ { on = 1; next }
 begin_test "the build's three snapshot calls are found in the command file"
 assert_contains_literal "Start runs start-story.sh" 'start-story.sh' "$START_CMD"
 assert_contains_literal "the changed-files call compares with the snapshot" 'fix-checks.sh" changed' "$CHANGED_CMD"
-assert_contains_literal "the close takes the chunk's snapshot" 'story-snapshot.sh" take' "$CLOSE_CMD"
+assert_contains_literal "the close is one call to complete-chunk.sh, which takes the chunk's snapshot" 'complete-chunk.sh" --not-done "<story file>" <N>' "$CLOSE_CMD"
+assert_not_contains "the prompt takes no chunk snapshot of its own" 'story-snapshot.sh" take' "$CLOSE_CMD"
+assert_not_contains "and writes no continuation note" '.craft/.continuation' "$CLOSE_CMD"
 assert_contains_literal "the close's next step stands in as NEXT-LAUNCH" 'echo NEXT-LAUNCH' "$CLOSE_CMD"
 assert_not_contains "the changed-files call has no whole-tree fallback" 'git diff --name-only HEAD;' "$CHANGED_CMD"
-assert_not_contains "the close does not ignore a failed take" 'chunk-<N> || true' "$CLOSE_CMD"
+assert_not_contains "the close does not ignore a failure" '|| true' "$CLOSE_CMD"
 assert_contains_literal "Resume checks the start snapshot" 'fix-checks.sh" changed' "$RESUME_CMD"
-assert_contains_literal "Resume takes the last built chunk's snapshot" 'take "<story file>" "${CRAFT_PROJECT_ROOT:-.}" chunk-<N-1>' "$RESUME_CMD"
+assert_not_contains "Resume never remakes a chunk's snapshot" 'story-snapshot.sh" take' "$RESUME_CMD"
 assert_contains_literal "Finish compares from the start" 'changes "<story file>"' "$FINAL_CMD"
 assert_not_contains "Finish does not ignore a failed compare" '|| true' "$FINAL_CMD"
 echo ""
@@ -57,15 +58,12 @@ echo ""
 TMP_ROOT="$(mktemp -d)"
 trap 'chmod -R u+rwX "$TMP_ROOT" 2>/dev/null; rm -rf "$TMP_ROOT"' EXIT
 
-# A plugin root whose snapshot scripts are the real ones.
+# A plugin root whose scripts are the real ones.
 PLUGIN="$TMP_ROOT/plugin"
 mkdir -p "$PLUGIN/hooks/scripts"
-for f in fix-checks.sh append-event.sh story-snapshot.sh; do
-  ln -s "$REAL_SCRIPTS/$f" "$PLUGIN/hooks/scripts/$f"
+for f in "$REAL_SCRIPTS"/*; do
+  ln -s "$f" "$PLUGIN/hooks/scripts/$(basename "$f")"
 done
-MARK="$TMP_ROOT/marks"
-printf '#!/bin/bash\necho complete-chunk >> "%s"\n' "$MARK" > "$PLUGIN/hooks/scripts/complete-chunk.sh"
-chmod +x "$PLUGIN/hooks/scripts/"*.sh
 
 STORY_FILE=".craft/cycles/c/stories/s1.md"
 LOG=".craft/cycles/c/.events/s1.jsonl"
@@ -95,8 +93,17 @@ make_project() {
   echo "user edit" >> src/app.txt
   echo "user note" > user-note.txt
   echo "# s1" > "$STORY_FILE"
-  rm -f "$MARK"
 }
+
+# The project with story s1 being built: active, on chunk 1 of 2, named by the
+# cycle, with its start snapshot recorded.
+make_building() {
+  make_project "$1"
+  printf -- '---\nstatus: active\nchunks_total: 2\nchunks_complete: 0\ncurrent_chunk: 1\n---\n# s1\n' > "$STORY_FILE"
+  printf 'CURRENT_STORY="s1"\nCURRENT_CHUNK="1"\n' > .craft/cycles/c/.state
+  good_start
+}
+fm() { grep -m1 "^$1:" "$STORY_FILE" | sed "s/^$1: *//"; }
 
 # Runs one command in the project. Sets OUT, ERR and RC.
 run_cmd() {
@@ -106,8 +113,6 @@ run_cmd() {
   OUT="$(cat "$TMP_ROOT/out")"
   ERR="$(cat "$TMP_ROOT/err")"
 }
-
-marks() { cat "$MARK" 2>/dev/null || true; }
 
 # Records a start snapshot the way a good Start does.
 good_start() {
@@ -189,42 +194,39 @@ echo ""
 
 # --- 3. The chunk snapshot ---
 
-begin_test "Close: the chunk's snapshot is taken, then the chunk closes and the build goes on"
-make_project close-ok
-good_start
+begin_test "Close: the script takes the chunk's snapshot, closes the chunk, and the build goes on"
+make_building close-ok
 echo "chunk work" > src/new.txt
 run_cmd "$(fill "$CLOSE_CMD")"
 assert_eq "the call exits 0" "0" "$RC"
-assert_contains_literal "the snapshot is taken" "taken: chunk-1" "$OUT"
-assert_eq "complete-chunk.sh ran" "complete-chunk" "$(marks)"
-assert_file_exists "the continuation is written" ".craft/.continuation"
+assert_contains_literal "the chunk closes" "Chunk 1 complete. Now on chunk 2 of 2." "$OUT"
+assert_contains_literal "its snapshot is in the log" '"name":"chunk-1"' "$(cat "$LOG")"
+assert_eq "the story's count moved" "1" "$(fm chunks_complete)"
+assert_file_not_exists "no continuation note is written" ".craft/.continuation"
 assert_contains_literal "the build goes on" "NEXT-LAUNCH" "$OUT"
 echo ""
 
-begin_test "Close: a chunk snapshot that cannot be taken stops before the next builder; the resume takes it fresh"
+begin_test "Close: a chunk snapshot that cannot be taken moves nothing and stops the build; the same call is the retry"
 if [ "$IS_ROOT" = "1" ]; then
   echo "  SKIP: running as root, which reads any file"
 else
-  make_project close-unreadable
-  good_start
+  make_building close-unreadable
   echo "chunk work" > src/new.txt
   echo "secret" > locked.txt
   chmod 000 locked.txt
   run_cmd "$(fill "$CLOSE_CMD")"
   assert_not_eq "the call exits non-zero" "0" "$RC"
-  assert_contains_literal "the snapshot script's own error is shown" "story-snapshot: could not take a snapshot" "$ERR"
-  assert_file_not_exists "no continuation is written" ".craft/.continuation"
+  assert_contains_literal "it says why, in one refused: line" "refused: chunk 1's snapshot could not be taken" "$OUT"
   assert_not_contains "no builder is launched" "NEXT-LAUNCH" "$OUT"
   assert_eq "no chunk-1 snapshot is logged" "" "$(logged_tree chunk-1)"
+  assert_eq "the story's count did not move, so a resume rebuilds nothing past chunk 1" "0" "$(fm chunks_complete)"
   assert_eq "the chunk's work is kept" "chunk work" "$(cat src/new.txt)"
-  # The chunk was marked complete, so the resume is at chunk 2.
   chmod 644 locked.txt
-  rm -f "$MARK"
-  run_cmd "$(fill "$RESUME_CMD") && echo NEXT-LAUNCH"
-  assert_eq "the resume's check exits 0" "0" "$RC"
-  assert_contains_literal "the resume takes chunk-1 fresh, not kept" "taken: chunk-1" "$OUT"
+  run_cmd "$(fill "$CLOSE_CMD")"
+  assert_eq "the same call run again exits 0" "0" "$RC"
+  assert_contains_literal "and closes the chunk" "Chunk 1 complete." "$OUT"
   NOW_TREE="$(bash "$REAL_SCRIPTS/fix-checks.sh" snapshot "$PROJ")"
-  assert_eq "the tree logged holds the product files as they are now" "" \
+  assert_eq "its snapshot holds the product files as they are now" "" \
     "$(git diff --name-only "$(logged_tree chunk-1)" "$NOW_TREE" -- . ':(exclude).craft')"
   assert_contains_literal "and only then does a builder start" "NEXT-LAUNCH" "$OUT"
 fi
@@ -260,17 +262,15 @@ assert_contains_literal "fix-checks.sh says why" "fix-checks: unknown snapshot i
 assert_not_contains "no builder is launched" "NEXT-LAUNCH" "$OUT"
 echo ""
 
-begin_test "Resume: a chunk snapshot its close already took is kept as it was"
-make_project resume-kept
-good_start
+begin_test "Resume checks the start snapshot and leaves every chunk snapshot as it is"
+make_building resume-leaves
 echo "chunk work" > src/new.txt
 run_cmd "$(fill "$CLOSE_CMD")"
-CLOSED_TREE="$(logged_tree chunk-1)"
+LOG_BEFORE="$(cat "$LOG")"
 echo "later" > src/later.txt
 run_cmd "$(fill "$RESUME_CMD") && echo NEXT-LAUNCH"
 assert_eq "the call exits 0" "0" "$RC"
-assert_contains_literal "it says kept" "kept: chunk-1" "$OUT"
-assert_eq "the tree is still the one taken at the close" "$CLOSED_TREE" "$(logged_tree chunk-1)"
+assert_eq "the log is untouched: no snapshot is remade from later work" "$LOG_BEFORE" "$(cat "$LOG")"
 assert_contains_literal "a builder starts" "NEXT-LAUNCH" "$OUT"
 echo ""
 

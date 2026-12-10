@@ -333,7 +333,7 @@ The band reads `.craft/.global-state`, the active cycle's `.state`, story files'
 | `move-story.sh` | Move story between backlog and cycle |
 | `start-cycle.sh` | Set active cycle in .global-state |
 | `start-story.sh` | Take and record the story's start snapshot, then set the story active and enable writes; refuses a story already active, and moves nothing when the snapshot cannot be taken or recorded |
-| `complete-chunk.sh` | Mark chunk done, update .state; ticks the passed chunk's Done When boxes when the build loop passes the open-box list |
+| `complete-chunk.sh` | Close chunk N of a named story in one step: checks the story, the chunk and the gate, takes the chunk's snapshot, then ticks its Done When boxes (with the open-box list), sets the counters and records the event; refuses with nothing moved on a wrong story or N, and a repeat close is idempotent |
 | `complete-story.sh` | Mark story complete, disable writes. With a build's manifest it first asks `check-packet.sh fresh`, and refuses (exit 4 or 5, nothing changed) when the last full run does not cover the files to commit |
 | `complete-cycle.sh` | Complete cycle, trigger learnings |
 | `start-workflow-session.sh` | Initialize a workflow session directory and state |

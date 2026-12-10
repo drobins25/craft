@@ -62,7 +62,8 @@ begin_test "Resume checks the start snapshot and stops when it is missing, offer
 # The stop itself runs in test-snapshot-fail-closed.sh, on the command's own text.
 STEP_B="$(grep -F '   b. The chunk to build, N' "$IMPL")"
 assert_contains_literal "Resume checks the start snapshot" 'fix-checks.sh" changed' "$STEP_B"
-assert_contains_literal "a failed check stops" 'A `fix-checks:` or `story-snapshot:` line stops (When something is off) with that line.' "$STEP_B"
+assert_contains_literal "a failed check stops" 'A `fix-checks:` line stops (When something is off) with that line.' "$STEP_B"
+assert_not_contains "Resume never remakes a chunk's snapshot" 'story-snapshot.sh" take' "$STEP_B"
 assert_not_contains "no rollback is offered in Resume" '[Rr]oll back\|[Rr]ollback' "$RESUME"
 echo ""
 

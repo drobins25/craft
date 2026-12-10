@@ -65,11 +65,10 @@ STORY_FILE=$(ls "$CYCLE_DIR/stories/"*loginform*.md 2>/dev/null | head -1)
 assert_file_exists "story moved to cycle" "$STORY_FILE"
 
 # Step 4: Start story (derives project root from story path — path is in /tmp/)
-# start-story.sh takes the start snapshot with git; the rest of this lifecycle
-# is the plain-folder path, so the repository goes right after the start.
+# start-story.sh and complete-chunk.sh take snapshots with git; the finish is
+# the plain-folder path, so the repository goes just before it.
 git -C "$TEST_DIR" init -q
 (cd "$TEST_DIR" && unset CRAFT_PROJECT_ROOT && bash "$SCRIPTS_DIR/start-story.sh" "$STORY_FILE" >/dev/null 2>&1)
-rm -rf "$TEST_DIR/.git"
 
 # Verify state after start
 source "$TEST_DIR/.craft/.global-state"
@@ -81,16 +80,19 @@ assert_eq "CURRENT_CHUNK is 1" "1" "$CURRENT_CHUNK"
 assert_eq "TOTAL_CHUNKS is 2" "2" "$TOTAL_CHUNKS"
 
 # Step 5: Complete chunk 1
-(cd "$TEST_DIR" && unset CRAFT_PROJECT_ROOT && bash "$SCRIPTS_DIR/complete-chunk.sh" "$CYCLE_DIR" >/dev/null 2>&1)
+(cd "$TEST_DIR" && unset CRAFT_PROJECT_ROOT && bash "$SCRIPTS_DIR/complete-chunk.sh" "$STORY_FILE" 1 >/dev/null 2>&1)
 
 source "$CYCLE_DIR/.state"
 assert_eq "CURRENT_CHUNK is 2 after chunk 1" "2" "$CURRENT_CHUNK"
 
 # Step 6: Complete chunk 2 (last chunk)
-RESULT=$(cd "$TEST_DIR" && unset CRAFT_PROJECT_ROOT && bash "$SCRIPTS_DIR/complete-chunk.sh" "$CYCLE_DIR" 2>/dev/null)
+RESULT=$(cd "$TEST_DIR" && unset CRAFT_PROJECT_ROOT && bash "$SCRIPTS_DIR/complete-chunk.sh" "$STORY_FILE" 2 2>/dev/null)
 assert_contains "signals ALL CHUNKS COMPLETE" "ALL CHUNKS COMPLETE" "$RESULT"
 
 # Step 7: Complete story
+# The start and the closes took snapshots with git; the finish here is the
+# plain-folder path, so the repository goes now.
+rm -rf "$TEST_DIR/.git"
 (cd "$TEST_DIR" && unset CRAFT_PROJECT_ROOT && bash "$SCRIPTS_DIR/complete-story.sh" "$STORY_FILE" >/dev/null 2>&1)
 
 # Verify final state
@@ -144,12 +146,12 @@ STORY
 # Start story
 git -C "$TEST_DIR" init -q
 (cd "$TEST_DIR" && unset CRAFT_PROJECT_ROOT && bash "$SCRIPTS_DIR/start-story.sh" "$CYCLE_DIR/stories/1-widget.md" >/dev/null 2>&1)
-rm -rf "$TEST_DIR/.git"
 
 # Complete chunk
-(cd "$TEST_DIR" && unset CRAFT_PROJECT_ROOT && bash "$SCRIPTS_DIR/complete-chunk.sh" "$CYCLE_DIR" >/dev/null 2>&1)
+(cd "$TEST_DIR" && unset CRAFT_PROJECT_ROOT && bash "$SCRIPTS_DIR/complete-chunk.sh" "$CYCLE_DIR/stories/1-widget.md" 1 >/dev/null 2>&1)
 
 # Complete story
+rm -rf "$TEST_DIR/.git"
 (cd "$TEST_DIR" && unset CRAFT_PROJECT_ROOT && bash "$SCRIPTS_DIR/complete-story.sh" "$CYCLE_DIR/stories/1-widget.md" >/dev/null 2>&1)
 
 # Complete cycle

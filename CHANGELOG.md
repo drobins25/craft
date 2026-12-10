@@ -12,6 +12,7 @@ Notable, user-facing changes per version. Internal changes (tests, refactors, co
 - Fixed the docs for agents and skills so they match what ships.
 - Fixed unattended builds losing track of a story after giving up on it. The story stays where it is, so `/craft`, `/craft:story-implement` and the next unattended run pick it up instead of building past it.
 - Fixed `/craft:status` and the README promising that asking to "wire up" a toolchain you had declined would start checking it. Nothing did. To check it later, add a gate for it by hand in `.craft/quality.yaml`.
+- Fixed a chunk closed a second time, as when a build retried a step or picked up again after a long conversation was shortened, counting the next chunk as built when it never was. Closing a chunk now names the story and the chunk, and closing the same chunk again changes nothing.
 - Fixed a story build carrying on when Craft could not record what your folder held before the story started. Files you had already changed were then counted as the story's and could go into its commit. The build now stops with the reason and keeps the story where it was.
 - Removed the energy question from `/craft:init`. The answer never changed how a story was built, and the note it left in your project told the builder to validate every chunk, which a build no longer does.
 - Removed the `refine-chunk` and `test-fix` skills. The end-of-story check no longer hands failures to them: it fixes what fails itself and stops, keeping the work, if the full run fails a second time.
