@@ -89,38 +89,59 @@ refuse() { # <exit> <line>...: print why, say nothing changed, exit
   exit "$code"
 }
 
-# The story's commit lock, held from the gate check below until the gate is
-# closed: write-gate.sh refuses to take the story over while it is held, so the
-# story cannot change hands in the middle of its commit or its state cleanup. A
+# The story's commit lock, the file .craft/.commit-lock.<story name> holding its
+# holder's process id, held from the gate check below until the gate is closed:
+# write-gate.sh refuses to take the story over while it is held, so the story
+# cannot change hands in the middle of its commit or its state cleanup. A
 # takeover holds the same lock for the moment it edits the gate files, so this
 # waits a few seconds for one. A lock whose process is gone was left by a crash.
 COMMIT_LOCK=""
-lock_is_live() { # <lock folder>
+lock_is_live() { # <lock file>: its holder process is still running
   local pid=""
-  [ -r "$1/holder" ] && IFS= read -r pid < "$1/holder"
+  [ -r "$1" ] && IFS= read -r pid < "$1"
   case "$pid" in ''|*[!0-9]*) return 1 ;; esac
   kill -0 "$pid" 2>/dev/null
 }
+lock_try() { # <lock file>: 0 taken, 1 held by a live process, 2 cannot, 3 look again
+  local lock="$1" new claimed
+  # The lock file holds its holder from the moment it exists: written under a
+  # temporary name, then linked into place, which fails when the lock exists.
+  new=$(mktemp "$lock.new.XXXXXX" 2>/dev/null) || return 2
+  printf '%s\n' "$$" > "$new" 2>/dev/null || { rm -f "$new"; return 2; }
+  if ln "$new" "$lock" 2>/dev/null; then rm -f "$new"; return 0; fi
+  rm -f "$new"
+  [ -e "$lock" ] || return 3
+  lock_is_live "$lock" && return 1
+  # Left by a crash: claim it under a name only this process uses (one renamer
+  # wins), look at its holder again there, and only then remove it. A lock that
+  # turns out live was taken in between: it goes straight back.
+  claimed="$lock.stale.$$"
+  mv "$lock" "$claimed" 2>/dev/null || return 3
+  if lock_is_live "$claimed"; then
+    ln "$claimed" "$lock" 2>/dev/null
+    rm -f "$claimed"
+    return 1
+  fi
+  rm -f "$claimed"
+  return 3
+}
+lock_release() { # <lock file>: remove it only while it still names this process
+  local pid=""
+  [ -r "$1" ] && IFS= read -r pid < "$1"
+  [ "$pid" != "$$" ] || rm -f "$1" 2>/dev/null
+}
 take_commit_lock() { # holds the story's commit lock, or refuses
-  local lock="${PROJECT_ROOT}.craft/.commit-lock.${STORY_NAME}" tries=0 back=""
+  local lock="${PROJECT_ROOT}.craft/.commit-lock.${STORY_NAME}" tries=0 rc
   while :; do
-    if mkdir "$lock" 2>/dev/null; then
-      printf '%s\n' "$$" > "$lock/holder" 2>/dev/null || true
-      [ -r "$lock/holder" ] && IFS= read -r back < "$lock/holder"
-      if [ "$back" = "$$" ]; then
-        COMMIT_LOCK="$lock"
-        trap 'rm -rf "$COMMIT_LOCK" 2>/dev/null' EXIT
-        return 0
-      fi
-    elif [ ! -d "$lock" ]; then
-      refuse 5 "refused: could not take the story's commit lock ($lock)"
-    elif ! lock_is_live "$lock"; then
-      rm -rf "$lock" 2>/dev/null
-      continue
-    fi
+    rc=0; lock_try "$lock" || rc=$?
+    case "$rc" in
+      0) COMMIT_LOCK="$lock"; trap 'lock_release "$COMMIT_LOCK"' EXIT; return 0 ;;
+      2) refuse 5 "refused: could not take the story's commit lock ($lock)" ;;
+      3) ;;
+      1) sleep 0.5 ;;
+    esac
     tries=$((tries + 1))
     [ "$tries" -lt 10 ] || refuse 5 "refused: another session is committing or taking over this story right now; try again in a moment"
-    sleep 0.5
   done
 }
 [ -z "$PROJECT_ROOT" ] || take_commit_lock
@@ -297,6 +318,37 @@ commit_attempt() { # <scratch-dir>: one try at the story's commit on top of HEAD
   return 0
 }
 
+sync_shared_index() { # the shared index takes the story's commit for its paths
+  # Done the way git itself writes the index: under git's own index.lock, so no
+  # one can stage in the middle of it. HEAD is checked while the lock is held:
+  # when it moved to another branch after the commit, what is staged there is
+  # someone's work on that branch, and the index is left as they have it.
+  local real lock new line reset_paths=()
+  real=$(git rev-parse --git-path index 2>/dev/null) || return 1
+  case "$real" in /*) ;; *) real="$PWD/$real" ;; esac
+  lock="$real.lock"
+  if ! ( set -C; : > "$lock" ) 2>/dev/null; then
+    echo "Warning: committed as $COMMIT_MADE, but git's index is in use, so the shared index was left as you have it" >&2
+    return 1
+  fi
+  if [ "$(git symbolic-ref -q HEAD 2>/dev/null || echo HEAD)" != "$COMMIT_REF" ]; then
+    rm -f "$lock"
+    echo "Warning: committed as $COMMIT_MADE on ${COMMIT_REF#refs/heads/}; HEAD moved, so the shared index was left as you have it" >&2
+    return 1
+  fi
+  while IFS= read -r line; do [ -n "$line" ] && reset_paths+=("$line"); done <<< "$COMMIT_PATHS"
+  new=$(mktemp "$real.craft.XXXXXX" 2>/dev/null) || { rm -f "$lock"; return 1; }
+  if [ -f "$real" ] && cp "$real" "$new" \
+     && env GIT_LITERAL_PATHSPECS=1 GIT_INDEX_FILE="$new" git reset -q "$COMMIT_OID" -- "${reset_paths[@]}" 2>/dev/null \
+     && cat "$new" > "$lock" && mv -f "$lock" "$real"; then
+    rm -f "$new"
+    return 0
+  fi
+  rm -f "$new" "$lock"
+  echo "Warning: committed, but the shared index could not be updated for the story's paths" >&2
+  return 1
+}
+
 commit_story() { # makes the story's commit from its own index; sets COMMIT_ERROR on failure
   local scratch rc tries=0 line desc chunk_body="" title
   cd "${PROJECT_ROOT}"
@@ -333,12 +385,7 @@ ${chunk_body}"
   # The shared index now matches the new commit for the story's paths; whatever
   # else was staged there stays staged.
   if [ "$COMMIT_MADE" != "nothing to commit" ] && [ -n "$COMMIT_PATHS" ]; then
-    local reset_paths=()
-    while IFS= read -r line; do [ -n "$line" ] && reset_paths+=("$line"); done <<< "$COMMIT_PATHS"
-    # Against the commit just made, not whatever HEAD points to by now.
-    if ! env GIT_LITERAL_PATHSPECS=1 git reset -q "$COMMIT_OID" -- "${reset_paths[@]}" 2>/dev/null; then
-      echo "Warning: committed, but the shared index could not be updated for the story's paths" >&2
-    fi
+    sync_shared_index || true
   fi
   return 0
 }

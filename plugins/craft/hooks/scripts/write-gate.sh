@@ -21,8 +21,8 @@
 # replaced, or a workflow opened while the story held the gate, so that holder
 # holds the gate again the moment the story closes.
 #
-# Pure bash with a short tool list (dirname basename mkdir printf rm mv cat grep
-# sed head tr mktemp): it runs under start-story.sh's stripped PATH, with no
+# Pure bash with a short tool list (dirname basename mkdir printf rm mv ln cat
+# grep sed head tr mktemp): it runs under start-story.sh's stripped PATH, with no
 # python3 and, when --root is given, no git.
 
 NAMES="reflect rule-pass become research docs approve"
@@ -462,37 +462,59 @@ do_preflight() {
 }
 
 # --- Commit lock -----------------------------------------------------------
-# complete-story.sh holds <root>/.craft/.commit-lock.<story name> (a folder,
-# made in one step) from its first gate check until it closes the gate, so a
-# story is never taken over while it is being committed. A takeover holds the
-# same lock while it edits the gate files. The lock names the process that holds
-# it; a lock whose process is gone was left by a crash and does not count.
+# complete-story.sh holds <root>/.craft/.commit-lock.<story name> (a file that
+# holds its holder's process id from the moment it exists) from its first gate
+# check until it closes the gate, so a story is never taken over while it is
+# being committed. A takeover holds the same lock while it edits the gate files.
+# A lock whose process is gone was left by a crash and does not count.
 COMMIT_LOCK=""
-lock_is_live() { # <lock folder>
+lock_is_live() { # <lock file>: its holder process is still running
   local pid=""
-  [ -r "$1/holder" ] && IFS= read -r pid < "$1/holder"
+  [ -r "$1" ] && IFS= read -r pid < "$1"
   case "$pid" in ''|*[!0-9]*) return 1 ;; esac
   kill -0 "$pid" 2>/dev/null
 }
+lock_try() { # <lock file>: 0 taken, 1 held by a live process, 2 cannot, 3 look again
+  local lock="$1" new claimed
+  # The lock file holds its holder from the moment it exists: written under a
+  # temporary name, then linked into place, which fails when the lock exists.
+  new=$(mktemp "$lock.new.XXXXXX" 2>/dev/null) || return 2
+  printf '%s\n' "$$" > "$new" 2>/dev/null || { rm -f "$new"; return 2; }
+  if ln "$new" "$lock" 2>/dev/null; then rm -f "$new"; return 0; fi
+  rm -f "$new"
+  [ -e "$lock" ] || return 3
+  lock_is_live "$lock" && return 1
+  # Left by a crash: claim it under a name only this process uses (one renamer
+  # wins), look at its holder again there, and only then remove it. A lock that
+  # turns out live was taken in between: it goes straight back.
+  claimed="$lock.stale.$$"
+  mv "$lock" "$claimed" 2>/dev/null || return 3
+  if lock_is_live "$claimed"; then
+    ln "$claimed" "$lock" 2>/dev/null
+    rm -f "$claimed"
+    return 1
+  fi
+  rm -f "$claimed"
+  return 3
+}
+lock_release() { # <lock file>: remove it only while it still names this process
+  local pid=""
+  [ -r "$1" ] && IFS= read -r pid < "$1"
+  [ "$pid" != "$$" ] || rm -f "$1" 2>/dev/null
+}
 take_commit_lock() { # <story line>: hold the story's commit lock, or fail
-  local name="${1##*/}"
-  COMMIT_LOCK="$ROOT/.craft/.commit-lock.${name%.md}"
-  if ! mkdir "$COMMIT_LOCK" 2>/dev/null; then
-    if [ -d "$COMMIT_LOCK" ] && lock_is_live "$COMMIT_LOCK"; then
-      COMMIT_LOCK=""
-      fail "the story is being committed right now by another session - try again in a moment"
-    fi
-    rm -rf "$COMMIT_LOCK" 2>/dev/null
-    mkdir "$COMMIT_LOCK" 2>/dev/null || { COMMIT_LOCK=""; fail "cannot take the story's commit lock"; }
-  fi
-  printf '%s\n' "$$" > "$COMMIT_LOCK/holder" 2>/dev/null || true
-  local back=""
-  [ -r "$COMMIT_LOCK/holder" ] && IFS= read -r back < "$COMMIT_LOCK/holder"
-  if [ "$back" != "$$" ]; then  # another process took it in the same instant
-    COMMIT_LOCK=""
-    fail "the story is being committed right now by another session - try again in a moment"
-  fi
-  trap 'rm -rf "$COMMIT_LOCK" 2>/dev/null' EXIT
+  local name="${1##*/}" lock tries=0 rc
+  lock="$ROOT/.craft/.commit-lock.${name%.md}"
+  while :; do
+    rc=0; lock_try "$lock" || rc=$?
+    case "$rc" in
+      0) COMMIT_LOCK="$lock"; trap 'lock_release "$COMMIT_LOCK"' EXIT; return 0 ;;
+      1) fail "the story is being committed right now by another session - try again in a moment" ;;
+      2) fail "cannot take the story's commit lock" ;;
+    esac
+    tries=$((tries + 1))
+    [ "$tries" -lt 5 ] || fail "the story is being committed right now by another session - try again in a moment"
+  done
 }
 
 case "$VERB" in

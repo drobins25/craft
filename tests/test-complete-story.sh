@@ -875,15 +875,13 @@ new_commit_case
 GATE="$SCRIPTS_DIR/write-gate.sh"
 (cd "$TEST_DIR" && bash "$GATE" --root "$TEST_DIR" open story "$STORY_FILE" >/dev/null)
 DEAD_PID=$( (sh -c 'echo $$') )
-mkdir -p "$TEST_DIR/.craft/.commit-lock.1-login-form"
-echo "$DEAD_PID" > "$TEST_DIR/.craft/.commit-lock.1-login-form/holder"
+echo "$DEAD_PID" > "$TEST_DIR/.craft/.commit-lock.1-login-form"
 set +e
 (cd "$TEST_DIR" && CLAUDE_CODE_SESSION_ID=session-b bash "$GATE" --root "$TEST_DIR" open story "$STORY_FILE" --take-over >/dev/null 2>&1); RC=$?
 set -e
 assert_eq "the takeover goes through" "0" "$RC"
 assert_file_not_exists "and clears the crashed lock" "$TEST_DIR/.craft/.commit-lock.1-login-form"
-mkdir -p "$TEST_DIR/.craft/.commit-lock.1-login-form"
-echo "$DEAD_PID" > "$TEST_DIR/.craft/.commit-lock.1-login-form/holder"
+echo "$DEAD_PID" > "$TEST_DIR/.craft/.commit-lock.1-login-form"
 set +e
 (cd "$TEST_DIR" && CLAUDE_CODE_SESSION_ID=session-b bash "$COMPLETE_STORY_SCRIPT" "$STORY_FILE" >/dev/null 2>&1); EXIT_CODE=$?
 set -e
@@ -895,8 +893,7 @@ echo ""
 begin_test "A live commit lock - the completion waits, then refuses with exit 5, nothing changed"
 new_commit_case
 sleep 30 & HOLDER_PID=$!
-mkdir -p "$TEST_DIR/.craft/.commit-lock.1-login-form"
-echo "$HOLDER_PID" > "$TEST_DIR/.craft/.commit-lock.1-login-form/holder"
+echo "$HOLDER_PID" > "$TEST_DIR/.craft/.commit-lock.1-login-form"
 set +e
 OUT=$(cd "$TEST_DIR" && bash "$COMPLETE_STORY_SCRIPT" "$STORY_FILE" 2>&1); EXIT_CODE=$?
 set -e
@@ -904,11 +901,15 @@ kill "$HOLDER_PID" 2>/dev/null || true; wait "$HOLDER_PID" 2>/dev/null || true
 assert_eq "exits 5" "5" "$EXIT_CODE"
 assert_contains "says another session is at the story" "another session is committing or taking over this story right now" "$OUT"
 assert_still_active "live lock" "$TEST_DIR" "$STORY_FILE" "1"
-assert_eq "the other holder's lock is left alone" "$HOLDER_PID" "$(cat "$TEST_DIR/.craft/.commit-lock.1-login-form/holder" 2>/dev/null)"
+assert_eq "the other holder's lock is left alone" "$HOLDER_PID" "$(cat "$TEST_DIR/.craft/.commit-lock.1-login-form" 2>/dev/null)"
 cleanup_test_dir
 echo ""
 
-begin_test "The branch switches after the publish - the shared index is reset against the story's commit"
+# HEAD moves to another branch after the publish, and someone stages there.
+# (a) before the index is synced: it is left as they have it. (b) while it is
+# being synced: git's own index lock refuses their add, so nothing is lost silently.
+for WHEN in before during; do
+begin_test "HEAD moves and someone stages $WHEN the index sync - their staging is never silently overwritten"
 TEST_DIR=$(create_craft_with_story "test-cycle" "login-form" "Login Form" "3" "active")
 STORY_FILE="$TEST_DIR/.craft/cycles/1-test-cycle/stories/1-login-form.md"
 echo "base" > "$TEST_DIR/f1.txt"
@@ -919,13 +920,129 @@ echo "story work" >> "$TEST_DIR/f1.txt"
 printf 'story: 1-login-form\nf1.txt\n' > "$TEST_DIR/.craft/.commit-manifest"
 record_full_run "$TEST_DIR" "$STORY_FILE"
 SHIM="$(mktemp -d)"
-shim_git "$SHIM" reset "'$real_git' -C '$TEST_DIR' symbolic-ref HEAD refs/heads/other"
+if [ "$WHEN" = before ]; then TRIGGER='rev-parse\ --git-path\ index'; else TRIGGER='reset*'; fi
+cat > "$SHIM/git" <<EOF
+#!/bin/bash
+case "\$*" in
+  $TRIGGER) if [ ! -f "$SHIM/fired" ]; then touch "$SHIM/fired"
+      ( unset GIT_INDEX_FILE; cd "$TEST_DIR" && "$real_git" symbolic-ref HEAD refs/heads/other \
+        && echo 'USER STAGED ON OTHER' > f1.txt && "$real_git" add f1.txt ) >/dev/null 2>&1
+      echo \$? > "$SHIM/add-rc"; fi ;;
+esac
+exec "$real_git" "\$@"
+EOF
+chmod +x "$SHIM/git"
 set +e
-(cd "$TEST_DIR" && PATH="$SHIM:$PATH" bash "$COMPLETE_STORY_SCRIPT" "$STORY_FILE" >/dev/null 2>&1); EXIT_CODE=$?
+OUT=$(cd "$TEST_DIR" && PATH="$SHIM:$PATH" bash "$COMPLETE_STORY_SCRIPT" "$STORY_FILE" 2>&1); EXIT_CODE=$?
 set -e
 assert_eq "exits 0" "0" "$EXIT_CODE"
-assert_eq "the index holds the story's f1.txt, as committed" "$(cd "$TEST_DIR" && git show "$MAIN_BRANCH":f1.txt)" "$(cd "$TEST_DIR" && git show :f1.txt)"
+assert_contains "the story is committed on its branch" "story work" "$(cd "$TEST_DIR" && git show "$MAIN_BRANCH":f1.txt)"
+if [ "$WHEN" = before ]; then
+  assert_eq "their add went through" "0" "$(cat "$SHIM/add-rc")"
+  assert_contains "the script says it left the index alone" "HEAD moved, so the shared index was left as you have it" "$OUT"
+  assert_eq "what they staged is still staged" "USER STAGED ON OTHER" "$(cd "$TEST_DIR" && git show :f1.txt)"
+else
+  assert_eq "their add was refused by git, not silently undone" "1" "$( [ "$(cat "$SHIM/add-rc")" != 0 ] && echo 1 || echo 0)"
+fi
 rm -rf "$SHIM"; cleanup_test_dir
+echo ""
+done
+
+# --- Concurrent lock tests: stand-in commands hold each side at a chosen point
+# until a signal file appears, so every interleaving below is forced, not timed.
+wait_for() { local i=0; while [ ! -f "$1" ]; do sleep 0.05; i=$((i + 1)); [ "$i" -lt 400 ] || return 1; done; }
+lock_shim() { # <bin-dir> <command> <args-glob> <reached-file> <go-file>: hold <command> once
+  local real pat; real=$(command -v "$2"); pat="${3// /\\ }"
+  mkdir -p "$1"
+  cat > "$1/$2" <<EOF
+#!/bin/bash
+case "\$*" in
+  $pat) if [ ! -f "$4" ]; then touch "$4"; i=0; while [ ! -f "$5" ]; do sleep 0.05; i=\$((i+1)); [ \$i -lt 400 ] || break; done; fi ;;
+esac
+exec "$real" "\$@"
+EOF
+  chmod +x "$1/$2"
+}
+
+begin_test "Race: a takeover while the completion has just taken the lock - refused, the completion finishes whole"
+new_commit_case
+GATE="$SCRIPTS_DIR/write-gate.sh"; SIG="$(mktemp -d)"; CB="$SIG/complete-bin"
+LOCK="$TEST_DIR/.craft/.commit-lock.1-login-form"
+(cd "$TEST_DIR" && bash "$GATE" --root "$TEST_DIR" open story "$STORY_FILE" >/dev/null)
+# The completion is held at its gate check, the step right after taking the lock.
+lock_shim "$CB" git "*rev-parse --is-inside-work-tree*" "$SIG/c-held" "$SIG/c-go"
+( rc=0; cd "$TEST_DIR" && PATH="$CB:$PATH" bash "$COMPLETE_STORY_SCRIPT" "$STORY_FILE" > "$SIG/c-out" 2>&1 || rc=$?; echo "$rc" > "$SIG/c-rc" ) &
+wait_for "$SIG/c-held"
+assert_eq "the completion holds the lock, with its holder in it from the start" "1" "$( [ -s "$LOCK" ] && echo 1 || echo 0)"
+set +e
+TOUT=$(cd "$TEST_DIR" && CLAUDE_CODE_SESSION_ID=session-b bash "$GATE" --root "$TEST_DIR" open story "$STORY_FILE" --take-over 2>&1); TRC=$?
+set -e
+touch "$SIG/c-go"; wait_for "$SIG/c-rc"
+assert_eq "the takeover is refused" "1" "$TRC"
+assert_contains "and says the story is being committed" "the story is being committed right now by another session" "$TOUT"
+assert_eq "the completion exits 0" "0" "$(cat "$SIG/c-rc")"
+assert_eq "the story is committed" "2" "$(cd "$TEST_DIR" && git log --oneline | wc -l | tr -d ' ')"
+assert_file_not_exists "session B holds no gate" "$TEST_DIR/.craft/.gate/session-b"
+assert_file_not_exists "the lock is released" "$LOCK"
+rm -rf "$SIG"; cleanup_test_dir
+echo ""
+
+begin_test "Race: the takeover takes the lock first, right before the completion's - the completion waits, then refuses"
+new_commit_case
+GATE="$SCRIPTS_DIR/write-gate.sh"; SIG="$(mktemp -d)"; CB="$SIG/complete-bin"; TB="$SIG/take-bin"
+LOCK="$TEST_DIR/.craft/.commit-lock.1-login-form"
+(cd "$TEST_DIR" && bash "$GATE" --root "$TEST_DIR" open story "$STORY_FILE" >/dev/null)
+# The completion is held with its lock file written but not yet linked into place;
+# the takeover is held after taking the lock, while it edits the gate files.
+lock_shim "$CB" ln "$LOCK.new.* $LOCK" "$SIG/c-link" "$SIG/c-go"
+lock_shim "$TB" mktemp "*.gate/.tmp*" "$SIG/t-edit" "$SIG/t-go"
+( rc=0; cd "$TEST_DIR" && PATH="$CB:$PATH" bash "$COMPLETE_STORY_SCRIPT" "$STORY_FILE" > "$SIG/c-out" 2>&1 || rc=$?; echo "$rc" > "$SIG/c-rc" ) &
+wait_for "$SIG/c-link"
+( rc=0; cd "$TEST_DIR" && CLAUDE_CODE_SESSION_ID=session-b PATH="$TB:$PATH" bash "$GATE" --root "$TEST_DIR" open story "$STORY_FILE" --take-over > "$SIG/t-out" 2>&1 || rc=$?; echo "$rc" > "$SIG/t-rc" ) &
+wait_for "$SIG/t-edit"
+touch "$SIG/c-go"; sleep 1
+assert_eq "the completion is still waiting while the takeover holds the lock" "0" "$( [ -f "$SIG/c-rc" ] && echo 1 || echo 0)"
+touch "$SIG/t-go"; wait_for "$SIG/t-rc"; wait_for "$SIG/c-rc"
+assert_eq "the takeover goes through" "0" "$(cat "$SIG/t-rc")"
+assert_eq "the completion refuses with exit 5" "5" "$(cat "$SIG/c-rc")"
+assert_contains "because another session holds the story now" "another session holds this story's write gate" "$(cat "$SIG/c-out")"
+assert_still_active "takeover first" "$TEST_DIR" "$STORY_FILE" "1"
+assert_eq "session B holds the story" "mine" "$(cd "$TEST_DIR" && CLAUDE_CODE_SESSION_ID=session-b bash "$GATE" --root "$TEST_DIR" check story "$STORY_FILE")"
+assert_file_not_exists "no lock is left" "$LOCK"
+rm -rf "$SIG"; cleanup_test_dir
+echo ""
+
+begin_test "Race: both sides find a crashed lock at once - one clears it, the other's late clear puts a live lock back"
+new_commit_case
+GATE="$SCRIPTS_DIR/write-gate.sh"; SIG="$(mktemp -d)"; CB="$SIG/complete-bin"; TB="$SIG/take-bin"
+LOCK="$TEST_DIR/.craft/.commit-lock.1-login-form"
+(cd "$TEST_DIR" && bash "$GATE" --root "$TEST_DIR" open story "$STORY_FILE" >/dev/null)
+DEAD_PID=$( (sh -c 'echo $$') )
+echo "$DEAD_PID" > "$LOCK"
+# Each side is held right before it claims the crashed lock; the completion is
+# also held at its publish until the takeover has finished.
+# write-gate.sh names the lock by the project's canonical path (/private/var on macOS)
+LOCK_CANON="$(cd "$TEST_DIR/.craft" && pwd -P)/.commit-lock.1-login-form"
+lock_shim "$TB" mv "$LOCK_CANON $LOCK_CANON.stale.*" "$SIG/t-claim" "$SIG/t-go"
+lock_shim "$CB" mv "$LOCK $LOCK.stale.*" "$SIG/c-claim" "$SIG/c-go"
+lock_shim "$CB" git "update-ref*" "$SIG/c-pub" "$SIG/c-pub-go"
+( rc=0; cd "$TEST_DIR" && CLAUDE_CODE_SESSION_ID=session-b PATH="$TB:$PATH" bash "$GATE" --root "$TEST_DIR" open story "$STORY_FILE" --take-over > "$SIG/t-out" 2>&1 || rc=$?; echo "$rc" > "$SIG/t-rc" ) &
+wait_for "$SIG/t-claim"
+( rc=0; cd "$TEST_DIR" && PATH="$CB:$PATH" bash "$COMPLETE_STORY_SCRIPT" "$STORY_FILE" > "$SIG/c-out" 2>&1 || rc=$?; echo "$rc" > "$SIG/c-rc" ) &
+wait_for "$SIG/c-claim"
+touch "$SIG/c-go"; wait_for "$SIG/c-pub"
+assert_eq "the completion cleared the crashed lock and holds its own" "1" "$( [ -f "$LOCK" ] && kill -0 "$(cat "$LOCK")" 2>/dev/null && echo 1 || echo 0)"
+touch "$SIG/t-go"; wait_for "$SIG/t-rc"
+assert_eq "the takeover's late clear found a live lock and is refused" "1" "$(cat "$SIG/t-rc")"
+assert_contains "with the being-committed message" "the story is being committed right now by another session" "$(cat "$SIG/t-out")"
+assert_eq "the completion's lock was put back" "1" "$( [ -f "$LOCK" ] && kill -0 "$(cat "$LOCK")" 2>/dev/null && echo 1 || echo 0)"
+touch "$SIG/c-pub-go"; wait_for "$SIG/c-rc"
+assert_eq "the completion exits 0" "0" "$(cat "$SIG/c-rc")"
+STATUS=$(grep "^status:" "$STORY_FILE" | sed 's/status: *//')
+assert_eq "the story is complete" "complete" "$STATUS"
+assert_file_not_exists "session B holds no gate" "$TEST_DIR/.craft/.gate/session-b"
+assert_file_not_exists "the lock is released" "$LOCK"
+rm -rf "$SIG"; cleanup_test_dir
 echo ""
 
 begin_test "A worktree whose git metadata is gone - refused with exit 5, not treated as a project outside git"
