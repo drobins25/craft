@@ -96,8 +96,8 @@ echo ""
 
 begin_test "a stop writes the record only while this session still holds the story"
 STOP_CALL="$(printf '%s\n' "$OFF" | grep -F 'BUILD_STOPPED "<story name>"' | sed -n 's/.*send one Bash call, `\([^`]*\)`.*/\1/p')"
-has "the stop call checks the gate" "$STOP_CALL" '[ "$(bash "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/write-gate.sh" check story "<story file>")" = mine ] && bash "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/update-cycle-state.sh"'
-has "anything but mine writes no record and commits nothing" "$OFF" 'no stop record is written and nothing is committed, and Not done says another session holds the story'
+has "the stop call checks the gate before it touches anything" "$STOP_CALL" '[ "$(bash "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/write-gate.sh" check story "<story file>")" = mine ] && rm -f .craft/.continuation && bash "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/update-cycle-state.sh"'
+has "anything but mine writes no record, keeps the resume note and commits nothing" "$OFF" 'no stop record is written, the resume note is left for the session that holds the story, nothing is committed, and Not done says another session holds the story'
 # Run the call itself: session B took the story over from session A.
 GP="$(mktemp -d)"
 mkdir -p "$GP/.craft/cycles/c1/stories"
@@ -107,18 +107,27 @@ printf -- '---\nstatus: active\n---\n' > "$GP/.craft/cycles/c1/stories/s1.md"
 RUN_STOP="$(printf '%s\n' "$STOP_CALL" | sed -e 's|<cycle>|c1|g' -e 's|<story name>|s1|g' -e 's|<story file>|.craft/cycles/c1/stories/s1.md|g')"
 (cd "$GP" && CLAUDE_CODE_SESSION_ID=sessA CRAFT_PROJECT_ROOT="$GP" bash "$REPO/hooks/scripts/write-gate.sh" open story .craft/cycles/c1/stories/s1.md >/dev/null)
 (cd "$GP" && CLAUDE_CODE_SESSION_ID=sessB CRAFT_PROJECT_ROOT="$GP" bash "$REPO/hooks/scripts/write-gate.sh" open story .craft/cycles/c1/stories/s1.md --take-over >/dev/null)
+printf 'ACTION: B is building\n' > "$GP/.craft/.continuation"
 RC=0; (cd "$GP" && CLAUDE_CODE_SESSION_ID=sessA CRAFT_PROJECT_ROOT="$GP" CLAUDE_PLUGIN_ROOT="$REPO" bash -c "$RUN_STOP") >/dev/null 2>&1 || RC=$?
+assert_file_exists "the session that lost the story leaves the other session's resume note" "$GP/.craft/.continuation"
 assert_not_eq "the session that lost the story: the call exits non-zero" "0" "$RC"
 assert_eq "and writes no stop record on the other session's story" "" "$(grep '^BUILD_STOPPED=' "$GP/.craft/cycles/c1/.state" || true)"
 RC=0; (cd "$GP" && CLAUDE_CODE_SESSION_ID=sessB CRAFT_PROJECT_ROOT="$GP" CLAUDE_PLUGIN_ROOT="$REPO" bash -c "$RUN_STOP") >/dev/null 2>&1 || RC=$?
 assert_eq "the session holding the story: the call exits 0" "0" "$RC"
 assert_eq "and writes the stop record" 'BUILD_STOPPED="s1"' "$(grep '^BUILD_STOPPED=' "$GP/.craft/cycles/c1/.state" || true)"
+assert_file_not_exists "and removes the resume note" "$GP/.craft/.continuation"
 rm -rf "$GP"
+has "the unattended Cycle Stop checks the gate before writing the record" "$(section "$AUTO" '## Cycle Stop')" '[ "$(bash "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/write-gate.sh" check story "<story file>")" = mine ] && bash "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/update-cycle-state.sh"'
+has "and writes none after a takeover" "$(section "$AUTO" '## Cycle Stop')" 'When the check prints anything but `mine`, another session took the story over: no record is written'
+has "the unattended contract-mismatch park sends the checked stop call" "$(section "$IMPL" '### Contract mismatch')" 'send When something is off'"'"'s stop call (it writes the stop record `BUILD_STOPPED "<story name>"` only while this session holds the story)'
 echo ""
 
 begin_test "the background builder's job ends at the commit, and its settled choices reach the user"
 SC="$(cat "$REPO/skills/story-coordinate/SKILL.md")"
 has "after the commit it skips Finish step 5" "$SC" 'run the Commit step, skip Finish step 5, and reply with the command'"'"'s end report.'
+has "the Ready to commit: reply only has to hold the line" "$SC" 'end your turn before the Commit step with a reply that holds a line that starts `Ready to commit:`'
+has "the job text says what it forbids about the cycle" "$SC" 'Build this story only: build no other story and run no cycle step'
+lacks "Leave the cycle alone is gone" "$SC" 'Leave the cycle alone'
 has "its last reply may carry Settled lines" "$SC" 'except each question you answered yourself, with what you chose and why, each `Settled:` line, and'
 has "Decided without you takes the Settled lines" "$SC" '`Decided without you:` with every call made without asking, the agent'"'"'s `Settled:` lines among them;'
 has "story-done still has the builder list them under Settled:" "$(cat "$REPO/skills/story-coordinate/references/story-done.md")" 'list it under `Settled:` in your reply'

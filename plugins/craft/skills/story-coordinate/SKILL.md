@@ -14,9 +14,9 @@ Launch one background agent of type craft:wright with the job below. In it, repl
 ```
 Run /craft:story-implement on the story "[story]" and see it through to the end. The command owns the build: follow it as written.
 
-Build this story only. Leave the cycle alone: which stories get built is the user's call.
+Build this story only: build no other story and run no cycle step, because which stories get built is the user's call.
 
-Your partner reads your work before it is committed. When "What Story Final left" is done and the story has not stopped, run `rm -f "${CRAFT_PROJECT_ROOT:-.}/.craft/.continuation"` and end your turn before the Commit step with a reply that starts `Ready to commit:` and lists, one line each, every change you made after the last chunk, with its file and why. Your partner sends back anything that is wrong: fix it, inside the limits in `story-done.md`, and reply `Ready to commit:` again. When your partner tells you to commit, run the Commit step, skip Finish step 5, and reply with the command's end report.
+Your partner reads your work before it is committed. When "What Story Final left" is done and the story has not stopped, run `rm -f "${CRAFT_PROJECT_ROOT:-.}/.craft/.continuation"` and end your turn before the Commit step with a reply that holds a line that starts `Ready to commit:` and lists, one line each, every change you made after the last chunk, with its file and why. Your partner sends back anything that is wrong: fix it, inside the limits in `story-done.md`, and reply `Ready to commit:` again. When your partner tells you to commit, run the Commit step, skip Finish step 5, and reply with the command's end report.
 
 You can't reach the user. When a step asks the user something:
 
