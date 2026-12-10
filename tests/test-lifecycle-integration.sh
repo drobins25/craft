@@ -65,7 +65,11 @@ STORY_FILE=$(ls "$CYCLE_DIR/stories/"*loginform*.md 2>/dev/null | head -1)
 assert_file_exists "story moved to cycle" "$STORY_FILE"
 
 # Step 4: Start story (derives project root from story path — path is in /tmp/)
+# start-story.sh takes the start snapshot with git; the rest of this lifecycle
+# is the plain-folder path, so the repository goes right after the start.
+git -C "$TEST_DIR" init -q
 (cd "$TEST_DIR" && unset CRAFT_PROJECT_ROOT && bash "$SCRIPTS_DIR/start-story.sh" "$STORY_FILE" >/dev/null 2>&1)
+rm -rf "$TEST_DIR/.git"
 
 # Verify state after start
 source "$TEST_DIR/.craft/.global-state"
@@ -138,7 +142,9 @@ Build widget.
 STORY
 
 # Start story
+git -C "$TEST_DIR" init -q
 (cd "$TEST_DIR" && unset CRAFT_PROJECT_ROOT && bash "$SCRIPTS_DIR/start-story.sh" "$CYCLE_DIR/stories/1-widget.md" >/dev/null 2>&1)
+rm -rf "$TEST_DIR/.git"
 
 # Complete chunk
 (cd "$TEST_DIR" && unset CRAFT_PROJECT_ROOT && bash "$SCRIPTS_DIR/complete-chunk.sh" "$CYCLE_DIR" >/dev/null 2>&1)

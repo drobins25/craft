@@ -75,12 +75,18 @@ assert_contains "$cycle_events" '"story":"_cycle"' "story field is _cycle"
 
 # ── Test 2: Start story produces story_started ──
 test_name="start-story event"
+# start-story.sh takes the start snapshot with git; the rest of this flow
+# (chunks, completion) is the plain-folder path, so the repository goes after.
+git -C "$dir" init -q
 bash "$SCRIPTS_DIR/start-story.sh" "$story_file" >/dev/null 2>&1
+rm -rf "$dir/.git"
 
 assert_eq "1" "$([ -f "$events_dir/1-int-story.jsonl" ] && echo 1 || echo 0)" "story jsonl exists"
 story_events=$(cat "$events_dir/1-int-story.jsonl" 2>/dev/null)
 assert_contains "$story_events" '"type":"story_started"' "story_started event present"
 assert_contains "$story_events" '"chunk_total":"3"' "chunk_total in data"
+assert_eq "story_snapshot story_started" \
+  "$(echo "$story_events" | grep -o '"type":"story_[a-z]*"' | head -2 | cut -d'"' -f4 | tr '\n' ' ' | sed 's/ $//')" "start snapshot recorded first"
 
 # ── Test 3: Complete chunk 1 produces chunk_completed ──
 test_name="complete-chunk 1 event"
@@ -125,8 +131,8 @@ test_name="event counts"
 story_event_count=$(wc -l < "$events_dir/1-int-story.jsonl" | tr -d ' ')
 cycle_event_count=$(wc -l < "$events_dir/_cycle.jsonl" | tr -d ' ')
 
-# Story: story_started + chunk_completed(x2) + story_completed = 4
-assert_eq "4" "$story_event_count" "story has 4 events"
+# Story: story_snapshot + story_started + chunk_completed(x2) + story_completed = 5
+assert_eq "5" "$story_event_count" "story has 5 events"
 
 # Cycle: cycle_started + cycle_started(re-activate) + cycle_completed = 3
 assert_eq "3" "$cycle_event_count" "cycle has 3 events"
@@ -174,7 +180,7 @@ assert_eq "2" "$chunk_lines" "read-events type filter returns 2 chunk_completed"
 # Filter by story
 story_only=$(bash "$SCRIPTS_DIR/read-events.sh" "$events_dir" --story=1-int-story)
 story_only_count=$(echo "$story_only" | wc -l | tr -d ' ')
-assert_eq "4" "$story_only_count" "read-events story filter returns 4 events"
+assert_eq "5" "$story_only_count" "read-events story filter returns 5 events"
 
 # --last=1 returns only most recent
 last_one=$(bash "$SCRIPTS_DIR/read-events.sh" "$events_dir" --story=1-int-story --last=1)

@@ -1,14 +1,15 @@
 #!/bin/bash
 # test-snapshot-fail-closed.sh - A story's snapshots are the only way the build
 # tells the story's changes apart from what was already in the folder. When one
-# cannot be taken, written or compared (at Start, after a chunk, at a chunk's
-# close, on Resume and at Story Final), the build stops before the next builder
-# or the finish starts, and never lists the files another way.
+# cannot be written or compared (after a chunk, at a chunk's close, on Resume
+# and at Story Final), the build stops before the next builder or the finish
+# starts, and never lists the files another way. The start snapshot is
+# start-story.sh's: test-start-story.sh runs its cases against the real script.
 #
 # Each test runs the build's own command text, read out of
 # craft-story-implement.md, in a scratch project. The real snapshot scripts run;
-# start-story.sh and complete-chunk.sh are stubs that leave a mark, so a test
-# can see whether the build moved on.
+# complete-chunk.sh is a stub that leaves a mark, so a test can see whether the
+# build moved on.
 
 set -uo pipefail
 
@@ -23,7 +24,7 @@ echo ""
 
 # --- The build's command text ---
 
-# Start: the one Bash call, up to start-story.sh.
+# Start: the one Bash call.
 START_CMD="$(grep -F '**Start** a ready story.' "$IMPL" | sed -n 's/.*Then run one Bash call: `\([^`]*\)`.*/\1/p')"
 # Each chunk, step 3: the changed-files call.
 CHANGED_CMD="$(grep -F 'fix-checks.sh" changed' "$IMPL" | grep -F 'git ls-files' | sed 's/^ *//')"
@@ -39,7 +40,6 @@ CLOSE_CMD="$(awk '/Then this Bash call\./ { on = 1; next }
   inside { print }' "$IMPL" | sed 's/^ *//; s/^&& \[chunks left:.*/\&\& echo NEXT-LAUNCH/')"
 
 begin_test "the build's three snapshot calls are found in the command file"
-assert_contains_literal "Start takes the snapshot" 'fix-checks.sh" snapshot' "$START_CMD"
 assert_contains_literal "Start runs start-story.sh" 'start-story.sh' "$START_CMD"
 assert_contains_literal "the changed-files call compares with the snapshot" 'fix-checks.sh" changed' "$CHANGED_CMD"
 assert_contains_literal "the close takes the chunk's snapshot" 'story-snapshot.sh" take' "$CLOSE_CMD"
@@ -64,7 +64,6 @@ for f in fix-checks.sh append-event.sh story-snapshot.sh; do
   ln -s "$REAL_SCRIPTS/$f" "$PLUGIN/hooks/scripts/$f"
 done
 MARK="$TMP_ROOT/marks"
-printf '#!/bin/bash\necho start-story >> "%s"\n' "$MARK" > "$PLUGIN/hooks/scripts/start-story.sh"
 printf '#!/bin/bash\necho complete-chunk >> "%s"\n' "$MARK" > "$PLUGIN/hooks/scripts/complete-chunk.sh"
 chmod +x "$PLUGIN/hooks/scripts/"*.sh
 
@@ -120,51 +119,12 @@ IS_ROOT=0
 [ "$(id -u)" = "0" ] && IS_ROOT=1
 
 # --- 1. The start snapshot ---
+# start-story.sh takes and records it; its fail-closed cases run against the
+# real script in test-start-story.sh. Here: the build's Start is that one call.
 
-begin_test "Start: a good snapshot is logged, then the story starts and the build goes on"
-make_project start-ok
-run_cmd "$(fill "$START_CMD") && echo NEXT-LAUNCH"
-assert_eq "the call exits 0" "0" "$RC"
-assert_eq "start-story.sh ran" "start-story" "$(marks)"
-assert_contains_literal "the build goes on" "NEXT-LAUNCH" "$OUT"
-assert_contains "the log's last line holds the start snapshot" '"snapshot":"[0-9a-f]\{40,\}"' "$(tail -n 1 "$LOG")"
-echo ""
-
-begin_test "Start: a snapshot that cannot be taken stops before the story starts"
-if [ "$IS_ROOT" = "1" ]; then
-  echo "  SKIP: running as root, which reads any file"
-else
-  make_project start-unreadable
-  echo "secret" > locked.txt
-  chmod 000 locked.txt
-  run_cmd "$(fill "$START_CMD") && echo NEXT-LAUNCH"
-  assert_not_eq "the call exits non-zero" "0" "$RC"
-  assert_contains_literal "fix-checks.sh's own error is shown" "fix-checks: could not read the working tree" "$ERR"
-  assert_eq "start-story.sh did not run, so the story stays ready" "" "$(marks)"
-  assert_not_contains "no builder is launched" "NEXT-LAUNCH" "$OUT"
-  assert_eq "no start snapshot is logged" "0" "$(cat "$LOG" 2>/dev/null | grep -c '"type":"story_snapshot"' || true)"
-  chmod 644 locked.txt
-  run_cmd "$(fill "$START_CMD") && echo NEXT-LAUNCH"
-  assert_eq "once the file can be read, starting again works" "0" "$RC"
-  assert_eq "and the story starts" "start-story" "$(marks)"
-fi
-echo ""
-
-begin_test "Start: a snapshot that does not reach the log stops before the story starts"
-if [ "$IS_ROOT" = "1" ]; then
-  echo "  SKIP: running as root, which writes any file"
-else
-  make_project start-unwritten
-  mkdir -p .craft/cycles/c/.events
-  echo '{"timestamp":"2026-01-01T00:00:00Z","type":"story_created","story":"s1"}' > "$LOG"
-  chmod 444 "$LOG"
-  run_cmd "$(fill "$START_CMD") && echo NEXT-LAUNCH"
-  assert_not_eq "the call exits non-zero" "0" "$RC"
-  assert_contains_literal "it says the snapshot did not reach the log" "the start snapshot did not reach" "$ERR"
-  assert_eq "start-story.sh did not run" "" "$(marks)"
-  assert_not_contains "no builder is launched" "NEXT-LAUNCH" "$OUT"
-  chmod 644 "$LOG"
-fi
+begin_test "Start is one call to start-story.sh, which owns the start snapshot"
+assert_eq "Start is the script call alone" 'bash "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/start-story.sh" "<story file>"' "$START_CMD"
+assert_contains_literal "start-story.sh takes the snapshot" 'fix-checks.sh" snapshot' "$(cat "$REAL_SCRIPTS/start-story.sh")"
 echo ""
 
 # --- 2. The changed-files comparison ---

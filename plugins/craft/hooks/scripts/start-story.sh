@@ -6,8 +6,13 @@
 # - Global: CURRENT_STORY set
 # - Cycle: CURRENT_STORY, CURRENT_CHUNK=1, TOTAL_CHUNKS from story
 # - Story: status = active
+# - Event log: the start snapshot (a story_snapshot event), then story_started
 #
-# Refuses (exit 1, "already active") a story whose status is already active.
+# In this order, and any failure exits 1 before the status moves, with nothing
+# changed: take the start snapshot (fix-checks.sh snapshot; needs git), refuse a
+# story whose status is already active ("already active": resume it instead),
+# check the gate can open, append the start snapshot to the story's event log
+# and read it back. Only then does the story become active.
 
 set -e
 
@@ -90,10 +95,21 @@ if [ -n "$MISSING" ]; then
   exit 1
 fi
 
+# The start snapshot: the working tree as it is before the story's work, so the
+# build can tell the story's changes from what was already in the folder. It is
+# taken BEFORE the active check below: a session that passes the check can then
+# only record a snapshot from before any session started building, even when
+# another session starts the story while this one is taking its snapshot.
+# fix-checks.sh says why on stderr when it cannot take one.
+if ! SNAP="$("$SCRIPT_DIR/fix-checks.sh" snapshot "${PROJECT_ROOT:-.}")" || [ -z "$SNAP" ]; then
+  echo "Error: could not take the start snapshot of the project; the story was not started"
+  exit 1
+fi
+
 # A story already active was started by a session that may still be building
-# it. Starting it again would reset its chunk and let a new start snapshot
-# replace the first one, so the caller resumes it instead, where the write
-# gate asks before taking it over. Nothing has moved yet.
+# it. Starting it again would reset its chunk and replace its start snapshot,
+# so the caller resumes it instead, where the write gate asks before taking it
+# over. Nothing has moved yet.
 if grep -q '^status: *active' "$STORY_FILE"; then
   echo "Error: story $STORY_NAME is already active: another session may be building it. Resume it instead of starting it."
   exit 1
@@ -101,6 +117,16 @@ fi
 
 # A session id the gate cannot use stops the start here, before any state moves.
 "$SCRIPT_DIR/write-gate.sh" --root "${PROJECT_ROOT:-.}" preflight >/dev/null
+
+# Record the start snapshot in the story's event log, then read it back: the
+# story starts only once its start snapshot is there. append-event.sh never
+# fails its caller, so the read-back is the check.
+EVENTS_DIR="$CYCLE_DIR/.events"
+"$SCRIPT_DIR/append-event.sh" "$EVENTS_DIR" story_snapshot "$STORY_NAME" snapshot="$SNAP" || true
+if ! tail -n 1 "$EVENTS_DIR/$STORY_NAME.jsonl" 2>/dev/null | grep -qF "\"snapshot\":\"$SNAP\""; then
+  echo "Error: the start snapshot did not reach $EVENTS_DIR/$STORY_NAME.jsonl; the story was not started"
+  exit 1
+fi
 
 # Update story status to active
 "$SCRIPT_DIR/update-story-status.sh" "$STORY_FILE" active
@@ -119,7 +145,6 @@ fi
 "$SCRIPT_DIR/write-gate.sh" --root "${PROJECT_ROOT:-.}" open story "$STORY_FILE" >/dev/null
 
 # Emit event
-EVENTS_DIR="$CYCLE_DIR/.events"
 "$SCRIPT_DIR/append-event.sh" "$EVENTS_DIR" "story_started" "$STORY_NAME" chunk_total="$TOTAL_CHUNKS" || true
 
 # Refresh the dashboard graph data. Silenced so callers still read this

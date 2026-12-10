@@ -332,7 +332,7 @@ The band reads `.craft/.global-state`, the active cycle's `.state`, story files'
 | `delete-story.sh` | Remove a story file |
 | `move-story.sh` | Move story between backlog and cycle |
 | `start-cycle.sh` | Set active cycle in .global-state |
-| `start-story.sh` | Set active story, enable writes |
+| `start-story.sh` | Take and record the story's start snapshot, then set the story active and enable writes; refuses a story already active, and moves nothing when the snapshot cannot be taken or recorded |
 | `complete-chunk.sh` | Mark chunk done, update .state; ticks the passed chunk's Done When boxes when the build loop passes the open-box list |
 | `complete-story.sh` | Mark story complete, disable writes. With a build's manifest it first asks `check-packet.sh fresh`, and refuses (exit 4 or 5, nothing changed) when the last full run does not cover the files to commit |
 | `complete-cycle.sh` | Complete cycle, trigger learnings |

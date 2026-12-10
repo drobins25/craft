@@ -13,8 +13,8 @@
 # put in the diff, whether the project tracks .craft/ in git or ignores it.
 #
 # Paths. The story file is <project-root>/.craft/cycles/<cycle>/stories/<story>.md.
-# Its event log is <folder of the story file>/../.events/<story>.jsonl. The build
-# itself writes the "start" snapshot there, as the event
+# Its event log is <folder of the story file>/../.events/<story>.jsonl.
+# start-story.sh writes the "start" snapshot there when the story starts, as the event
 #   {"timestamp":"...","type":"story_snapshot","story":"<story>","data":{"snapshot":"<tree id>"}}
 # "start" means the LAST line of the log that carries "snapshot":"<hex>" (the
 # same last-one-wins rule the build uses to read it back). This script never

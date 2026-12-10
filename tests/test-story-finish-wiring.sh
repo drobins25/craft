@@ -262,23 +262,25 @@ has "done needs this story's status to read complete" "$STEP4" 'This story'"'"'s
 lacks "a non-zero exit no longer goes on to done" "$STEP4" 'If the script exited non-zero, its message goes under Not done. Go to step 5.'
 echo ""
 
-begin_test "a second session cannot start a story that is already active"
+begin_test "Start is one call to start-story.sh, and a second session cannot start a story already active"
 START_LINE="$(grep -F '**Start** a ready story' "$IMPL")"
-has "Start checks the status before its snapshot" "$START_LINE" '{ if grep -q '"'"'^status: *active'"'"' "<story file>"; then echo "story <story name> is already active: another session may be building it" >&2; false; fi; } && SNAP='
-has "already active goes to Resume, whose gate asks" "$START_LINE" 'a line that says `already active`, from the first check or from `start-story.sh`, means another session started the story first, so go to Resume, whose gate asks before taking it over, and start nothing'
+has "Start is the script call" "$START_LINE" 'Then run one Bash call: `bash "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/start-story.sh" "<story file>"`'
+lacks "the prompt takes no snapshot of its own" "$START_LINE" 'fix-checks.sh'
+lacks "and appends no event of its own" "$START_LINE" 'append-event.sh'
+has "already active goes to Resume, whose gate asks" "$START_LINE" 'except a line that says `already active`: another session started the story first, so go to Resume, whose gate asks before taking it over, and start nothing'
 SP="$(mktemp -d)"
-mkdir -p "$SP/.craft/cycles/c1/stories"
+mkdir -p "$SP/.craft/cycles/c1/stories" "$SP/.craft/cycles/c1/.events"
+git -C "$SP" init -q
 printf 'ACTIVE_CYCLE="c1"\n' > "$SP/.craft/.global-state"
 printf 'CURRENT_STORY="s1"\nCURRENT_CHUNK="3"\n' > "$SP/.craft/cycles/c1/.state"
 printf -- '---\nstatus: active\ncycle: c1\nstory_number: 1\ncurrent_chunk: 3\nchunks_total: 4\n---\n' > "$SP/.craft/cycles/c1/stories/s1.md"
-RC=0; OUT="$(cd "$SP" && bash "$REPO/hooks/scripts/start-story.sh" .craft/cycles/c1/stories/s1.md 2>&1)" || RC=$?
-assert_eq "start-story.sh refuses an active story" "1" "$RC"
+printf '{"type":"story_snapshot","story":"s1","data":{"snapshot":"0123456789abcdef0123456789abcdef01234567"}}\n' > "$SP/.craft/cycles/c1/.events/s1.jsonl"
+RUN_START="$(printf '%s\n' "$START_LINE" | sed -n 's/.*Then run one Bash call: `\([^`]*\)`.*/\1/p' | sed -e 's|<story file>|.craft/cycles/c1/stories/s1.md|g')"
+RC=0; OUT="$(cd "$SP" && CLAUDE_PLUGIN_ROOT="$REPO" CRAFT_PROJECT_ROOT="$SP" bash -c "$RUN_START" 2>&1)" || RC=$?
+assert_eq "the Start call refuses an active story" "1" "$RC"
 has "and says it is already active" "$OUT" 'already active'
 assert_eq "the chunk the other session is on is untouched" 'CURRENT_CHUNK="3"' "$(grep '^CURRENT_CHUNK=' "$SP/.craft/cycles/c1/.state")"
-RUN_START="$(printf '%s\n' "$START_LINE" | sed -n 's/.*Then run one Bash call: `\([^`]*\)`.*/\1/p' | sed -e 's|<cycle>|c1|g' -e 's|<story name>|s1|g' -e 's|<story file>|.craft/cycles/c1/stories/s1.md|g')"
-RC=0; (cd "$SP" && CLAUDE_PLUGIN_ROOT="$REPO" CRAFT_PROJECT_ROOT="$SP" bash -c "$RUN_START") >/dev/null 2>&1 || RC=$?
-assert_not_eq "the Start call stops on an active story" "0" "$RC"
-assert_eq "before any start snapshot replaces the first one" "0" "$(cat "$SP/.craft/cycles/c1/.events/s1.jsonl" 2>/dev/null | grep -c '"snapshot"' || true)"
+assert_eq "the first start snapshot stands alone" "1" "$(grep -c '"snapshot"' "$SP/.craft/cycles/c1/.events/s1.jsonl" || true)"
 rm -rf "$SP"
 SF="$(cat "$REPO/skills/story-coordinate/references/story-final.md")"
 has "Story Final keeps working until each item is proved" "$SF" 'Keep working until each item is proved, by a test or by other evidence; a missing automated test is not a reason to stop.'
