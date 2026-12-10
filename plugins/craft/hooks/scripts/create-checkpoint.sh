@@ -3,8 +3,8 @@
 # Usage: create-checkpoint.sh <story-name> <chunk-number> [cycle-dir] [project-root]
 #
 # Serializes current state to .craft/checkpoints/{story}-chunk-{N}.yaml
-# for structured recovery and resume support. Captures current HEAD ref
-# for salvage operations but does not create git commits.
+# for structured recovery and resume support. Captures the current HEAD
+# ref but does not create git commits.
 # Git commits happen once at story completion (via complete-story.sh).
 #
 # stdout: path to checkpoint YAML file

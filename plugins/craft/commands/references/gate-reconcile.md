@@ -66,7 +66,7 @@ For each accepted signal:
 
    **The proposal is an editable draft, never take-it-or-leave-it.** Accept free text — a user-typed or user-edited command becomes the candidate. You MAY use AskUserQuestion here (an affirmative already opened the beat); its options present the three gate strengths visibly:
    - run/edit the command as a blocking gate
-   - keep the command but `blocking: false` (runs every validation, WARNs, never fails a chunk)
+   - keep the command but `blocking: false` (runs in the story's full run, shows a failure, never fails the story)
    - decline the signal after all (record `declined`)
 
 2. **Verify-run EVERY candidate** — agent-proposed or user-edited, editing never skips verification:

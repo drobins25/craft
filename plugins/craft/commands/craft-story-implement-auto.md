@@ -23,11 +23,10 @@ The skill contains the full implementation loop: agent invocation, the finish. T
 
 ## Autonomous Behavior
 
-- **No AskUserQuestion calls,** except the gate takeover question at launch (see Startup Sanity Check) and the Gate Pre-Flight offer. At every other decision point in `craft:story-implement`, choose the recommended option automatically. Never wait for user input.
+- **No AskUserQuestion calls,** except the gate takeover question at launch (see Startup Sanity Check) and the Gate Pre-Flight offer. At every other decision point in `craft:story-implement`, choose the recommended option automatically. Never wait for user input. A stop in Story Final that sends a call up to the user is a Cycle Stop: nobody is here to make that call.
 - **Auto-pick stories.** Select the next `status: ready` story in the active cycle, in filename order. No story selection prompt.
 - **Chain stories.** After completing a story, pick the next ready one. Continue until no more ready stories or failure.
-- **Auto-answer defaults.** Spark and Pitch check (Finish, step 2): self-check, and stop only on a provably unmet item (file doesn't exist, test doesn't pass), not on subjective judgments.
-- **Story Final as in the skill.** It runs as attended. It asks nothing.
+- **Story Final as in the skill.** It runs as attended.
 
 ## Startup Sanity Check
 
@@ -37,7 +36,7 @@ First, read `.global-state` and handle stale state from a crashed previous run:
 |-----------|--------|
 | No `ACTIVE_CYCLE` | "No active cycle." EXIT. |
 | `CURRENT_STORY` set, story is `complete` | Stale state — clear CURRENT_STORY and cycle state, and run `${CLAUDE_PLUGIN_ROOT}/hooks/scripts/write-gate.sh close story "<story file>"` (this session's own gate file only). Proceed to story selection. |
-| `CURRENT_STORY` set, story is `active`, all chunks done | Crashed before `complete-story.sh`. Skip to story completion flow. NOTE: the dead session's `.craft/.commit-manifest` is gone (session-start clears it), so if you resume past the manifest write (story-implement's Commit step) without re-writing it, `complete-story.sh` makes NO commit by design ("no manifest found"). Write the manifest again before `complete-story.sh` runs, or surface "completion commit skipped (no manifest)" in the final report. |
+| `CURRENT_STORY` set, story is `active`, all chunks done | Crashed before the commit. Resume at story-implement's Finish: Story Final runs again in full, and its Commit step writes the manifest again. |
 | `CURRENT_STORY` set, story is `active`, chunks incomplete | Resume from current chunk. Trust story frontmatter (`chunks_complete + 1`) as ground truth. |
 | Clean state | Normal start. Proceed to story selection. |
 
@@ -46,7 +45,7 @@ On both rows where the story is `active` (all chunks done, or chunks incomplete)
 - "Take it over" runs `${CLAUDE_PLUGIN_ROOT}/hooks/scripts/write-gate.sh open story "<story file>" --take-over` and goes on.
 - "Stop" ends the run with `Cycle status: stopped - another session's gate names <story>` and writes no stop record, because the other session may still be building.
 - Every way the question comes back without an answer is a takeover: the may-be-away note after a question timeout, a denial, an error, no choice returned, or the question tool not being offered in this run. Under a Go run (see `${CLAUDE_PLUGIN_ROOT}/commands/references/go-run.md`) the launch is not attended either, so it takes over without asking.
-- After launch the run never asks: a later run of the step in this run that prints `other` (for example before a chunk's implementer or a fix) means another session took the story over, so the run stops with `Cycle status: stopped - another session's gate names <story>`, again with no stop record. Invoking this command again to carry on a run that compaction or a restart interrupted continues this run and is not a launch, so `other` there stops the run the same way. Any other `RUN_MODE="autonomous"` already in `.global-state` when this command starts was left by an earlier run or another live one, so it never skips the question at launch.
+- After launch the run never asks: a later run of the step in this run that prints `other` (for example before a chunk's implementer) means another session took the story over, so the run stops with `Cycle status: stopped - another session's gate names <story>`, again with no stop record. Invoking this command again to carry on a run that compaction or a restart interrupted continues this run and is not a launch, so `other` there stops the run the same way. Any other `RUN_MODE="autonomous"` already in `.global-state` when this command starts was left by an earlier run or another live one, so it never skips the question at launch.
 - Each takeover adds the story to the Final Report line `Write gate taken over from another session`.
 - A non-zero exit from the step is a Cycle Stop with the gate script's message in `Cycle status:`, as below.
 
@@ -103,7 +102,6 @@ AUTONOMOUS IMPLEMENTATION SUMMARY
 Cycle: [name]
 Stories completed this run: [N]
 Stories completed total: [complete] of [total]
-Completion commits skipped (no manifest): [story names, or "none"]
 Write gate taken over from another session: [story names, or "none"]
 Cycle status: [complete | paused | stopped — blocked on [story], chunk [N]: [reason]]
 Total tokens: [sum]

@@ -517,8 +517,7 @@ If `.global-state` is missing or corrupt, attempt reconstruction:
    - "Option 2 fits better because Z"
 
 2. **Checkpoint before changes**
-   - Git commit before each chunk
-   - Offer rollback if anything breaks
+   - A state snapshot before each chunk, one commit when the story is done
 
 3. **Celebrate progress**
    - "Chunk 2 done, looking good!"

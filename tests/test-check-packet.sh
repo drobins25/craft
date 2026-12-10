@@ -710,6 +710,24 @@ assert_eq "a gate that blocks fails the run" "1" "$RC"
 assert_contains_literal "it is shown as FAILED" '| 1 | `echo strict-says-no; exit 6` | FAILED (exit 6) |' "$(page "$ROOT/results-out")"
 assert_no_file "a second build drops the logs of commands no longer in the list" "$ROOT/results-out/command-3.log" "$ROOT/results-out/command-1.log"
 
+gates_file "$P" <<'EOF'
+gates:
+  advisory:
+    enabled: true
+    blocking: false
+    command: "echo advisory-says-no; exit 5"
+    verified: 2026-03-04
+  vanished:
+    enabled: true
+    blocking: true
+    command: "no-such-program-qzx --check"
+    verified: 2026-03-04
+EOF
+build "$STORY" "$P" "$ROOT/results-out"
+assert_eq "only a gate that does not block ran, and it failed: nothing was checked" "3" "$RC"
+assert_contains_literal "the summary says nothing was checked" "commands: 2 run, none that blocks passed, nothing was checked" "$OUT"
+assert_contains_literal "the page says it is not a pass" "Only commands that do not block ran, and none of them passed. Nothing was checked, so this is not a pass." "$(page "$ROOT/results-out")"
+
 # lint passes and build cannot start, through a stand-in package manager
 mkdir -p "$ROOT/bin"
 cat > "$ROOT/bin/yarn" <<'EOF'

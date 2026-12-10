@@ -284,7 +284,7 @@ bash "${SCRIPT_DIR%/hooks/scripts}/scripts/dashboard/dashboard-run.sh" --root "$
 
 # Signal whether this was the last chunk
 if [ "$NEW_CHUNK" -gt "$TOTAL_CHUNKS" ]; then
-  echo "ALL CHUNKS COMPLETE ($TOTAL_CHUNKS/$TOTAL_CHUNKS). Run complete-story.sh to finalize."
+  echo "ALL CHUNKS COMPLETE ($TOTAL_CHUNKS/$TOTAL_CHUNKS). Story Final comes next."
 else
   echo "Chunk $CURRENT_CHUNK complete. Now on chunk $NEW_CHUNK of $TOTAL_CHUNKS."
 fi

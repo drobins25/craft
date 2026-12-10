@@ -15,7 +15,7 @@ These agents run inside the implementation pipeline. The orchestrator invokes th
 | Agent | Model | Purpose |
 |-------|-------|---------|
 | `implementer` | sonnet | Builds one chunk. Full write access within the active story scope. The workhorse of the pipeline. |
-| `tester` | sonnet | Integration tests and E2E after all chunks complete. Runs the full test suite, fixes failures. |
+| `tester` | sonnet | Unit, integration and edge case tests, when the user asks. No build step calls it. |
 | `smith` | sonnet | Takes one adhoc fix end to end. Reads the callers and readers around the problem before editing, fixes it, checks the symptom is gone and writes the fix record. Started by `/craft:adhoc` for a fix; hands product decisions back to the orchestrator instead of asking. |
 | `plan-chunks-agent` | opus | Autonomous chunk planning for a single story - researches the codebase, writes the Pitch and chunk-by-chunk contracts and named tests into the story file. Used by `plan-chunks` for single and batch planning. |
 | `project-scanner` | opus | Full project analysis for documentation updates. Invoked by `/craft:update-docs`. |

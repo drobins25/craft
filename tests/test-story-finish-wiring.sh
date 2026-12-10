@@ -165,7 +165,7 @@ lacks "the end report section holds no claims audit" "$(section "$IMPL" '## The 
 has "Proven says what was fixed at the end" "$(section "$IMPL" '## The end report')" 'what was fixed'
 echo ""
 
-begin_test "the Spark and Pitch step records no event"
+begin_test "Finish records no event"
 lacks "Finish holds no append-event.sh call" "$FINISH" 'append-event.sh'
 echo ""
 

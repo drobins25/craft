@@ -378,7 +378,7 @@ assert_eq "last line mid-story" "Chunk 2 complete. Now on chunk 3 of 3." "$(last
 write_state "tick-story" 3 3
 write_nd "tick-story" 3
 run_cc --not-done
-assert_eq "last line on the last chunk" "ALL CHUNKS COMPLETE (3/3). Run complete-story.sh to finalize." "$(last_line "$RESULT")"
+assert_eq "last line on the last chunk" "ALL CHUNKS COMPLETE (3/3). Story Final comes next." "$(last_line "$RESULT")"
 cleanup_test_dir
 echo ""
 

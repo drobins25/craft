@@ -19,6 +19,7 @@ plugins/craft/
 │   ├── creative-analyzer.md   ← Delight moments, viral potential
 │   ├── crystallizer.md        ← Research-to-agent synthesizer (opus model)
 │   ├── doc-writer.md          ← Documentation practitioner (crystallized)
+│   ├── guide.md               ← Read-only guide to using craft itself
 │   ├── implementer.md         ← Builds one chunk
 │   ├── maze-architect.md      ← Perpendicular review question generator (haiku)
 │   ├── muse.md                ← Emotional job translator (crystallized)
@@ -31,12 +32,14 @@ plugins/craft/
 │   ├── qa-analyzer.md         ← Bug hunting via browser inspection
 │   ├── researcher.md          ← Research sub-question extractor (haiku)
 │   ├── research-synthesizer.md ← Cross-branch synthesis: writes _plan.md + _sources.md (sonnet)
+│   ├── riff.md                ← Thinking partner for riffing on an idea
 │   ├── smith.md               ← Takes one adhoc fix end to end; reads around the problem first (sonnet)
 │   ├── style-analyzer.md      ← Token compliance, pattern consistency
-│   ├── tester.md              ← Integration tests, E2E, final validation
+│   ├── tester.md              ← Unit, integration and edge case tests, on request
 │   ├── ux-analyzer.md         ← Nielsen heuristics, accessibility
 │   ├── verifier.md            ← Adversarial claim checker (primary sources only)
-│   └── walkthrough-analyzer.md ← First-time user simulation (chrome-devtools MCP)
+│   ├── walkthrough-analyzer.md ← First-time user simulation (chrome-devtools MCP)
+│   └── wright.md              ← Builds a story in the background and finishes it with Story Final
 ├── commands/                  ← Slash command definitions (36 commands)
 │   ├── craft.md               ← Main entry point
 │   ├── craft-ask.md           ← Consult a workshop agent (intelligent routing)
@@ -92,6 +95,7 @@ plugins/craft/
 │   ├── design-vibe/           ← Visual cohesion review across stories
 │   ├── adhoc/                 ← Adhoc fix or tweak; shell + references/{fix,fix-handoff,tweak}.md
 │   ├── lock-decision/         ← Formalize approved decisions
+│   ├── story-coordinate/      ← Builds stories in the background through Wright and reports when each is done
 │   └── plan-chunks/           ← Batch planning with file-based dependency verification
 ├── mod/                       ← The progress band, kept apart from every script so none can point into it
 │   ├── modules.json           ← Names the module; plugin.json's `hooks` points here
@@ -179,7 +183,7 @@ The Living Map's structural generator lives in a dedicated top-level `plugins/cr
 | `blocked` | Waiting on dependency |
 | `complete` | 95% done, tests passing |
 | `verified` | Human reviewed & approved |
-| `reverted` | Story was started but reverted after a checkpoint; preserved for history |
+| `reverted` | Kept for stories that carry it from earlier versions; nothing sets it now |
 
 ## Parallelism
 
@@ -228,7 +232,7 @@ See `plugins/craft/docs/workflow-reference.md` for the full format spec and exam
 ## Human Checkpoints
 
 - If ANYTHING weird → NO assumptions, ask human
-- State snapshot before every chunk; at story completion, one commit staged from the validated file manifest (leftover files are surfaced for triage, never swept in)
+- State snapshot before every chunk; at story completion, one commit staged from the file manifest (files outside it are never swept in)
 - Trust by default, verify when uncertain
 
 ---
@@ -248,7 +252,7 @@ Write access restricted to `.craft/` and `.claude/`. Used for story creation, de
 Full write access, gated by the session's own gate file, `.craft/.gate/<session id>`.
 
 **Allowed tools:** Read, Write, Edit, Glob, Grep, Bash, Task
-**Included agents:** implementer, tester
+**Included agents:** implementer; wright, when story-coordinate runs the build in the background
 **Included commands:** craft:story-implement, craft:story-implement-auto, craft:story-continue
 
 ### Analysis Phase
@@ -277,7 +281,7 @@ All hooks defined in `hooks/hooks.json`. Scripts in `hooks/scripts/`.
 - **`merge-tokens.py`** - Not a hook: a CLI invoked by craft-init's token phases. The sole writer for merges into an existing tokens.yaml - `report` mode emits a mechanical per-key CONFLICT/NEW/SAME diff for the token AUQs; `merge` mode does a line-surgical keyed union (snapshot, self-verify, restore-on-violation). Lives here beside the hook that enforces it.
 
 ### PreToolUse (Bash)
-- **`push-gate.sh`** - Denies a `git push` while custody signals are live (untriaged leftovers, secret-shaped paths in the outgoing range). Never grants approval: a clean push falls through to the user's own permission flow.
+- **`push-gate.sh`** - Denies a `git push` while the outgoing range holds a secret-shaped path. Never grants approval: a clean push falls through to the user's own permission flow.
 
 ### PreToolUse (all tools)
 - **`annotate-external-gate.sh pre-tool`** - Deny-only boundary for annotate sessions on a page outside the project. While `annotate-run.sh` has marked a session external (`external.json` plus a pointer in `~/.cache/craft/annotate-boundary/` keyed by the conversation's pid, found by walking the hook's ancestors), every tool call outside a closed allowlist is denied, unless the user typed a message this turn (see `annotate-external-gate.sh prompt` below). The allowlist: `ToolSearch`, `TaskOutput` and `TaskStop`; `Read` of an absolute path inside the plugin; `Bash` or `Monitor` running exactly `bash <plugin>/hooks/scripts/annotate-run.sh <verb>` with one of `arm`, `listen`, `ready`, `status`, `ensure`, `begin`, `watch`, `wait`, `sheet`, `apply`, `stamp`, `loader`, `kind`, `send`, `announce`, `review-clear` or `style`, or `annotate-resolve.sh where`, on one line with arguments holding no shell syntax beyond words and double quotes (one quoted heredoc may follow), and any `--root` or `--owner-pid` naming the owner's own session project or the owner's own pid; and from the chrome-devtools browser tools: `list_pages`, `wait_for`, `take_snapshot` / `take_screenshot` only when they return their result inline (a call that saves to a `filePath` is denied), and `evaluate_script` only when it returns its result inline (a call that saves to a `filePath` is denied, even for craft's own page script) and only for craft's own page scripts (a line `loader`, `stamp`, `sheet`, `apply`, `style`, `review-clear` or `annotate-resolve.sh probe` printed, each data slot holding exactly one value of its kind, or a snippet fence from the annotate references pasted as the body of `() => { ... }`; any other script waits for a typed yes). Never answers allow or ask. If the process list cannot be read while any conversation's boundary is live, the call cannot be matched to its owner and is held; any other error while checking a call also holds it. A pointer 12 hours past its last refresh, or whose session folder is gone, is removed with a visible message. Costs one bash glob per call when no boundary exists. Calls from subagents abstain.
@@ -286,7 +290,7 @@ All hooks defined in `hooks/hooks.json`. Scripts in `hooks/scripts/`.
 - **`update-progress.py`** (async) - Tracks which files were modified, updates story progress counts
 
 ### PostToolUseFailure
-- **`handle-tool-failure.py`** (async) - Logs tool failures, appends to recovery log
+- **`handle-tool-failure.py`** (async) - Logs tool failures to the cycle's `.failures` file
 
 ### UserPromptSubmit
 - **`inject-craft-context.sh`** - Injects active cycle/story context into every prompt
@@ -340,7 +344,7 @@ The band reads `.craft/.global-state`, the active cycle's `.state`, story files'
 | `update-global-state.sh` | Update .global-state key-value pairs |
 | `fix-checks.sh` | The checks an adhoc fix passes before it is committed: a snapshot of the working tree before the fix, then its undecided readers, its hits marked wrong, the files it changed that it did not declare, a record not yet validated, and files the user had already staged |
 | `story-snapshot.sh` | Name moments of a story's build and show which product files changed between two of them: one snapshot as each chunk closes, read back by story name so no id is carried around. Leaves `.craft/` out on purpose |
-| `check-packet.sh` | Run a finished story's commands and write the one page a checker reads: the commands come from the story's Run lists, or from the project's lint, build, test and verified gate commands when the story has none, and the page holds each command's result, what changed and the story's Acceptance items, numbered; `list` prints the commands without running them, and `break` and `verify` hold a checker's results to that page |
+| `check-packet.sh` | Run a finished story's commands and write one page of their results (Story Final runs `build`): the commands come from the story's Run lists, or from the project's lint, build, test and verified gate commands when the story has none, and the page holds each command's result, what changed and the story's Acceptance items, numbered; `list` prints the commands without running them, and `break` and `verify` check a reader's results against that page |
 | `update-cycle-state.sh` | Update cycle .state file |
 | `update-story-status.sh` | Change story status in frontmatter; clears the story's planning stage on ready, active and complete |
 | `planning-stage.sh` | Write, rewrite or clear a story's `planning_stage` frontmatter field, the one line the progress band's planning view reads |
@@ -350,8 +354,6 @@ The band reads `.craft/.global-state`, the active cycle's `.state`, story files'
 | `discover-projects.sh` | Find all craft projects |
 | `count-requests.sh` | Count pending items in requests queue |
 | `process-request.sh` | Route a request to a story or cycle |
-| `salvage-partial-work.sh` | Recover work from interrupted sessions |
-| `append-recovery-log.sh` | Log recovery events |
 | `read-events.sh` | Read from the event log |
 | `append-event.sh` | Append an entry to the event log |
 | `aggregate-failures.py` | Aggregate failure records for triage |
@@ -376,11 +378,11 @@ project-root/
 │   │       ├── cycle.yaml     ← Cycle metadata (name, goal, dates, optional source_concept)
 │   │       ├── context/           ← Verbatim tracker snapshot, only on tracker-sourced cycles
 │   │       ├── .state         ← Current story/chunk progress
-│   │       ├── .failures      ← Failure tracking for retry logic
+│   │       ├── .failures      ← Tool failures, collected for /craft:reflect
 │   │       ├── .learnings.yaml ← Cycle learnings for reflection
 │   │       └── stories/
 │   │           └── 1-story-name.md
-│   ├── checkpoints/           ← Chunk rollback points (YAML)
+│   ├── checkpoints/           ← Chunk state snapshots (YAML)
 │   ├── fixes/                 ← Adhoc fix records (created by /craft:adhoc, bug path)
 │   │   └── fix-name.md        ← category, root cause, solution, lesson
 │   ├── tweaks/                ← Tweak records (created by /craft:adhoc, open until accepted)

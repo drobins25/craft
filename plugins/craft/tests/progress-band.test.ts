@@ -799,7 +799,7 @@ test('a -p session reads nothing and starts no timer', async ($, on) => {
   await world.clock.advance(3000)
   await world.clock.advance(3000)
   await startTurn($)
-  await spawn($, 'craft:chunk-validator')
+  await spawn($, 'craft:wright')
   openCard($, world.cards)
   await world.clock.settle()
   await endTurn($)
@@ -863,13 +863,13 @@ test('validating needs no agent', async ($, on) => {
   expect((await draw($))[STATE]?.text).toBe('validating')
 })
 
-test('a craft:chunk-validator subagent leaves a mid-build band on building', async ($, on) => {
+test('a craft:wright subagent leaves a mid-build band on building', async ($, on) => {
   const files: Files = new Map()
   buildingWorld(files, { story: { complete: 1 }, chunk: 2 })
   const world = await open($, on, files)
   world.ids.push('v1')
 
-  await spawn($, 'craft:chunk-validator')
+  await spawn($, 'craft:wright')
   const during = await draw($)
   await world.clock.advance(3000)
   await endTurn($, 'v1')

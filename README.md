@@ -415,7 +415,7 @@ Questions and decisions: comments on this issue
 /craft:story-implement
 ```
 
-This runs the story end-to-end. Craft flows through four beats: a creative pass to flesh the idea out, [**chunk**](#chunk) planning (each chunk is an implementable unit with a rollback boundary), execution with quality gates per chunk, and final validation. You're in the loop at each gate.
+This runs the story end-to-end. Craft flows through four beats: a creative pass to flesh the idea out, [**chunk**](#chunk) planning (each chunk is an implementable unit, checkpointed before it starts), building the chunks, and a final check of the whole story. You're asked only when something needs your call.
 
 ## Commands
 
@@ -644,7 +644,7 @@ Not for new features or for choosing between creative directions; adding somethi
 | Agent | Role |
 |-------|------|
 | `implementer` | Builds one chunk |
-| `tester` | Integration tests, E2E, final validation |
+| `tester` | Unit, integration and edge case tests, when you ask for them |
 | `smith` | Takes one adhoc fix end to end, reading the code around the problem first |
 | `plan-chunks-agent` | Autonomous chunk planning per story - used in batch mode |
 | `project-scanner` | Full project analysis for documentation updates |
@@ -757,7 +757,7 @@ After initialization, your project will have:
 │       ├── cycle.yaml
 │       ├── .state
 │       └── stories/
-├── checkpoints/          # Chunk rollback points
+├── checkpoints/          # Chunk checkpoints (state snapshots)
 ├── fixes/                # Adhoc fix records (created by /craft:adhoc, bug path)
 ├── tweaks/               # Tweak records (created by /craft:adhoc, open until accepted)
 ├── bugs/                 # Open bug records (created by /craft:bugs)
@@ -809,10 +809,9 @@ Two kinds of gates run on every story - the ones a script can verify, and the on
 
 ### Automated gates
 
-At the end of every story the Story Final file and the Spark and Pitch check come first. Then the automated gates run once, as the last thing before the story completes:
+At the end of every story, Story Final proves its Acceptance items and finishes anything left. Its last step runs the automated gates once, as the last thing before the story completes:
 
-1. **The story's own commands.** The Run commands its chunks list. For a story planned without them, the project's lint, build and tests and its verified checks.
-2. **Citation Scan.** Code comments citing craft planning artifacts ("Chunk 3", "Story 4", tokens.yaml key paths) get flagged - comments should say why, not which planning step wrote them.
+**The story's own commands.** The Run commands its chunks list. For a story planned without them, the project's lint, build and tests and its verified checks.
 
 A failure is fixed on the spot and the full run goes again. If it fails a second time the build stops and keeps the work. A check of your own that cannot start never fails a story.
 
@@ -841,7 +840,7 @@ The end-of-story check confirms code health. The analyzers confirm the experienc
 
 We considered renaming chunk, spark, lock, and mode to more familiar words. We kept them because each term encodes meaning that generic words lose:
 
-- **chunk** is "implementable unit with a rollback boundary," not just "task."
+- **chunk** is "implementable unit, checkpointed before it starts," not just "task."
 - **spark** is "creative seed before research," not just "idea."
 - **lock** is "approved and enforced," not just "decided."
 - **mode** is "what the harness allows you to do right now," not just "state."
@@ -886,7 +885,7 @@ A batch of related stories shipped together. Has its own state, learnings, and c
 A focused unit of work that owns one outcome. Has a spark, design decisions, an implementation plan, and a completion state.
 
 ### chunk
-An implementable unit inside a story with a rollback boundary. Each chunk is checkpointed before it starts; failures roll back to that checkpoint. The git commit happens once, at story completion. Only that commit skips git hooks (`--no-verify`), so a hook can't block or change it mid-flow. Your own commits, and your hooks, work as normal.
+An implementable unit inside a story. Each chunk is checkpointed before it starts, and a stopped story can be rolled back to a checkpoint through `/craft:story-continue`. The git commit happens once, at story completion. Only that commit skips git hooks (`--no-verify`), so a hook can't block or change it mid-flow. Your own commits, and your hooks, work as normal.
 
 ### spark
 The creative seed of a story before it's been researched or planned. Captured first; everything else expands outward from it.

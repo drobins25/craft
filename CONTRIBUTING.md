@@ -62,7 +62,7 @@ This increments `CURRENT_CHUNK` and updates the story frontmatter.
 
 ### 5. Finish the story
 
-After the final chunk, read `plugins/craft/skills/story-coordinate/references/story-final.md` and do what it says, then check the story's Spark and Pitch, then run the story's own commands last (`check-packet.sh list` prints them; the project's own suite is `./tests/run-all.sh`). A failed command goes to the fix steps and the whole list runs again. The canonical flow is the Finish section of `plugins/craft/commands/craft-story-implement.md`.
+After the final chunk, read `plugins/craft/skills/story-coordinate/references/story-final.md` and do what it says. The project's own suite is `./tests/run-all.sh`. The canonical flow is the Finish section of `plugins/craft/commands/craft-story-implement.md`.
 
 ### 6. Complete the story
 
@@ -72,7 +72,7 @@ bash plugins/craft/hooks/scripts/complete-story.sh <story-file-path>
 
 This sets the story status to `complete` and clears `CURRENT_STORY`. The story commit is staged from `.craft/.commit-manifest` (a validated file list with a `story:` identity header) - never from a working-tree sweep, so leftover untracked files stay out of the commit.
 
-**Self-hosting note:** the manifest-write sub-step lives in `plugins/craft/commands/craft-story-implement.md` (7b), which does not run on the manual path. The manual procedure has no manifest-write step, so `complete-story.sh` here takes the absent-manifest path by design: it logs "no manifest found, no commit made" and makes NO commit. Commit your story changes manually per the conventions below (or write a manifest yourself before running the script if you want it to create the commit).
+**Self-hosting note:** the manifest-write sub-step lives in `plugins/craft/commands/craft-story-implement.md` (Finish, step 4: Commit), which does not run on the manual path. The manual procedure has no manifest-write step, so `complete-story.sh` here takes the absent-manifest path by design: it logs "no manifest found, no commit made" and makes NO commit. Commit your story changes manually per the conventions below (or write a manifest yourself before running the script if you want it to create the commit).
 
 ### 7. Commit
 

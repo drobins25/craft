@@ -57,6 +57,7 @@ Each case prints its line as visible text (a plain message to the user, never on
 - Going past the stage is stopped by intake's stage check and by `## At the stage ceiling`.
 
 Host tool-permission prompts are never answered or changed: they belong to the person's own settings.
+
 ## Product forks
 
 A product fork is a choice only the user can make, where the plan is worse if Craft decides. These are always forks:

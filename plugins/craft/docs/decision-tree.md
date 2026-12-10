@@ -169,12 +169,11 @@ flowchart TD
 
     CHECK_PARALLEL -->|No| START_IMPL
 
-    START_IMPL --> INIT_LEARNINGS["Learnings go to .craft/.learnings.yaml<br/>after each chunk (never held in memory)"]
-    INIT_LEARNINGS --> REVIEW["Review story<br/>Show chunks, decisions, criteria"]
+    START_IMPL --> REVIEW["Review story<br/>Show chunks, decisions, criteria"]
 
     REVIEW --> LOOP["IMPLEMENTATION LOOP"]
 
-    LOOP --> CHECKPOINT["1. Git checkpoint<br/>Before chunk N"]
+    LOOP --> CHECKPOINT["1. State snapshot<br/>Before chunk N, no commit"]
     CHECKPOINT --> DELEGATE["2. Spawn implementer agent<br/>Pass chunk details + context"]
     DELEGATE --> LOOK["3. Look at the chunk<br/>A leftover goes back to its builder"]
     LOOK --> CLOSE["4. Close the chunk<br/>complete-chunk.sh --not-done, then a snapshot"]
@@ -185,15 +184,12 @@ flowchart TD
     MORE_CHUNKS -->|No| COMPLETE["STORY FINAL"]
 
     COMPLETE --> FINAL_FILE["1. Read the Story Final file<br/>and do what it says"]
-    FINAL_FILE --> SPARK["2. Spark and Pitch check<br/>Gap found: stop and plan another chunk"]
-    SPARK --> LIST["3. check-packet.sh list<br/>Run every command, then the citation scan"]
-    LIST --> LIST_PASS{"All passed?"}
-    LIST_PASS -->|No| FIX_LOOP["Story Final fixes what failed<br/>Two tries, then stop and keep the work"]
-    FIX_LOOP -->|"Run the whole list again"| LIST
-    LIST_PASS -->|Yes| MARK_DONE["4. Commit: complete-story.sh<br/>Mark story complete, commit the manifest"]
-    MARK_DONE --> LEFTOVER["Leftover triage<br/>Ledger lookup first, never re-ask<br/>Interactive: Ignore / Claim / Leave per file<br/>Autonomous: leave and report"]
+    FINAL_FILE --> FINAL_DRAFT["2. Draft the report"]
+    FINAL_DRAFT --> FINAL_LEFT{"3. What Story Final left"}
+    FINAL_LEFT -->|"Full run failed twice"| FINAL_STOP["Stop: report says broken<br/>Story stays open"]
+    FINAL_LEFT -->|"Anything else"| MARK_DONE["4. Commit: complete-story.sh<br/>Mark story complete, commit the manifest"]
 
-    LEFTOVER --> CYCLE_DONE{"5. All stories done?"}
+    MARK_DONE --> CYCLE_DONE{"5. All stories done?"}
     CYCLE_DONE -->|Yes| ROUTE_COMPLETE["/craft:cycle-complete"]
     CYCLE_DONE -->|No| NEXT_READY{"Ready story left?"}
     NEXT_READY -->|Yes| NEXT_STORY["Chain carries straight on<br/>to the next story"]
@@ -716,8 +712,8 @@ stateDiagram-v2
     note right of HAS_BACKLOG: Stories in .craft/backlog/
     note right of PLANNING_CYCLE: PLANNING_CYCLE set in .global-state
     note right of CYCLE_READY: Cycle files created, not active
-    note right of CYCLE_ACTIVE: ACTIVE_CYCLE set, .learnings.yaml tracking
-    note right of STORY_ACTIVE: CURRENT_STORY set, learnings written to .learnings.yaml after each chunk
+    note right of CYCLE_ACTIVE: ACTIVE_CYCLE set
+    note right of STORY_ACTIVE: CURRENT_STORY set
     note right of CYCLE_COMPLETE: All stories done, reflect offered when due, bugs filed if a UI walkthrough finds any
     note right of HARNESS_UPDATED: Written by the reflect command (CLAUDE.md, rules, hooks, skills, commands), not cycle-complete
 ```
@@ -735,8 +731,8 @@ flowchart LR
     end
 
     subgraph Accumulate["Accumulation"]
-        MEMORY["Post-chunk check"]
-        FILE[".craft/.learnings.yaml<br/>(written after each chunk)"]
+        MEMORY["Not captured during<br/>a build today"]
+        FILE[".craft/.learnings.yaml"]
     end
 
     subgraph Process["At Cycle-Complete"]
@@ -834,7 +830,7 @@ flowchart LR
 | `adhoc` | /craft:adhoc | Adhoc fix or tweak without story ceremony |
 | `approve` | any (write gate) | Request scoped write permission from the user |
 | `browser` | /craft:browser | Launch persistent playwright-cli browser session |
-| `story-coordinate` | story-implement | Implements one story or several in a row and reports when each is done, while the conversation stays free. |
+| `story-coordinate` | the user's ask | Implements one story or several in a row and reports when each is done, while the conversation stays free. |
 
 ## Agents Reference
 
@@ -845,11 +841,11 @@ See `docs/agent-catalog.md` for full descriptions, model assignments, and usage 
 | Agent | Invoked During | Purpose |
 |-------|----------------|---------|
 | `implementer` | story-implement | Builds one chunk |
-| `tester` | story-implement | Integration tests, E2E, final validation |
+| `tester` | the user's ask | Unit, integration and edge case tests |
 | `smith` | adhoc (fix) | Takes one adhoc fix end to end, reading the code around the problem first |
 | `plan-chunks-agent` | plan-chunks (batch) | Autonomous chunk planning per story |
 | `project-scanner` | update-docs | Full project analysis for documentation updates |
-| `wright` | story-implement | Wright, the master builder: the one person on a small team who is architect, engineer and UX designer at once, and who carries a whole product end to end in any language or stack. |
+| `wright` | story-coordinate | Wright, the master builder: the one person on a small team who is architect, engineer and UX designer at once, and who carries a whole product end to end in any language or stack. |
 
 **Analysis**
 

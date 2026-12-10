@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# check-packet.sh - run a finished story's commands and write the one page a
-# checker reads.
+# check-packet.sh - run a finished story's commands and write one page of
+# their results.
 #
-# Run once every chunk of a story is built, and again the same way after each
-# fix. It works out which commands show the story left the project building
+# Story Final runs build last, once nothing is left to finish, and once more
+# after fixing a failed run. It works out which commands show the story left the project building
 # and tested, runs them, and writes one page: each command's result, what
 # changed, and the story's Acceptance items, numbered. Nobody who reads the
 # page needs to know where the commands came from: that is decided here and
@@ -100,7 +100,9 @@
 #
 # Exit, list and build: 0 when no command failed (list: when there is a
 # command to run), 1 when a command failed (build only), 3 when there was
-# nothing to run or no command could start, which is never a pass, and 2 with
+# nothing to run, no command could start, or the only commands that ran were
+# gates that do not block and none of them passed (build only), which is
+# never a pass, and 2 with
 # a message for a bad call, a story or project that cannot be read, or a page
 # that could not be written. With no mode or an unknown one, prints this
 # header and exits 2.
@@ -921,11 +923,16 @@ def render(work, out):
                 tails += ['', 'Last lines of command %d:' % number, fence] + log + [fence]
         page += tails
     ran = counts['passed'] + counts['failed'] + counts['soft']
+    # A failing gate that does not block ran, but it checked nothing the run can stand on.
+    checked = counts['passed'] + counts['failed']
     if not rows:
         page.append('Nothing was run: no command was found for this story. '
                     'Nothing was checked, so this is not a pass.')
     elif not ran:
         page += ['', 'None of these commands could start. Nothing was checked, so this is not a pass.']
+    elif not checked:
+        page += ['', 'Only commands that do not block ran, and none of them passed. '
+                 'Nothing was checked, so this is not a pass.']
 
     if plan['unread']:
         page += ['', '## Not run, needs a reader', '',
@@ -960,7 +967,7 @@ def render(work, out):
         handle.write('\n'.join(page) + '\n')
     with open(os.path.join(out, 'items.count'), 'w', encoding='utf-8') as handle:
         handle.write('%d\n' % items)
-    status = 1 if counts['failed'] else (0 if ran else 3)
+    status = 1 if counts['failed'] else (0 if checked else 3)
     # The page is complete: the status is saved here, so that nothing after this point
     # (a closed output, a crash) can turn into a wrong exit.
     with open(os.path.join(out, 'build.status'), 'w', encoding='utf-8') as handle:
@@ -972,6 +979,8 @@ def render(work, out):
         print('commands: none to run, nothing was checked')
     elif not ran:
         print('commands: %d listed, none could start, nothing was checked' % len(rows))
+    elif not checked:
+        print('commands: %d run, none that blocks passed, nothing was checked' % len(rows))
     elif counts['failed']:
         print('commands: %d run, some FAILED' % len(rows))
     elif warnings:
