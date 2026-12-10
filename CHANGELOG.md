@@ -11,6 +11,7 @@ Notable, user-facing changes per version. Internal changes (tests, refactors, co
 - Changed gate questions. A build you watch no longer asks to wire up a check or re-verify one; the unattended launch still asks, and `/craft:status` still lists toolchains nobody has decided on.
 - Fixed the docs for agents and skills so they match what ships.
 - Fixed unattended builds losing track of a story after giving up on it. The story stays where it is, so `/craft`, continue and the next unattended run pick it up instead of building past it.
+- Fixed a story build carrying on when Craft could not record what your folder held before the story started. Files you had already changed were then counted as the story's and could go into its commit. The build now stops with the reason and keeps the story where it was.
 - Removed the energy question from `/craft:init`. The answer never changed how a story was built, and the note it left in your project told the builder to validate every chunk, which a build no longer does.
 - Removed the `refine-chunk` and `test-fix` skills. The end-of-story check no longer hands failures to them: it fixes what fails itself and stops, keeping the work, if the full run fails a second time.
 
