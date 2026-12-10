@@ -94,6 +94,56 @@ has "the unattended Cycle Stop is tied to holding the gate" "$(section "$AUTO" '
 lacks "the unattended Cycle Stop no longer says the slot" "$(section "$AUTO" '## Cycle Stop')" "holds the slot"
 echo ""
 
+begin_test "a stop writes the record only while this session still holds the story"
+STOP_CALL="$(printf '%s\n' "$OFF" | grep -F 'BUILD_STOPPED "<story name>"' | sed -n 's/.*send one Bash call, `\([^`]*\)`.*/\1/p')"
+has "the stop call checks the gate" "$STOP_CALL" '[ "$(bash "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/write-gate.sh" check story "<story file>")" = mine ] && bash "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/update-cycle-state.sh"'
+has "anything but mine writes no record and commits nothing" "$OFF" 'no stop record is written and nothing is committed, and Not done says another session holds the story'
+# Run the call itself: session B took the story over from session A.
+GP="$(mktemp -d)"
+mkdir -p "$GP/.craft/cycles/c1/stories"
+printf 'ACTIVE_CYCLE="c1"\n' > "$GP/.craft/.global-state"
+printf 'CURRENT_STORY="s1"\n' > "$GP/.craft/cycles/c1/.state"
+printf -- '---\nstatus: active\n---\n' > "$GP/.craft/cycles/c1/stories/s1.md"
+RUN_STOP="$(printf '%s\n' "$STOP_CALL" | sed -e 's|<cycle>|c1|g' -e 's|<story name>|s1|g' -e 's|<story file>|.craft/cycles/c1/stories/s1.md|g')"
+(cd "$GP" && CLAUDE_CODE_SESSION_ID=sessA CRAFT_PROJECT_ROOT="$GP" bash "$REPO/hooks/scripts/write-gate.sh" open story .craft/cycles/c1/stories/s1.md >/dev/null)
+(cd "$GP" && CLAUDE_CODE_SESSION_ID=sessB CRAFT_PROJECT_ROOT="$GP" bash "$REPO/hooks/scripts/write-gate.sh" open story .craft/cycles/c1/stories/s1.md --take-over >/dev/null)
+RC=0; (cd "$GP" && CLAUDE_CODE_SESSION_ID=sessA CRAFT_PROJECT_ROOT="$GP" CLAUDE_PLUGIN_ROOT="$REPO" bash -c "$RUN_STOP") >/dev/null 2>&1 || RC=$?
+assert_not_eq "the session that lost the story: the call exits non-zero" "0" "$RC"
+assert_eq "and writes no stop record on the other session's story" "" "$(grep '^BUILD_STOPPED=' "$GP/.craft/cycles/c1/.state" || true)"
+RC=0; (cd "$GP" && CLAUDE_CODE_SESSION_ID=sessB CRAFT_PROJECT_ROOT="$GP" CLAUDE_PLUGIN_ROOT="$REPO" bash -c "$RUN_STOP") >/dev/null 2>&1 || RC=$?
+assert_eq "the session holding the story: the call exits 0" "0" "$RC"
+assert_eq "and writes the stop record" 'BUILD_STOPPED="s1"' "$(grep '^BUILD_STOPPED=' "$GP/.craft/cycles/c1/.state" || true)"
+rm -rf "$GP"
+echo ""
+
+begin_test "the background builder's job ends at the commit, and its settled choices reach the user"
+SC="$(cat "$REPO/skills/story-coordinate/SKILL.md")"
+has "after the commit it skips Finish step 5" "$SC" 'run the Commit step, skip Finish step 5, and reply with the command'"'"'s end report.'
+has "its last reply may carry Settled lines" "$SC" 'except each question you answered yourself, with what you chose and why, each `Settled:` line, and'
+has "Decided without you takes the Settled lines" "$SC" '`Decided without you:` with every call made without asking, the agent'"'"'s `Settled:` lines among them;'
+has "story-done still has the builder list them under Settled:" "$(cat "$REPO/skills/story-coordinate/references/story-done.md")" 'list it under `Settled:` in your reply'
+has "Finish step 5 is the step after Commit" "$(cat "$IMPL")" '5. **The cycle**'
+echo ""
+
+begin_test "the coordinator reads every message from the background builder: Ready to commit: anywhere, and anything else is a stop"
+SC="$(cat "$REPO/skills/story-coordinate/SKILL.md")"
+has "a Ready to commit: line counts wherever it sits" "$SC" 'When the agent'"'"'s reply holds a line that starts `Ready to commit:`, wherever in the reply that line sits'
+has "every message means the agent ended its turn" "$SC" 'Every message from the agent means it has ended its turn.'
+has "anything else is reported as a stop" "$SC" 'A message with no `Ready to commit:` line, no question and no final report is the agent'"'"'s stop: tell the user in the Stopped form above'
+lacks "no message is kept back as still building" "$SC" 'means it is still building'
+has "the Stopped form it points to is there" "$SC" 'Stopped: "Sort the invoice table" is not finished.'
+has "a resume with every chunk built opens with the cycle-switch and resume lines" "$(cat "$IMPL")" 'A resume that finds every chunk built launches nothing: the first message you send with no tool call opens with the cycle-switch line'
+has "Wright's own reply form gives way to the command's for every reply in a job" "$(cat "$REPO/agents/wright.md")" 'When the job is a command or skill, every reply I send during it, its report included, whether it finished or stopped, takes the form the command or brief gives it'
+echo ""
+
+begin_test "no wire-up promise is left for a declined toolchain"
+WIRE="$(grep -rniE 'wire up <glob>|wire up the|wire it up any time|by just asking|reopens it any time' "$REPO" "$SCRIPT_DIR/../README.md" "$SCRIPT_DIR/../DESIGN.md" 2>/dev/null || true)"
+assert_eq "no file promises wire up on request" "" "$WIRE"
+has "status still says the next unattended launch asks" "$(cat "$REPO/commands/craft-status.md")" 'the next unattended launch asks'
+has "the decline question points to quality.yaml" "$(cat "$REPO/commands/references/gate-reconcile.md")" 'you can add a gate for it by hand in `.craft/quality.yaml` any time'
+has "the README points to quality.yaml" "$(cat "$SCRIPT_DIR/../README.md")" 'To measure it later, add a gate for it by hand in `.craft/quality.yaml`.'
+echo ""
+
 begin_test "start and resume clear the stop record"
 CLEAR='BUILD_STOPPED ""'
 has "the Start call clears it" "$(grep -F '**Start** a ready story' "$IMPL")" "$CLEAR"

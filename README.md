@@ -818,7 +818,7 @@ A failure is fixed on the spot and the full run goes again. If it fails a second
 The built-ins auto-detect npm-shaped projects. For everything else, .NET, Go, Python, Rust, Java, Ruby, Elixir, Deno, Make, monorepos, craft never guesses. It measures what it can see and says what it can't.
 
 - **An attended build never asks about gates.** The unattended launch asks once, while you're still at the keyboard, when a toolchain sits unmeasured and undecided. Decline and it confirms what you're waiving, then never asks about that toolchain again. No answer means the question returns at the next unattended launch; a timeout is not a decision.
-- **Declined stays visible.** A waived toolchain shows in `/craft:status` as your choice, never as an accident. "Wire up the csproj" reopens it any time.
+- **Declined stays visible.** A waived toolchain shows in `/craft:status` as your choice, never as an accident. To measure it later, add a gate for it by hand in `.craft/quality.yaml`.
 - **Setup is a draft, not a dictate.** Accept and craft proposes a command from the evidence. Your edits become the candidate, which runs once to prove it starts before anything is written. Pre-existing failures get a `blocking: false` option, so the gate catches new breakage only.
 - **Only verified commands run.** The result lands in `quality.yaml` with a `verified:` date. A command without the stamp is inert. Write and verify one by hand and it's honored the same way.
 

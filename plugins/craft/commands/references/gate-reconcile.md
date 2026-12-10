@@ -39,7 +39,7 @@ There are exactly two answers. Route them:
 - **Decline:** declining waives measurement permanently, so confirm it consciously — one follow-up AskUserQuestion:
 
   ```
-  question: "Craft doesn't normally let quality go unwatched, but this is your call: declining means [signal list] passes every future validation unmeasured. The coverage row will keep showing it as '(declined)' so the choice stays visible, and you can wire it up any time by just asking - but craft will never raise the question again. Decline for good?"
+  question: "Craft doesn't normally let quality go unwatched, but this is your call: declining means [signal list] passes every future validation unmeasured. The coverage row will keep showing it as '(declined)' so the choice stays visible, and you can add a gate for it by hand in `.craft/quality.yaml` any time - but craft will never raise the question again. Decline for good?"
   header: "Confirm"
   options:
     - label: "Decline for good"
