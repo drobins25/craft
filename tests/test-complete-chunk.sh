@@ -880,7 +880,7 @@ bash "$SCRIPTS_DIR/update-cycle-state.sh" "$CYCLE_DIR" CURRENT_CHUNK 1 >/dev/nul
 grep -v '"type":"chunk_completed"' "$LOG" > "$LOG.tmp"; mv "$LOG.tmp" "$LOG"
 close_as sessA 1
 assert_eq "exit 0" "0" "$EXIT_CODE"
-assert_contains "says already closed" "already closed" "$RESULT"
+assert_contains "says it finished what was left undone" "Chunk 1 already closed; finished what an earlier attempt left undone." "$RESULT"
 assert_eq "the cycle's CURRENT_CHUNK is put right" "2" "$(state_chunk)"
 assert_eq "the event is written once" "1" "$(count_in_log '"type":"chunk_completed"')"
 cleanup_test_dir
@@ -995,6 +995,76 @@ close_as sessA 2
 assert_eq "the session that lost the story cannot close chunk 2" "1" "$EXIT_CODE"
 close_as sessB 2
 assert_eq "the session holding it closes chunk 2" "Chunk 2 complete. Now on chunk 3 of 3." "$(last_line "$RESULT")"
+cleanup_test_dir
+echo ""
+
+begin_test "the repeat-close check needs no python3: with a broken python3 a repeat close is still already closed"
+new_build
+echo c1 > "$TEST_DIR/src/c1.txt"
+close_as sessA 1
+mkdir -p "$TEST_DIR/fakebin"; printf '#!/bin/sh\nexit 2\n' > "$TEST_DIR/fakebin/python3"; chmod +x "$TEST_DIR/fakebin/python3"
+set +e
+RESULT=$(cd "$TEST_DIR" && PATH="$TEST_DIR/fakebin:$PATH" CLAUDE_CODE_SESSION_ID=sessA bash "$COMPLETE_CHUNK_SCRIPT" "$STORY" 1 2>/dev/null)
+EXIT_CODE=$?
+set -e
+assert_eq "exit 0" "0" "$EXIT_CODE"
+assert_contains "already closed" "Chunk 1 already closed; nothing was redone." "$RESULT"
+rm -rf "$TEST_DIR/fakebin"
+cleanup_test_dir
+echo ""
+
+begin_test "an older build with no chunk snapshots closes its next chunk normally"
+new_build
+sed -i.bak -e 's/^chunks_complete:.*/chunks_complete: 1/' -e 's/^current_chunk:.*/current_chunk: 2/' "$STORY"; rm -f "$STORY.bak"
+bash "$SCRIPTS_DIR/update-cycle-state.sh" "$CYCLE_DIR" CURRENT_CHUNK 2 >/dev/null
+echo "chunk 1 of the older build" > "$TEST_DIR/src/c1.txt"
+echo "chunk 2" > "$TEST_DIR/src/c2.txt"
+close_as sessA 2
+assert_eq "chunk 2 closes" "Chunk 2 complete. Now on chunk 3 of 3." "$(last_line "$RESULT")"
+assert_eq "with its own snapshot" "1" "$(count_in_log '"name":"chunk-2"')"
+assert_eq "and none remade for chunk 1" "0" "$(count_in_log '"name":"chunk-1"')"
+cleanup_test_dir
+echo ""
+
+begin_test "the last chunk counted closed without its snapshot says every chunk is built"
+new_build
+sed -i.bak 's/^chunks_complete:.*/chunks_complete: 3/' "$STORY"; rm -f "$STORY.bak"
+close_as sessA 3
+assert_eq "exit 1" "1" "$EXIT_CODE"
+assert_contains "points to finishing the story" "every chunk is built: resume it to finish the story" "$RESULT"
+assert_not_contains "and names no chunk past the last" "chunk 4" "$RESULT"
+cleanup_test_dir
+echo ""
+
+begin_test "a close without the flag also uses up a report left behind"
+new_build
+echo c1 > "$TEST_DIR/src/c1.txt"
+printf 'story: 1-s\nchunk: 1\n' > "$ND"
+close_as sessA 1
+assert_eq "closes" "0" "$EXIT_CODE"
+assert_contains_literal "no box changed" "- [ ] one works" "$(cat "$STORY")"
+assert_file_not_exists "the old report is gone" "$ND"
+cleanup_test_dir
+echo ""
+
+begin_test "two stories started in one cycle (the investigator's two-story case): a close only touches the story the cycle builds"
+new_build
+T="$CYCLE_DIR/stories/2-t.md"
+printf -- '---\ntitle: T\nstatus: ready\ncycle: 1-c\nstory_number: 2\ncurrent_chunk: 0\nchunks_total: 2\nchunks_complete: 0\n---\n# T\n### Chunk 1: one\n**Done When:**\n- [ ] t works\n' > "$T"
+(cd "$TEST_DIR" && CLAUDE_CODE_SESSION_ID=sessB bash "$SCRIPTS_DIR/start-story.sh" "$T" >/dev/null)
+echo c1 > "$TEST_DIR/src/c1.txt"
+S_BEFORE=$(cksum < "$STORY"); T_BEFORE=$(cksum < "$T")
+close_as sessA 1
+assert_eq "A's close of its story is refused" "1" "$EXIT_CODE"
+assert_contains "because the cycle now builds B's story" "refused: the cycle is building 2-t, not 1-s" "$RESULT"
+assert_eq "A's story is untouched" "$S_BEFORE" "$(cksum < "$STORY")"
+assert_eq "B's story is untouched (the old close bumped it)" "$T_BEFORE" "$(cksum < "$T")"
+set +e
+RESULT=$(cd "$TEST_DIR" && CLAUDE_CODE_SESSION_ID=sessB bash "$COMPLETE_CHUNK_SCRIPT" "$T" 1 2>/dev/null)
+EXIT_CODE=$?
+set -e
+assert_eq "B closes its own chunk" "0" "$EXIT_CODE"
+assert_eq "B's count moved" "1" "$(fm_value "$T" chunks_complete)"
 cleanup_test_dir
 echo ""
 

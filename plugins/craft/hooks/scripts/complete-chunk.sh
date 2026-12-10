@@ -31,6 +31,8 @@
 #      same), LAST_VALIDATION and LAST_ACTIVITY, one chunk_completed event.
 #   7. .craft/.chunk-not-done.txt is removed. A refusal keeps it, so the same
 #      call run again still has the builder's report.
+# The checks read the log with awk and git, so a close needs no python3; only
+# the box step uses it, and without it no box changes and the close goes on.
 #
 # Needs git (the snapshot). Exit 0: closed, or already closed. Exit 1: refused,
 # with nothing changed: one "refused:" line that says why and what to do.
@@ -113,6 +115,20 @@ chunk_event() {
     END { if (l != "") print l }' "$LOG"
 }
 
+# The tree of chunk N's snapshot since the story's newest start, when git still
+# has it, or nothing. Read with awk, the same rule story-snapshot.sh reads by:
+# the last line named chunk-N after the newest start line.
+chunk_snapshot() {
+  [ -f "$LOG" ] || return 0
+  local tree
+  tree=$(awk -v n="\"name\":\"chunk-$N\"" '
+    match($0, /"snapshot":"[0-9a-f]*"/) { l = ""; next }
+    index($0, "\"type\":\"story_snapshot_named\"") && index($0, n) { l = $0 }
+    END { if (l != "") print l }' "$LOG" | sed -n 's/.*"tree":"\([0-9a-f]*\)".*/\1/p')
+  [ -n "$tree" ] && git -C "$ROOT" cat-file -e "${tree}^{tree}" 2>/dev/null && printf '%s\n' "$tree"
+  return 0
+}
+
 # The last line printed, for a close and for an already-closed chunk.
 next_line() { # <lead>
   if [ "$NEXT" -gt "$TOTAL_CHUNKS" ]; then
@@ -126,17 +142,29 @@ next_line() { # <lead>
 if [ "$DONE" -eq "$N" ]; then
   # This close ran before. Its snapshot came first, so without it nothing here
   # can show where chunk N ended, and it is never remade from later work.
-  if ! bash "$SCRIPT_DIR/story-snapshot.sh" changes "$STORY_FILE" "$ROOT" "chunk-$N" "chunk-$N" >/dev/null 2>&1; then
-    refuse "chunk $N of $STORY_NAME is counted complete, but its snapshot is not in the story's log, so where chunk $N ended cannot be shown. Nothing was changed. The story is on chunk $NEXT: resume it to go on, and do not close chunk $N again"
+  if [ -z "$(chunk_snapshot)" ]; then
+    if [ "$NEXT" -gt "$TOTAL_CHUNKS" ]; then ON="every chunk is built: resume it to finish the story"
+    else ON="the story is on chunk $NEXT: resume it to go on"; fi
+    refuse "chunk $N of $STORY_NAME is counted complete, but its snapshot is not in the story's log, so where chunk $N ended cannot be shown. Nothing was changed; $ON, and do not close chunk $N again"
   fi
   # Snapshot, boxes and the story's count come first in a close, so only the
   # steps after them can be missing; their values follow from N.
-  [ "$(front current_chunk)" = "$NEXT" ] || {
-    sed -i.bak "s/^current_chunk:.*/current_chunk: $NEXT/" "$STORY_FILE"; rm -f "$STORY_FILE.bak"; }
-  [ "$CURRENT_CHUNK" = "$NEXT" ] || "$SCRIPT_DIR/update-cycle-state.sh" "$CYCLE_DIR" CURRENT_CHUNK "$NEXT"
-  [ -n "$(chunk_event)" ] \
-    || "$SCRIPT_DIR/append-event.sh" "$CYCLE_DIR/.events" "chunk_completed" "$STORY_NAME" chunk="$N" total="$TOTAL_CHUNKS" || true
-  next_line "Chunk $N already closed; nothing was redone."
+  FINISHED=0
+  if [ "$(front current_chunk)" != "$NEXT" ]; then
+    sed -i.bak "s/^current_chunk:.*/current_chunk: $NEXT/" "$STORY_FILE"; rm -f "$STORY_FILE.bak"; FINISHED=1
+  fi
+  if [ "$CURRENT_CHUNK" != "$NEXT" ]; then
+    "$SCRIPT_DIR/update-cycle-state.sh" "$CYCLE_DIR" CURRENT_CHUNK "$NEXT"; FINISHED=1
+  fi
+  if [ -z "$(chunk_event)" ]; then
+    "$SCRIPT_DIR/append-event.sh" "$CYCLE_DIR/.events" "chunk_completed" "$STORY_NAME" chunk="$N" total="$TOTAL_CHUNKS" || true
+    FINISHED=1
+  fi
+  if [ "$FINISHED" = 1 ]; then
+    next_line "Chunk $N already closed; finished what an earlier attempt left undone."
+  else
+    next_line "Chunk $N already closed; nothing was redone."
+  fi
   exit 0
 fi
 if [ "$DONE" -gt "$N" ]; then
@@ -152,12 +180,17 @@ if ! TAKE_OUT=$(bash "$SCRIPT_DIR/story-snapshot.sh" take "$STORY_FILE" "$ROOT" 
 fi
 if [ "$TAKE_OUT" = "kept: chunk-$N" ]; then
   # An earlier attempt at this close took it and then stopped. It still marks
-  # where chunk N ended only when no product file has changed since.
-  if ! SINCE=$(bash "$SCRIPT_DIR/story-snapshot.sh" changes "$STORY_FILE" "$ROOT" "chunk-$N" 2>&1); then
-    refuse "chunk $N's earlier snapshot could not be compared with the files now: $(printf '%s' "$SINCE" | tail -1). Nothing was changed: run the same call again once that is fixed"
+  # where chunk N ended only when no product file (outside .craft/) changed since.
+  KEPT="$(chunk_snapshot)"
+  if [ -z "$KEPT" ] || ! NOW_TREE=$(bash "$SCRIPT_DIR/fix-checks.sh" snapshot "$ROOT" 2>/dev/null); then
+    refuse "chunk $N's earlier snapshot could not be compared with the files now. Nothing was changed: run the same call again once the project can be read"
   fi
-  if ! printf '%s\n' "$SINCE" | grep -qx 'changed: 0 files, +0 -0'; then
+  SAME=0
+  (cd "$ROOT" && git diff --quiet --no-ext-diff --no-renames "$KEPT" "$NOW_TREE" -- . ':(exclude).craft') || SAME=$?
+  if [ "$SAME" -eq 1 ]; then
     refuse "chunk $N's snapshot was taken by an earlier attempt to close it, and files have changed since, so it no longer shows where chunk $N ended. Nothing was changed. To close the chunk, remove the story_snapshot_named line named chunk-$N from $LOG and run the same call again"
+  elif [ "$SAME" -ne 0 ]; then
+    refuse "chunk $N's earlier snapshot could not be compared with the files now. Nothing was changed: run the same call again once the project can be read"
   fi
 fi
 
@@ -327,8 +360,8 @@ rm -f "$STORY_FILE.bak"
 [ -n "$(chunk_event)" ] \
   || "$SCRIPT_DIR/append-event.sh" "$CYCLE_DIR/.events" "chunk_completed" "$STORY_NAME" chunk="$N" total="$TOTAL_CHUNKS" || true
 
-# --- 7. The builder's report is used up ---
-[ "$NOT_DONE" -eq 0 ] || rm -f "${PROJECT_ROOT}.craft/.chunk-not-done.txt" 2>/dev/null || true
+# --- 7. The builder's report is used up (by any close that got this far) ---
+rm -f "${PROJECT_ROOT}.craft/.chunk-not-done.txt" 2>/dev/null || true
 
 # Refresh the dashboard graph data. Silenced so callers still read this
 # script's own final line; guarded so a missing wrapper never fails a flow.

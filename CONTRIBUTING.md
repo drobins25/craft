@@ -55,10 +55,10 @@ For each chunk:
 - Mark the chunk complete:
 
 ```
-bash plugins/craft/hooks/scripts/complete-chunk.sh
+bash plugins/craft/hooks/scripts/complete-chunk.sh <story-file-path> <chunk-number>
 ```
 
-This increments `CURRENT_CHUNK` and updates the story frontmatter.
+This takes the chunk's snapshot, then marks that chunk complete: the story's `chunks_complete` becomes the chunk number and `CURRENT_CHUNK` the next one. It refuses a chunk that is not the next one, and running it again for the same chunk changes nothing.
 
 ### 5. Finish the story
 
