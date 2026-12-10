@@ -174,6 +174,26 @@ has "the record is never in the manifest" "$FINISH" '`.craft/.full-run`'
 has "a failed read of Wright's changes stops the build" "$(cat "$REPO/skills/story-coordinate/SKILL.md")" 'when the call fails, nothing is committed: tell the same agent to stop the build'
 echo ""
 
+begin_test "an Acceptance item still open after Story Final stops before Commit; broken and exit 3 keep their routes"
+STEP3="$(grep -F '3. **What Story Final left.**' "$IMPL")"
+OPEN='If an Acceptance item is still open, stop (When something is off) with `incomplete:` and that item as the report'"'"'s first line, and its blocker under Not done; do not commit.'
+has "an open Acceptance item stops with incomplete:, the item and its blocker" "$STEP3" "$OPEN"
+has "a confirmed failed requirement keeps broken:" "$STEP3" 'leaves a confirmed story requirement broken, stop (When something is off) with `broken:`'
+has "exit 3 alone still goes to Commit" "$STEP3" 'Its full run exited 3: the end report'"'"'s Not done carries exactly `No command checked this story'"'"'s work.`, and you go to Commit.'
+pos() { awk -v s="$2" '{ i = index($0, s); print (i ? i : 0); exit }' <<< "$1"; }
+P_OPEN="$(pos "$STEP3" 'If an Acceptance item is still open')"
+P_EXIT3="$(pos "$STEP3" 'Its full run exited 3')"
+P_ELSE="$(pos "$STEP3" 'Anything else: go to Commit.')"
+assert_eq "the open-item stop is read before exit 3's route to Commit" "yes" "$([ "$P_OPEN" -gt 0 ] && [ "$P_OPEN" -lt "$P_EXIT3" ] && echo yes || echo no)"
+assert_eq "and before anything else goes to Commit" "yes" "$([ "$P_OPEN" -gt 0 ] && [ "$P_OPEN" -lt "$P_ELSE" ] && echo yes || echo no)"
+SF="$(cat "$REPO/skills/story-coordinate/references/story-final.md")"
+has "Story Final keeps working until each item is proved" "$SF" 'Keep working until each item is proved, by a test or by other evidence; a missing automated test is not a reason to stop.'
+has "only a named blocker leaves an item open" "$SF" 'Only a real blocker leaves an item open: name the blocker.'
+has "a read counts only when it establishes the item" "$SF" '`(read, not run)` counts as evidence only when actually inspecting the relevant product/code/contract establishes that particular Acceptance item.'
+has "exit 3 alone is not a failure" "$SF" 'No runnable automated checks (exit 3) alone remain permitted and are not evidence of failure.'
+lacks "the old stop-early line is gone" "$SF" 'Unproved, it stays open: say what stopped you.'
+echo ""
+
 begin_test "Finish records no event"
 lacks "Finish holds no append-event.sh call" "$FINISH" 'append-event.sh'
 echo ""

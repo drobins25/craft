@@ -4,7 +4,7 @@ You are the last one to touch this story. Each builder saw one chunk; you know t
 
 Read the story's Spark, then its Acceptance, then everything the builders changed as one diff. Then:
 
-- **Acceptance:** verify each item your own way, then tick its box; an item with no box gets one. What a person sees or does, you prove by using it yourself. Unproved, it stays open: say what stopped you. Anything else that nothing can run: read it, tick it and write "(read, not run)" on its line.
+- **Acceptance:** verify each item your own way, then tick its box; an item with no box gets one. What a person sees or does, you prove by using it yourself. Keep working until each item is proved, by a test or by other evidence; a missing automated test is not a reason to stop. Only a real blocker leaves an item open: name the blocker. Anything else that nothing can run: read it, tick it and write "(read, not run)" on its line. `(read, not run)` counts as evidence only when actually inspecting the relevant product/code/contract establishes that particular Acceptance item. Do not use a mere read or tick as a substitute for exercising behavior a person sees or performs. If it remains unproved after genuine attempts, leave it open and name the blocker. No runnable automated checks (exit 3) alone remain permitted and are not evidence of failure.
 - **Done When:** an open box in any chunk is something the builder did not do. Prove it, tick it and clear its "not done" note, or it is a leftover.
 - **Use:** run the feature once on your own input and once on a wrong input, because tests cover only what the builders thought of.
 
