@@ -432,9 +432,8 @@ You rarely type these. Craft routes plain English to the right one - this table 
 | `/craft:bugs` | File a bug without fixing it - one door for a person mid-conversation or an agent mid-run. Opens with the open pile; closing a bug is a word and one confirmation. See [Bugs](#bugs). |
 | `/craft:riff` | Riff on an idea together - a two-player conversation in small beats, one concept at a time, until it's ready to build. Bare invocation opens from the oldest open notebook idea. |
 | `/craft:story-new` | Create story (lands in backlog) |
-| `/craft:story-implement` | Implement a story (interactive) |
+| `/craft:story-implement` | Implement a story (interactive), or pick up the one in progress |
 | `/craft:story-implement-auto` | Implement a story (autonomous) |
-| `/craft:story-continue` | Resume interrupted story |
 | `/craft:story-archive` | Move story back to backlog |
 | `/craft:story-delete` | Delete a story |
 | `/craft:cycle-design` | Design a cycle (new or existing) |
@@ -884,7 +883,7 @@ A batch of related stories shipped together. Has its own state, learnings, and c
 A focused unit of work that owns one outcome. Has a spark, design decisions, an implementation plan, and a completion state.
 
 ### chunk
-An implementable unit inside a story. Each chunk is checkpointed before it starts, and a stopped story can be rolled back to a checkpoint through `/craft:story-continue`. The git commit happens once, at story completion. Only that commit skips git hooks (`--no-verify`), so a hook can't block or change it mid-flow. Your own commits, and your hooks, work as normal.
+An implementable unit inside a story. Each chunk is checkpointed before it starts, and a stopped story picks up where it stopped through `/craft:story-implement`. The git commit happens once, at story completion. Only that commit skips git hooks (`--no-verify`), so a hook can't block or change it mid-flow. Your own commits, and your hooks, work as normal.
 
 ### spark
 The creative seed of a story before it's been researched or planned. Captured first; everything else expands outward from it.

@@ -52,7 +52,7 @@ for h in "When this runs" "Read" "Copy what changed" "Stage" "Continue" "At stor
 done
 assert_eq "seven headings in order" "yes" "$ORDER_OK"
 assert_eq "no Skill invocations beyond the Continue hand-offs" "" \
-  "$([ -f "$REFRESH" ] && grep -o 'craft:[a-z-]*' "$REFRESH" | sort -u | grep -vx -e craft:craft-cycle-start -e craft:craft-story-continue -e craft:craft-story-implement-auto || true)"
+  "$([ -f "$REFRESH" ] && grep -o 'craft:[a-z-]*' "$REFRESH" | sort -u | grep -vx -e craft:craft-cycle-start -e craft:craft-story-implement -e craft:craft-story-implement-auto || true)"
 if [ -f "$REFRESH" ] && ! grep -q '—' "$REFRESH"; then
   echo "  PASS: no em dash"; PASS=$((PASS + 1))
 else

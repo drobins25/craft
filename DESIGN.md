@@ -40,7 +40,7 @@ plugins/craft/
 │   ├── verifier.md            ← Adversarial claim checker (primary sources only)
 │   ├── walkthrough-analyzer.md ← First-time user simulation (chrome-devtools MCP)
 │   └── wright.md              ← Builds a story in the background and finishes it with Story Final
-├── commands/                  ← Slash command definitions (36 commands)
+├── commands/                  ← Slash command definitions (35 commands)
 │   ├── craft.md               ← Main entry point
 │   ├── craft-ask.md           ← Consult a workshop agent (intelligent routing)
 │   ├── craft-become.md        ← Agent crystallization (4-phase: research→checkpoint→crystallize→save)
@@ -68,7 +68,6 @@ plugins/craft/
 │   ├── craft-story-new.md     ← Runs Likely Files scan; writes ## Likely Files section
 │   ├── craft-story-implement.md
 │   ├── craft-story-implement-auto.md
-│   ├── craft-story-continue.md
 │   ├── craft-story-archive.md
 │   ├── craft-story-delete.md
 │   ├── craft-analyze.md
@@ -253,7 +252,7 @@ Full write access, gated by the session's own gate file, `.craft/.gate/<session 
 
 **Allowed tools:** Read, Write, Edit, Glob, Grep, Bash, Task
 **Included agents:** implementer; wright, when story-coordinate runs the build in the background
-**Included commands:** craft:story-implement, craft:story-implement-auto, craft:story-continue
+**Included commands:** craft:story-implement, craft:story-implement-auto
 
 ### Analysis Phase
 

@@ -67,13 +67,13 @@ header: "Resume"
 options:
   - label: "Continue (Recommended)"
     description: "Resume [Story Name]"
-    → routes to: craft:craft-story-continue
+    → routes to: craft:craft-story-implement with the story file
   - label: "Do something else"
     description: "Switch story, check backlog, etc."
     → falls through to planning cycle check
 ```
 
-If user selects "Continue" → invoke `craft:craft-story-continue` immediately. **Done. No further scanning.**
+If user selects "Continue" → invoke `craft:craft-story-implement` immediately, with the story file found above as its args, so it resumes that story. **Done. No further scanning.**
 
 If user selects "Do something else" → fall through to Step 2.5 (request gate).
 
@@ -261,7 +261,7 @@ options:
     → routes to: craft:craft-story-implement with story name
   - label: "Pick a different story"
     description: "See all stories in cycle"
-    → routes to: craft:craft-story-implement (with story selection)
+    → routes to: craft:craft-story-implement with args `pick a story`
   - label: "Create new story"
     description: "Add a new story to backlog"
     → routes to: craft:craft-story-new
@@ -328,8 +328,9 @@ options:
 
 | User Choice | Action |
 |-------------|--------|
-| Continue story | `Skill tool: craft:craft-story-continue` |
-| Start/pick a story | `Skill tool: craft:craft-story-implement` |
+| Continue story | `Skill tool: craft:craft-story-implement` with the active story's file |
+| Start a story | `Skill tool: craft:craft-story-implement` with the story name |
+| Pick a different story | `Skill tool: craft:craft-story-implement` with args `pick a story` |
 | Create new story | `Skill tool: craft:craft-story-new` |
 | Create new cycle | `Skill tool: craft:craft-cycle-design` |
 | Review findings | `Skill tool: craft:craft-analyze` with args `pending` |

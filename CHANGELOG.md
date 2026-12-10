@@ -10,10 +10,11 @@ Notable, user-facing changes per version. Internal changes (tests, refactors, co
 - Changed how a story is committed. A story is committed only when its last full run of checks was taken after the last change to the files being committed, so a fix made after the checks ran sends them round once more before the commit. When Craft cannot tell, it stops and keeps the story open instead of committing.
 - Changed gate questions. A build you watch no longer asks to wire up a check or re-verify one; the unattended launch still asks, and `/craft:status` still lists toolchains nobody has decided on.
 - Fixed the docs for agents and skills so they match what ships.
-- Fixed unattended builds losing track of a story after giving up on it. The story stays where it is, so `/craft`, continue and the next unattended run pick it up instead of building past it.
+- Fixed unattended builds losing track of a story after giving up on it. The story stays where it is, so `/craft`, `/craft:story-implement` and the next unattended run pick it up instead of building past it.
 - Fixed a story build carrying on when Craft could not record what your folder held before the story started. Files you had already changed were then counted as the story's and could go into its commit. The build now stops with the reason and keeps the story where it was.
 - Removed the energy question from `/craft:init`. The answer never changed how a story was built, and the note it left in your project told the builder to validate every chunk, which a build no longer does.
 - Removed the `refine-chunk` and `test-fix` skills. The end-of-story check no longer hands failures to them: it fixes what fails itself and stops, keeping the work, if the full run fails a second time.
+- Removed `/craft:story-continue`. `/craft` still offers to pick up the story in progress, and `/craft:story-implement` with no story named now picks it back up. Its options to roll a stopped story back to a checkpoint or start it over are gone, so picking a story back up never discards work.
 
 ## 2.22.0 - 2026-12-04
 

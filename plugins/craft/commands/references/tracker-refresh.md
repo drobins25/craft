@@ -58,7 +58,7 @@ By the cycle's status:
 
 - **planning:** Read `${CLAUDE_PLUGIN_ROOT}/commands/references/cycle-design/detailing-mode.md` with the cycle dir name as its arg.
 - **ready:** invoke `craft:craft-cycle-start` with the cycle dir name.
-- **active:** invoke `craft:craft-story-continue`.
+- **active:** invoke `craft:craft-story-implement`.
 
 Under a Go run, ready and active follow go-run.md's `## At the stage ceiling` instead. For an active cycle at a build stage, that invokes `craft:craft-story-implement-auto` directly, because cycle-start only lists planning and ready cycles.
 

@@ -1,6 +1,6 @@
 v1|craft-orchestration-index
 =ROUTING
-in-progress story|AskUser: Continue? → story-continue
+in-progress story|AskUser: Continue? → story-implement
 planning cycle|All ready? → cycle-start | Still planning? → cycle-design
 pending requests|AskUser: Review? → /craft Step 5b
 status:planning (no chunks)|plan-chunks first

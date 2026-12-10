@@ -179,7 +179,7 @@ The dashboard IS the answer. Render it, then close with 2-3 SHORT next-move sugg
 Derive the suggestions from the state you just rendered - name the specific story or cycle and the command that advances it. Never offer canned moves the data contradicts (no "continue current story" when no story is active). Examples of the shape:
 
 > Story 14 (agent-finding-handoff) is still unplanned - `/craft:plan-chunks` gets it ready.
-> The active story is mid-chunk (3/5) - `/craft:story-continue` picks it back up.
+> The active story is mid-chunk (3/5) - `/craft:story-implement` picks it back up.
 > All stories in this cycle are complete - `/craft:cycle-complete` archives it.
 
 Then end the turn. The user replies conversationally and normal routing takes it from there.

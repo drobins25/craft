@@ -12,7 +12,7 @@ flowchart TD
     CHECK_CRAFT -->|No| INIT["Route to /craft:init"]
     CHECK_CRAFT -->|Yes| CHECK_STORY_FP{"Fast path 1:<br/>CURRENT_STORY set?"}
 
-    CHECK_STORY_FP -->|Yes| FP1["Resume story in progress<br/>→ /craft:story-continue"]
+    CHECK_STORY_FP -->|Yes| FP1["Resume story in progress<br/>→ /craft:story-implement"]
     CHECK_STORY_FP -->|No| CHECK_PLANNING_FP{"Fast path 2:<br/>PLANNING_CYCLE set?"}
 
     CHECK_PLANNING_FP -->|Yes| FP2["Resume cycle planning<br/>→ /craft:cycle-design"]
@@ -781,9 +781,8 @@ flowchart LR
 | `/craft:status` | Rich dashboard (cycles, stories, backlog) |
 | `/craft:dashboard` | Open the project graph page - cycles, stories, records, and how they connect |
 | `/craft:story-new` | Create story → backlog (with alignment check) |
-| `/craft:story-implement` | Implement story with chunk loop |
+| `/craft:story-implement` | Implement story with chunk loop, or resume the one in progress |
 | `/craft:story-implement-auto` | Implement a story (autonomous, for implement phase) |
-| `/craft:story-continue` | Resume interrupted story |
 | `/craft:story-archive` | Move story back to backlog |
 | `/craft:story-delete` | Delete a story |
 | `/craft:cycle-design` | Create cycle with planned stories (95% alignment) |

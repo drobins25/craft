@@ -27,7 +27,7 @@ The lines before a Skill call go in the same message as the next call.
 
 Read the story file whole once you know which story it is, and with it `${CLAUDE_PLUGIN_ROOT}/skills/story-coordinate/references/story-done.md`: it says what done means for this build, at every chunk and at the finish.
 
-1. **Which story.** A story named in the arguments, handed over by plan-chunks, cycle-start or story-continue, or picked on the /craft card is taken as given. With no story, list the stories with `status: ready`: the active cycle's first, in story number order (2, 3, 13), then the backlog's.
+1. **Which story.** A story named in the arguments, handed over by plan-chunks or cycle-start, or picked on the /craft card is taken as given. On a call with no arguments at all, the story `CURRENT_STORY` names in `.craft/.global-state` is taken as given when its file in the active cycle's `stories` folder has `status: active`, so a bare call picks a stopped build back up. Otherwise, and for arguments that name no story such as `pick a story`, list the stories with `status: ready`: the active cycle's first, in story number order (2, 3, 13), then the backlog's.
    - None: say so and end.
    - Two to four: ask. `options` holds one object per ready story, in that order: `{"label": "[story title] (in cycle)", "description": "ready, [N] chunks"}`, and for a backlog story `{"label": "[story title] (backlog)", "description": "ready, [N] chunks - will need cycle assignment"}`.
      ```json
@@ -103,7 +103,7 @@ the story is done.
    c. N is more than `chunks_total` (the finish was interrupted): the resume line is "Resuming [story title]: every chunk is built, finishing the story." Run the changed-files call (Each chunk, step 3) for Finish's list, then go to Finish; nothing of an earlier finish is reused.
    d. Otherwise, chunk N is half-built when `<cycle dir>/.events/<story name>.jsonl` has an `implementer_launched` or `usage_recorded` line for chunk N. A `checkpoint_created` line alone never counts: the Start call and step 4 write it before the chunk's implementer is launched. The resume lines are "Resuming [story title] at chunk [N] of [total]." and, when it is half-built, "Chunk [N] was started, so the implementer finishes what's missing." Go to Each chunk at N, step 1 included.
 
-   The resume lines go in your message after the first launch. When story-continue handed the story over in this conversation, leave out only the resume lines: the message keeps the other parts that apply, or is one short line.
+   The resume lines go in your message after the first launch.
 
 ## Each chunk
 
