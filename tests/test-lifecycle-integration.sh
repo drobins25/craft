@@ -120,7 +120,7 @@ cat > "$CYCLE_DIR/stories/1-widget.md" << 'STORY'
 ---
 name: widget
 title: "Widget Component"
-status: active
+status: ready
 priority: medium
 created: 2026-01-01
 updated: 2026-01-01

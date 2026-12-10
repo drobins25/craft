@@ -242,9 +242,44 @@ has "exit 3 alone still goes to Commit" "$STEP3" 'Its full run exited 3: the end
 pos() { awk -v s="$2" '{ i = index($0, s); print (i ? i : 0); exit }' <<< "$1"; }
 P_OPEN="$(pos "$STEP3" 'If an Acceptance item is still open')"
 P_EXIT3="$(pos "$STEP3" 'Its full run exited 3')"
-P_ELSE="$(pos "$STEP3" 'Anything else: go to Commit.')"
+P_ELSE="$(pos "$STEP3" 'Its full run exited 0: go to Commit.')"
 assert_eq "the open-item stop is read before exit 3's route to Commit" "yes" "$([ "$P_OPEN" -gt 0 ] && [ "$P_OPEN" -lt "$P_EXIT3" ] && echo yes || echo no)"
-assert_eq "and before anything else goes to Commit" "yes" "$([ "$P_OPEN" -gt 0 ] && [ "$P_OPEN" -lt "$P_ELSE" ] && echo yes || echo no)"
+assert_eq "and before exit 0 goes to Commit" "yes" "$([ "$P_OPEN" -gt 0 ] && [ "$P_OPEN" -lt "$P_ELSE" ] && echo yes || echo no)"
+echo ""
+
+begin_test "a full run that could not run (exit 2), or any unnamed ending, stops instead of going to Commit"
+has "exit 2 stops with its STOP: line" "$STEP3" 'Its full run exited 2: stop (When something is off), with its `STOP:` line under Not done.'
+has "only exit 0 and exit 3 go to Commit" "$STEP3" 'Its full run exited 0: go to Commit. Any other ending, or no full run at all: stop (When something is off)'
+lacks "no catch-all sends an unnamed ending to Commit" "$STEP3" 'Anything else: go to Commit.'
+has "Story Final names exit 2 as a stop" "$(cat "$REPO/skills/story-coordinate/references/story-final.md")" '2, the run itself could not start or finish, and its `STOP:` line says why: that is a stop, not a failure to fix'
+echo ""
+
+begin_test "only a commit step that exited 0 counts as this story's commit"
+STEP4="$(sed -n '/^4\. \*\*Commit\*\*/,/^5\. \*\*The cycle\*\*/p' "$IMPL")"
+has "any other non-zero exit stops" "$STEP4" 'Any other exit but 0: stop (When something is off), with the script'"'"'s message under Not done'
+has "the HEAD rule is read only after exit 0" "$STEP4" 'On `complete-story exit 0`, the story'"'"'s outcome is known'
+has "done needs this story's status to read complete" "$STEP4" 'This story'"'"'s `status:` line in the call'"'"'s output reads `complete`, and HEAD moved'
+lacks "a non-zero exit no longer goes on to done" "$STEP4" 'If the script exited non-zero, its message goes under Not done. Go to step 5.'
+echo ""
+
+begin_test "a second session cannot start a story that is already active"
+START_LINE="$(grep -F '**Start** a ready story' "$IMPL")"
+has "Start checks the status before its snapshot" "$START_LINE" '{ if grep -q '"'"'^status: *active'"'"' "<story file>"; then echo "story <story name> is already active: another session may be building it" >&2; false; fi; } && SNAP='
+has "already active goes to Resume, whose gate asks" "$START_LINE" 'a line that says `already active`, from the first check or from `start-story.sh`, means another session started the story first, so go to Resume, whose gate asks before taking it over, and start nothing'
+SP="$(mktemp -d)"
+mkdir -p "$SP/.craft/cycles/c1/stories"
+printf 'ACTIVE_CYCLE="c1"\n' > "$SP/.craft/.global-state"
+printf 'CURRENT_STORY="s1"\nCURRENT_CHUNK="3"\n' > "$SP/.craft/cycles/c1/.state"
+printf -- '---\nstatus: active\ncycle: c1\nstory_number: 1\ncurrent_chunk: 3\nchunks_total: 4\n---\n' > "$SP/.craft/cycles/c1/stories/s1.md"
+RC=0; OUT="$(cd "$SP" && bash "$REPO/hooks/scripts/start-story.sh" .craft/cycles/c1/stories/s1.md 2>&1)" || RC=$?
+assert_eq "start-story.sh refuses an active story" "1" "$RC"
+has "and says it is already active" "$OUT" 'already active'
+assert_eq "the chunk the other session is on is untouched" 'CURRENT_CHUNK="3"' "$(grep '^CURRENT_CHUNK=' "$SP/.craft/cycles/c1/.state")"
+RUN_START="$(printf '%s\n' "$START_LINE" | sed -n 's/.*Then run one Bash call: `\([^`]*\)`.*/\1/p' | sed -e 's|<cycle>|c1|g' -e 's|<story name>|s1|g' -e 's|<story file>|.craft/cycles/c1/stories/s1.md|g')"
+RC=0; (cd "$SP" && CLAUDE_PLUGIN_ROOT="$REPO" CRAFT_PROJECT_ROOT="$SP" bash -c "$RUN_START") >/dev/null 2>&1 || RC=$?
+assert_not_eq "the Start call stops on an active story" "0" "$RC"
+assert_eq "before any start snapshot replaces the first one" "0" "$(cat "$SP/.craft/cycles/c1/.events/s1.jsonl" 2>/dev/null | grep -c '"snapshot"' || true)"
+rm -rf "$SP"
 SF="$(cat "$REPO/skills/story-coordinate/references/story-final.md")"
 has "Story Final keeps working until each item is proved" "$SF" 'Keep working until each item is proved, by a test or by other evidence; a missing automated test is not a reason to stop.'
 has "only a named blocker leaves an item open" "$SF" 'Only a real blocker leaves an item open: name the blocker.'

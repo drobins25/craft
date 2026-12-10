@@ -6,6 +6,8 @@
 # - Global: CURRENT_STORY set
 # - Cycle: CURRENT_STORY, CURRENT_CHUNK=1, TOTAL_CHUNKS from story
 # - Story: status = active
+#
+# Refuses (exit 1, "already active") a story whose status is already active.
 
 set -e
 
@@ -85,6 +87,15 @@ if [ -n "$MISSING" ]; then
   echo "  File: $STORY_FILE"
   echo "  This usually means move-story.sh failed to insert fields."
   echo "  Fix the story file manually or re-run move-story.sh."
+  exit 1
+fi
+
+# A story already active was started by a session that may still be building
+# it. Starting it again would reset its chunk and let a new start snapshot
+# replace the first one, so the caller resumes it instead, where the write
+# gate asks before taking it over. Nothing has moved yet.
+if grep -q '^status: *active' "$STORY_FILE"; then
+  echo "Error: story $STORY_NAME is already active: another session may be building it. Resume it instead of starting it."
   exit 1
 fi
 
