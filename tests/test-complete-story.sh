@@ -799,6 +799,7 @@ EOF
   chmod +x "$1/git"
 }
 
+real_git=$(command -v git)
 new_commit_case() { # sets TEST_DIR and STORY_FILE: a repo with the story's change and its full run
   TEST_DIR=$(create_craft_with_story "test-cycle" "login-form" "Login Form" "3" "active")
   STORY_FILE="$TEST_DIR/.craft/cycles/1-test-cycle/stories/1-login-form.md"
@@ -842,19 +843,88 @@ else
 fi
 echo ""
 
-begin_test "Takeover between the gate check and the publish - refused with exit 5, the other session keeps the story"
+# A takeover tried while the story is being committed: at the publish, and after
+# it while the state is cleaned up. The completion holds the story's commit lock,
+# so the takeover is refused and nothing ends half-done.
+for WINDOW in update-ref reset; do
+begin_test "Takeover tried at git $WINDOW during completion - refused; the completion finishes whole"
 new_commit_case
 GATE="$SCRIPTS_DIR/write-gate.sh"
 (cd "$TEST_DIR" && bash "$GATE" --root "$TEST_DIR" open story "$STORY_FILE" >/dev/null)
 SHIM="$(mktemp -d)"
-shim_git "$SHIM" commit-tree "CLAUDE_CODE_SESSION_ID=session-b bash '$GATE' --root '$TEST_DIR' open story '$STORY_FILE' --take-over"
+shim_git "$SHIM" "$WINDOW" "CLAUDE_CODE_SESSION_ID=session-b bash '$GATE' --root '$TEST_DIR' open story '$STORY_FILE' --take-over 2> '$SHIM/takeover.err'; echo \$? > '$SHIM/takeover.rc'"
 set +e
 OUT=$(cd "$TEST_DIR" && PATH="$SHIM:$PATH" bash "$COMPLETE_STORY_SCRIPT" "$STORY_FILE" 2>&1); EXIT_CODE=$?
 set -e
+assert_eq "the takeover was tried" "1" "$( [ -f "$SHIM/takeover.rc" ] && echo 1 || echo 0)"
+assert_eq "the takeover is refused" "1" "$(cat "$SHIM/takeover.rc" 2>/dev/null)"
+assert_contains "and says the story is being committed" "the story is being committed right now by another session" "$(cat "$SHIM/takeover.err" 2>/dev/null)"
+assert_eq "the completion exits 0" "0" "$EXIT_CODE"
+assert_eq "the story is committed" "2" "$(cd "$TEST_DIR" && git log --oneline | wc -l | tr -d ' ')"
+STATUS=$(grep "^status:" "$STORY_FILE" | sed 's/status: *//')
+assert_eq "the story is complete" "complete" "$STATUS"
+assert_file_not_exists "session B holds no gate" "$TEST_DIR/.craft/.gate/session-b"
+assert_file_not_exists "the commit lock is released" "$TEST_DIR/.craft/.commit-lock.1-login-form"
+assert_eq "B can take nothing over now: the story is free" "free" "$(cd "$TEST_DIR" && CLAUDE_CODE_SESSION_ID=session-b bash "$GATE" --root "$TEST_DIR" check story "$STORY_FILE")"
+rm -rf "$SHIM"; cleanup_test_dir
+echo ""
+done
+
+begin_test "A commit lock left by a crash blocks neither a takeover nor a completion"
+new_commit_case
+GATE="$SCRIPTS_DIR/write-gate.sh"
+(cd "$TEST_DIR" && bash "$GATE" --root "$TEST_DIR" open story "$STORY_FILE" >/dev/null)
+DEAD_PID=$( (sh -c 'echo $$') )
+mkdir -p "$TEST_DIR/.craft/.commit-lock.1-login-form"
+echo "$DEAD_PID" > "$TEST_DIR/.craft/.commit-lock.1-login-form/holder"
+set +e
+(cd "$TEST_DIR" && CLAUDE_CODE_SESSION_ID=session-b bash "$GATE" --root "$TEST_DIR" open story "$STORY_FILE" --take-over >/dev/null 2>&1); RC=$?
+set -e
+assert_eq "the takeover goes through" "0" "$RC"
+assert_file_not_exists "and clears the crashed lock" "$TEST_DIR/.craft/.commit-lock.1-login-form"
+mkdir -p "$TEST_DIR/.craft/.commit-lock.1-login-form"
+echo "$DEAD_PID" > "$TEST_DIR/.craft/.commit-lock.1-login-form/holder"
+set +e
+(cd "$TEST_DIR" && CLAUDE_CODE_SESSION_ID=session-b bash "$COMPLETE_STORY_SCRIPT" "$STORY_FILE" >/dev/null 2>&1); EXIT_CODE=$?
+set -e
+assert_eq "the completion goes through too" "0" "$EXIT_CODE"
+assert_file_not_exists "and leaves no lock" "$TEST_DIR/.craft/.commit-lock.1-login-form"
+cleanup_test_dir
+echo ""
+
+begin_test "A live commit lock - the completion waits, then refuses with exit 5, nothing changed"
+new_commit_case
+sleep 30 & HOLDER_PID=$!
+mkdir -p "$TEST_DIR/.craft/.commit-lock.1-login-form"
+echo "$HOLDER_PID" > "$TEST_DIR/.craft/.commit-lock.1-login-form/holder"
+set +e
+OUT=$(cd "$TEST_DIR" && bash "$COMPLETE_STORY_SCRIPT" "$STORY_FILE" 2>&1); EXIT_CODE=$?
+set -e
+kill "$HOLDER_PID" 2>/dev/null || true; wait "$HOLDER_PID" 2>/dev/null || true
 assert_eq "exits 5" "5" "$EXIT_CODE"
-assert_contains "says the story was taken over" "another session took this story over while it was being committed" "$OUT"
-assert_still_active "late takeover" "$TEST_DIR" "$STORY_FILE" "1"
-assert_eq "session B holds the story" "mine" "$(cd "$TEST_DIR" && CLAUDE_CODE_SESSION_ID=session-b bash "$GATE" --root "$TEST_DIR" check story "$STORY_FILE")"
+assert_contains "says another session is at the story" "another session is committing or taking over this story right now" "$OUT"
+assert_still_active "live lock" "$TEST_DIR" "$STORY_FILE" "1"
+assert_eq "the other holder's lock is left alone" "$HOLDER_PID" "$(cat "$TEST_DIR/.craft/.commit-lock.1-login-form/holder" 2>/dev/null)"
+cleanup_test_dir
+echo ""
+
+begin_test "The branch switches after the publish - the shared index is reset against the story's commit"
+TEST_DIR=$(create_craft_with_story "test-cycle" "login-form" "Login Form" "3" "active")
+STORY_FILE="$TEST_DIR/.craft/cycles/1-test-cycle/stories/1-login-form.md"
+echo "base" > "$TEST_DIR/f1.txt"
+git_init_repo "$TEST_DIR"
+MAIN_BRANCH=$(cd "$TEST_DIR" && git symbolic-ref --short HEAD)
+(cd "$TEST_DIR" && git checkout -q -b other && echo "OTHER BRANCH VERSION" > f1.txt && git commit -qam other --no-verify && git checkout -q "$MAIN_BRANCH")
+echo "story work" >> "$TEST_DIR/f1.txt"
+printf 'story: 1-login-form\nf1.txt\n' > "$TEST_DIR/.craft/.commit-manifest"
+record_full_run "$TEST_DIR" "$STORY_FILE"
+SHIM="$(mktemp -d)"
+shim_git "$SHIM" reset "'$real_git' -C '$TEST_DIR' symbolic-ref HEAD refs/heads/other"
+set +e
+(cd "$TEST_DIR" && PATH="$SHIM:$PATH" bash "$COMPLETE_STORY_SCRIPT" "$STORY_FILE" >/dev/null 2>&1); EXIT_CODE=$?
+set -e
+assert_eq "exits 0" "0" "$EXIT_CODE"
+assert_eq "the index holds the story's f1.txt, as committed" "$(cd "$TEST_DIR" && git show "$MAIN_BRANCH":f1.txt)" "$(cd "$TEST_DIR" && git show :f1.txt)"
 rm -rf "$SHIM"; cleanup_test_dir
 echo ""
 

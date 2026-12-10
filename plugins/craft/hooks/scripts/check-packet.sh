@@ -41,9 +41,10 @@
 #       A build that ran its commands also writes <project-dir>/.craft/.full-run
 #       when <project-dir>/.craft exists: "story: <name>", "exit: <0, 1 or 3>",
 #       "fingerprint: taken" or "fingerprint: none (<why>)", "changed: yes" when
-#       the commands changed what git would stage (else "changed: no"), then
-#       what `git add -A` would stage after them, as `git ls-files -s -z`
-#       prints it. Before its commands start, an earlier record is overwritten
+#       the commands changed what git would stage, "changed: unknown" when that
+#       could not be read before them (else "changed: no"), then what
+#       `git add -A` would stage after them, as `git ls-files -s -z` prints it,
+#       and last the line "end of record". Before its commands start, an earlier record is overwritten
 #       with "exit: running", so it never outlives a run; one that cannot be set
 #       aside, or a record that cannot be written, is exit 2. A build under
 #       CHECK_PACKET_REUSE never writes it.
@@ -1139,12 +1140,17 @@ case "$mode" in
         *) taken_line="fingerprint: none (git could not read every file)" ;;
       esac
       changed_line="changed: no"
-      if [ "$viewed" = "0" ] && [ "$before_viewed" = "0" ] && ! cmp -s "$out/staged.before" "$out/staged.view"; then
+      if [ "$viewed" = "0" ] && [ "$before_viewed" != "0" ]; then
+        changed_line="changed: unknown"
+        echo "changed: unknown, git could not read every file before the commands ran; the commit needs a run that can tell"
+      elif [ "$viewed" = "0" ] && ! cmp -s "$out/staged.before" "$out/staged.view"; then
         changed_line="changed: yes"
         echo "changed: the commands changed files they check; the commit needs a run that changes nothing"
       fi
+      # The end line comes last, so a record cut off anywhere is never read as whole.
       { printf 'story: %s\nexit: %s\n%s\n%s\n' "$(basename "$story" .md)" "$status" "$taken_line" "$changed_line"
-        [ "$viewed" != "0" ] || cat "$out/staged.view"; } > "$out/record.new"
+        [ "$viewed" != "0" ] || cat "$out/staged.view"
+        printf 'end of record\n'; } > "$out/record.new"
       # Atomic when .craft/ can be written to, in place when only the record can be.
       if ! { cp "$out/record.new" "$record.partial" 2>/dev/null && mv "$record.partial" "$record" 2>/dev/null; }; then
         rm -f "$record.partial" 2>/dev/null
@@ -1233,14 +1239,30 @@ if head.get('changed') == 'yes':
     print('refused: the last full run changed the files it checks; run it again, so the run checks '
           'the files as they are')
     sys.exit(4)
-recorded = entries(rest)
+if head.get('changed') != 'no':
+    print('refused: the last full run could not tell whether it changed the files it checks; run it again')
+    sys.exit(4)
+# What git would stage is NUL-separated, so the end line is the last NUL-separated
+# piece of a whole record. A record without it was cut off.
+pieces = rest.split(b'\0')
+if pieces[-1] != b'end of record\n':
+    print('refused: the full run record is incomplete; run it again')
+    sys.exit(4)
+recorded = entries(b'\0'.join(pieces[:-1]))
 
 with open(manifest, 'rb') as handle:
     listed = []
     for p in handle.read().split(b'\n')[1:]:
         while p.startswith(b'./'):
             p = p[2:]  # "./a.txt" is a.txt, here as when the commit stages it
-        if p and not p.startswith(b'.craft/'):
+        if not p:
+            continue
+        wrapped = b'/' + p + b'/'
+        if wrapped.startswith(b'//') or b'/../' in wrapped or b'/./' in wrapped or b'//' in wrapped:
+            print("cannot verify: the manifest line '%s' is not a plain project-relative path"
+                  % p.decode('utf-8', 'replace'))
+            sys.exit(5)
+        if not p.startswith(b'.craft/'):
             listed.append(p)
 plain = dict(os.environ)
 plain.pop('GIT_LITERAL_PATHSPECS', None)  # check-ignore refuses literal pathspecs

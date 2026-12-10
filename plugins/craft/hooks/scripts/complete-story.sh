@@ -89,6 +89,42 @@ refuse() { # <exit> <line>...: print why, say nothing changed, exit
   exit "$code"
 }
 
+# The story's commit lock, held from the gate check below until the gate is
+# closed: write-gate.sh refuses to take the story over while it is held, so the
+# story cannot change hands in the middle of its commit or its state cleanup. A
+# takeover holds the same lock for the moment it edits the gate files, so this
+# waits a few seconds for one. A lock whose process is gone was left by a crash.
+COMMIT_LOCK=""
+lock_is_live() { # <lock folder>
+  local pid=""
+  [ -r "$1/holder" ] && IFS= read -r pid < "$1/holder"
+  case "$pid" in ''|*[!0-9]*) return 1 ;; esac
+  kill -0 "$pid" 2>/dev/null
+}
+take_commit_lock() { # holds the story's commit lock, or refuses
+  local lock="${PROJECT_ROOT}.craft/.commit-lock.${STORY_NAME}" tries=0 back=""
+  while :; do
+    if mkdir "$lock" 2>/dev/null; then
+      printf '%s\n' "$$" > "$lock/holder" 2>/dev/null || true
+      [ -r "$lock/holder" ] && IFS= read -r back < "$lock/holder"
+      if [ "$back" = "$$" ]; then
+        COMMIT_LOCK="$lock"
+        trap 'rm -rf "$COMMIT_LOCK" 2>/dev/null' EXIT
+        return 0
+      fi
+    elif [ ! -d "$lock" ]; then
+      refuse 5 "refused: could not take the story's commit lock ($lock)"
+    elif ! lock_is_live "$lock"; then
+      rm -rf "$lock" 2>/dev/null
+      continue
+    fi
+    tries=$((tries + 1))
+    [ "$tries" -lt 10 ] || refuse 5 "refused: another session is committing or taking over this story right now; try again in a moment"
+    sleep 0.5
+  done
+}
+[ -z "$PROJECT_ROOT" ] || take_commit_lock
+
 # A story another session took over is that session's to finish. When the gate
 # names the story for another session and not this one, nothing here may change
 # it. "free" (no session names it, or the project has no gate) and a gate this
@@ -256,7 +292,8 @@ commit_attempt() { # <scratch-dir>: one try at the story's commit on top of HEAD
   if ! git update-ref -m "commit: $COMMIT_MESSAGE_TITLE" "$COMMIT_REF" "$commit" "${base:-$ZERO_OID}" 2>/dev/null; then
     return 2
   fi
-  COMMIT_MADE=$(git rev-parse --short HEAD)
+  COMMIT_OID="$commit"
+  COMMIT_MADE=$(git rev-parse --short "$commit")
   return 0
 }
 
@@ -298,7 +335,8 @@ ${chunk_body}"
   if [ "$COMMIT_MADE" != "nothing to commit" ] && [ -n "$COMMIT_PATHS" ]; then
     local reset_paths=()
     while IFS= read -r line; do [ -n "$line" ] && reset_paths+=("$line"); done <<< "$COMMIT_PATHS"
-    if ! env GIT_LITERAL_PATHSPECS=1 git reset -q -- "${reset_paths[@]}" 2>/dev/null; then
+    # Against the commit just made, not whatever HEAD points to by now.
+    if ! env GIT_LITERAL_PATHSPECS=1 git reset -q "$COMMIT_OID" -- "${reset_paths[@]}" 2>/dev/null; then
       echo "Warning: committed, but the shared index could not be updated for the story's paths" >&2
     fi
   fi

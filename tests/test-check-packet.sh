@@ -1472,4 +1472,72 @@ fi
 chmod 755 "$P/.craft"
 echo ""
 
+begin_test "a run that could not see the files before its commands never reads as unchanged"
+
+P="$(new_project unseenbefore)"
+mkdir -p "$P/.craft"
+echo good > "$P/gen.txt"; echo secret > "$P/locked.txt"; chmod 000 "$P/locked.txt"
+printf 'grep -qx good gen.txt || exit 1\n' > "$P/check.sh"
+printf 'echo broken > gen.txt\n' > "$P/gen.sh"
+S="$P/.craft/unseen.md"
+printf -- '---\nname: unseen\ntitle: "Unseen"\nstatus: active\n---\n\n# Story: Unseen\n\n## Acceptance\n- [ ] gen.txt is good\n\n## Chunks\n\n### Chunk 1: Gen\n\n**Run:**\n- `chmod 644 locked.txt`\n- `sh check.sh`\n- `sh gen.sh`\n' > "$S"
+printf 'story: unseen\ngen.txt\n' > "$P/.craft/.commit-manifest"
+if [ -r "$P/locked.txt" ]; then
+  echo "  (skipped: this user can read a file with no permissions)"
+else
+  build "$S" "$P" "$ROOT/unseen-out"
+  assert_has_line "the record cannot say it changed nothing" "changed: unknown" "$(head -4 "$P/.craft/.full-run")"
+  run bash "$CHECK_PACKET" fresh "$S" "$P" "$P/.craft/.commit-manifest"
+  assert_eq "fresh refuses it" "4" "$RC"
+  assert_contains_literal "and says to run it again" "could not tell whether it changed the files it checks" "$OUT"
+fi
+chmod 644 "$P/locked.txt" 2>/dev/null
+echo ""
+
+begin_test "fresh, called on its own, refuses a manifest line that is not a plain path"
+
+P="$(new_project plainpaths)"
+mkdir -p "$P/.craft" "$P/dir"
+echo v1 > "$P/dir/a.txt"
+S="$P/.craft/plain.md"
+printf -- '---\nname: plain\ntitle: "Plain"\nstatus: active\n---\n\n# Story: Plain\n\n## Acceptance\n- [ ] ok\n\n## Chunks\n\n### Chunk 1: Ok\n\n**Run:**\n- `true`\n' > "$S"
+build "$S" "$P" "$ROOT/plain-out"
+echo edited > "$P/dir/a.txt"
+for FORM in 'dir/./a.txt' 'dir//a.txt' 'dir/../dir/a.txt' '/dir/a.txt'; do
+  printf 'story: plain\n%s\n' "$FORM" > "$ROOT/plain-manifest"
+  run bash "$CHECK_PACKET" fresh "$S" "$P" "$ROOT/plain-manifest"
+  assert_eq "[$FORM] is refused, exit 5" "5" "$RC"
+done
+printf 'story: plain\n./dir/a.txt\n' > "$ROOT/plain-manifest"
+run bash "$CHECK_PACKET" fresh "$S" "$P" "$ROOT/plain-manifest"
+assert_eq "./dir/a.txt is dir/a.txt, and its edit is caught" "4" "$RC"
+echo ""
+
+begin_test "a record cut off before its end is never read as whole"
+
+P="$(new_project cutoff)"
+mkdir -p "$P/.craft"
+echo a > "$P/a.txt"; echo z > "$P/z.txt"
+( cd "$P" && git add . && git commit -qm files ) >/dev/null 2>&1
+S="$P/.craft/cutoff.md"
+printf -- '---\nname: cutoff\ntitle: "Cutoff"\nstatus: active\n---\n\n# Story: Cutoff\n\n## Acceptance\n- [ ] ok\n\n## Chunks\n\n### Chunk 1: Ok\n\n**Run:**\n- `true`\n' > "$S"
+build "$S" "$P" "$ROOT/cutoff-out"
+assert_eq "the whole record ends with its end line" "end of record" "$(tail -c 14 "$P/.craft/.full-run")"
+cp "$P/.craft/.full-run" "$ROOT/cutoff-full"
+printf 'story: cutoff\nz.txt\n' > "$ROOT/cutoff-manifest"
+python3 -c "
+import sys
+data = open(sys.argv[1], 'rb').read()
+cut = data.index(b'a.txt\0') + len(b'a.txt\0')
+open(sys.argv[2], 'wb').write(data[:cut])
+" "$ROOT/cutoff-full" "$P/.craft/.full-run"
+rm "$P/z.txt"
+run bash "$CHECK_PACKET" fresh "$S" "$P" "$ROOT/cutoff-manifest"
+assert_eq "cut before z.txt, then z.txt deleted: refused" "4" "$RC"
+assert_contains_literal "because the record is incomplete" "the full run record is incomplete" "$OUT"
+cp "$ROOT/cutoff-full" "$P/.craft/.full-run"
+run bash "$CHECK_PACKET" fresh "$S" "$P" "$ROOT/cutoff-manifest"
+assert_eq "the whole record still catches the deletion" "4" "$RC"
+echo ""
+
 finish_tests

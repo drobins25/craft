@@ -5,7 +5,9 @@
 #   open <holder>              take or keep the gate for a holder
 #   open story|workflow <p> --take-over
 #                              the same, then remove that holder from every other
-#                              session's file (a takeover)
+#                              session's file (a takeover). A story takeover holds
+#                              the story's commit lock while it does this, and is
+#                              refused while a completion of that story holds it.
 #   close <holder>             give up that holder (a replaced holder gets the gate back)
 #   claim story|workflow <p>   mine / other, or open it when no session names it
 #   check story|workflow <p>   mine / other / free, writes nothing
@@ -459,9 +461,44 @@ do_preflight() {
   fi
 }
 
+# --- Commit lock -----------------------------------------------------------
+# complete-story.sh holds <root>/.craft/.commit-lock.<story name> (a folder,
+# made in one step) from its first gate check until it closes the gate, so a
+# story is never taken over while it is being committed. A takeover holds the
+# same lock while it edits the gate files. The lock names the process that holds
+# it; a lock whose process is gone was left by a crash and does not count.
+COMMIT_LOCK=""
+lock_is_live() { # <lock folder>
+  local pid=""
+  [ -r "$1/holder" ] && IFS= read -r pid < "$1/holder"
+  case "$pid" in ''|*[!0-9]*) return 1 ;; esac
+  kill -0 "$pid" 2>/dev/null
+}
+take_commit_lock() { # <story line>: hold the story's commit lock, or fail
+  local name="${1##*/}"
+  COMMIT_LOCK="$ROOT/.craft/.commit-lock.${name%.md}"
+  if ! mkdir "$COMMIT_LOCK" 2>/dev/null; then
+    if [ -d "$COMMIT_LOCK" ] && lock_is_live "$COMMIT_LOCK"; then
+      COMMIT_LOCK=""
+      fail "the story is being committed right now by another session - try again in a moment"
+    fi
+    rm -rf "$COMMIT_LOCK" 2>/dev/null
+    mkdir "$COMMIT_LOCK" 2>/dev/null || { COMMIT_LOCK=""; fail "cannot take the story's commit lock"; }
+  fi
+  printf '%s\n' "$$" > "$COMMIT_LOCK/holder" 2>/dev/null || true
+  local back=""
+  [ -r "$COMMIT_LOCK/holder" ] && IFS= read -r back < "$COMMIT_LOCK/holder"
+  if [ "$back" != "$$" ]; then  # another process took it in the same instant
+    COMMIT_LOCK=""
+    fail "the story is being committed right now by another session - try again in a moment"
+  fi
+  trap 'rm -rf "$COMMIT_LOCK" 2>/dev/null' EXIT
+}
+
 case "$VERB" in
   open)
     build_line
+    [ -z "$TAKE" ] || [ "$H_KIND" != "story" ] || take_commit_lock "$H_LINE"
     do_open
     if [ -n "$TAKE" ]; then
       read_gate "$GATE_FILE"
