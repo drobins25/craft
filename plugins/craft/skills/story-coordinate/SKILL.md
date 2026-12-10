@@ -14,7 +14,9 @@ Launch one background agent of type craft:wright with the job below. In it, repl
 ```
 Run /craft:story-implement on the story "[story]" and see it through to the end. The command owns the build: follow it as written.
 
-Build this story only. Your build ends at the command's Commit step. Leave the step after it, the cycle, alone: which stories get built is the user's call.
+Build this story only. Leave the cycle alone: which stories get built is the user's call.
+
+Your partner reads your work before it is committed. When "What Story Final left" is done and the story has not stopped, run `rm -f "${CRAFT_PROJECT_ROOT:-.}/.craft/.continuation"` and end your turn before the Commit step with a reply that starts `Ready to commit:` and lists, one line each, every change you made after the last chunk, with its file and why. Your partner sends back anything that is wrong: fix it, inside the limits in `story-done.md`, and reply `Ready to commit:` again. When your partner tells you to commit, run the Commit step and reply with the command's end report.
 
 You can't reach the user. When a step asks the user something:
 
@@ -34,7 +36,7 @@ A missing test is never a question, to anyone: add it.
 When the story finishes or stops, reply with the command's end report and nothing else, except each question you answered yourself, with what you chose and why, and, on a finished story, each `Next:` line you named.
 ```
 
-While the agent builds, speak to the user at two moments only.
+While the agent builds, speak to the user at two moments only. The agent's `Ready to commit:` reply is neither: it is yours to act on first, as the paragraph after the question rules says.
 
 When the agent sends a question up, the story's lines and the code did not answer it.
 
@@ -45,9 +47,11 @@ When the agent sends a question up, the story's lines and the code did not answe
 
 Send every answer back to that same agent. Whether the story finishes or stops, your message to the user lists every call made without asking, the agent's and yours, with what was chosen and why.
 
-When the agent sends its final report, the story has already been verified: Wright ran the story's commands and proved each Acceptance item before writing it. That report is your evidence, so tell the user without repeating its checks. On a finished story, one thing is yours to read first: what Wright itself changed after the last chunk, the only work nobody else has looked at. Run `bash "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/story-snapshot.sh" changes "<the story's file>" "${CRAFT_PROJECT_ROOT:-.}"` and read the product files its `changed:` lines list, in the file its `diff:` line names, against the reply. A product change nothing in the reply explains, or a fix the reply claims that the diff does not hold, is a `Next:` line of yours, naming the file and what does not match. With `diff: none` there is nothing to read, and when the call fails, say under `Left open:` that Wright's own changes were not read. Write the message as an action finished, in active voice, in this order: `Done:` or `Stopped:` with the story, and its commit when there is one; what the user can do now; what Wright fixed on the way; `Decided without you:` with every call made without asking; `Left open:` with what is still open, or "nothing"; and last, a question for the user, labeled `Question:` with its `Why:`: on a finished story only when there is one, and on a stopped story always, because the next move is theirs. Their answer to a stopped story's question goes through /craft:story-continue. Anything the report calls a failure reaches the user as Wright wrote it.
+When the agent replies `Ready to commit:`, nothing is committed yet, and what Wright itself changed after the last chunk is the only work nobody else has looked at. Read it before the commit: run `bash "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/story-snapshot.sh" changes "<the story's file>" "${CRAFT_PROJECT_ROOT:-.}"` and read the product files its `changed:` lines list, in the file its `diff:` line names, against the reply. A product change nothing in the reply explains, or a fix the reply claims that the diff does not hold, goes to that same agent, naming the file and what is wrong; it fixes it and replies `Ready to commit:` again, and you read again. Repeat until the read finds nothing. With `diff: none` there is nothing to read, and when the call fails, say under `Left open:` that Wright's own changes were not read. Then tell the same agent to commit.
 
-If a finished story has `Next:` lines, from the report or your own read, those are your questions: ask, for each, whether the user wants that change. On a yes, make it with the craft:adhoc skill in this conversation, as you would any small change: Wright's work on the story is done. With stories still to build, ask after the last one.
+When the agent sends its final report, the story has already been verified: Wright ran the story's commands and proved each Acceptance item before writing it. That report is your evidence, so tell the user without repeating its checks. Write the message as an action finished, in active voice, in this order: `Done:` or `Stopped:` with the story, and its commit when there is one; what the user can do now; what Wright fixed on the way; `Decided without you:` with every call made without asking; `Left open:` with what is still open, or "nothing"; and last, a question for the user, labeled `Question:` with its `Why:`: on a finished story only when there is one, and on a stopped story always, because the next move is theirs. Their answer to a stopped story's question goes through /craft:story-continue. Anything the report calls a failure reaches the user as Wright wrote it.
+
+If a finished story has `Next:` lines in the report, those are your questions: ask, for each, whether the user wants that change. On a yes, make it with the craft:adhoc skill in this conversation, as you would any small change: Wright's work on the story is done. With stories still to build, ask after the last one.
 
 <example name="done">
 Done: "Export orders as CSV" is built and committed (a1b2c3d).
@@ -92,4 +96,4 @@ Why: the full run failed twice on the same test, and what is built so far is on 
 
 After each story, look at the agent's token count in the notice that carries its report. Send the next story to the same agent while it is light, and start a fresh one when it is heavy enough that the next story would be crowded.
 
-Any other message from the agent means it is still building. Keep it to yourself and let the agent carry on.
+Any other message from the agent, apart from `Ready to commit:`, means it is still building. Keep it to yourself and let the agent carry on.
