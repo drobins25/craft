@@ -40,11 +40,15 @@
 #
 #       A build that ran its commands also writes <project-dir>/.craft/.full-run
 #       when <project-dir>/.craft exists: "story: <name>", "exit: <0, 1 or 3>",
-#       "fingerprint: taken" followed by what `git add -A` would stage, as
-#       `git ls-files -s -z` prints it, or
-#       "fingerprint: none (<why>)". A build under CHECK_PACKET_REUSE never does.
+#       "fingerprint: taken" or "fingerprint: none (<why>)", "changed: yes" when
+#       the commands changed what git would stage (else "changed: no"), then
+#       what `git add -A` would stage after them, as `git ls-files -s -z`
+#       prints it. Before its commands start, an earlier record is overwritten
+#       with "exit: running", so it never outlives a run; one that cannot be set
+#       aside, or a record that cannot be written, is exit 2. A build under
+#       CHECK_PACKET_REUSE never writes it.
 #
-#   check-packet.sh fresh <story-file> <project-dir> <manifest>
+#   check-packet.sh fresh <story-file> <project-dir> <manifest> [<index-file>]
 #       Checks that the last full run covers the files a commit manifest lists.
 #       Exit 0 when .craft/.full-run names this story, its exit is 0 or 3, and
 #       for every manifest path outside .craft/ that git does not ignore, what
@@ -52,8 +56,12 @@
 #       submodule's commit, each file in a folder) is what it would have staged
 #       at the run. Exit 4, with a "refused:"
 #       line, when there is no run of this story on record, the run failed, or
-#       a path changed (each listed). Exit 5, with a "cannot verify:" line, when
-#       the run took no fingerprint or a path cannot be read now.
+#       a path changed (each listed), or the run did not finish or changed the
+#       files it checks. Exit 5, with a "cannot verify:" line, when the run took
+#       no fingerprint or a path cannot be read now. With <index-file>, the
+#       paths are compared as that index holds them (the index a commit is about
+#       to publish) instead of as git would stage them now. A leading "./" on a
+#       manifest line is dropped.
 #
 #   OLD=<text> NEW=<text> check-packet.sh break <work-dir> <out-dir> <file> <proof-command>
 #       Replaces the first <text> of OLD in <file> (relative to <work-dir>)
@@ -1079,8 +1087,24 @@ case "$mode" in
       planner plan "$story" "$work" "$out" reuse > /dev/null || exit 2
     else
       ran_now=1
-      rm -f "$out"/command-*.cmd "$out"/command-*.log "$out/commands.tsv" "$out/plan.json"
+      rm -f "$out"/command-*.cmd "$out"/command-*.log "$out/commands.tsv" "$out/plan.json" \
+        "$out/staged.before" "$out/staged.view"
       count="$(planner plan "$story" "$work" "$out")" || { echo "$count"; exit 2; }
+      # An earlier run's record never outlives a run that starts: it is overwritten
+      # in place, which works even when .craft/ itself cannot be written to.
+      record="$work/.craft/.full-run"
+      if [ -e "$record" ] || [ -L "$record" ]; then
+        printf 'story: %s\nexit: running\nfingerprint: none (a full run started and did not finish)\nchanged: no\n' \
+          "$(basename "$story" .md)" > "$record" 2>/dev/null || rm -f "$record" 2>/dev/null || true
+        if [ -e "$record" ] && ! grep -qx 'exit: running' "$record" 2>/dev/null; then
+          echo "STOP: could not set aside the last full run's record ($record)"
+          exit 2
+        fi
+      fi
+      # What git would stage before the commands run, to tell a run that changed
+      # the files it checks from one that only read them.
+      before_viewed=1
+      [ ! -d "$work/.craft" ] || { before_viewed=0; staged_view "$work" "$out/staged.before" || before_viewed=$?; }
       : > "$out/commands.tsv"
       n=0
       while [ "$n" -lt "$count" ]; do
@@ -1114,30 +1138,40 @@ case "$mode" in
         3) taken_line="fingerprint: none (not a git repository)" ;;
         *) taken_line="fingerprint: none (git could not read every file)" ;;
       esac
-      if { printf 'story: %s\nexit: %s\n%s\n' "$(basename "$story" .md)" "$status" "$taken_line"
-           [ "$viewed" != "0" ] || cat "$out/staged.view"; } > "$record.partial" 2>/dev/null; then
-        mv "$record.partial" "$record"
-      else
-        rm -f "$record.partial"
-        echo "full run: no record written ($record)"
+      changed_line="changed: no"
+      if [ "$viewed" = "0" ] && [ "$before_viewed" = "0" ] && ! cmp -s "$out/staged.before" "$out/staged.view"; then
+        changed_line="changed: yes"
+        echo "changed: the commands changed files they check; the commit needs a run that changes nothing"
+      fi
+      { printf 'story: %s\nexit: %s\n%s\n%s\n' "$(basename "$story" .md)" "$status" "$taken_line" "$changed_line"
+        [ "$viewed" != "0" ] || cat "$out/staged.view"; } > "$out/record.new"
+      # Atomic when .craft/ can be written to, in place when only the record can be.
+      if ! { cp "$out/record.new" "$record.partial" 2>/dev/null && mv "$record.partial" "$record" 2>/dev/null; }; then
+        rm -f "$record.partial" 2>/dev/null
+        cat "$out/record.new" > "$record" 2>/dev/null || {
+          echo "STOP: could not write the full-run record ($record)"
+          exit 2
+        }
       fi
     fi
     exit "$status"
     ;;
   fresh)
-    [ "$#" -eq 4 ] || { usage; exit 2; }
+    { [ "$#" -eq 4 ] || [ "$#" -eq 5 ]; } || { usage; exit 2; }
     [ -f "$2" ] || { echo "STOP: no such story file: $2"; exit 2; }
     [ -d "$3" ] || { echo "STOP: no such project folder: $3"; exit 2; }
     [ -f "$4" ] || { echo "STOP: no such manifest: $4"; exit 2; }
+    [ "$#" -eq 4 ] || [ -f "$5" ] || { echo "STOP: no such index: $5"; exit 2; }
     work="$(cd "$3" && pwd)"
-    python3 - "$(basename "$2" .md)" "$work" "$4" <<'PYEOF'
+    python3 - "$(basename "$2" .md)" "$work" "$4" "${5:-}" <<'PYEOF'
 import os
+import re
 import shutil
 import subprocess
 import sys
 import tempfile
 
-name, work, manifest = sys.argv[1:4]
+name, work, manifest, given_index = sys.argv[1:5]
 record = os.path.join(work, '.craft', '.full-run')
 env = dict(os.environ, GIT_LITERAL_PATHSPECS='1')
 
@@ -1172,13 +1206,21 @@ try:
 except OSError:
     print('refused: no full run of this story on record')
     sys.exit(4)
-head_lines = body.split(b'\n', 3)
+# Header lines ("key: value") come first; what git would stage follows them.
 head = {}
-for line in head_lines[:3]:
+rest = body
+while True:
+    line, sep, after = rest.partition(b'\n')
+    if not sep or not re.match(rb'^[a-z]+: ', line):
+        break
     key, _, value = line.decode('utf-8', 'replace').partition(': ')
     head[key] = value
+    rest = after
 if head.get('story') != name:
     print('refused: no full run of this story on record')
+    sys.exit(4)
+if head.get('exit') == 'running':
+    print('refused: the last full run did not finish; run it again')
     sys.exit(4)
 if head.get('exit') not in ('0', '3'):
     print('refused: the last full run failed')
@@ -1187,10 +1229,19 @@ if head.get('fingerprint') != 'taken':
     reason = head.get('fingerprint', 'none').partition(' ')[2] or '(no reason recorded)'
     print('cannot verify: the full run took no fingerprint %s' % reason)
     sys.exit(5)
-recorded = entries(head_lines[3] if len(head_lines) > 3 else b'')
+if head.get('changed') == 'yes':
+    print('refused: the last full run changed the files it checks; run it again, so the run checks '
+          'the files as they are')
+    sys.exit(4)
+recorded = entries(rest)
 
 with open(manifest, 'rb') as handle:
-    listed = [p for p in handle.read().split(b'\n')[1:] if p and not p.startswith(b'.craft/')]
+    listed = []
+    for p in handle.read().split(b'\n')[1:]:
+        while p.startswith(b'./'):
+            p = p[2:]  # "./a.txt" is a.txt, here as when the commit stages it
+        if p and not p.startswith(b'.craft/'):
+            listed.append(p)
 plain = dict(os.environ)
 plain.pop('GIT_LITERAL_PATHSPECS', None)  # check-ignore refuses literal pathspecs
 paths = [p for p in listed
@@ -1202,9 +1253,15 @@ real = real if os.path.isabs(real) else os.path.join(work.encode(), real)
 scratch = tempfile.mkdtemp()
 index = os.path.join(scratch, 'index')
 try:
-    if os.path.isfile(real):
+    if given_index:
+        # The index a commit is about to publish: compare exactly what it holds.
+        now = entries(git('ls-files', '-s', '-z', '--', *paths, index=given_index).stdout) if paths else {}
+        paths_staged = True
+    else:
+        paths_staged = False
+    if not paths_staged and os.path.isfile(real):
         shutil.copyfile(real, index)
-    for path in paths:
+    for path in ([] if paths_staged else paths):
         full = os.path.join(work.encode(), path)
         tracked = git('ls-files', '-z', '--', path, index=index).stdout
         if not os.path.lexists(full) and not tracked:
@@ -1212,7 +1269,8 @@ try:
         if git('add', '-A', '--', path, index=index).returncode != 0:
             print('cannot verify: git could not read %s' % path.decode('utf-8', 'replace'))
             sys.exit(5)
-    now = entries(git('ls-files', '-s', '-z', '--', *paths, index=index).stdout) if paths else {}
+    if not paths_staged:
+        now = entries(git('ls-files', '-s', '-z', '--', *paths, index=index).stdout) if paths else {}
 finally:
     shutil.rmtree(scratch, ignore_errors=True)
 

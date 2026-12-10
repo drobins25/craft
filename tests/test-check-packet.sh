@@ -1363,4 +1363,113 @@ fi
 chmod 644 "$P/locked.txt" 2>/dev/null
 echo ""
 
+begin_test "a run that changes the files it checks is not a pass the commit can rest on"
+
+P="$(new_project rewrites)"
+mkdir -p "$P/.craft"
+echo good > "$P/gen.txt"
+cat > "$P/check.sh" <<'EOF'
+grep -qx good gen.txt || { echo "gen.txt is not good"; exit 1; }
+EOF
+cat > "$P/gen.sh" <<'EOF'
+echo broken > gen.txt
+EOF
+S="$P/.craft/rewrites.md"
+cat > "$S" <<'EOF'
+---
+name: rewrites
+title: "Rewrites"
+status: active
+---
+
+# Story: Rewrites
+
+## Acceptance
+- [ ] gen.txt is good
+
+## Chunks
+
+### Chunk 1: Gen
+
+**Run:**
+- `sh check.sh`
+- `sh gen.sh`
+
+### Chunk 2: Retest
+
+**Run:**
+- `sh check.sh`
+EOF
+printf 'story: rewrites\ngen.txt\n' > "$P/.craft/.commit-manifest"
+build "$S" "$P" "$ROOT/rewrites-out"
+assert_eq "every command passed" "0" "$RC"
+assert_has_line "build says the commands changed files" "changed: the commands changed files they check; the commit needs a run that changes nothing" "$OUT"
+assert_has_line "the record says so" "changed: yes" "$(head -4 "$P/.craft/.full-run")"
+run bash "$CHECK_PACKET" fresh "$S" "$P" "$P/.craft/.commit-manifest"
+assert_eq "fresh refuses a run that changed what it checked" "4" "$RC"
+assert_contains_literal "and says to run it again" "refused: the last full run changed the files it checks; run it again" "$OUT"
+build "$S" "$P" "$ROOT/rewrites-out"
+assert_eq "run again, the check sees the rewritten file and fails" "1" "$RC"
+run bash "$CHECK_PACKET" fresh "$S" "$P" "$P/.craft/.commit-manifest"
+assert_eq "and a failed run covers nothing" "4" "$RC"
+echo good > "$P/gen.txt"; printf 'echo good > gen.txt\n' > "$P/gen.sh"
+build "$S" "$P" "$ROOT/rewrites-out"
+build "$S" "$P" "$ROOT/rewrites-out"
+assert_has_line "a run that writes what is already there changes nothing" "changed: no" "$(head -4 "$P/.craft/.full-run")"
+run bash "$CHECK_PACKET" fresh "$S" "$P" "$P/.craft/.commit-manifest"
+assert_eq "and covers the files" "0" "$RC"
+echo ""
+
+begin_test "an earlier pass never outlives a run that starts"
+
+P="$(new_project oldpass)"
+mkdir -p "$P/.craft" "$ROOT/oldpass-bin"
+echo code > "$P/app.txt"
+S="$P/.craft/oldpass.md"
+cat > "$S" <<'EOF'
+---
+name: oldpass
+title: "Old pass"
+status: active
+---
+
+# Story: Old pass
+
+## Acceptance
+- [ ] it checks
+
+## Chunks
+
+### Chunk 1: Check
+
+**Run:**
+- `checker`
+EOF
+printf 'story: oldpass\napp.txt\n' > "$P/.craft/.commit-manifest"
+printf '#!/bin/sh\necho ok\n' > "$ROOT/oldpass-bin/checker"; chmod +x "$ROOT/oldpass-bin/checker"
+OUT="$(PATH="$ROOT/oldpass-bin:$PATH" bash "$CHECK_PACKET" build "$S" "$P" "$ROOT/oldpass-out" 2>&1)"; RC=$?
+assert_eq "the first run passes" "0" "$RC"
+printf '#!/bin/sh\ncat .craft/.full-run > during.txt; echo down >&2; exit 1\n' > "$ROOT/oldpass-bin/checker"
+OUT="$(PATH="$ROOT/oldpass-bin:$PATH" bash "$CHECK_PACKET" build "$S" "$P" "$ROOT/oldpass-out" 2>&1)"; RC=$?
+assert_has_line "while a run is going, the record says it has not finished" "exit: running" "$(cat "$P/during.txt" 2>/dev/null)"
+assert_has_line "after the failed run, the record holds its failure" "exit: 1" "$(head -2 "$P/.craft/.full-run")"
+run bash "$CHECK_PACKET" fresh "$S" "$P" "$P/.craft/.commit-manifest"
+assert_eq "the earlier pass no longer covers the files" "4" "$RC"
+rm -f "$P/during.txt"
+printf '#!/bin/sh\necho ok\n' > "$ROOT/oldpass-bin/checker"
+chmod 555 "$P/.craft"
+if [ -w "$P/.craft" ]; then
+  echo "  (skipped: this user can write a folder with no write permission)"
+else
+  OUT="$(PATH="$ROOT/oldpass-bin:$PATH" bash "$CHECK_PACKET" build "$S" "$P" "$ROOT/oldpass-out" 2>&1)"; RC=$?
+  assert_eq "with .craft/ locked, the record is still written in place" "0" "$RC"
+  assert_has_line "and holds the new run" "exit: 0" "$(head -2 "$P/.craft/.full-run")"
+  chmod 755 "$P/.craft"; rm -f "$P/.craft/.full-run"; chmod 555 "$P/.craft"
+  OUT="$(PATH="$ROOT/oldpass-bin:$PATH" bash "$CHECK_PACKET" build "$S" "$P" "$ROOT/oldpass-out" 2>&1)"; RC=$?
+  assert_eq "a record that cannot be written at all is a tool error" "2" "$RC"
+  assert_contains_literal "and build says so" "STOP: could not write the full-run record" "$OUT"
+fi
+chmod 755 "$P/.craft"
+echo ""
+
 finish_tests

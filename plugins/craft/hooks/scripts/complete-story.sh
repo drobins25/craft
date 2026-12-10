@@ -14,12 +14,16 @@
 #   4  the files to commit changed after the last full run, or no run of this
 #      story is on record: run it again, then complete again
 #   5  anything else that keeps the commit from being made: no manifest, a
-#      malformed one or one for another story, a check that cannot be made, a
-#      path git cannot stage, or a failed git commit
+#      malformed one or one for another story, a line that is not a plain
+#      project-relative path, a check that cannot be made, a path git cannot
+#      stage, a repository git cannot read, a signature that cannot be made, a
+#      failed commit, another session taking the story over, or HEAD moving
+#      to another branch
 # --no-commit completes the story with no commit and no manifest (the manual
 # path in CONTRIBUTING). Outside a git repository there is never a commit.
-# Exit 1 is a bad call, or a decision record that could not be flipped after
-# the story was completed and committed.
+# Exit 1 is a bad call, or the story is committed but a later step failed (a
+# decision record that could not be flipped, state that could not be written);
+# every later step still runs, and each failure is named.
 
 set -e
 
@@ -100,7 +104,15 @@ COMMIT_PLAN=none
 MANIFEST=""
 if [ "$NO_COMMIT" = "1" ] || [ -z "$PROJECT_ROOT" ]; then
   :
-elif ! git -C "$PROJECT_ROOT" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+elif ! GIT_PROBE=$(git -C "$PROJECT_ROOT" rev-parse --is-inside-work-tree 2>&1 >/dev/null); then
+  # No .git here or above: a project outside git, which never commits. A .git that
+  # git cannot read (a worktree whose metadata is gone, a damaged repository) is a
+  # repository the story cannot be committed to.
+  _dir="${PROJECT_ROOT%/}"
+  while [ -n "$_dir" ] && [ ! -e "$_dir/.git" ]; do
+    [ "$_dir" = "/" ] && _dir="" || _dir=$(dirname "$_dir")
+  done
+  [ -z "$_dir" ] || refuse 5 "refused: git cannot read this repository: $(printf '%s' "$GIT_PROBE" | tail -1)"
   echo "not a git repository, no commit made"
 else
   MANIFEST="${PROJECT_ROOT}.craft/.commit-manifest"
@@ -121,6 +133,12 @@ else
     | awk -F'\t' '$1 ~ /^R/ {print $2 "\t" $3}')
   while IFS= read -r entry; do
     [ -z "$entry" ] && continue
+    # One form per path, for the freshness check and the commit alike: "./a.txt"
+    # is a.txt. Anything else that is not a plain project-relative path is refused.
+    while [ "${entry#./}" != "$entry" ]; do entry="${entry#./}"; done
+    case "/$entry/" in
+      //*|*/../*|*/./*|*//*) refuse 5 "refused: the manifest line '$entry' is not a plain project-relative path" ;;
+    esac
     [ "$entry" = ".craft/.full-run" ] && continue
     if git -C "$PROJECT_ROOT" check-ignore -q -- "$entry" 2>/dev/null; then
       echo "Warning: skipping gitignored manifest entry: $entry" >&2
@@ -138,7 +156,7 @@ else
   printf 'story: %s\n%s' "$STORY_NAME" "$COMMIT_PATHS" > "$FRESH_LIST"
   FRESH_RC=0
   FRESH_OUT=$(bash "$SCRIPT_DIR/check-packet.sh" fresh "$STORY_FILE" "${PROJECT_ROOT%/}" "$FRESH_LIST" 2>&1) || FRESH_RC=$?
-  rm -f "$FRESH_LIST"
+  [ "$FRESH_RC" = 0 ] || rm -f "$FRESH_LIST"
   case "$FRESH_RC" in
     0) ;;
     4) refuse 4 "$FRESH_OUT" ;;
@@ -149,6 +167,7 @@ else
 fi
 
 COMMIT_ERROR=""
+COMMIT_EXIT=5
 COMMIT_MADE=""
 ZERO_OID=0000000000000000000000000000000000000000
 
@@ -158,7 +177,7 @@ commit_attempt() { # <scratch-dir>: one try at the story's commit on top of HEAD
   local index="$1/index" base base_tree tree commit entry seen=$'\n'
   local lit="GIT_LITERAL_PATHSPECS=1"   # paths are file names, never patterns
   rm -f "$index"
-  base=$(git rev-parse -q --verify HEAD 2>/dev/null || true)
+  base=$(git rev-parse -q --verify "$COMMIT_REF" 2>/dev/null || true)
   if [ -n "$base" ]; then
     GIT_INDEX_FILE="$index" git read-tree "$base" 2>/dev/null
   else
@@ -194,20 +213,47 @@ commit_attempt() { # <scratch-dir>: one try at the story's commit on top of HEAD
     fi
   fi
 
-  local out
+  # The commit holds exactly what the full run checked: the index about to be
+  # published is compared with the run's record, so a file saved after the
+  # freshness check above is caught here, on every try.
+  local fresh_rc=0 fresh_out
+  fresh_out=$(bash "$SCRIPT_DIR/check-packet.sh" fresh "$STORY_FILE" "${PROJECT_ROOT%/}" "$FRESH_LIST" "$index" 2>&1) || fresh_rc=$?
+  if [ "$fresh_rc" != 0 ]; then
+    [ "$fresh_rc" = 4 ] && COMMIT_EXIT=4
+    COMMIT_ERROR="$fresh_out"
+    return 1
+  fi
+
+  # Signed like any commit in this repository: commit-tree does not read
+  # commit.gpgSign itself. A signature that cannot be made is a failed commit.
+  local out sign=()
+  [ "$(git config --type=bool --get commit.gpgSign 2>/dev/null)" != "true" ] || sign=(-S)
   if [ -n "$base" ]; then
-    out=$(git commit-tree "$tree" -p "$base" -m "$COMMIT_MESSAGE" 2>&1) || commit=""
+    out=$(git commit-tree ${sign[@]+"${sign[@]}"} "$tree" -p "$base" -m "$COMMIT_MESSAGE" 2>&1) || commit=""
   else
-    out=$(git commit-tree "$tree" -m "$COMMIT_MESSAGE" 2>&1) || commit=""
+    out=$(git commit-tree ${sign[@]+"${sign[@]}"} "$tree" -m "$COMMIT_MESSAGE" 2>&1) || commit=""
   fi
   commit=$(printf '%s' "$out" | tail -1)
   if ! git cat-file -e "$commit^{commit}" 2>/dev/null; then
     COMMIT_ERROR="refused: git commit failed: $(printf '%s' "$out" | tail -3 | tr '\n' ' ')"
     return 1
   fi
+
+  # Right before publishing: the story is still this session's, and HEAD is still
+  # on the branch the commit was built for.
+  local gate_now
+  gate_now=$("$SCRIPT_DIR/write-gate.sh" --root "${PROJECT_ROOT%/}" check story "$STORY_FILE" 2>/dev/null || true)
+  if [ "$gate_now" = "other" ]; then
+    COMMIT_ERROR="refused: another session took this story over while it was being committed"
+    return 1
+  fi
+  if [ "$(git symbolic-ref -q HEAD 2>/dev/null || echo HEAD)" != "$COMMIT_REF" ]; then
+    COMMIT_ERROR="refused: HEAD moved to another branch while the story was being committed"
+    return 1
+  fi
   # Publish only if the branch still points where the index was built from: a
   # commit another session made in the meantime is never overwritten.
-  if ! git update-ref -m "commit: $COMMIT_MESSAGE_TITLE" HEAD "$commit" "${base:-$ZERO_OID}" 2>/dev/null; then
+  if ! git update-ref -m "commit: $COMMIT_MESSAGE_TITLE" "$COMMIT_REF" "$commit" "${base:-$ZERO_OID}" 2>/dev/null; then
     return 2
   fi
   COMMIT_MADE=$(git rev-parse --short HEAD)
@@ -228,6 +274,8 @@ commit_story() { # makes the story's commit from its own index; sets COMMIT_ERRO
   [ -z "$chunk_body" ] || COMMIT_MESSAGE="${COMMIT_MESSAGE}
 ${chunk_body}"
 
+  # The branch the commit is for, fixed before anything is staged.
+  COMMIT_REF=$(git symbolic-ref -q HEAD 2>/dev/null || echo HEAD)
   scratch=$(mktemp -d) || { COMMIT_ERROR="refused: could not create a scratch folder"; return 1; }
   # Another session committing meanwhile moves the branch: build again on top of
   # its commit, once. A branch that keeps moving is refused, with nothing changed.
@@ -264,14 +312,25 @@ cp "$STORY_FILE" "$STORY_BACKUP"
 "$SCRIPT_DIR/update-story-status.sh" "$STORY_FILE" complete
 if [ "$COMMIT_PLAN" = "commit" ]; then
   if commit_story; then
-    rm -f "$MANIFEST"
+    rm -f "$FRESH_LIST"
+    # The commit is made: a manifest that cannot be removed is only a leftover.
+    rm -f "$MANIFEST" 2>/dev/null || echo "Warning: committed, but $MANIFEST could not be removed" >&2
   else
+    rm -f "$FRESH_LIST"
     cp "$STORY_BACKUP" "$STORY_FILE"
     rm -f "$STORY_BACKUP"
-    refuse 5 "${COMMIT_ERROR:-refused: the commit was not made}"
+    refuse "$COMMIT_EXIT" "${COMMIT_ERROR:-refused: the commit was not made}"
   fi
 fi
 rm -f "$STORY_BACKUP"
+
+# From here on the story is committed. A step that fails after that point warns
+# and the rest still run, so one unwritable file never strands the others; the
+# exit at the end reports it.
+FINALIZE_FAILED=0
+finalize() { # <command...>: run one finalization step, warn when it fails
+  "$@" || { echo "Warning: committed, but this step failed: ${*##*/}" >&2; FINALIZE_FAILED=1; }
+}
 
 # Aggregate knowledge-gap failures for reflect pipeline
 python3 "$SCRIPT_DIR/aggregate-failures.py" "$PROJECT_ROOT" 2>/dev/null || true
@@ -327,15 +386,15 @@ if [ -n "$cycle_name" ]; then
 
   if [ -n "$cycle_dir" ] && [ -d "$cycle_dir" ]; then
     # Clear current story/chunk in cycle state
-    "$SCRIPT_DIR/update-cycle-state.sh" "$cycle_dir" CURRENT_STORY ""
-    "$SCRIPT_DIR/update-cycle-state.sh" "$cycle_dir" CURRENT_CHUNK "0"
-    "$SCRIPT_DIR/update-cycle-state.sh" "$cycle_dir" TOTAL_CHUNKS "0"
+    finalize "$SCRIPT_DIR/update-cycle-state.sh" "$cycle_dir" CURRENT_STORY ""
+    finalize "$SCRIPT_DIR/update-cycle-state.sh" "$cycle_dir" CURRENT_CHUNK "0"
+    finalize "$SCRIPT_DIR/update-cycle-state.sh" "$cycle_dir" TOTAL_CHUNKS "0"
   fi
 fi
 
 # Clear current story in global state
-"$SCRIPT_DIR/update-global-state.sh" CURRENT_STORY "" "$PROJECT_ROOT"
-"$SCRIPT_DIR/update-global-state.sh" LAST_ACTIVITY "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$PROJECT_ROOT"
+finalize "$SCRIPT_DIR/update-global-state.sh" CURRENT_STORY "" "$PROJECT_ROOT"
+finalize "$SCRIPT_DIR/update-global-state.sh" LAST_ACTIVITY "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$PROJECT_ROOT"
 # Give up only this session's hold on the story; a holder it replaced gets the
 # gate back. A close never fails a story end.
 "$SCRIPT_DIR/write-gate.sh" --root "${PROJECT_ROOT:-.}" close story "$STORY_FILE" >/dev/null || true
@@ -349,8 +408,8 @@ if [ -n "$cycle_name" ] && [ -n "$cycle_dir" ]; then
 fi
 
 # Clean up checkpoint YAML files — no longer needed after story commit
-rm -f "${PROJECT_ROOT}.craft/checkpoints/"*.yaml 2>/dev/null
-rm -f "${PROJECT_ROOT}.craft/.full-run"
+rm -f "${PROJECT_ROOT}.craft/checkpoints/"*.yaml 2>/dev/null || true
+rm -f "${PROJECT_ROOT}.craft/.full-run" 2>/dev/null || echo "Warning: ${PROJECT_ROOT}.craft/.full-run could not be removed" >&2
 
 # Refresh the dashboard graph data - before the deferred flip-failure exit,
 # because the story's state did change. Silenced so callers still read this
@@ -362,10 +421,15 @@ bash "${SCRIPT_DIR%/hooks/scripts}/scripts/dashboard/dashboard-run.sh" --root "$
 # ran. A refused commit exits before the flip, so it prints none.
 printf '%s' "$CRAFTED_LINES"
 
-# Deferred flip-failure exit: the story is committed and its state transitions
-# are complete, so a decision record that failed to flip is reported last.
-if [ "${DECISIONS_FLIP_FAILED:-0}" = "1" ]; then
-  echo "Error: story state transitions completed, but ${DECISIONS_FAIL_COUNT} decision record(s) could not be flipped to crafted - see messages above" >&2
+# Deferred exit: the story is committed, so what failed after the commit is
+# reported last, each failure with its own message.
+if [ "${DECISIONS_FLIP_FAILED:-0}" = "1" ] || [ "$FINALIZE_FAILED" = "1" ]; then
+  if [ "${DECISIONS_FLIP_FAILED:-0}" = "1" ]; then
+    echo "Error: story state transitions completed, but ${DECISIONS_FAIL_COUNT} decision record(s) could not be flipped to crafted - see messages above" >&2
+  fi
+  if [ "$FINALIZE_FAILED" = "1" ]; then
+    echo "Error: the story is committed, but some of its state could not be updated - see the warnings above" >&2
+  fi
   exit 1
 fi
 
