@@ -102,10 +102,32 @@ else
   # A comma means an unsplit comma-joined file list leaked in.
   ! grep -q ',' <<< "$MANIFEST_BODY" || refuse 5 "refused: malformed commit manifest (a line holds a comma)"
 
-  # The full run must cover what is committed: check-packet.sh fresh compares the
-  # record the last full run left with the manifest's files now.
+  # The exact paths the commit will take: the manifest's lines minus gitignored
+  # ones, plus the old name of a rename staged in the shared index whose new name
+  # is listed, so the commit carries the rename and not a copy.
+  COMMIT_PATHS=""
+  RENAMES=$(git -C "$PROJECT_ROOT" diff --cached --name-status -M 2>/dev/null \
+    | awk -F'\t' '$1 ~ /^R/ {print $2 "\t" $3}')
+  while IFS= read -r entry; do
+    [ -z "$entry" ] && continue
+    [ "$entry" = ".craft/.full-run" ] && continue
+    if git -C "$PROJECT_ROOT" check-ignore -q -- "$entry" 2>/dev/null; then
+      echo "Warning: skipping gitignored manifest entry: $entry" >&2
+      continue
+    fi
+    COMMIT_PATHS="${COMMIT_PATHS}${entry}"$'\n'
+    while IFS=$'\t' read -r old new; do
+      [ -n "$new" ] && [ "$new" = "$entry" ] && COMMIT_PATHS="${COMMIT_PATHS}${old}"$'\n'
+    done <<< "$RENAMES"
+  done <<< "$MANIFEST_BODY"
+
+  # The full run must cover every one of those paths: check-packet.sh fresh
+  # compares the record the last full run left with them now.
+  FRESH_LIST=$(mktemp)
+  printf 'story: %s\n%s' "$STORY_NAME" "$COMMIT_PATHS" > "$FRESH_LIST"
   FRESH_RC=0
-  FRESH_OUT=$(bash "$SCRIPT_DIR/check-packet.sh" fresh "$STORY_FILE" "${PROJECT_ROOT%/}" "$MANIFEST" 2>&1) || FRESH_RC=$?
+  FRESH_OUT=$(bash "$SCRIPT_DIR/check-packet.sh" fresh "$STORY_FILE" "${PROJECT_ROOT%/}" "$FRESH_LIST" 2>&1) || FRESH_RC=$?
+  rm -f "$FRESH_LIST"
   case "$FRESH_RC" in
     0) ;;
     4) refuse 4 "$FRESH_OUT" ;;
@@ -117,86 +139,109 @@ fi
 
 COMMIT_ERROR=""
 COMMIT_MADE=""
-commit_story() { # builds the story's commit in its own index; sets COMMIT_ERROR on failure
-  local scratch index entry old new paths=() renames
-  cd "${PROJECT_ROOT}"
-  # Paths are file names, never patterns. git check-ignore refuses this setting,
-  # so it is given only to the commands that take the manifest's paths.
-  local lit="GIT_LITERAL_PATHSPECS=1"
-  scratch=$(mktemp -d) || { COMMIT_ERROR="refused: could not create a scratch folder"; return 1; }
-  index="$scratch/index"
-  if git rev-parse -q --verify HEAD >/dev/null; then
-    GIT_INDEX_FILE="$index" git read-tree HEAD 2>/dev/null
+ZERO_OID=0000000000000000000000000000000000000000
+
+commit_attempt() { # <scratch-dir>: one try at the story's commit on top of HEAD as it is now
+  # Returns 0 when committed (or nothing to commit), 2 when the branch moved
+  # before the commit could be published, 1 on any other failure (COMMIT_ERROR).
+  local index="$1/index" base base_tree tree commit entry seen=$'\n'
+  local lit="GIT_LITERAL_PATHSPECS=1"   # paths are file names, never patterns
+  rm -f "$index"
+  base=$(git rev-parse -q --verify HEAD 2>/dev/null || true)
+  if [ -n "$base" ]; then
+    GIT_INDEX_FILE="$index" git read-tree "$base" 2>/dev/null
   else
     GIT_INDEX_FILE="$index" git read-tree --empty 2>/dev/null
-  fi || { rm -rf "$scratch"; COMMIT_ERROR="refused: could not read HEAD into a fresh index"; return 1; }
-
-  # A rename staged in the shared index whose new name is listed brings its old
-  # name along, so the commit carries the rename and not a copy.
-  renames=$(git diff --cached --name-status -M 2>/dev/null | awk -F'\t' '$1 ~ /^R/ {print $2 "\t" $3}')
-  while IFS= read -r entry; do
-    [ -z "$entry" ] && continue
-    [ "$entry" = ".craft/.full-run" ] && continue
-    # A gitignored path is an intentional exclusion: warn and continue.
-    if git check-ignore -q -- "$entry" 2>/dev/null; then
-      echo "Warning: skipping gitignored manifest entry: $entry" >&2
-      continue
-    fi
-    paths+=("$entry")
-    while IFS=$'\t' read -r old new; do
-      [ -n "$new" ] && [ "$new" = "$entry" ] && paths+=("$old")
-    done <<< "$renames"
-  done <<< "$MANIFEST_BODY"
+  fi || { COMMIT_ERROR="refused: could not read HEAD into a fresh index"; return 1; }
 
   # Each path takes its working-tree state: new, changed, deleted or renamed.
   # A path git has no record of anywhere is a bad manifest line.
-  local seen=$'\n'
-  for entry in ${paths[@]+"${paths[@]}"}; do
+  while IFS= read -r entry; do
+    [ -z "$entry" ] && continue
     case "$seen" in *$'\n'"$entry"$'\n'*) continue ;; esac
     seen="$seen$entry"$'\n'
-    # Gone from the folder and from the fresh index, but in HEAD: its deletion is
-    # already staged there. Gone from all three: a bad manifest line, refused below.
-    if [ ! -e "$entry" ] && [ ! -L "$entry" ] \
+    # Gone from the folder and from the fresh index, but in the base commit: its
+    # deletion is already in the index.
+    if [ -n "$base" ] && [ ! -e "$entry" ] && [ ! -L "$entry" ] \
        && [ -z "$(env "$lit" GIT_INDEX_FILE="$index" git ls-files -- "$entry" 2>/dev/null)" ] \
-       && git cat-file -e "HEAD:./$entry" 2>/dev/null; then
+       && git cat-file -e "$base:./$entry" 2>/dev/null; then
       continue
     fi
     if ! env "$lit" GIT_INDEX_FILE="$index" git add -A -- "$entry" >/dev/null 2>&1; then
-      rm -rf "$scratch"
       COMMIT_ERROR="refused: failed to stage manifest entry '$entry'"
       return 1
     fi
-  done
+  done <<< "$COMMIT_PATHS"
 
-  if git rev-parse -q --verify HEAD >/dev/null \
-     && GIT_INDEX_FILE="$index" git diff --cached --quiet HEAD 2>/dev/null; then
-    rm -rf "$scratch"
-    COMMIT_MADE="nothing to commit"
-    return 0
+  tree=$(GIT_INDEX_FILE="$index" git write-tree 2>/dev/null) \
+    || { COMMIT_ERROR="refused: could not write the story's tree"; return 1; }
+  if [ -n "$base" ]; then
+    base_tree=$(git rev-parse "$base^{tree}")
+    if [ "$tree" = "$base_tree" ]; then
+      COMMIT_MADE="nothing to commit"
+      return 0
+    fi
   fi
 
-  local title chunk_body="" line desc message commit_out
+  local out
+  if [ -n "$base" ]; then
+    out=$(git commit-tree "$tree" -p "$base" -m "$COMMIT_MESSAGE" 2>&1) || commit=""
+  else
+    out=$(git commit-tree "$tree" -m "$COMMIT_MESSAGE" 2>&1) || commit=""
+  fi
+  commit=$(printf '%s' "$out" | tail -1)
+  if ! git cat-file -e "$commit^{commit}" 2>/dev/null; then
+    COMMIT_ERROR="refused: git commit failed: $(printf '%s' "$out" | tail -3 | tr '\n' ' ')"
+    return 1
+  fi
+  # Publish only if the branch still points where the index was built from: a
+  # commit another session made in the meantime is never overwritten.
+  if ! git update-ref -m "commit: $COMMIT_MESSAGE_TITLE" HEAD "$commit" "${base:-$ZERO_OID}" 2>/dev/null; then
+    return 2
+  fi
+  COMMIT_MADE=$(git rev-parse --short HEAD)
+  return 0
+}
+
+commit_story() { # makes the story's commit from its own index; sets COMMIT_ERROR on failure
+  local scratch rc tries=0 line desc chunk_body="" title
+  cd "${PROJECT_ROOT}"
   title=$(grep "^title:" "$STORY_FILE" 2>/dev/null | sed 's/title: *//' | tr -d '"' | tr -d '\r')
   while IFS= read -r line; do
     desc=$(echo "$line" | sed 's/### Chunk [0-9]*: //')
     chunk_body="${chunk_body}
 - ${desc}"
   done < <(grep "^### Chunk [0-9]" "$STORY_FILE" 2>/dev/null)
-  message="feat: ${title:-$STORY_NAME}"
-  [ -z "$chunk_body" ] || message="${message}
+  COMMIT_MESSAGE_TITLE="feat: ${title:-$STORY_NAME}"
+  COMMIT_MESSAGE="$COMMIT_MESSAGE_TITLE"
+  [ -z "$chunk_body" ] || COMMIT_MESSAGE="${COMMIT_MESSAGE}
 ${chunk_body}"
 
-  if ! commit_out=$(GIT_INDEX_FILE="$index" git commit -q -m "$message" --no-verify 2>&1); then
-    rm -rf "$scratch"
-    COMMIT_ERROR="refused: git commit failed: $(printf '%s' "$commit_out" | tail -3 | tr '\n' ' ')"
-    return 1
-  fi
+  scratch=$(mktemp -d) || { COMMIT_ERROR="refused: could not create a scratch folder"; return 1; }
+  # Another session committing meanwhile moves the branch: build again on top of
+  # its commit, once. A branch that keeps moving is refused, with nothing changed.
+  while :; do
+    rc=0
+    commit_attempt "$scratch" || rc=$?
+    [ "$rc" = 2 ] || break
+    tries=$((tries + 1))
+    if [ "$tries" -ge 2 ]; then
+      COMMIT_ERROR="refused: the branch moved while the story was being committed, twice; nothing was committed"
+      rc=1
+      break
+    fi
+  done
   rm -rf "$scratch"
-  COMMIT_MADE=$(git rev-parse --short HEAD)
+  [ "$rc" = 0 ] || return 1
+
   # The shared index now matches the new commit for the story's paths; whatever
   # else was staged there stays staged.
-  if [ "${#paths[@]}" -gt 0 ] && ! env "$lit" git reset -q -- "${paths[@]}" 2>/dev/null; then
-    echo "Warning: committed, but the shared index could not be updated for the story's paths" >&2
+  if [ "$COMMIT_MADE" != "nothing to commit" ] && [ -n "$COMMIT_PATHS" ]; then
+    local reset_paths=()
+    while IFS= read -r line; do [ -n "$line" ] && reset_paths+=("$line"); done <<< "$COMMIT_PATHS"
+    if ! env GIT_LITERAL_PATHSPECS=1 git reset -q -- "${reset_paths[@]}" 2>/dev/null; then
+      echo "Warning: committed, but the shared index could not be updated for the story's paths" >&2
+    fi
   fi
   return 0
 }

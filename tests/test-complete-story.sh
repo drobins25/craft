@@ -636,5 +636,115 @@ assert_eq "story is marked complete as before" "complete" "$STATUS"
 cleanup_test_dir
 echo ""
 
+# Test 22: Another session commits while the story's commit is being built
+# A stand-in git on PATH makes "another session's" commit right before the story's
+# commit object is made, which is the window between building the story's index
+# and publishing it. The other commit must survive.
+make_race_git() { # <bin-dir> <repo>: git that commits another file before the story commit is made
+  local real; real=$(command -v git)
+  mkdir -p "$1"
+  cat > "$1/git" <<EOF
+#!/bin/bash
+if { [ "\$1" = "commit-tree" ] || [ "\$1" = "commit" ]; } && { [ ! -f "$1/raced" ] || [ "\${RACE_ALWAYS:-0}" = 1 ]; }; then
+  n=\$(( \$(cat "$1/count" 2>/dev/null || echo 0) + 1 )); echo "\$n" > "$1/count"; touch "$1/raced"
+  ( unset GIT_INDEX_FILE; cd "$2" && echo "other \$n" > "other-\$n.txt" && "$real" add -- "other-\$n.txt" \\
+      && "$real" commit -q --no-verify -m "other session \$n" ) >/dev/null 2>&1
+fi
+exec "$real" "\$@"
+EOF
+  chmod +x "$1/git"
+}
+
+begin_test "Another session commits mid-way - its commit survives under the story's commit"
+
+TEST_DIR=$(create_craft_with_story "test-cycle" "login-form" "Login Form" "3" "active")
+STORY_FILE="$TEST_DIR/.craft/cycles/1-test-cycle/stories/1-login-form.md"
+git_init_repo "$TEST_DIR"
+echo "story work" >> "$TEST_DIR/f1.txt"
+printf 'story: 1-login-form\nf1.txt\n' > "$TEST_DIR/.craft/.commit-manifest"
+record_full_run "$TEST_DIR" "$STORY_FILE"
+RACE_BIN="$(mktemp -d)"; make_race_git "$RACE_BIN" "$TEST_DIR"
+
+set +e
+OUT=$(cd "$TEST_DIR" && PATH="$RACE_BIN:$PATH" bash "$COMPLETE_STORY_SCRIPT" "$STORY_FILE" 2>&1)
+EXIT_CODE=$?
+set -e
+
+assert_eq "exits 0" "0" "$EXIT_CODE"
+assert_eq "the other session committed once" "1" "$(cat "$RACE_BIN/count" 2>/dev/null)"
+LOG=$(cd "$TEST_DIR" && git log --format=%s)
+assert_eq "the story commit sits on top of the other commit" "feat: Login Form|other session 1|init" "$(echo "$LOG" | tr '\n' '|' | sed 's/|$//')"
+assert_eq "the other session's file is still in HEAD" "other 1" "$(cd "$TEST_DIR" && git show HEAD:other-1.txt 2>/dev/null)"
+assert_contains "the story's change is in HEAD" "story work" "$(cd "$TEST_DIR" && git show HEAD:f1.txt 2>/dev/null)"
+STATUS=$(grep "^status:" "$STORY_FILE" | sed 's/status: *//')
+assert_eq "story is complete" "complete" "$STATUS"
+
+rm -rf "$RACE_BIN"
+cleanup_test_dir
+echo ""
+
+# Test 23: The branch keeps moving - refused, the other commits survive, nothing else changes
+begin_test "The branch moves on every try - refused with exit 5, story still active, other commits kept"
+
+TEST_DIR=$(create_craft_with_story "test-cycle" "login-form" "Login Form" "3" "active")
+STORY_FILE="$TEST_DIR/.craft/cycles/1-test-cycle/stories/1-login-form.md"
+git_init_repo "$TEST_DIR"
+echo "story work" >> "$TEST_DIR/f1.txt"
+printf 'story: 1-login-form\nf1.txt\n' > "$TEST_DIR/.craft/.commit-manifest"
+record_full_run "$TEST_DIR" "$STORY_FILE"
+RACE_BIN="$(mktemp -d)"; make_race_git "$RACE_BIN" "$TEST_DIR"
+
+set +e
+OUT=$(cd "$TEST_DIR" && RACE_ALWAYS=1 PATH="$RACE_BIN:$PATH" bash "$COMPLETE_STORY_SCRIPT" "$STORY_FILE" 2>&1)
+EXIT_CODE=$?
+set -e
+
+assert_eq "exits 5" "5" "$EXIT_CODE"
+assert_contains "says the branch kept moving" "the branch moved while the story was being committed, twice" "$OUT"
+LOG=$(cd "$TEST_DIR" && git log --format=%s)
+assert_eq "only the other session's commits are on the branch" "other session 2|other session 1|init" "$(echo "$LOG" | tr '\n' '|' | sed 's/|$//')"
+STATUS=$(grep "^status:" "$STORY_FILE" | sed 's/status: *//')
+assert_eq "story is still active" "active" "$STATUS"
+source "$TEST_DIR/.craft/.global-state"
+assert_eq "global CURRENT_STORY still set" "login-form" "$CURRENT_STORY"
+assert_file_exists "manifest kept for the next try" "$TEST_DIR/.craft/.commit-manifest"
+
+rm -rf "$RACE_BIN"
+cleanup_test_dir
+echo ""
+
+# Test 24: A rename whose source the commit adds on its own is checked against the full run too
+begin_test "Manifest lists only a rename's new name - the old name is checked against the full run"
+
+TEST_DIR=$(create_craft_with_story "test-cycle" "login-form" "Login Form" "3" "active")
+STORY_FILE="$TEST_DIR/.craft/cycles/1-test-cycle/stories/1-login-form.md"
+echo "feature" > "$TEST_DIR/old-name.txt"
+git_init_repo "$TEST_DIR"
+(cd "$TEST_DIR" && git mv old-name.txt new-name.txt)
+printf 'story: 1-login-form\nnew-name.txt\n' > "$TEST_DIR/.craft/.commit-manifest"
+record_full_run "$TEST_DIR" "$STORY_FILE"
+echo "written after the run" > "$TEST_DIR/old-name.txt"
+
+set +e
+OUT=$(cd "$TEST_DIR" && bash "$COMPLETE_STORY_SCRIPT" "$STORY_FILE" 2>&1)
+EXIT_CODE=$?
+set -e
+assert_eq "old name recreated after the run: exits 4" "4" "$EXIT_CODE"
+assert_contains "names the old name" "old-name.txt" "$OUT"
+assert_still_active "recreated old name" "$TEST_DIR" "$STORY_FILE" "1"
+
+rm "$TEST_DIR/old-name.txt"
+set +e
+(cd "$TEST_DIR" && bash "$COMPLETE_STORY_SCRIPT" "$STORY_FILE" >/dev/null 2>&1)
+EXIT_CODE=$?
+set -e
+assert_eq "old name gone again: exits 0" "0" "$EXIT_CODE"
+NAME_STATUS=$(cd "$TEST_DIR" && git show --name-status -M --format= HEAD)
+assert_contains "the commit carries the rename" "old-name.txt" "$NAME_STATUS"
+assert_contains "to the new name" "new-name.txt" "$NAME_STATUS"
+
+cleanup_test_dir
+echo ""
+
 # --- Summary ---
 finish_tests
