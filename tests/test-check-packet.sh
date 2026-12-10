@@ -682,20 +682,46 @@ gates:
     verified: 2026-03-04
   vanished:
     enabled: true
-    blocking: true
+    blocking: false
     command: "no-such-program-qzx --check"
     verified: 2026-03-04
 EOF
 list "$STORY" "$P"
-assert_contains_literal "list marks the gate that does not block" "A failure of command 2 is shown but does not fail the run." "$OUT"
+assert_contains_literal "list marks the gates that do not block" "A failure of command 2, 3 is shown but does not fail the run." "$OUT"
+assert_contains_literal "and says one that cannot start does not fail it either" "If one of them cannot start (exit 127), that is shown and does not fail the run either." "$OUT"
 build "$STORY" "$P" "$ROOT/results-out"
 assert_eq "build exits 0: nothing that blocks failed" "0" "$RC"
 assert_contains_literal "the summary counts the two warnings" "commands: 3 run, none FAILED, 2 shown with a warning" "$OUT"
 PAGE="$(page "$ROOT/results-out")"
 assert_contains_literal "a failing gate that does not block is shown as such" '| 2 | `echo advisory-says-no; exit 5` | FAILED (exit 5), does not block |' "$PAGE"
 assert_has_line "its last lines are still shown" "advisory-says-no" "$PAGE"
-assert_contains_literal "a gate that cannot start is shown, not counted as a failure" '| 3 | `no-such-program-qzx --check` | could not start (exit 127), not counted as a failure |' "$PAGE"
+assert_contains_literal "a gate that does not block and cannot start is shown, not counted as a failure" '| 3 | `no-such-program-qzx --check` | could not start (exit 127), not counted as a failure |' "$PAGE"
 assert_has_line "the page has the last lines of the command that could not start" "Last lines of command 3:" "$PAGE"
+
+gates_file "$P" <<'EOF'
+gates:
+  steady:
+    enabled: true
+    command: "echo steady-ran >> checks.txt"
+    verified: 2026-03-04
+  required:
+    enabled: true
+    command: "no-such-program-qzx --check"
+    verified: 2026-03-04
+  inner:
+    enabled: true
+    command: "sh -c 'no-such-program-qzx --inner'"
+    verified: 2026-03-04
+EOF
+list "$STORY" "$P"
+assert_lacks "with every gate blocking, list makes no exception for one that cannot start" "does not fail the run" "$OUT"
+build "$STORY" "$P" "$ROOT/results-out"
+assert_eq "a blocking gate that cannot start fails the run, though another passed" "1" "$RC"
+assert_contains_literal "the summary says some FAILED" "commands: 3 run, some FAILED" "$OUT"
+PAGE="$(page "$ROOT/results-out")"
+assert_contains_literal "the page names it as a failure that could not start" '| 2 | `no-such-program-qzx --check` | FAILED: could not start (exit 127) |' "$PAGE"
+assert_contains_literal "a gate that starts and then hits a missing program fails too" '| 3 | `sh -c '"'"'no-such-program-qzx --inner'"'"'` | FAILED: could not start (exit 127) |' "$PAGE"
+assert_has_line "its last lines are on the page" "Last lines of command 2:" "$PAGE"
 
 gates_file "$P" <<'EOF'
 gates:
@@ -719,7 +745,7 @@ gates:
     verified: 2026-03-04
   vanished:
     enabled: true
-    blocking: true
+    blocking: false
     command: "no-such-program-qzx --check"
     verified: 2026-03-04
 EOF
@@ -741,14 +767,27 @@ package_file "$P" <<'EOF'
 { "scripts": { "lint": "x", "build": "x" } }
 EOF
 OUT="$(PATH="$ROOT/bin:$PATH" bash "$CHECK_PACKET" build "$STORY" "$P" "$ROOT/results-out" 2>&1)"; RC=$?
-assert_eq "a build that cannot start does not fail the run when lint passed" "0" "$RC"
-assert_contains_literal "the build check that cannot start is shown as not started" '| 2 | `yarn run build` | could not start (exit 127), not counted as a failure |' "$(page "$ROOT/results-out")"
+assert_eq "a build check that cannot start fails the run, though lint passed" "1" "$RC"
+assert_contains_literal "the build check that cannot start is a failure on the page" '| 2 | `yarn run build` | FAILED: could not start (exit 127) |' "$(page "$ROOT/results-out")"
 
 package_file "$P" <<'EOF'
 { "scripts": { "build": "x" } }
 EOF
 OUT="$(PATH="$ROOT/bin:$PATH" bash "$CHECK_PACKET" build "$STORY" "$P" "$ROOT/results-out" 2>&1)"; RC=$?
-assert_eq "when no command could start, the exit is 3, not a pass" "3" "$RC"
+assert_eq "a lone build check that cannot start fails the run" "1" "$RC"
+assert_contains_literal "the summary says some FAILED" "commands: 1 run, some FAILED" "$OUT"
+
+rm -f "$P/package.json"
+gates_file "$P" <<'EOF'
+gates:
+  advisory:
+    enabled: true
+    blocking: false
+    command: "no-such-program-qzx --check"
+    verified: 2026-03-04
+EOF
+OUT="$(PATH="$ROOT/bin:$PATH" bash "$CHECK_PACKET" build "$STORY" "$P" "$ROOT/results-out" 2>&1)"; RC=$?
+assert_eq "when only a gate that does not block ran and could not start, the exit is 3, not a pass" "3" "$RC"
 assert_contains_literal "the summary says none could start" "commands: 1 listed, none could start, nothing was checked" "$OUT"
 assert_contains_literal "the page says nothing was checked" "None of these commands could start" "$(page "$ROOT/results-out")"
 echo ""
@@ -1070,6 +1109,7 @@ gates:
     command: "exit 5"
     verified: 2026-03-04
   vanished:
+    blocking: false
     command: "no-such-program-qzx --check"
     verified: 2026-03-04
 EOF

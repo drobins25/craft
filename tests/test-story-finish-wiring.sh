@@ -126,14 +126,14 @@ CHECK_PACKET="$REPO/hooks/scripts/check-packet.sh"
 FINISH="$(section "$IMPL" '## Finish')"
 [ -n "$FINISH" ] || { echo "  FAIL: '## Finish' section found"; FAIL=$((FAIL + 1)); }
 
-begin_test "list on the project's checks prints the cannot-start sentence"
+begin_test "list on the project's checks makes no exception for a check that cannot start"
 TMPP="$(mktemp -d)"
 trap 'rm -rf "$TMP" "$TMPP"' EXIT
 mkdir -p "$TMPP/.craft"
 printf '{"scripts":{"lint":"echo lint"}}\n' > "$TMPP/package.json"
 printf '%s\n' '---' 'name: s' '---' '' '## Acceptance' '- [ ] a' '' '## Chunks' '' '### Chunk 1: x' '' '**Done When:**' '- [ ] a' > "$TMPP/s.md"
 out="$(bash "$CHECK_PACKET" list "$TMPP/s.md" "$TMPP" 2>&1 || true)"
-has "the sentence is printed" "$out" 'A command that cannot start (exit 127) does not fail the run.'
+lacks "a blocking check that cannot start is not excused" "$out" 'does not fail the run'
 echo ""
 
 begin_test "list on a story's own commands never prints the cannot-start sentence"

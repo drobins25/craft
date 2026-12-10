@@ -109,10 +109,11 @@
 #      says so by name. <pm> is package_manager in .craft/project.md when it
 #      names pnpm, npm, yarn or bun, else the first lockfile found
 #      (pnpm-lock.yaml, yarn.lock, bun.lockb, package-lock.json), else npm.
-#      On this path a gate with "blocking: false" that fails is shown as
-#      failed and does not fail the run, and a command that cannot start
-#      (exit 127) is shown as not started and does not fail the run. Among
-#      the story's own commands every exit other than 0 is a failure.
+#      On this path a gate with "blocking: false" that fails, or cannot
+#      start (exit 127), is shown and does not fail the run. Any other
+#      command that cannot start fails the run like any failure, and the page
+#      says it could not start. Among the story's own commands every exit
+#      other than 0 is a failure.
 #   The Acceptance items come from the story's "## Acceptance" section.
 #
 # Exit, list and build: 0 when no command failed (list: when there is a
@@ -866,9 +867,10 @@ def print_list(plan):
         if soft:
             print('')
             print('A failure of command %s is shown but does not fail the run.' % ', '.join(soft))
-        if any(c['kind'] != 'story' for c in commands):
+        if soft:
             print('')
-            print('A command that cannot start (exit 127) does not fail the run.')
+            print('If %s cannot start (exit 127), that is shown and does not fail the run either.'
+                  % ('it' if len(soft) == 1 else 'one of them'))
     else:
         print('Nothing to run: no command was found for this story.')
     if plan['unread']:
@@ -917,8 +919,10 @@ def result_of(kind, code_):
     """-> (text for the page, 'passed' | 'failed' | 'soft' | 'unstarted')"""
     if code_ == 0:
         return 'passed', 'passed'
-    if kind != 'story' and code_ == 127:
+    if kind == 'gate-soft' and code_ == 127:
         return 'could not start (exit 127), not counted as a failure', 'unstarted'
+    if kind != 'story' and code_ == 127:
+        return 'FAILED: could not start (exit 127)', 'failed'
     if kind == 'gate-soft':
         return 'FAILED (exit %d), does not block' % code_, 'soft'
     return 'FAILED (exit %d)' % code_, 'failed'
