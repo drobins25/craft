@@ -330,14 +330,17 @@ paused_scripts() { # <which: snapshot|preflight> -> prints the folder
   local d; d="$(mktemp -d)"
   for f in "$SCRIPTS_DIR"/*; do ln -s "$f" "$d/$(basename "$f")"; done
   local wait_line='touch "$PAUSE_DIR/$CLAUDE_CODE_SESSION_ID.at"; i=0; while [ ! -e "$PAUSE_DIR/$CLAUDE_CODE_SESSION_ID.go" ] && [ $i -lt 400 ]; do sleep 0.05; i=$((i+1)); done'
+  local wrapper
   if [ "$1" = snapshot ]; then
-    rm "$d/fix-checks.sh"
-    printf '#!/bin/bash\nbash "%s/fix-checks.sh" "$@"; rc=$?\n[ "$1" = snapshot ] && { %s; }\nexit $rc\n' "$SCRIPTS_DIR" "$wait_line" > "$d/fix-checks.sh"
+    wrapper="$d/fix-checks.sh"; rm "$wrapper"
+    printf '#!/bin/bash\nbash "%s/fix-checks.sh" "$@"; rc=$?\n[ "$1" = snapshot ] && { %s; }\nexit $rc\n' "$SCRIPTS_DIR" "$wait_line" > "$wrapper"
   else
-    rm "$d/write-gate.sh"
-    printf '#!/bin/bash\ncase " $* " in *" preflight "*) %s ;; esac\nexec bash "%s/write-gate.sh" "$@"\n' "$wait_line" "$SCRIPTS_DIR" > "$d/write-gate.sh"
+    wrapper="$d/write-gate.sh"; rm "$wrapper"
+    printf '#!/bin/bash\ncase " $* " in *" preflight "*) %s ;; esac\nexec bash "%s/write-gate.sh" "$@"\n' "$wait_line" "$SCRIPTS_DIR" > "$wrapper"
   fi
-  chmod +x "$d"/*.sh
+  # Only the wrapper this test wrote: every other entry is a symlink, and chmod
+  # follows a symlink to the real script.
+  chmod +x "$wrapper"
   echo "$d"
 }
 wait_at() { local i=0; while [ ! -e "$PAUSE_DIR/$1.at" ] && [ $i -lt 400 ]; do sleep 0.05; i=$((i+1)); done; }
@@ -377,14 +380,20 @@ TEST_DIR=$(create_story_repo "test-cycle" "race" "Race" "2" "ready")
 STORY_FILE="$TEST_DIR/.craft/cycles/1-test-cycle/stories/1-race.md"
 PAUSE_DIR="$(mktemp -d)"; export PAUSE_DIR
 PAUSED="$(paused_scripts preflight)"
+PIDS=""
 for s in sessA sessB; do
   (cd "$TEST_DIR" && { CLAUDE_CODE_SESSION_ID=$s bash "$PAUSED/start-story.sh" "$STORY_FILE" > "$PAUSE_DIR/$s.out" 2>&1 && echo 0 || echo $?; } > "$PAUSE_DIR/$s.rc") &
+  PIDS="$PIDS $!"
 done
 wait_at sessA; wait_at sessB
 assert_file_exists "A is held after its active check" "$PAUSE_DIR/sessA.at"
 assert_file_exists "B is held after its active check" "$PAUSE_DIR/sessB.at"
-touch "$PAUSE_DIR/sessA.go"; touch "$PAUSE_DIR/sessB.go"
-wait
+# One at a time, so the outcome never depends on two writers at once: A goes
+# through to the end, then B, which has already passed its active check.
+A_PID="${PIDS# }"; A_PID="${A_PID%% *}"; B_PID="${PIDS##* }"
+touch "$PAUSE_DIR/sessA.go"; wait "$A_PID" || true
+assert_eq "the story is active once A is through" "active" "$(grep '^status:' "$STORY_FILE" | sed 's/status: *//')"
+touch "$PAUSE_DIR/sessB.go"; wait "$B_PID" || true
 assert_eq "A's start succeeds" "0" "$(cat "$PAUSE_DIR/sessA.rc")"
 assert_eq "B's start succeeds too" "0" "$(cat "$PAUSE_DIR/sessB.rc")"
 assert_eq "the log holds two start snapshots" "2" "$(log_of "$TEST_DIR" 1-race | grep -c '"type":"story_snapshot"' || true)"
