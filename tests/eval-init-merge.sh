@@ -71,7 +71,6 @@ AskUserQuestion, do not ask; adopt this answer and say which you adopted:
 - Findings confirmation: Yes, that is accurate
 - Deploy target(s): Self-hosted
 - Token recognition: Lock high-confidence, defer low
-- Energy: Steady and solid
 - Inspiration: No, continue with what we have
 Complete the full init flow to the end.'
 

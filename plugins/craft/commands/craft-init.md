@@ -500,32 +500,11 @@ Continue to Phase 2b.
 
 ---
 
-### Phase 2b: Energy + Path Selection
+### Phase 2b: Path Selection
 
-Phase 2b runs unconditionally after Phase 2's matrix routing, regardless of project type or visual file count. It captures the project's energy (required by Phase 5's `project.md` template) and then routes UI projects through an inspiration question.
+Phase 2b runs unconditionally after Phase 2's matrix routing, regardless of project type or visual file count. It routes UI projects through an inspiration question.
 
-**Step 1 — Energy question (all project types):**
-
-> "What's the energy?"
-
-Use **AskUserQuestion**:
-```
-question: "What's the energy?"
-header: "Energy"
-options:
-  - label: "Steady and solid (Recommended)"
-    description: "Production mode - thorough validation, careful work. Best default for new projects and first-time users."
-  - label: "Move fast, break things"
-    description: "Startup mode - momentum over perfection"
-  - label: "Learning/exploring"
-    description: "Experimental mode - educational checkpoints"
-```
-
-**If user provides custom text:** Ask a clarifying AskUserQuestion.
-
-Store the captured energy as `ENERGY_LEVEL`.
-
-**Step 2 — Path selection:**
+**Path selection:**
 
 **If PROJECT_TYPE is `cli` or `api`:** CLI and backend projects get no inspiration session. Skip to Phase 4 (setup-craft.sh).
 
@@ -1220,13 +1199,6 @@ deploy_target: [DEPLOY_TARGET from Phase 1b, or 'unknown' if user picked Not sur
 
 [From agent's file inventory]
 
-## Energy Level
-
-**[Selected energy]** — [Description from Phase 2]
-
-## Quality Philosophy
-
-[Based on energy level selection]
 ```
 
 #### locked.md (or design/locked.md)
@@ -1354,7 +1326,6 @@ On the Full-setup path, show the recap first. Quick setup already showed its own
 
 > "**Project:** [name]
 > **Type:** [ui/cli]
-> **Energy:** [selected energy]
 >
 > I've documented [X] patterns in locked.md and captured your conventions."
 
@@ -1419,16 +1390,6 @@ options:
 
 **If "Show me what you found":**
 Display the locked.md contents, walk through each pattern, allow edits.
-
----
-
-## Energy Adaptations
-
-| Energy | CLAUDE.md Tone | Validation | Checkpoints |
-|--------|----------------|------------|-------------|
-| **Move fast** | Minimal, momentum | Light | Ask when weird |
-| **Steady solid** | Thorough | Full + tests | Every chunk |
-| **Learning** | Educational | Full + explain | Every step |
 
 ---
 
