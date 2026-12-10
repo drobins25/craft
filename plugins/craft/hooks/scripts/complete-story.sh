@@ -213,7 +213,8 @@ else
   printf 'story: %s\n%s' "$STORY_NAME" "$COMMIT_PATHS" > "$FRESH_LIST"
   FRESH_RC=0
   FRESH_OUT=$(bash "$SCRIPT_DIR/check-packet.sh" fresh "$STORY_FILE" "${PROJECT_ROOT%/}" "$FRESH_LIST" 2>&1) || FRESH_RC=$?
-  [ "$FRESH_RC" = 0 ] || rm -f "$FRESH_LIST"
+  # Temporary files: one that cannot be deleted never interrupts a refusal or a rollback.
+  [ "$FRESH_RC" = 0 ] || rm -f "$FRESH_LIST" 2>/dev/null || true
   case "$FRESH_RC" in
     0) ;;
     4) refuse 4 "$FRESH_OUT" ;;
@@ -397,17 +398,23 @@ cp "$STORY_FILE" "$STORY_BACKUP"
 "$SCRIPT_DIR/update-story-status.sh" "$STORY_FILE" complete
 if [ "$COMMIT_PLAN" = "commit" ]; then
   if commit_story; then
-    rm -f "$FRESH_LIST"
+    rm -f "$FRESH_LIST" 2>/dev/null || true
     # The commit is made: a manifest that cannot be removed is only a leftover.
     rm -f "$MANIFEST" 2>/dev/null || echo "Warning: committed, but $MANIFEST could not be removed" >&2
   else
-    rm -f "$FRESH_LIST"
-    cp "$STORY_BACKUP" "$STORY_FILE"
-    rm -f "$STORY_BACKUP"
+    rm -f "$FRESH_LIST" 2>/dev/null || true
+    # Put the story file back before anything else; a copy that fails is said out
+    # loud, because the story would read as complete while it is not.
+    if ! cp "$STORY_BACKUP" "$STORY_FILE" 2>/dev/null; then
+      printf '%s\n' "${COMMIT_ERROR:-refused: the commit was not made}"
+      echo "Nothing was committed, but the story file could not be put back: it reads 'status: complete' while the story is still active. Its earlier copy is $STORY_BACKUP"
+      exit "$COMMIT_EXIT"
+    fi
+    rm -f "$STORY_BACKUP" 2>/dev/null || true
     refuse "$COMMIT_EXIT" "${COMMIT_ERROR:-refused: the commit was not made}"
   fi
 fi
-rm -f "$STORY_BACKUP"
+rm -f "$STORY_BACKUP" 2>/dev/null || true
 
 # From here on the story is committed. A step that fails after that point warns
 # and the rest still run, so one unwritable file never strands the others; the

@@ -1171,5 +1171,87 @@ assert_contains "and says it is not a plain path" "is not a plain project-relati
 cleanup_test_dir
 echo ""
 
+# --- A temporary file that cannot be deleted never interrupts a refusal, a rollback
+# or finalization. A stand-in rm fails on one temp file, picked by its first line:
+# the freshness list ("story: ...") or the story file's backup ("---").
+make_failing_rm() { # <bin-dir>
+  local real; real=$(command -v rm)
+  mkdir -p "$1"
+  cat > "$1/rm" <<EOF
+#!/bin/bash
+if [ "\$1" = "-f" ] && [ \$# -eq 2 ] && [ -f "\$2" ]; then
+  case "\${2##*/}" in tmp.*) h=\$(head -1 "\$2")
+    if { [ "\$FAIL_RM" = fresh ] && [ "\$h" = "story: 1-login-form" ]; } || { [ "\$FAIL_RM" = backup ] && [ "\$h" = "---" ]; }; then
+      echo "rm: \$2: Operation not permitted" >&2; exit 1
+    fi ;;
+  esac
+fi
+exec "$real" "\$@"
+EOF
+  chmod +x "$1/rm"
+}
+
+for CASE in "fresh commits" "backup commits" "fresh refused" "backup refused"; do
+  WHICH=${CASE% *}; OUTCOME=${CASE#* }
+if [ "$OUTCOME" = commits ]; then WHAT="the story commits"; else WHAT="the commit is refused"; fi
+begin_test "The $WHICH temp file cannot be deleted and $WHAT - the script still ends right"
+new_commit_case
+GATE="$SCRIPTS_DIR/write-gate.sh"
+(cd "$TEST_DIR" && bash "$GATE" --root "$TEST_DIR" open story "$STORY_FILE" >/dev/null)
+[ "$OUTCOME" = commits ] || (cd "$TEST_DIR" && git config commit.gpgSign true && git config gpg.program "$TEST_DIR/no-such-gpg")
+RMBIN="$(mktemp -d)"; make_failing_rm "$RMBIN"
+set +e
+OUT=$(cd "$TEST_DIR" && FAIL_RM="$WHICH" PATH="$RMBIN:$PATH" bash "$COMPLETE_STORY_SCRIPT" "$STORY_FILE" 2>&1); EXIT_CODE=$?
+set -e
+STATUS=$(grep "^status:" "$STORY_FILE" | sed 's/status: *//')
+if [ "$OUTCOME" = commits ]; then
+  assert_eq "exits 0" "0" "$EXIT_CODE"
+  assert_eq "the story is committed" "2" "$(cd "$TEST_DIR" && git log --oneline | wc -l | tr -d ' ')"
+  assert_eq "the story is complete" "complete" "$STATUS"
+  assert_file_not_exists "the gate is closed" "$TEST_DIR/.craft/.gate/craft-test-session"
+  assert_file_not_exists "the manifest is removed" "$TEST_DIR/.craft/.commit-manifest"
+else
+  assert_eq "exits 5" "5" "$EXIT_CODE"
+  assert_contains "says why" "refused: git commit failed" "$OUT"
+  assert_still_active "rm fails on the refusal" "$TEST_DIR" "$STORY_FILE" "1"
+fi
+rm -rf "$RMBIN"; cleanup_test_dir
+echo ""
+done
+
+begin_test "The freshness list cannot be deleted when freshness refuses - still exit 4, story still active"
+new_commit_case
+echo "changed after the run" >> "$TEST_DIR/f1.txt"
+RMBIN="$(mktemp -d)"; make_failing_rm "$RMBIN"
+set +e
+OUT=$(cd "$TEST_DIR" && FAIL_RM=fresh PATH="$RMBIN:$PATH" bash "$COMPLETE_STORY_SCRIPT" "$STORY_FILE" 2>&1); EXIT_CODE=$?
+set -e
+assert_eq "exits 4" "4" "$EXIT_CODE"
+assert_contains "names the changed file" "f1.txt" "$OUT"
+assert_still_active "rm fails before the commit" "$TEST_DIR" "$STORY_FILE" "1"
+rm -rf "$RMBIN"; cleanup_test_dir
+echo ""
+
+begin_test "The story file cannot be put back after a refused commit - it says so instead of stopping silently"
+new_commit_case
+(cd "$TEST_DIR" && git config commit.gpgSign true && git config gpg.program "$TEST_DIR/no-such-gpg")
+CPBIN="$(mktemp -d)"; real_cp=$(command -v cp)
+cat > "$CPBIN/cp" <<EOF
+#!/bin/bash
+[ "\$2" = "$STORY_FILE" ] && { echo "cp: \$2: Operation not permitted" >&2; exit 1; }
+exec "$real_cp" "\$@"
+EOF
+chmod +x "$CPBIN/cp"
+set +e
+OUT=$(cd "$TEST_DIR" && PATH="$CPBIN:$PATH" bash "$COMPLETE_STORY_SCRIPT" "$STORY_FILE" 2>&1); EXIT_CODE=$?
+set -e
+assert_eq "exits 5" "5" "$EXIT_CODE"
+assert_contains "says the story file could not be put back" "the story file could not be put back" "$OUT"
+assert_eq "nothing was committed" "1" "$(cd "$TEST_DIR" && git log --oneline | wc -l | tr -d ' ')"
+source "$TEST_DIR/.craft/.global-state"
+assert_eq "global CURRENT_STORY still set" "login-form" "$CURRENT_STORY"
+rm -rf "$CPBIN"; cleanup_test_dir
+echo ""
+
 # --- Summary ---
 finish_tests
