@@ -30,14 +30,23 @@ Craft is a Claude Code plugin that asks you the product questions and works out 
 
 Claude's Write and Edit tools stay gated until you open a channel: a planned story, an investigated fix, a live tweak, or an approved one-off. Shell commands aren't gated - the gate covers Claude's file tools, not the terminal.
 
-Install in about a minute:
+### Install in about a minute
+
+From your terminal:
 
 ```
 claude plugin marketplace add drobins25/craft
 claude plugin install craft@craft
 ```
 
-Then start Claude Code and run `/craft` - [full install notes](#install).
+Or inside Claude Code:
+
+```
+/plugin marketplace add drobins25/craft
+/plugin install craft@craft
+```
+
+Then start a new Claude Code session and run `/craft` - [full install notes](#install).
 
 ## Key Features
 
@@ -61,7 +70,9 @@ Name rulings in `/craft:decisions` and list them on a story.
 
 <picture><source media="(max-width: 600px)" srcset="https://raw.githubusercontent.com/drobins25/craft/assets/readme/taste-lap-phone.svg"><img src="https://raw.githubusercontent.com/drobins25/craft/assets/readme/taste-lap-wide.svg" width="100%" alt="Craft says: That's 3 loved tweaks now - want a victory lap? You say yes. Craft lists the surfaces that could wear the riveted brass: the Balance and Bet plates, and the Big win! screen. You say both. Craft says: Start with the first one in /craft:mockup? Or 'trust you, go' and I'll march the whole family."></picture>
 
-Accept a mockup, or share a site you love, and everything you approved, down to how it moves, becomes your design tokens. Every tweak and story after that checks them first, and a new value is added only if you say yes. After about three loved tweaks, craft offers a victory lap: other screens that could wear the same look.
+- **Your taste becomes the system.** Accept a mockup, or share a site you love, and craft turns everything you approved, down to how it moves, into design tokens. You never write or manage them.
+- **Every build checks it first, automatically.** Each tweak and story reads your tokens before it changes a thing. A new value joins only when you say yes.
+- **It grows on its own.** After about three loved tweaks, craft offers a victory lap: other screens that could wear the same look.
 
 That's the taste engine - a style that grows with your product.
 
@@ -109,7 +120,7 @@ That's not a system prompt. It's a crystallized practitioner, made with `/craft:
 
 And not just for code. Here's craft's `muse`, on the slot machine you'll meet in the Mockup Funnel below:
 
-<picture><source media="(max-width: 600px)" srcset="https://raw.githubusercontent.com/drobins25/craft/assets/readme/agent-muse-phone.svg"><img src="https://raw.githubusercontent.com/drobins25/craft/assets/readme/agent-muse-wide.svalt="You ask: Would anyone tell a friend about our Brassworks slot machine? muse answered: Yes, but only the people who try it. The riveted brass frame, the pressure-gauge wilds and the odometer ticking up are a story you can tell in one breath. &quot;It's a slot machine built like a steam engine.&quot; Nobody will mention the page itself. They'll mention the moment two gauges link and the needle slams home. That's the screenshot worth sending. always feeling."></picture>
+<picture><source media="(max-width: 600px)" srcset="https://raw.githubusercontent.com/drobins25/craft/assets/readme/agent-muse-phone.svg"><img src="https://raw.githubusercontent.com/drobins25/craft/assets/readme/agent-muse-wide.svg" width="100%" alt="You ask: Would anyone tell a friend about our Brassworks slot machine? muse answered: Yes, but only the people who try it. The riveted brass frame, the pressure-gauge wilds and the odometer ticking up are a story you can tell in one breath. &quot;It's a slot machine built like a steam engine.&quot; Nobody will mention the page itself. They'll mention the moment two gauges link and the needle slams home. That's the screenshot worth sending."></picture>
 
 Same machinery, different domain. Point `/craft:become` at the expertise you wish were in the room.
 
