@@ -42,13 +42,14 @@ Check for obvious resume actions **before** scanning anything else. These skip l
 
 Use **Glob** with pattern `$PROJECT/.craft/requests/*.md`. Count the results → `requests_count` (informational only for fast path awareness).
 
-**Also waiting:** Before each hand-off to the coordinator (fast path 1 and Step 4's ready branch), check what else is waiting. /craft prints one line and asks nothing: `Also waiting: ` followed by the items, each with its command. The items are:
+**Also waiting:** Before each hand-off to the coordinator (fast path 1, fast paths 2 and 3 when ready stories wait, and Step 4's ready branch), check what else is waiting. /craft prints one line and asks nothing: `Also waiting: ` followed by the items, each with its command. Each item names the command that reaches it: plain `/craft` goes to the build while a story is in progress or ready, so a request is reached through `/craft` only once nothing is waiting to build. The items are:
 - `PLANNING_CYCLE` is set and its `cycle.yaml` exists: `[cycle title] is still being planned (/craft:cycle-design)`
-- `requests_count > 0`: `[N] request(s) (/craft)`
-- `$PROJECT/.craft/design/.inspiration-session` exists (Glob): `an unfinished inspiration session (/craft)`
+- `requests_count > 0`: `[N] request(s) (/craft, once nothing is waiting to build)`
+- `$PROJECT/.craft/design/.inspiration-session` exists (Glob): `an unfinished inspiration session (/craft:init RESUME_INSPIRATION=true)`
 
 Join several items with commas. With nothing else waiting, print no line. The build goes ahead either way.
 
+**Ready stories wait:** `ACTIVE_CYCLE` is set, no story is in progress, and **Grep** with pattern `^status: ready`, path `$PROJECT/.craft/cycles/$ACTIVE_CYCLE/stories/`, glob `*.md`, output_mode `files_with_matches` finds a file. Step 2.5 and fast paths 2 and 3 then ask nothing and change no state: go to Step 4's ready branch, which prints the Also waiting line and builds.
 **Fast path 1: Story in progress -> hand it to the coordinator**
 
 If `CURRENT_STORY` and `ACTIVE_CYCLE` are set:
@@ -67,6 +68,8 @@ If `CURRENT_STORY` and `ACTIVE_CYCLE` are set:
     Then fall through to Step 2.5 (request gate).
 
 ### Step 2.5: Request Priority Gate
+
+If ready stories wait (see "Ready stories wait" above), skip this step: the requests go on the Also waiting line.
 
 Before scanning cycles/stories/backlog, check for pending feature requests. Requests come from external tools (Craftsman UI, etc.) and should be surfaced early — when the user is in "what should I do next?" mode.
 
@@ -95,6 +98,8 @@ If user selects "Skip for now" → fall through to planning cycle check below.
 
 
 **Fast path 2: Planning cycle in progress → resume immediately**
+
+If ready stories wait (see "Ready stories wait" above), skip this path.
 
 If `PLANNING_CYCLE` is set:
 
@@ -158,6 +163,8 @@ If user selects "Continue planning" → invoke `craft:craft-cycle-design` with a
 If user selects "Do something else" → fall through to Step 2.5 (request gate).
 
 **Fast path 3: Inspiration session in progress -> resume immediately**
+
+If ready stories wait (see "Ready stories wait" above), skip this path.
 
 Use **Glob** to check if `$PROJECT/.craft/design/.inspiration-session` exists.
 
