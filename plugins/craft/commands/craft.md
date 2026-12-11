@@ -42,40 +42,29 @@ Check for obvious resume actions **before** scanning anything else. These skip l
 
 Use **Glob** with pattern `$PROJECT/.craft/requests/*.md`. Count the results → `requests_count` (informational only for fast path awareness).
 
-**Fast path 1: Story in progress → resume immediately**
+**Also waiting:** Before each hand-off to the coordinator (fast path 1 and Step 4's ready branch), check what else is waiting. /craft prints one line and asks nothing: `Also waiting: ` followed by the items, each with its command. The items are:
+- `PLANNING_CYCLE` is set and its `cycle.yaml` exists: `[cycle title] is still being planned (/craft:cycle-design)`
+- `requests_count > 0`: `[N] request(s) (/craft)`
+- `$PROJECT/.craft/design/.inspiration-session` exists (Glob): `an unfinished inspiration session (/craft)`
+
+Join several items with commas. With nothing else waiting, print no line. The build goes ahead either way.
+
+**Fast path 1: Story in progress -> hand it to the coordinator**
 
 If `CURRENT_STORY` and `ACTIVE_CYCLE` are set:
 
   Use **Glob** with pattern `$PROJECT/.craft/cycles/$ACTIVE_CYCLE/stories/*${CURRENT_STORY}*.md` to validate the story file exists.
 
-  **If found:**
-    Use **Read** to read `$PROJECT/.craft/cycles/$ACTIVE_CYCLE/.state`. Parse key=value pairs to extract `CURRENT_CHUNK`, `TOTAL_CHUNKS`.
-    → AskUserQuestion (see below), then route
+  **If found:** ask nothing. Print the Also waiting line (above), then invoke `craft:story-coordinate` with no args: its readiness script finds the active story and the coordinator builds it in the background. **Done. No further scanning.**
 
-  **If not found** — story file gone, clear orphaned state:
+  **If not found** - story file gone, clear orphaned state:
     ```bash
     ${CLAUDE_PLUGIN_ROOT}/hooks/scripts/update-global-state.sh CURRENT_STORY ""
     ${CLAUDE_PLUGIN_ROOT}/hooks/scripts/update-cycle-state.sh "$PROJECT/.craft/cycles/$ACTIVE_CYCLE" CURRENT_STORY ""
     ${CLAUDE_PLUGIN_ROOT}/hooks/scripts/update-cycle-state.sh "$PROJECT/.craft/cycles/$ACTIVE_CYCLE" CURRENT_CHUNK "0"
     ${CLAUDE_PLUGIN_ROOT}/hooks/scripts/update-cycle-state.sh "$PROJECT/.craft/cycles/$ACTIVE_CYCLE" TOTAL_CHUNKS "0"
     ```
-
-Use **AskUserQuestion** (if `requests_count > 0`, append `" ([N] request(s) pending)"` to the question text — informational only, fast path still routes normally):
-```
-question: "[Story Name] in progress (chunk X/Y). Pick up where you left off?"
-header: "Resume"
-options:
-  - label: "Continue (Recommended)"
-    description: "Resume [Story Name]"
-    → routes to: craft:craft-story-implement with the story file
-  - label: "Do something else"
-    description: "Switch story, check backlog, etc."
-    → falls through to planning cycle check
-```
-
-If user selects "Continue" → invoke `craft:craft-story-implement` immediately, with the story file found above as its args, so it resumes that story. **Done. No further scanning.**
-
-If user selects "Do something else" → fall through to Step 2.5 (request gate).
+    Then fall through to Step 2.5 (request gate).
 
 ### Step 2.5: Request Priority Gate
 
@@ -251,21 +240,7 @@ Use **AskUserQuestion** with options based on state. **Each option maps to a ski
 Cycle [Name] - [N] stories ready. What would you like to do?
 ```
 
-**If ACTIVE_CYCLE with ready stories:**
-```
-question: "Cycle [Name] — [N] stories ready. What would you like to do?"
-header: "Next"
-options:
-  - label: "Start [First Ready Story Name]"
-    description: "[Story spark summary]"
-    → routes to: craft:craft-story-implement with story name
-  - label: "Pick a different story"
-    description: "See all stories in cycle"
-    → routes to: craft:craft-story-implement with args `pick a story`
-  - label: "Create new story"
-    description: "Add a new story to backlog"
-    → routes to: craft:craft-story-new
-```
+**If ACTIVE_CYCLE with ready stories:** show no card. Print the Also waiting line (Step 2), then invoke `craft:story-coordinate` with no args. The coordinator names the story it builds, or asks one question when more than one could be meant.
 
 **If no active cycle (or active cycle all-complete) AND planning cycles exist:**
 
@@ -328,9 +303,7 @@ options:
 
 | User Choice | Action |
 |-------------|--------|
-| Continue story | `Skill tool: craft:craft-story-implement` with the active story's file |
-| Start a story | `Skill tool: craft:craft-story-implement` with the story name |
-| Pick a different story | `Skill tool: craft:craft-story-implement` with args `pick a story` |
+| Build work in the active cycle (an active story, or ready stories) | `Skill tool: craft:story-coordinate` with no args |
 | Create new story | `Skill tool: craft:craft-story-new` |
 | Create new cycle | `Skill tool: craft:craft-cycle-design` |
 | Review findings | `Skill tool: craft:craft-analyze` with args `pending` |
@@ -338,10 +311,9 @@ options:
 | Detail a planning cycle | `Skill tool: craft:craft-cycle-design` with args `[cycle-dir-name]` |
 | Activate a planning cycle | `Skill tool: craft:craft-cycle-start` with args `[cycle-name]` |
 
-**Example:** If user selects "Start Kanban Story Board", immediately invoke:
+**Example:** If user selects "Create new story", immediately invoke:
 ```
-Skill tool: craft:craft-story-implement
-args: kanban-story-board
+Skill tool: craft:craft-story-new
 ```
 
 Do NOT just acknowledge the choice. Do NOT describe what you'll do. **Invoke the skill immediately.**
@@ -558,8 +530,7 @@ craft runs autonomously through a cycle (cruise 🚀) - it chains chunks and sto
 - No user prompt
 
 **After story complete:**
-- Log summary, continue to next story
-- No user prompt
+- The coordinator reports it and offers one next step; nothing starts without a yes
 
 ## Remember
 

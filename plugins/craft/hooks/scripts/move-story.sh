@@ -126,8 +126,26 @@ else
     rm -f "$STORY_FILE.bak"
   fi
 
+  # A story whose chunks were approved (status ready, chunks_total 1 or more) keeps
+  # ready, so assigning it to a cycle and building it needs no second planning pass.
+  # Anything else, status: backlog included, needs planning in the cycle. Read from
+  # the frontmatter block only, so a body line cannot decide it.
+  NEW_STATUS=planning
+  _front=$(awk '
+    NR == 1 { l = $0; sub(/[ \t\r]+$/, "", l); if (l != "---") exit; next }
+    { l = $0; sub(/\r$/, "", l); t = l; sub(/[ \t]+$/, "", t)
+      if (t == "---") exit
+      if (!hs && l ~ /^status:/) { hs = 1; s = l; sub(/^status:[ \t]*/, "", s); sub(/[ \t]+$/, "", s); print "S " s }
+      else if (!hc && l ~ /^chunks_total:/) { hc = 1; c = l; sub(/^chunks_total:[ \t]*/, "", c); sub(/[ \t]+$/, "", c); print "C " c } }
+  ' "$STORY_FILE" 2>/dev/null) || true
+  if printf '%s\n' "$_front" | grep -qx 'S ready' \
+     && printf '%s\n' "$_front" | grep -qE '^C [0-9]+$' \
+     && ! printf '%s\n' "$_front" | grep -qE '^C 0+$'; then
+    NEW_STATUS=ready
+  fi
+
   # Update status and date BEFORE moving — ensures status is correct regardless of post-move script
-  sed -i.bak "s/^status:.*/status: planning/" "$STORY_FILE"
+  sed -i.bak "s/^status:.*/status: $NEW_STATUS/" "$STORY_FILE"
   sed -i.bak "s/^updated:.*/updated: $DATE/" "$STORY_FILE"
   rm -f "$STORY_FILE.bak"
 
@@ -144,8 +162,8 @@ else
   # Move file
   mv "$STORY_FILE" "$new_file"
 
-  # Set status to planning (needs plan-chunks before ready)
-  "$SCRIPT_DIR/update-story-status.sh" "$new_file" planning
+  # Set the status (planning needs plan-chunks before ready)
+  "$SCRIPT_DIR/update-story-status.sh" "$new_file" "$NEW_STATUS"
 
   # Refresh the dashboard graph data. Silenced so callers still read this
   # script's own final line; guarded so a missing wrapper never fails a flow.

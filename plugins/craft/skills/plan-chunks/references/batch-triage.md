@@ -155,7 +155,7 @@ options:
 - If all stories were approved (none adjusted), show only "Start implementing" and "Done for now"
 
 **What each answer does:**
-- **Start implementing** applies the planning skill's hand-back rule (S-6): when story-implement or cycle-start is up the call chain, say in one line that the stories are ready and return to it with the first ready story. With nothing waiting, invoke the Skill tool with `skill: "craft:craft-story-implement"` and the first ready story's path. Never implement directly.
+- **Start implementing** applies the planning skill's hand-back rule (S-6): when story-implement, cycle-start, story-new or `craft:story-coordinate` is up the call chain, say in one line that the stories are ready and return to it with the first ready story. With nothing waiting, invoke the Skill tool with `skill: "craft:story-coordinate"` and the lowest-numbered ready story's path. Never implement directly.
 - **Re-plan adjusted stories** runs each queued story through "Adjusted Story Re-Planning" below, one at a time.
 - **Done for now** ends the flow; every approved story is already marked ready.
 

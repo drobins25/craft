@@ -16,7 +16,11 @@ Notable, user-facing changes per version. Internal changes (tests, refactors, co
 - Fixed a story build carrying on when Craft could not record what your folder held before the story started. Files you had already changed were then counted as the story's and could go into its commit. The build now stops with the reason and keeps the story where it was.
 - Removed the energy question from `/craft:init`. The answer never changed how a story was built, and the note it left in your project told the builder to validate every chunk, which a build no longer does.
 - Removed the `refine-chunk` and `test-fix` skills. The end-of-story check no longer hands failures to them: it fixes what fails itself and stops, keeping the work, if the full run fails a second time.
-- Removed `/craft:story-continue`. `/craft` still offers to pick up the story in progress, and `/craft:story-implement` with no story named now picks it back up. Its options to roll a stopped story back to a checkpoint or start it over are gone, so picking a story back up never discards work.
+- Removed `/craft:story-continue`. `/craft` hands the story in progress to the background build, and `/craft:story-implement` with no story named now picks it back up. Its options to roll a stopped story back to a checkpoint or start it over are gone, so picking a story back up never discards work.
+- Changed how every build starts. `/craft`, finishing a plan, activating a cycle, assigning a story and picking up a tracker issue all hand the work to the background build, and `/craft` no longer shows a card to start or pick a story. Activating a cycle no longer shows the cruise banner or asks "Ready to start?".
+- Changed what a build does with a story that is not ready. A story with no chunks planned, or one still in the backlog, gets one line saying what it needs, and nothing is built or planned in the background.
+- Changed the end of a watched build. It no longer starts the next story, plans, or completes the cycle on its own; the build ends by offering one next step and waits for your yes.
+- Fixed a planned backlog story losing its ready status when it was assigned to a cycle.
 
 ## 2.22.0 - 2026-12-04
 

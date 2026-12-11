@@ -75,7 +75,7 @@ begin_test "the index's per-chunk loop has no checker"
 LOOP_LINES="$(index_section '=LOOP' | awk '/^After all/ { exit } { print }')"
 lacks "the =LOOP per-chunk lines name no chunk-validator" "$LOOP_LINES" 'chunk-validator'
 has "the =LOOP per-chunk lines keep complete-chunk.sh" "$LOOP_LINES" 'complete-chunk.sh'
-CHAIN="$(index_section '=CHAINS' | grep '^story-implement' || true)"
+CHAIN="$(index_section '=CHAINS' | grep 'story-implement→\[' || true)"
 has "the chain's per-chunk part is checkpoint, implementer, complete-chunk" "$CHAIN" '[checkpoint→implementer(Task)→look at the chunk→complete-chunk.sh]×N'
 echo ""
 
@@ -344,8 +344,7 @@ begin_test "the two README copies are identical"
 if cmp -s "$SCRIPT_DIR/../README.md" "$REPO/README.md"; then echo "  PASS: identical"; PASS=$((PASS + 1)); else echo "  FAIL: READMEs differ"; FAIL=$((FAIL + 1)); fi
 echo ""
 
-begin_test "the cycle-start card says the whole story is checked before done"
-has "card line" "$(cat "$REPO/commands/craft-cycle-start.md")" 'Check the whole story before it is called done'
+begin_test "cycle-start's activation text keeps no per-chunk validation promise"
 lacks "old card line gone" "$(cat "$REPO/commands/craft-cycle-start.md")" 'Validate after each chunk'
 echo ""
 

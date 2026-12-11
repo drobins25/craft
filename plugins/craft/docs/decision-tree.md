@@ -12,7 +12,7 @@ flowchart TD
     CHECK_CRAFT -->|No| INIT["Route to /craft:init"]
     CHECK_CRAFT -->|Yes| CHECK_STORY_FP{"Fast path 1:<br/>CURRENT_STORY set?"}
 
-    CHECK_STORY_FP -->|Yes| FP1["Resume story in progress<br/>→ /craft:story-implement"]
+    CHECK_STORY_FP -->|Yes| FP1["Hand the story in progress to the coordinator<br/>→ craft:story-coordinate"]
     CHECK_STORY_FP -->|No| CHECK_PLANNING_FP{"Fast path 2:<br/>PLANNING_CYCLE set?"}
 
     CHECK_PLANNING_FP -->|Yes| FP2["Resume cycle planning<br/>→ /craft:cycle-design"]
@@ -44,15 +44,13 @@ flowchart TD
 
     CHECK_PENDING --> CHECK_CYCLE{"ACTIVE_CYCLE set?"}
 
-    CHECK_CYCLE -->|Yes| ASK_PICK["AskUserQuestion:<br/>• Start [first ready story]<br/>• Pick a different story<br/>• Create new story<br/>+ Review N findings (if pending)"]
+    CHECK_CYCLE -->|Yes| ASK_PICK["Ready stories: no card,<br/>hand the cycle to the coordinator<br/>→ craft:story-coordinate"]
     CHECK_CYCLE -->|No| CHECK_BACKLOG{"Backlog has stories?"}
 
     CHECK_BACKLOG -->|Yes| ASK_START["AskUserQuestion:<br/>• Start a cycle (designs from backlog)<br/>• Create new story<br/>+ Review N findings (if pending)"]
     CHECK_BACKLOG -->|No| ASK_NEW["AskUserQuestion:<br/>• Create first story<br/>• Create first cycle"]
 
-    ASK_PICK -->|Start/Pick| ROUTE_IMPL["/craft:story-implement"]
-    ASK_PICK -->|Create| ROUTE_NEW["/craft:story-new"]
-    ASK_PICK -->|Review| ROUTE_ANALYZE["/craft:analyze pending"]
+    ASK_PICK --> ROUTE_IMPL["craft:story-coordinate"]
 
     ASK_START -->|Start a cycle| ROUTE_CYCLE_NEW["/craft:cycle-design"]
     ASK_START -->|New story| ROUTE_NEW
@@ -305,15 +303,8 @@ flowchart TD
     PLAN_DONE -->|"Planning finished"| SHOW_OVERVIEW
 
     ACTIVATE["Step 3: start-cycle.sh<br/>ACTIVE_CYCLE set, PLANNING_CYCLE cleared"] --> CHOSEN{"Story already chosen?"}
-    CHOSEN -->|"Yes (implement now)"| ROUTE_IMPL["/craft:story-implement<br/>for that story, no re-ask"]
-    CHOSEN -->|No| PICK_STORY{"AskUserQuestion:<br/>Ready to start?"}
-
-    PICK_STORY -->|"Go - review first story"| START_Q{"Step 4: AskUserQuestion<br/>Ready to implement this story?"}
-    PICK_STORY -->|"Let me pick"| ASK_STORY["AskUserQuestion:<br/>Which story?"]
-    START_Q -->|"Yes, begin implementation"| ROUTE_IMPL
-    START_Q -->|"Review the full story first"| START_Q
-    START_Q -->|"Pick a different story"| ASK_STORY
-    ASK_STORY --> ROUTE_IMPL
+    CHOSEN -->|"Yes (implement now)"| ROUTE_IMPL["craft:story-coordinate<br/>for that story, no re-ask"]
+    CHOSEN -->|No| ROUTE_IMPL_CYCLE["Step 4: craft:story-coordinate<br/>with the cycle, nothing named"]
 ```
 
 ---

@@ -1,10 +1,10 @@
 v1|craft-orchestration-index
 =ROUTING
-in-progress story|AskUser: Continue? → story-implement
+in-progress story or ready stories|craft:story-coordinate
 planning cycle|All ready? → cycle-start | Still planning? → cycle-design
 pending requests|AskUser: Review? → /craft Step 5b
 status:planning (no chunks)|plan-chunks first
-status:ready|story-implement
+status:ready (with chunks)|craft:story-coordinate
 in backlog|cycle-assign first
 mid-chunk (CHUNK>0)|Continue implement loop
 all stories complete|cycle-complete
@@ -26,7 +26,7 @@ Per chunk 1..N:
 5.Loop to 1
 After all: story-final.md→complete-story.sh
 =CHAINS
-story-implement→[checkpoint→implementer(Task)→look at the chunk→complete-chunk.sh]×N→story-final.md→complete-story.sh
+story-coordinate→readiness script→Wright→story-implement→[checkpoint→implementer(Task)→look at the chunk→complete-chunk.sh]×N→story-final.md→complete-story.sh
 cycle-design→content-spark(per story)→creative-spark(opt)→design-vibe→plan-chunks MODE=batch
 story-new→content-spark→creative-spark(opt)→plan-chunks
 adhoc→classify|bug:investigate→confidence→edit→validate|tweak:fit-check→edit→validate→AUQ(record open until user accepts)|unsure:ask user
@@ -42,7 +42,7 @@ adhoc→classify|bug:investigate→confidence→edit→validate|tweak:fit-check�
 +transition scripts for state changes
 +breadcrumb before nested skill invocation
 +clean up breadcrumb on ALL exit paths
-!stop after chunk/story completes—continue to next chunk or next story
+!stop after a chunk completes—continue to the next chunk; after a story the coordinator offers one next step and nothing starts without a yes
 !stack inline offers—max one per turn
 =SCRIPTS
 start-cycle.sh [cycle]|activate,set ACTIVE_CYCLE

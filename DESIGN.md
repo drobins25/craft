@@ -94,7 +94,7 @@ plugins/craft/
 │   ├── design-vibe/           ← Visual cohesion review across stories
 │   ├── adhoc/                 ← Adhoc fix or tweak; shell + references/{fix,fix-handoff,tweak}.md
 │   ├── lock-decision/         ← Formalize approved decisions
-│   ├── story-coordinate/      ← Builds stories in the background through Wright and reports when each is done
+│   ├── story-coordinate/      ← Builds stories in the background through Wright and reports when each is done; `scripts/story-readiness.sh` says which stories can be built
 │   └── plan-chunks/           ← Batch planning with file-based dependency verification
 ├── mod/                       ← The progress band, kept apart from every script so none can point into it
 │   ├── modules.json           ← Names the module; plugin.json's `hooks` points here

@@ -27,9 +27,9 @@ The lines before a Skill call go in the same message as the next call.
 
 Read the story file whole once you know which story it is, and with it `${CLAUDE_PLUGIN_ROOT}/skills/story-coordinate/references/story-done.md`: it says what done means for this build, at every chunk and at the finish.
 
-1. **Which story.** A story named in the arguments, handed over by plan-chunks or cycle-start, or picked on the /craft card is taken as given. On a call with no arguments at all, the story `CURRENT_STORY` names in `.craft/.global-state` is taken as given when its file in the active cycle's `stories` folder has `status: active`, so a bare call picks a stopped build back up. Otherwise, and for arguments that name no story such as `pick a story`, list the stories with `status: ready`: the active cycle's first, in story number order (2, 3, 13), then the backlog's.
+1. **Which story.** A story named in the arguments is taken as given. On a call with no arguments at all, the story `CURRENT_STORY` names in `.craft/.global-state` is taken as given when its file in the active cycle's `stories` folder has `status: active`, so a bare call picks a stopped build back up. Otherwise, and for arguments that name no story such as `pick a story`, list the stories with `status: ready` in the active cycle's `stories` folder, in story number order (2, 3, 13).
    - None: say so and end.
-   - Two to four: ask. `options` holds one object per ready story, in that order: `{"label": "[story title] (in cycle)", "description": "ready, [N] chunks"}`, and for a backlog story `{"label": "[story title] (backlog)", "description": "ready, [N] chunks - will need cycle assignment"}`.
+   - Two to four: ask. `options` holds one object per ready story, in that order: `{"label": "[story title] (in cycle)", "description": "ready, [N] chunks"}`.
      ```json
      {"questions": [{"header": "Story", "multiSelect": false,
        "question": "Which story do you want to implement?",
@@ -46,29 +46,11 @@ Read the story file whole once you know which story it is, and with it `${CLAUDE
        2. [story title]
        3. [story title]
      ```
-2. **A backlog story** (the file is under `.craft/backlog/`) is assigned first. Leave out the first option when `.craft/.global-state` has no `ACTIVE_CYCLE`.
-   ```json
-   {"questions": [{"header": "Assign", "multiSelect": false,
-     "question": "This story is in the backlog. Assign it to a cycle first?",
-     "options": [
-       {"label": "Assign to [cycle title] (Recommended)", "description": "Add to current cycle and implement"},
-       {"label": "Create new cycle for it", "description": "Start a new cycle with this story"},
-       {"label": "Cancel", "description": "Go back"}]}]}
-   ```
-   Assign: Skill `craft:craft-cycle-assign` with the story path. Create: Skill `craft:craft-cycle-design` with the story as context, then Skill `craft:craft-cycle-start`. When they return, carry on with the same story, now in that cycle's `stories` folder, at "The cycle's stage"; if the skill already started building the story, do not start it a second time. Cancel: end.
+2. **A backlog story** (the file is under `.craft/backlog/`) is not built. Say `"[story title]" is not ready to build: it needs a cycle.`, or `"[story title]" is not ready to build: it needs a cycle and its chunks planned.` when it has no chunks, and end. That one line is your whole message: no other sentence, no explanation, no mention of any check. No question and no Skill call.
 3. **The cycle's stage.** Run `bash "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/cycle-stage.sh" "${CRAFT_PROJECT_ROOT:-.}/.craft/cycles/<cycle>"`. If it prints a non-empty `source_issue=` (whatever its `implement=` says), first Read `${CLAUDE_PLUGIN_ROOT}/commands/references/tracker-refresh.md` and run its `## At story start`, then run the script once more; only that second output counts. On `implement=no`, print the `say=` value and end: no question, no script, no state change, and nothing said in the session lifts it: the only way to lift the stop is a newer Go on the issue. On `implement=yes`, go on silently.
 4. **The story's status**, checked in this order.
    - `complete`: say "Story already complete. Pick another?" and end.
-   - No chunks, whatever the status: ask.
-     ```json
-     {"questions": [{"header": "Plan", "multiSelect": false,
-       "question": "This story doesn't have chunks planned. How do you want to proceed?",
-       "options": [
-         {"label": "Design it now (Creative Phase)", "description": "Explore options, then plan chunks"},
-         {"label": "Plan chunks directly (skip creative-spark)", "description": "I know what I want, just break it down"},
-         {"label": "Pick a different story", "description": "Choose another story to implement"}]}]}
-     ```
-     Design: Skill `craft:craft-story-new` with args `[story path] - Existing story needs creative exploration. SKIP_STEP_1: true USER_PREFERS: creative`. Plan: Skill `craft:plan-chunks` with args `[story path]`. When either returns, carry on with the same story at "A backlog story". Pick: back to "Which story" with no story.
+   - No chunks, whatever the status: say `"[story title]" is not ready to build: it needs its chunks planned.` and end. That one line is your whole message: no other sentence, no explanation, no mention of any check. No question and no Skill call.
    - `active`: Resume (below).
    - `ready`: Start (below).
    - Anything else: say what the status is and stop.
@@ -230,7 +212,7 @@ Story Final. The steps run in this order. The changed files are the last chunk's
    - This story's `status:` line in the call's output reads `complete`, and HEAD moved or `git status` printed nothing for the manifest's paths (they were already committed): `[story title] - done and working`. Go to step 5.
    - Anything else, such as HEAD did not move and `git status` still lists those paths: `[story title] - incomplete: built and passing, not committed`. Under Not done, the script's message if it gave one, and that the story's files were not committed. Do not go on to another story: its commit would take this story's `.craft/` records, and this story's other files would get no commit of their own. Go to "When the chain ends".
 
-5. **The cycle**, from the statuses step 4 printed:
+5. **The cycle**, only in an unattended run (`RUN_MODE=autonomous` in `.craft/.global-state`); otherwise go to "When the chain ends". From the statuses step 4 printed:
    - Every story in the cycle is `complete`: "All [N] stories complete! Running cycle-complete..." then Skill `craft:craft-cycle-complete`.
    - A story is `ready`: the first in story number order. "Story complete. Continuing to **[story title]**..." then Skill `craft:craft-story-implement` with that story's name.
    - None ready and a `planning` story not yet tried in this run (the first in story number order): "No ready stories left. [N] stories still need plan-chunks." then Skill `craft:plan-chunks` with args `[story path] - Mid-cycle planning: previous story just completed.` and the lines `DIRECTION_CONFIRMED: true`, `STORY: [story name]`, `CYCLE: [cycle]`, `CYCLE_GOAL: [the goal in the cycle's cycle.yaml]`. Never plan inline. When it returns, check the statuses again (the `grep` that ends step 4's call); a story that comes back still `planning` is not planned again in this run.
