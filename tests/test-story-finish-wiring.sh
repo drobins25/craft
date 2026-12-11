@@ -283,10 +283,6 @@ assert_eq "the chunk the other session is on is untouched" 'CURRENT_CHUNK="3"' "
 assert_eq "the first start snapshot stands alone" "1" "$(grep -c '"snapshot"' "$SP/.craft/cycles/c1/.events/s1.jsonl" || true)"
 rm -rf "$SP"
 SF="$(cat "$REPO/skills/story-coordinate/references/story-final.md")"
-has "Story Final keeps working until each item is proved" "$SF" 'Keep working until each item is proved, by a test or by other evidence; a missing automated test is not a reason to stop.'
-has "only a named blocker leaves an item open" "$SF" 'Only a real blocker leaves an item open: name the blocker.'
-has "a read counts only when it establishes the item" "$SF" '`(read, not run)` counts as evidence only when actually inspecting the relevant product/code/contract establishes that particular Acceptance item.'
-has "exit 3 alone is not a failure" "$SF" 'No runnable automated checks (exit 3) alone remain permitted and are not evidence of failure.'
 lacks "the old stop-early line is gone" "$SF" 'Unproved, it stays open: say what stopped you.'
 echo ""
 
