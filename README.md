@@ -107,9 +107,9 @@ Craft's `conductor` is the AI-harness expert craft itself is built under. Ask it
 
 That's not a system prompt. It's a crystallized practitioner, made with `/craft:become`.
 
-And not just for code. Here's craft's `muse`, on why technically impressive features die:
+And not just for code. Here's craft's `muse`, on the slot machine you'll meet in the Mockup Funnel below:
 
-<picture><source media="(max-width: 600px)" srcset="https://raw.githubusercontent.com/drobins25/craft/assets/readme/agent-muse-phone.svg"><img src="https://raw.githubusercontent.com/drobins25/craft/assets/readme/agent-muse-wide.svg" width="100%" alt="craft's muse: I've watched enough launches fail - Google Wave, Fire Phone, Juicero, Google+, Facebook Home - to recognize the pattern before the metrics arrive. The pattern is always the same: the demo room loved it, the press loved it, users used it once and left. The thing that was missing was never functionality. It was always feeling."></picture>
+<picture><source media="(max-width: 600px)" srcset="https://raw.githubusercontent.com/drobins25/craft/assets/readme/agent-muse-phone.svg"><img src="https://raw.githubusercontent.com/drobins25/craft/assets/readme/agent-muse-wide.svalt="You ask: Would anyone tell a friend about our Brassworks slot machine? muse answered: Yes, but only the people who try it. The riveted brass frame, the pressure-gauge wilds and the odometer ticking up are a story you can tell in one breath. &quot;It's a slot machine built like a steam engine.&quot; Nobody will mention the page itself. They'll mention the moment two gauges link and the needle slams home. That's the screenshot worth sending. always feeling."></picture>
 
 Same machinery, different domain. Point `/craft:become` at the expertise you wish were in the room.
 
