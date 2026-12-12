@@ -114,7 +114,7 @@ options:
     description: "Exit assignment flow"
 ```
 
-**"Yes, start implementing":** invoke Skill `craft:story-coordinate` with the story's new path, the one `move-story.sh` printed. The coordinator checks that the story can be built and hands back a story that is not ready.
+**"Yes, start implementing":** invoke Skill `craft:story-implement` with the story's new path, the one `move-story.sh` printed. The coordinator checks that the story can be built and hands back a story that is not ready.
 
 **If user provides custom text:** Ask a clarifying AskUserQuestion to understand their intent.
 

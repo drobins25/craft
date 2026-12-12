@@ -40,7 +40,7 @@ plugins/craft/
 │   ├── verifier.md            ← Adversarial claim checker (primary sources only)
 │   ├── walkthrough-analyzer.md ← First-time user simulation (chrome-devtools MCP)
 │   └── wright.md              ← Builds a story in the background and finishes it with Story Final
-├── commands/                  ← Slash command definitions (35 commands)
+├── commands/                  ← Slash command definitions (33 commands)
 │   ├── craft.md               ← Main entry point
 │   ├── craft-ask.md           ← Consult a workshop agent (intelligent routing)
 │   ├── craft-become.md        ← Agent crystallization (4-phase: research→checkpoint→crystallize→save)
@@ -66,8 +66,6 @@ plugins/craft/
 │   ├── craft-cycle-assign.md
 │   ├── craft-cycle-complete.md
 │   ├── craft-story-new.md     ← Runs Likely Files scan; writes ## Likely Files section
-│   ├── craft-story-implement.md
-│   ├── craft-story-implement-auto.md
 │   ├── craft-story-archive.md
 │   ├── craft-story-delete.md
 │   ├── craft-analyze.md
@@ -86,7 +84,7 @@ plugins/craft/
 │       ├── story-from-craft-designs.md ← Story source: search, list, pick and hand-off for the mockups and annotate runs waiting to be built (read by story-new and cycle-design)
 │       ├── story-from-annotate.md ← Story ramp: pre-fill a story from an annotate record (the look carries verbatim, content becomes scope; selector and component are anchors)
 │       └── story-from-mockup.md   ← Story ramp: pre-fill a story from a converged mockup (CSS normative)
-├── skills/                    ← Orchestrator-context skills (9 skills)
+├── skills/                    ← Orchestrator-context skills (10 skills)
 │   ├── approve/               ← Scoped write permission gate (AskUserQuestion + printed approval line)
 │   ├── browser/               ← playwright-cli browser automation launcher
 │   ├── content-spark/         ← Surface content assumptions before creative/planning
@@ -94,7 +92,8 @@ plugins/craft/
 │   ├── design-vibe/           ← Visual cohesion review across stories
 │   ├── adhoc/                 ← Adhoc fix or tweak; shell + references/{fix,fix-handoff,tweak}.md
 │   ├── lock-decision/         ← Formalize approved decisions
-│   ├── story-coordinate/      ← Builds stories in the background through Wright and reports when each is done; `scripts/story-readiness.sh` says which stories can be built
+│   ├── story-implement/       ← `/craft:story-implement`: builds stories in the background through Wright and reports when each is done; `scripts/story-readiness.sh` says which stories can be built
+│   ├── story-build/           ← The builder Wright runs (hidden from the slash menu, `user-invocable: false`); `references/` holds story-done.md and story-final.md
 │   └── plan-chunks/           ← Batch planning with file-based dependency verification
 ├── mod/                       ← The progress band, kept apart from every script so none can point into it
 │   ├── modules.json           ← Names the module; plugin.json's `hooks` points here
@@ -109,6 +108,7 @@ plugins/craft/
 │       ├── annotate-resolve.sh    ← Pin to source: probe / resolve / where - the probe runs in the page at SEND; maps the page's matched rules and the component name to project files, honest about bundles, cached per run in resolutions.json
 │       ├── annotate-record.sh     ← Files a run as .craft/annotations/<date>-<slug>/ (record.md + session.css), graduates it (story, tweak or todo), closes it (abandoned, files kept) and lists the runs cut short (open + outcome error, read-only); the sweep and the next begin file orphaned runs, and a run begun with --resume carries the old record's pins into its own record and graduates the old one
 │       ├── annotate-root.sh       ← Shared folder lookup for the three annotate scripts: --root, then CRAFT_PROJECT_ROOT or the set-up project, then the nearest folder above the current one that already holds the named session or record, so a session armed in a project that never ran init is found without repeating --root; never picks where a new session is made, and commands that name none never walk
+│       ├── builder-gate.sh        ← Keeps the background builder behind /craft:story-implement: refuses the builder skill, a Read of its installed file and a shell command naming its installed folder, from any caller that is not a Wright subagent (PreToolUse Skill|Read|Bash; decision logic in builder-gate.py)
 │       ├── annotate-external-gate.sh ← External-page pin boundary: holds tool calls outside a closed allowlist while an annotate session is on a page outside the project (PreToolUse), lifted for one turn by a typed message (UserPromptSubmit)
 │       └── annotate-channel.py    ← Per-session capture listener (dynamic port, serves the overlay at /overlay.js, replace-the-set / tombstone, history.jsonl ledger, CORS, per-session code and Host check on every route, socket timeout, SSE stream, client registry)
 ├── types/
@@ -242,7 +242,7 @@ See `plugins/craft/docs/workflow-reference.md` for the full format spec and exam
 
 Write access restricted to `.craft/` and `.claude/`. Used for story creation, design, planning, and locking decisions - no source-code edits.
 
-**Included skills:** content-spark, creative-spark, design-vibe, lock-decision, plan-chunks, adhoc, approve, browser
+**Included skills:** content-spark, creative-spark, design-vibe, lock-decision, plan-chunks, adhoc, approve, browser, story-implement, story-build
 **Included agents:** plan-chunks-agent, project-scanner, muse, riff, alchemist, conductor, doc-writer, product-anthropologist, pr-reviewer-expert, maze-architect, researcher, research-synthesizer, verifier, practitioner-reviewer, playwright-browser, become-researcher, crystallizer, guide
 **Included commands:** craft, craft:init, craft:cycle-design, craft:cycle-start, craft:cycle-complete, craft:cycle-assign, craft:story-new, craft:story-archive, craft:story-delete, craft:status, craft:update-docs, craft:docs, craft:project, craft:review, craft:become, craft:ask, craft:workflow, craft:workflow-run, craft:workflow-design, craft:research, craft:research-verify, craft:adhoc, craft:mockup, craft:dial, craft:annotate, craft:bugs, craft:dashboard, craft:decisions, craft:guide, craft:notebook, craft:planning, craft:reflect, craft:riff
 
@@ -251,8 +251,8 @@ Write access restricted to `.craft/` and `.claude/`. Used for story creation, de
 Full write access, gated by the session's own gate file, `.craft/.gate/<session id>`.
 
 **Allowed tools:** Read, Write, Edit, Glob, Grep, Bash, Task
-**Included agents:** implementer; wright, when story-coordinate runs the build in the background
-**Included commands:** craft:story-implement, craft:story-implement-auto
+**Included agents:** implementer; wright, launched by story-implement to run the story-build skill in the background
+**Included commands:** craft:story-implement
 
 ### Analysis Phase
 
@@ -281,6 +281,9 @@ All hooks defined in `hooks/hooks.json`. Scripts in `hooks/scripts/`.
 
 ### PreToolUse (Bash)
 - **`push-gate.sh`** - Denies a `git push` while the outgoing range holds a secret-shaped path. Never grants approval: a clean push falls through to the user's own permission flow.
+
+### PreToolUse (Skill, Read, Bash)
+- **`builder-gate.sh`** - Deny-only gate that keeps the background builder (`skills/story-build`) behind `/craft:story-implement`. Refuses a Skill call for `craft:story-build` (or a bare `story-build` when the person has no skill of their own by that name), a Read of the plugin's own `skills/story-build/SKILL.md` (matched by `os.path.samefile`, so symlinks, `..` and case variants are caught and a working-tree copy is not), and a Bash command that names the installed `skills/story-build` folder (absolute, real, `~/`, `${CLAUDE_PLUGIN_ROOT}` or `$CLAUDE_PLUGIN_ROOT` form), from every caller except a Wright subagent (`agent_type` `craft:wright` with a non-empty `agent_id`). The refusal points the user to `/craft:story-implement`. It also refuses a Skill call for `craft:story-implement` (or bare `story-implement`) from a Wright subagent, so a missed rename fails loudly instead of launching a second build inside Wright. Never answers allow or ask. Costs one shell `read` and a pattern match when the call mentions neither `story-build` nor `story-implement`; python3 never starts then. A call that mentions one of them and cannot be checked (python3 missing, program failed, input not a JSON object) is held with exit 2. It stops accidental bypass, not a determined user. Not caught: a wildcard path, a `cd` then a relative read, a copy or symlink made first, the Grep and Glob tools and other filesystem tools, and hooks.json edited by hand. A Wright subagent launched by hand passes.
 
 ### PreToolUse (all tools)
 - **`annotate-external-gate.sh pre-tool`** - Deny-only boundary for annotate sessions on a page outside the project. While `annotate-run.sh` has marked a session external (`external.json` plus a pointer in `~/.cache/craft/annotate-boundary/` keyed by the conversation's pid, found by walking the hook's ancestors), every tool call outside a closed allowlist is denied, unless the user typed a message this turn (see `annotate-external-gate.sh prompt` below). The allowlist: `ToolSearch`, `TaskOutput` and `TaskStop`; `Read` of an absolute path inside the plugin; `Bash` or `Monitor` running exactly `bash <plugin>/hooks/scripts/annotate-run.sh <verb>` with one of `arm`, `listen`, `ready`, `status`, `ensure`, `begin`, `watch`, `wait`, `sheet`, `apply`, `stamp`, `loader`, `kind`, `send`, `announce`, `review-clear` or `style`, or `annotate-resolve.sh where`, on one line with arguments holding no shell syntax beyond words and double quotes (one quoted heredoc may follow), and any `--root` or `--owner-pid` naming the owner's own session project or the owner's own pid; and from the chrome-devtools browser tools: `list_pages`, `wait_for`, `take_snapshot` / `take_screenshot` only when they return their result inline (a call that saves to a `filePath` is denied), and `evaluate_script` only when it returns its result inline (a call that saves to a `filePath` is denied, even for craft's own page script) and only for craft's own page scripts (a line `loader`, `stamp`, `sheet`, `apply`, `style`, `review-clear` or `annotate-resolve.sh probe` printed, each data slot holding exactly one value of its kind, or a snippet fence from the annotate references pasted as the body of `() => { ... }`; any other script waits for a typed yes). Never answers allow or ask. If the process list cannot be read while any conversation's boundary is live, the call cannot be matched to its owner and is held; any other error while checking a call also holds it. A pointer 12 hours past its last refresh, or whose session folder is gone, is removed with a visible message. Costs one bash glob per call when no boundary exists. Calls from subagents abstain.
@@ -356,7 +359,7 @@ The band reads `.craft/.global-state`, the active cycle's `.state`, story files'
 | `read-events.sh` | Read from the event log |
 | `append-event.sh` | Append an entry to the event log |
 | `aggregate-failures.py` | Aggregate failure records for triage |
-| `gate-signals.sh` | Fingerprint the project's stack signals and hold per-signal gate-reconcile state |
+| `gate-signals.sh` | Fingerprint the project's stack signals and report recorded decisions about them |
 | `check-polish.sh` | Check polish requirements |
 | `self-critique.sh` | Self-critique against locked patterns |
 | `generate-project-md.sh` | Generate project.md from scan |
@@ -467,13 +470,11 @@ BACKLOG_COUNT="10"
 PLANNING_CYCLE=""
 CYCLE_STATUS=""
 CURRENT_WORKFLOW_SESSION=""
-RUN_MODE=""
 ```
 
 Key fields:
 - The write gate is not a `.global-state` field: each session holds its own file, `.craft/.gate/<session id>`, written only through `write-gate.sh`. No file means closed.
 - `CURRENT_WORKFLOW_SESSION` - active workflow session path (set when a workflow session is running).
-- `RUN_MODE` - `autonomous` when an unattended run is active (set by `story-implement-auto`), empty otherwise. Normal cruise runs leave it empty; cruise is craft's single default behavior (chains chunks and stories, stops only at decision points or on failure), not a stored mode. A Go run is decided from the copied Go, never from `RUN_MODE`; `RUN_MODE` becomes `autonomous` only once a build-stage Go run hands off to `story-implement-auto`.
 - `CYCLE_STATUS` - current state of the active cycle.
 
 ### cycle.yaml Schema
@@ -573,7 +574,7 @@ Two standalone techniques distilled from the agent's craft live on in `reference
          │                                    │
     BACKLOG ──assign──▶ CYCLE ──▶ CREATIVE PHASE
                                       │
-                               IMPLEMENT PHASE (autonomous)
+                               IMPLEMENT PHASE (background)
                                       │
                                ANALYSIS PHASE (post-cycle)
                                       │

@@ -2,7 +2,7 @@
 # update-global-state.sh — Low-level global state setter
 # Usage: update-global-state.sh <key> <value> [project-root]
 #
-# Valid keys: ACTIVE_CYCLE, CURRENT_STORY, PLANNING_CYCLE, RUN_MODE,
+# Valid keys: ACTIVE_CYCLE, CURRENT_STORY, PLANNING_CYCLE,
 #             BACKLOG_COUNT, DEFAULT_MODE, LAST_ACTIVITY, VOCAB_GATE
 
 set -e
@@ -46,7 +46,6 @@ if [ ! -f "$STATE_FILE" ]; then
 ACTIVE_CYCLE=""
 CURRENT_STORY=""
 PLANNING_CYCLE=""
-RUN_MODE=""
 DEFAULT_MODE="creative"
 BACKLOG_COUNT=0
 LAST_ACTIVITY=""
@@ -63,6 +62,17 @@ if grep -q '^CRAFT_WRITE_ENABLED=' "$STATE_FILE"; then
   rm -f "$STATE_FILE.bak"
 fi
 # END TEMPORARY legacy write gate cleanup
+
+# TEMPORARY - REMOVE ON 2027-03-11 (delete this whole block, and delete
+# tests/test-legacy-run-mode-cleanup.sh with it; nothing else depends on either).
+# Older craft kept an unattended-run flag as a RUN_MODE line in .global-state.
+# Nothing reads it now, so drop that one line from an older project the next
+# time any state key is set.
+if grep -q '^RUN_MODE=' "$STATE_FILE"; then
+  sed -i.bak '/^RUN_MODE=/d' "$STATE_FILE"
+  rm -f "$STATE_FILE.bak"
+fi
+# END TEMPORARY legacy run mode cleanup
 
 # Resolve NOW keyword to current UTC timestamp
 if [ "$VALUE" = "NOW" ]; then

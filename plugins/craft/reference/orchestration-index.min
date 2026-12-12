@@ -1,10 +1,10 @@
 v1|craft-orchestration-index
 =ROUTING
-in-progress story or ready stories|craft:story-coordinate
+in-progress story or ready stories|craft:story-implement
 planning cycle|All ready? → cycle-start | Still planning? → cycle-design
 pending requests|AskUser: Review? → /craft Step 5b
 status:planning (no chunks)|plan-chunks first
-status:ready (with chunks)|craft:story-coordinate
+status:ready (with chunks)|craft:story-implement
 in backlog|cycle-assign first
 mid-chunk (CHUNK>0)|Continue implement loop
 all stories complete|cycle-complete
@@ -26,7 +26,7 @@ Per chunk 1..N:
 5.Loop to 1
 After all: story-final.md→complete-story.sh
 =CHAINS
-story-coordinate→readiness script→Wright→story-implement→[checkpoint→implementer(Task)→look at the chunk→complete-chunk.sh]×N→story-final.md→complete-story.sh
+story-implement→readiness script→Wright→story-build→[checkpoint→implementer(Task)→look at the chunk→complete-chunk.sh]×N→story-final.md→complete-story.sh
 cycle-design→content-spark(per story)→creative-spark(opt)→design-vibe→plan-chunks MODE=batch
 story-new→content-spark→creative-spark(opt)→plan-chunks
 adhoc→classify|bug:investigate→confidence→edit→validate|tweak:fit-check→edit→validate→AUQ(record open until user accepts)|unsure:ask user
@@ -53,7 +53,7 @@ complete-chunk.sh [story] [N]|close chunk N: snapshot, boxes, chunks_complete=N,
 create-checkpoint.sh [story] [chunk]|YAML state snapshot,no commit(commit at complete-story.sh)
 update-global-state.sh KEY VAL|safe .global-state update
 =STATE
-.craft/.global-state|ACTIVE_CYCLE,CURRENT_STORY,PLANNING_CYCLE,RUN_MODE
+.craft/.global-state|ACTIVE_CYCLE,CURRENT_STORY,PLANNING_CYCLE
 .craft/cycles/{c}/.state|CURRENT_CHUNK,TOTAL_CHUNKS,CURRENT_STORY,BUILD_STOPPED
 .craft/cycles/{c}/cycle.yaml|title,goal,status(planning|ready|active|complete)
 Story frontmatter:status|planning→ready→active→complete

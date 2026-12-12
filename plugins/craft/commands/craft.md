@@ -56,7 +56,7 @@ If `CURRENT_STORY` and `ACTIVE_CYCLE` are set:
 
   Use **Glob** with pattern `$PROJECT/.craft/cycles/$ACTIVE_CYCLE/stories/*${CURRENT_STORY}*.md` to validate the story file exists.
 
-  **If found:** ask nothing. Print the Also waiting line (above), then invoke `craft:story-coordinate` with no args: its readiness script finds the active story and the coordinator builds it in the background. **Done. No further scanning.**
+  **If found:** ask nothing. Print the Also waiting line (above), then invoke `craft:story-implement` with no args: its readiness script finds the active story and the coordinator builds it in the background. **Done. No further scanning.**
 
   **If not found** - story file gone, clear orphaned state:
     ```bash
@@ -247,7 +247,7 @@ Use **AskUserQuestion** with options based on state. **Each option maps to a ski
 Cycle [Name] - [N] stories ready. What would you like to do?
 ```
 
-**If ACTIVE_CYCLE with ready stories:** show no card. Print the Also waiting line (Step 2), then invoke `craft:story-coordinate` with no args. The coordinator names the story it builds, or asks one question when more than one could be meant.
+**If ACTIVE_CYCLE with ready stories:** show no card. Print the Also waiting line (Step 2), then invoke `craft:story-implement` with no args. The coordinator names the story it builds, or asks one question when more than one could be meant.
 
 **If no active cycle (or active cycle all-complete) AND planning cycles exist:**
 
@@ -310,7 +310,7 @@ options:
 
 | User Choice | Action |
 |-------------|--------|
-| Build work in the active cycle (an active story, or ready stories) | `Skill tool: craft:story-coordinate` with no args |
+| Build work in the active cycle (an active story, or ready stories) | `Skill tool: craft:story-implement` with no args |
 | Create new story | `Skill tool: craft:craft-story-new` |
 | Create new cycle | `Skill tool: craft:craft-cycle-design` |
 | Review findings | `Skill tool: craft:craft-analyze` with args `pending` |
@@ -515,7 +515,7 @@ Update the status line with current state:
 ```
 
 **Run indicator:**
-- `🚀` = craft running autonomously through the cycle (cruise)
+- `🚀` = a story is building in the background
 
 **Status indicators:**
 - `●` = In progress
@@ -530,7 +530,7 @@ Example:
 
 ## Transition Prompts
 
-craft runs autonomously through a cycle (cruise 🚀) - it chains chunks and stories without stopping, and only surfaces a prompt at genuine decision points or when something breaks.
+While a story builds in the background (🚀), the conversation stays free: Wright builds it chunk by chunk and the coordinator reports when it is done or stops.
 
 **After chunk complete:**
 - Log to status line, continue immediately

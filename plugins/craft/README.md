@@ -414,7 +414,7 @@ Questions and decisions: comments on this issue
 /craft:story-implement
 ```
 
-This runs the story end-to-end. Craft flows through four beats: a creative pass to flesh the idea out, [**chunk**](#chunk) planning (each chunk is an implementable unit, checkpointed before it starts), building the chunks, and a final check of the whole story. You're asked only when something needs your call.
+This builds the story in the background while you keep working. Craft flows through four beats: a creative pass to flesh the idea out, [**chunk**](#chunk) planning (each chunk is an implementable unit, checkpointed before it starts), building the chunks, and a final check of the whole story. The builder settles what the story and the code settle, and you're asked only when something needs your call. When the story is done, Craft tells you what you can do now and offers one next step.
 
 ## Commands
 
@@ -432,8 +432,7 @@ You rarely type these. Craft routes plain English to the right one - this table 
 | `/craft:bugs` | File a bug without fixing it - one door for a person mid-conversation or an agent mid-run. Opens with the open pile; closing a bug is a word and one confirmation. See [Bugs](#bugs). |
 | `/craft:riff` | Riff on an idea together - a two-player conversation in small beats, one concept at a time, until it's ready to build. Bare invocation opens from the oldest open notebook idea. |
 | `/craft:story-new` | Create story (lands in backlog) |
-| `/craft:story-implement` | Implement a story (interactive), or pick up the one in progress |
-| `/craft:story-implement-auto` | Implement a story (autonomous) |
+| `/craft:story-implement` | Build a story in the background, or pick up the one in progress |
 | `/craft:story-archive` | Move story back to backlog |
 | `/craft:story-delete` | Delete a story |
 | `/craft:cycle-design` | Design a cycle (new or existing) |
@@ -817,12 +816,11 @@ A failure is fixed on the spot and the full run goes again. If it fails a second
 
 The built-ins auto-detect npm-shaped projects. For everything else, .NET, Go, Python, Rust, Java, Ruby, Elixir, Deno, Make, monorepos, craft never guesses. It measures what it can see and says what it can't.
 
-- **An attended build never asks about gates.** The unattended launch asks once, while you're still at the keyboard, when a toolchain sits unmeasured and undecided. Decline and it confirms what you're waiving, then never asks about that toolchain again. No answer means the question returns at the next unattended launch; a timeout is not a decision.
+- **No build asks about gates.** `/craft:status` lists the toolchains no gate measures, and a gate you add by hand in `.craft/quality.yaml` measures one.
 - **Declined stays visible.** A waived toolchain shows in `/craft:status` as your choice, never as an accident. To measure it later, add a gate for it by hand in `.craft/quality.yaml`.
-- **Setup is a draft, not a dictate.** Accept and craft proposes a command from the evidence. Your edits become the candidate, which runs once to prove it starts before anything is written. Pre-existing failures get a `blocking: false` option, so the gate catches new breakage only.
 - **Only verified commands run.** The result lands in `quality.yaml` with a `verified:` date. A command without the stamp is inert. Write and verify one by hand and it's honored the same way.
 
-Two things worth knowing: `quality.yaml` commands run in your shell, and craft's hooks load `.craft/.global-state` and each cycle's `.state` as shell scripts, so treat a cloned `.craft/` the way you treat package.json scripts. And declined signals live in `.craft/.gate-signals`, per machine, so on projects that gitignore `.craft/` each teammate is asked once.
+Two things worth knowing: `quality.yaml` commands run in your shell, and craft's hooks load `.craft/.global-state` and each cycle's `.state` as shell scripts, so treat a cloned `.craft/` the way you treat package.json scripts.
 
 ### Reviewer-enforced polish
 

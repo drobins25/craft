@@ -7,7 +7,7 @@ set -e
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$SCRIPT_DIR/test_helper.sh"
 
-READY="$PLUGIN_ROOT/skills/story-coordinate/scripts/story-readiness.sh"
+READY="$PLUGIN_ROOT/skills/story-implement/scripts/story-readiness.sh"
 
 # The suite runs inside sessions that pin a project; every fixture must find its own.
 unset CRAFT_PROJECT_ROOT PROJECT_ROOT
@@ -316,8 +316,8 @@ build .craft/cycles/1-a/stories/1-a.md | A" "$OUT"
 echo ""
 
 # ---- the coordinator's skill file runs the script at load ----
-SKILL_MD="$PLUGIN_ROOT/skills/story-coordinate/SKILL.md"
-SKILL_DIR_REAL="$PLUGIN_ROOT/skills/story-coordinate"
+SKILL_MD="$PLUGIN_ROOT/skills/story-implement/SKILL.md"
+SKILL_DIR_REAL="$PLUGIN_ROOT/skills/story-implement"
 EXPECT_CMD='bash "${CLAUDE_SKILL_DIR}/scripts/story-readiness.sh"'
 # The allowed-tools rule, from the frontmatter only, with its Bash( ) wrapper removed.
 RULE=$(awk 'NR==1 && /^---/ {fm=1; next} fm && /^---/ {exit} fm && /^allowed-tools: / {sub(/^allowed-tools: /, ""); print}' "$SKILL_MD" | sed -e 's/^Bash(//' -e 's/)$//')
@@ -345,7 +345,7 @@ assert_eq "first line" "active cycle:" "$(printf '%s\n' "$OUT" | head -1 | cut -
 # A plugin folder with a space must still be one argument.
 SP=$(mktemp -d); TMPS+=("$SP"); mkdir -p "$SP/my plugin"
 cp -R "$PLUGIN_ROOT/skills" "$SP/my plugin/skills"; cp -R "$PLUGIN_ROOT/hooks" "$SP/my plugin/hooks"
-CMD2="${LOADLINE//\$\{CLAUDE_SKILL_DIR\}/$SP/my plugin/skills/story-coordinate}"
+CMD2="${LOADLINE//\$\{CLAUDE_SKILL_DIR\}/$SP/my plugin/skills/story-implement}"
 OUT2=$(cd "$P" && eval "$CMD2" 2>/dev/null) && CODE=0 || CODE=$?
 assert_eq "space in path: exit" "0" "$CODE"
 assert_eq "space in path: first line" "active cycle: 1-a | Alpha" "$(printf '%s\n' "$OUT2" | head -1)"
@@ -363,7 +363,7 @@ SCTXT="$(cat "$SKILL_MD")"
 hasn() { if printf '%s\n' "$2" | grep -qF -- "$3"; then assert_eq "$1" "y" "y"; else assert_eq "$1 ($3)" "y" "n"; fi; }
 hasn "names the script" "$SCTXT" 'scripts/story-readiness.sh'
 hasn "launches craft:wright" "$SCTXT" 'craft:wright'
-hasn "later launches invoke craft:story-coordinate again" "$SCTXT" 'invokes `craft:story-coordinate` again'
+hasn "later launches invoke craft:story-implement again" "$SCTXT" 'invokes `craft:story-implement` again'
 hasn "names craft:craft-cycle-complete" "$SCTXT" 'craft:craft-cycle-complete'
 hasn "names craft:plan-chunks" "$SCTXT" 'craft:plan-chunks'
 hasn "launches only on resume or build lines" "$SCTXT" '`resume` or `build` line'

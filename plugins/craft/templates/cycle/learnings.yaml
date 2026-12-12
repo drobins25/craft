@@ -1,6 +1,6 @@
 # Cycle Learnings
 # Auto-populated during implementation, processed at cycle-complete
-# Schema matches craft-story-implement.md canonical format
+# Schema matches commands/references/learnings-schema.md canonical format
 
 conventions: []
   # - pattern: "Use Zustand for client state"

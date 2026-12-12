@@ -48,9 +48,6 @@ gates:
   # Built-in gates (typecheck, lint, tests, build) auto-detect their commands
   # from the package manager and scripts, so they carry no `command:` here.
   # A gate gains a `command:` only through the verified path:
-  #   - the gate reconcile offer: at an unattended launch, when a toolchain
-  #     sits unmeasured, craft proposes a command, runs it once to
-  #     prove it starts, then writes it with a `verified: <date>` stamp; or
   #   - you hand-write the command and add your own `verified:` stamp.
   # A `command:` with no `verified:` stamp is never executed.
 

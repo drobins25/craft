@@ -1,6 +1,6 @@
 # Plan: TDD Enforcement & Quality Gates
 
-> **Status: Implemented.** This was a planning document written before the TDD enforcement changes shipped. The changes described below have been applied to `agents/implementer.md`, `skills/validate-chunk/SKILL.md`, and `commands/craft-story-implement.md`. This file is a completed-decision record, not a description of planned work.
+> **Status: Implemented.** This was a planning document written before the TDD enforcement changes shipped. The changes described below have been applied to `agents/implementer.md`, `skills/validate-chunk/SKILL.md`, and `skills/story-build/SKILL.md`. This file is a completed-decision record, not a description of planned work.
 >
 > **Later removal.** The `validate-chunk` skill named below was removed, along with the validator agent it launched; the story-end command run replaced it.
 >
@@ -28,7 +28,7 @@ Add strict TDD enforcement and quality gates to prevent edge case bugs and runti
 
 1. `agents/implementer.md` — TDD workflow + enforcement
 2. `skills/validate-chunk/SKILL.md` — Enhanced validation
-3. `commands/craft-story-implement.md` — Test infrastructure check
+3. `skills/story-build/SKILL.md` — Test infrastructure check
 
 ---
 
@@ -394,7 +394,7 @@ Issues to fix:
 
 ---
 
-## 3. commands/craft-story-implement.md
+## 3. skills/story-build/SKILL.md
 
 ### Previous State
 Has learning capture logic, but no test infrastructure check.
@@ -500,7 +500,7 @@ Add to `package.json` scripts:
 
 1. **First:** Update `agents/implementer.md` — This is where the core TDD workflow lives
 2. **Second:** Update `skills/validate-chunk/SKILL.md` — This verifies TDD was followed
-3. **Third:** Update `commands/craft-story-implement.md` — This ensures test infra exists
+3. **Third:** Update `skills/story-build/SKILL.md` — This ensures test infra exists
 
 ---
 

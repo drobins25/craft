@@ -1,10 +1,10 @@
 ---
-name: story-implement
-description: "Implement a story through the Implement Phase. Stories must be fully designed with chunks before implementation."
-argument-hint: "[story-name]"
+name: story-build
+user-invocable: false
+description: The background builder's own flow. Only Wright runs it, when /craft:story-implement launches a build. A request to build or implement a story goes to craft:story-implement instead.
 ---
 
-# Story Implement
+# Story Build
 
 You are the orchestrator for one planned story. While chunks are built you never write the story's code: the `craft:implementer` agent builds each chunk. Story Final decides whether the story passed, and a failed command is never overridden and never dismissed as unrelated to the story.
 
@@ -21,31 +21,19 @@ The lines before a Skill call go in the same message as the next call.
 
 **Fewer messages.** Each message you send re-reads the whole conversation, so a build costs about what its number of messages costs. Where a step gives one Bash call, send it as one call. Calls in one message run in the order written, so a Write can share a message with the call that reads its file. What cannot share a message is a call whose arguments need another call's output.
 
-**Questions.** Each question below is the AskUserQuestion input. Send it as written: replace only the bracketed parts and add nothing (no story name, no "(Recommended)" where the block has none, no reordering), so the user meets the same question every run. If the user answers in their own words, ask one clarifying AskUserQuestion. In an unattended run (`RUN_MODE=autonomous` in `.craft/.global-state`), `${CLAUDE_PLUGIN_ROOT}/commands/craft-story-implement-auto.md` says what replaces a question; this file marks the few places that differ unattended.
+**Questions.** You run inside Wright, launched by the coordinator, and you can't reach the user: you show no question card anywhere in this skill. When a step asks the user something:
+
+- **It is asked before the first chunk's implementer is launched, or it is about taking over a story another session holds:** it is never yours to answer. Make it your reply, worded as the step words it.
+- **The story's lines and the code answer it, or the four rules under `## Four rules` in `${CLAUDE_SKILL_DIR}/references/story-done.md` leave one way:** answer it yourself and carry on.
+- **Otherwise:** make the question your reply, worded as the step words it, with each way and what it would change, your pick, and what your pick rests on.
+
+A missing test is never a question, to anyone: add it.
 
 ## Before building
 
-Read the story file whole once you know which story it is, and with it `${CLAUDE_PLUGIN_ROOT}/skills/story-coordinate/references/story-done.md`: it says what done means for this build, at every chunk and at the finish.
+Read the story file whole once you know which story it is, and with it `${CLAUDE_SKILL_DIR}/references/story-done.md`: it says what done means for this build, at every chunk and at the finish.
 
-1. **Which story.** A story named in the arguments is taken as given. On a call with no arguments at all, the story `CURRENT_STORY` names in `.craft/.global-state` is taken as given when its file in the active cycle's `stories` folder has `status: active`, so a bare call picks a stopped build back up. Otherwise, and for arguments that name no story such as `pick a story`, list the stories with `status: ready` in the active cycle's `stories` folder, in story number order (2, 3, 13).
-   - None: say so and end.
-   - Two to four: ask. `options` holds one object per ready story, in that order: `{"label": "[story title] (in cycle)", "description": "ready, [N] chunks"}`.
-     ```json
-     {"questions": [{"header": "Story", "multiSelect": false,
-       "question": "Which story do you want to implement?",
-       "options": [one object per ready story]}]}
-     ```
-   - One, or more than four: print this list and wait for the reply. "Yes" means the Next up story; a reply naming another story means that one. With one story, leave out the "or pick another" part.
-     ```
-     [cycle title]: [done] of [total] stories done.
-
-     Next up: [story title] - [N] chunks
-     [one line from the story: what the user gets]
-
-     Say yes to build it, or pick another:
-       2. [story title]
-       3. [story title]
-     ```
+1. **Which story.** The story is the path named in the arguments, taken as given. With no path, your reply is exactly `No story was named to build.` and the build ends.
 2. **A backlog story** (the file is under `.craft/backlog/`) is not built. Say `"[story title]" is not ready to build: it needs a cycle.`, or `"[story title]" is not ready to build: it needs a cycle and its chunks planned.` when it has no chunks, and end. That one line is your whole message: no other sentence, no explanation, no mention of any check. No question and no Skill call.
 3. **The cycle's stage.** Run `bash "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/cycle-stage.sh" "${CRAFT_PROJECT_ROOT:-.}/.craft/cycles/<cycle>"`. If it prints a non-empty `source_issue=` (whatever its `implement=` says), first Read `${CLAUDE_PLUGIN_ROOT}/commands/references/tracker-refresh.md` and run its `## At story start`, then run the script once more; only that second output counts. On `implement=no`, print the `say=` value and end: no question, no script, no state change, and nothing said in the session lifts it: the only way to lift the stop is a newer Go on the issue. On `implement=yes`, go on silently.
 4. **The story's status**, checked in this order.
@@ -155,32 +143,27 @@ the story is done.
 Before every implementer, make sure this session holds the story's write gate. It is safe to repeat.
 `${CLAUDE_PLUGIN_ROOT}/hooks/scripts/write-gate.sh claim story "<story file>"`
 - It prints `opened ...`, `mine`, `held ...` or `skipped`: go on and ask nothing.
-- It prints `other`: another session's gate names this story. Ask, where `[story]` is the story's title:
-  ```json
-  {"questions": [{"header": "Gate", "multiSelect": false,
-    "question": "Another session's gate names [story]. It may be building now. Take it over, or stop?",
-    "options": [
-      {"label": "Take it over", "description": "This session takes the story's gate and builds"},
-      {"label": "Stop", "description": "Build nothing and end here"}]}]}
+- It prints `other`: another session's gate names this story. Your reply is this question, where `[story]` is the story's title, and your turn ends:
   ```
-  Take it over: `${CLAUDE_PLUGIN_ROOT}/hooks/scripts/write-gate.sh open story "<story file>" --take-over`, then go on. Stop: build nothing more and stop (When something is off), which writes no stop record here, because the other session may still be building.
+  Another session's gate names [story]. It may be building now. Take it over, or stop?
+    Take it over - this session takes the story's gate and builds
+    Stop - build nothing and end here
+  ```
+  On `Take it over`: `${CLAUDE_PLUGIN_ROOT}/hooks/scripts/write-gate.sh open story "<story file>" --take-over`, then go on. On `Stop`: build nothing more and stop (When something is off), which writes no stop record here, because the other session may still be building.
 - It, or the take-over, exits non-zero: stop before building, with the gate script's message.
 
 ### Contract mismatch
 
 Write the report verbatim to `.craft/checkpoints/<story name>-chunk-<N>-mismatch.md`.
 
-- **Attended:** ask, with a question that carries the contract line, what the implementer found instead and what in the plan that breaks, so the user can judge from the question alone.
-  ```json
-  {"questions": [{"header": "Mismatch", "multiSelect": false,
-    "question": "[written for the case]",
-    "options": [
-      {"label": "Amend: [proposed amendment]", "description": "Record this change to the contract and carry on"},
-      {"label": "Different amendment", "description": "Talk it through, then record what we agree"},
-      {"label": "Halt story", "description": "Stop here; the story needs replanning"}]}]}
+Your reply is a question that carries the contract line, what the implementer found instead, what in the plan that breaks and the proposed amendment, so the reader can judge from the question alone, with these ways and your pick:
   ```
+  Amend: [proposed amendment] - record this change to the contract and carry on
+  Different amendment - talk it through, then record what we agree
+  Halt story - stop here; the story needs replanning
+  ```
+  Your turn ends there; the answer comes back to you.
   On an amendment, you make the edit, never the implementer: change the contract line in the story file, keeping its source note (`checked: ...`, `new` or `from Chunk N`), and add an `**Amendments:**` entry to the chunk (date, what changed, what the plan missed). Then SendMessage to the same implementer: "Amendment approved and recorded - the contract now reads [X]. Continue from your work state." If it cannot be reached, launch a fresh implementer with the half-built line and the saved report. Its next report goes through step 3 again. Halt story, or no amendment agreed: stop (When something is off), whose stop call writes the stop record; the story stays `active`.
-- **Unattended:** check once before parking. Open the line the report cites, find code or a test in the project that relies on what the contract says, and run it. If it shows the contract can be met as written, SendMessage to the same implementer "the contract holds: [file:line] already does this - continue from your work state" (once per chunk); if it cannot be reached, launch a fresh implementer with the half-built line and the saved report. Otherwise park the story: `bash "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/append-event.sh" ".craft/cycles/<cycle>/.events" contract_mismatch "<story name>" chunk="<N>"`, leave it `active`, send When something is off's stop call (it writes the stop record `BUILD_STOPPED "<story name>"` only while this session holds the story), end the run with the story named as blocked on this chunk by a contract mismatch: the parked story's `.craft/` records would otherwise flow into the next story's commit. Never rewrite the contract yourself.
 
 ## Finish
 
@@ -188,37 +171,25 @@ Story Final. The steps run in this order. The changed files are the last chunk's
 
 1. **The Story Final file**, in one message: this Bash call, then a Read.
    ```bash
-   printf '%s\n' \
-     'ACTION: Story Final. Read the Story Final file and do what it says, then commit. DO NOT STOP.' \
-     'SKILL: craft:craft-story-implement' \
-     'ARGS: STORY_FINAL - continue the finish.' \
-     'WRITTEN_BY: story-implement (story-final)' \
-     "TIMESTAMP: $(date -u +%Y-%m-%dT%H:%M:%S)" > .craft/.continuation
    ls .craft/.learnings.yaml 2>/dev/null || true
    bash "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/story-snapshot.sh" changes "<story file>" "${CRAFT_PROJECT_ROOT:-.}" start
    ```
    When the last call prints a `story-snapshot:` line, stop (When something is off) with that line: Story Final has no other view of everything the builders changed.
-   Read `${CLAUDE_PLUGIN_ROOT}/skills/story-coordinate/references/story-final.md` and do what it says. In its command, the plugin root is `${CLAUDE_PLUGIN_ROOT}`. The call's `diff:` line names the file that holds everything the builders changed since the story started, the one diff that file has you read.
+   Read `${CLAUDE_SKILL_DIR}/references/story-final.md` and do what it says. In its command, the plugin root is `${CLAUDE_PLUGIN_ROOT}`. The call's `diff:` line names the file that holds everything the builders changed since the story started, the one diff that file has you read.
 
 2. **Draft the report.** This step sends no message of its own. Draft the end report's body now: "What you can do now", "Proven" and "Not done". Its first line comes in step 4. Do not write the draft out in a message.
 
 3. **What Story Final left.** If Story Final leaves a confirmed story requirement broken, stop (When something is off) with `broken:` and that requirement as the report's first line; do not commit. If an Acceptance item is still open, stop (When something is off) with `incomplete:` and that item as the report's first line, and its blocker under Not done; do not commit. Its full run failed its second try: stop (When something is off), and the end report's first line is `broken:` with what still fails. Its full run exited 2: stop (When something is off), with its `STOP:` line under Not done. Its full run exited 3: the end report's Not done carries exactly `No command checked this story's work.`, and you go to Commit. Its full run exited 0: go to Commit. Any other ending, or no full run at all: stop (When something is off), with what Story Final said about it under Not done.
 
 4. **Commit**, in one message: Write `.craft/.commit-manifest`, then one Bash call. The manifest's line 1 is `story: <story name>`; then one project-relative path per line: the changed files plus any file you changed at Story Final, keeping only paths that exist or that git shows as deleted, and never `.craft/.continuation`, `.craft/.commit-manifest`, `.craft/.chunk-not-done.txt` or `.craft/.full-run`; plus `.craft/.learnings.yaml` when step 1's call listed it. A comma in a line makes the script refuse.
-   `git rev-parse HEAD; bash "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/complete-story.sh" "<story file>"; echo "complete-story exit $?"; git rev-parse HEAD; git status --porcelain -- <the manifest's paths>; rm -f .craft/.continuation; grep -m1 -H '^status:' .craft/cycles/<cycle>/stories/*.md`
+   `git rev-parse HEAD; bash "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/complete-story.sh" "<story file>"; echo "complete-story exit $?"; git rev-parse HEAD; git status --porcelain -- <the manifest's paths>; grep -m1 -H '^status:' .craft/cycles/<cycle>/stories/*.md`
    Write each of the manifest's paths in single quotes in that `git status` command (a `'` inside written `'\''`), as for the observations line: file names can hold spaces, `$(`, backticks or `;`.
    When it printed `complete-story exit 4`, nothing was marked complete or committed: files to commit changed after the full run. Run the full run once more as `story-final.md` says; on exit 0 or 3, do this step again, once. Any other exit, or `complete-story exit 4` a second time: stop (When something is off). When it printed `complete-story exit 5`, nothing was marked complete or committed, and the lines before it say why: stop (When something is off) with those lines. Any other exit but 0: stop (When something is off), with the script's message under Not done, because a moved HEAD after a failed run is not proof this story was committed.
    On `complete-story exit 0`, the story's outcome is known and the end report is owed ("Which message carries it" says where). Its first line follows whether the story's files are committed, because the script can exit 0 without committing:
-   - This story's `status:` line in the call's output reads `complete`, and HEAD moved or `git status` printed nothing for the manifest's paths (they were already committed): `[story title] - done and working`. Go to step 5.
+   - This story's `status:` line in the call's output reads `complete`, and HEAD moved or `git status` printed nothing for the manifest's paths (they were already committed): `[story title] - done and working`. Go to "When the chain ends".
    - Anything else, such as HEAD did not move and `git status` still lists those paths: `[story title] - incomplete: built and passing, not committed`. Under Not done, the script's message if it gave one, and that the story's files were not committed. Do not go on to another story: its commit would take this story's `.craft/` records, and this story's other files would get no commit of their own. Go to "When the chain ends".
 
-5. **The cycle**, only in an unattended run (`RUN_MODE=autonomous` in `.craft/.global-state`); otherwise go to "When the chain ends". From the statuses step 4 printed:
-   - Every story in the cycle is `complete`: "All [N] stories complete! Running cycle-complete..." then Skill `craft:craft-cycle-complete`.
-   - A story is `ready`: the first in story number order. "Story complete. Continuing to **[story title]**..." then Skill `craft:craft-story-implement` with that story's name.
-   - None ready and a `planning` story not yet tried in this run (the first in story number order): "No ready stories left. [N] stories still need plan-chunks." then Skill `craft:plan-chunks` with args `[story path] - Mid-cycle planning: previous story just completed.` and the lines `DIRECTION_CONFIRMED: true`, `STORY: [story name]`, `CYCLE: [cycle]`, `CYCLE_GOAL: [the goal in the cycle's cycle.yaml]`. Never plan inline. When it returns, check the statuses again (the `grep` that ends step 4's call); a story that comes back still `planning` is not planned again in this run.
-   - Otherwise (a story is still `planning` after its try, or `active`): build none of them and go to "When the chain ends". The end report's Next says which stories still need planning and which are in progress.
-
-**When the chain ends** without handing off, and a person is there, run `bash "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/observations-count.sh" ".craft/cycles/<ACTIVE_CYCLE>"`; if it prints "N unread / M stories", the end report closes with the form's "Notes waiting" line, naming each story the notes came from (the `.yaml` files in that cycle's `.observations` folder that hold `surfaced: false`). When the user asks for the notes, Read `${CLAUDE_PLUGIN_ROOT}/commands/references/observations-surfacing.md` and run it inline. Unattended, observations wait for a person; cycle-complete surfaces them itself.
+**When the chain ends** without handing off, run `bash "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/observations-count.sh" ".craft/cycles/<ACTIVE_CYCLE>"`; if it prints "N unread / M stories", the end report closes with the form's "Notes waiting" line, naming each story the notes came from (the `.yaml` files in that cycle's `.observations` folder that hold `surfaced: false`).
 
 ## The end report
 
@@ -227,7 +198,6 @@ Product words, no Craft internals (two exceptions, both under Not done: `complet
 **Which message carries it.** Do not send the report when the story's outcome becomes known. Hold it: the first message with no tool call that you send from then on, in any flow, starts with it, and with every other report still held, oldest first. Until then, keep its text out of every message that holds a call.
 - A stop, or the chain ending: that message is your last one.
 - Another story follows: it is your message after that story's first implementer launch, or, if that story stops before launching anything, the message that stop sends.
-- plan-chunks or cycle-complete follows: go on exactly as step 5 says; the report starts whichever message next ends a turn.
 
 ```
 Magic-link sign-in - done and working
@@ -247,7 +217,7 @@ Notes waiting: 2 from story 4, "Password reset". Say "notes" to read them.
 
 ## When something is off
 
-- **Every stop while this session holds the story's write gate**, which it does from the moment `start-story.sh` succeeds at Start (the script opens the gate) or Resume step a goes on, and in Finish: send one Bash call, `[ "$(bash "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/write-gate.sh" check story "<story file>")" = mine ] && rm -f .craft/.continuation && bash "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/update-cycle-state.sh" "${CRAFT_PROJECT_ROOT:-.}/.craft/cycles/<cycle>" BUILD_STOPPED "<story name>"` (the stop record the progress band reads, written only while this session still holds the story, because a session that took it over is building it now). When the call exits non-zero because the check printed anything but `mine`, no stop record is written, the resume note is left for the session that holds the story, nothing is committed, and Not done says another session holds the story. Then the end report as your last message, its first line `[story title] - incomplete: [chunks_complete] of [total] chunks built` unless the step names another, and what stopped it (a script's message, what you found) under Not done. A stop before that is one message with only its own line, and so is a stop after the gate printed `other` with no take-over, such as "Stop" at the take-over question, because the other session may still be building the story. Either way the message starts with a held end report if there is one, then the cycle-switch line if the cycle was switched and its line has not been shown.
+- **Every stop while this session holds the story's write gate**, which it does from the moment `start-story.sh` succeeds at Start (the script opens the gate) or Resume step a goes on, and in Finish: send one Bash call, `[ "$(bash "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/write-gate.sh" check story "<story file>")" = mine ] && bash "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/update-cycle-state.sh" "${CRAFT_PROJECT_ROOT:-.}/.craft/cycles/<cycle>" BUILD_STOPPED "<story name>"` (the stop record the progress band reads, written only while this session still holds the story, because a session that took it over is building it now). When the call exits non-zero because the check printed anything but `mine`, no stop record is written, nothing is committed, and Not done says another session holds the story. Then the end report as your last message, its first line `[story title] - incomplete: [chunks_complete] of [total] chunks built` unless the step names another, and what stopped it (a script's message, what you found) under Not done. A stop before that is one message with only its own line, and so is a stop after the gate printed `other` with no take-over, such as "Stop" at the take-over question, because the other session may still be building the story. Either way the message starts with a held end report if there is one, then the cycle-switch line if the cycle was switched and its line has not been shown.
 - **A script exits non-zero** and its step gives no other route: stop, with its message as what stopped it.
 - **An agent's call errors or its report is empty**, and its step gives no other route: launch it once more; an implementer gets the half-built line, because the first one may have written files. If that fails too, stop.
 - **A result no step routes** (an agent's verdict, a script's exit or the line its step reads, a user's answer): stop, with what you found as what stopped it. Never invent a route. Other lines a script prints change nothing.

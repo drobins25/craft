@@ -12,7 +12,7 @@ flowchart TD
     CHECK_CRAFT -->|No| INIT["Route to /craft:init"]
     CHECK_CRAFT -->|Yes| CHECK_STORY_FP{"Fast path 1:<br/>CURRENT_STORY set?"}
 
-    CHECK_STORY_FP -->|Yes| FP1["Hand the story in progress to the coordinator<br/>→ craft:story-coordinate"]
+    CHECK_STORY_FP -->|Yes| FP1["Hand the story in progress to the coordinator<br/>→ craft:story-implement"]
     CHECK_STORY_FP -->|No| CHECK_PLANNING_FP{"Fast path 2:<br/>PLANNING_CYCLE set?"}
 
     CHECK_PLANNING_FP -->|Yes| FP2["Resume cycle planning<br/>→ /craft:cycle-design"]
@@ -44,13 +44,13 @@ flowchart TD
 
     CHECK_PENDING --> CHECK_CYCLE{"ACTIVE_CYCLE set?"}
 
-    CHECK_CYCLE -->|Yes| ASK_PICK["Ready stories: no card,<br/>hand the cycle to the coordinator<br/>→ craft:story-coordinate"]
+    CHECK_CYCLE -->|Yes| ASK_PICK["Ready stories: no card,<br/>hand the cycle to the coordinator<br/>→ craft:story-implement"]
     CHECK_CYCLE -->|No| CHECK_BACKLOG{"Backlog has stories?"}
 
     CHECK_BACKLOG -->|Yes| ASK_START["AskUserQuestion:<br/>• Start a cycle (designs from backlog)<br/>• Create new story<br/>+ Review N findings (if pending)"]
     CHECK_BACKLOG -->|No| ASK_NEW["AskUserQuestion:<br/>• Create first story<br/>• Create first cycle"]
 
-    ASK_PICK --> ROUTE_IMPL["craft:story-coordinate"]
+    ASK_PICK --> ROUTE_IMPL["craft:story-implement"]
 
     ASK_START -->|Start a cycle| ROUTE_CYCLE_NEW["/craft:cycle-design"]
     ASK_START -->|New story| ROUTE_NEW
@@ -149,51 +149,51 @@ flowchart TD
 ```mermaid
 %%{init: {'theme': 'dark'}}%%
 flowchart TD
-    IMPL["/craft:story-implement"] --> CHECK_STATUS{"Status Guard"}
+    IMPL["/craft:story-implement<br/>(the coordinator)"] --> READY["Readiness script lines<br/>resume / build / not ready"]
 
-    CHECK_STATUS -->|backlog| BLOCK_BACKLOG["BLOCK: Assign to cycle first?<br/>→ /craft:cycle-assign"]
-    CHECK_STATUS -->|complete| BLOCK_DONE["BLOCK: Story already complete.<br/>Pick another?"]
-    CHECK_STATUS -->|blocked| BLOCK_DEP["BLOCK: Blocked by [X].<br/>Resolve first?"]
-    CHECK_STATUS -->|ready/active| CHECK_CHUNKS{"Has chunks?"}
+    READY --> ASK_WHICH{"Which stories?"}
+    ASK_WHICH -->|"Named, a cycle's ready stories,<br/>or one answer"| PICKED["Stories to build, in order"]
+    ASK_WHICH -->|"Two or more, nothing named"| ONE_Q["One question card:<br/>which do you want built?"]
+    ONE_Q --> PICKED
+    ASK_WHICH -->|"Not ready"| HAND_BACK["One-line hand-back:<br/>what the story needs"]
 
-    CHECK_CHUNKS -->|No| ASK_PATH["AskUserQuestion:<br/>• Design it now (Creative)<br/>• Plan chunks directly<br/>• Pick different story"]
-    CHECK_CHUNKS -->|Yes| CHECK_PARALLEL{"Parallel story active?"}
+    PICKED --> LAUNCH["Launch one background Wright<br/>Reply: Building in the background"]
+    LAUNCH --> BUILD["Wright runs the builder skill<br/>on the story's path"]
 
-    CHECK_PARALLEL -->|Yes| CONFLICT_CHECK["Extract files from both stories"]
-    CONFLICT_CHECK --> OVERLAP{"File overlap?"}
-    OVERLAP -->|Yes| BLOCK_CONFLICT["AskUserQuestion:<br/>Files overlap: auth.ts, types.ts<br/>• Work on Story A first<br/>• Work on Story B first<br/>• Continue anyway (risk)"]
-    OVERLAP -->|No| START_IMPL["Start implementation"]
-    BLOCK_CONFLICT --> START_IMPL
+    BUILD --> GUARD{"Story guard"}
+    GUARD -->|"No path, backlog,<br/>no chunks, complete"| ONE_LINE["One line, the build ends"]
+    GUARD -->|"Another session holds the story"| TAKEOVER["Take-over question<br/>sent up to the coordinator"]
+    TAKEOVER --> BUILD
+    GUARD -->|"Ready or active"| LOOP["CHUNK LOOP"]
 
-    CHECK_PARALLEL -->|No| START_IMPL
-
-    START_IMPL --> REVIEW["Review story<br/>Show chunks, decisions, criteria"]
-
-    REVIEW --> LOOP["IMPLEMENTATION LOOP"]
-
-    LOOP --> CHECKPOINT["1. State snapshot<br/>Before chunk N, no commit"]
-    CHECKPOINT --> DELEGATE["2. Spawn implementer agent<br/>Pass chunk details + context"]
+    LOOP --> CHECKPOINT["1. Checkpoint and write gate"]
+    CHECKPOINT --> DELEGATE["2. Implementer builds the chunk"]
     DELEGATE --> LOOK["3. Look at the chunk<br/>A leftover goes back to its builder"]
-    LOOK --> CLOSE["4. Close the chunk<br/>complete-chunk.sh --not-done story N<br/>(snapshot first)"]
+    LOOK --> CLOSE["4. Close the chunk<br/>complete-chunk.sh"]
     CLOSE --> MORE_CHUNKS{"More chunks?"}
+    MORE_CHUNKS -->|Yes| LOOP
+    MORE_CHUNKS -->|No| FINAL["STORY FINAL<br/>Prove each Acceptance item,<br/>run the story's commands"]
 
-    MORE_CHUNKS -->|Yes| RECHECK_PARALLEL["Re-check file conflicts"]
-    RECHECK_PARALLEL --> LOOP
-    MORE_CHUNKS -->|No| COMPLETE["STORY FINAL"]
+    FINAL --> FINAL_LEFT{"What Story Final left"}
+    FINAL_LEFT -->|"Broken, incomplete,<br/>or the full run failed twice"| STOPPED["Stop: Wright reports,<br/>the story stays open"]
+    FINAL_LEFT -->|"Passed"| PRE_COMMIT["Wright replies Ready to commit:<br/>with what it changed after the last chunk"]
 
-    COMPLETE --> FINAL_FILE["1. Read the Story Final file<br/>and do what it says"]
-    FINAL_FILE --> FINAL_DRAFT["2. Draft the report"]
-    FINAL_DRAFT --> FINAL_LEFT{"3. What Story Final left"}
-    FINAL_LEFT -->|"Full run failed twice"| FINAL_STOP["Stop: report says broken<br/>Story stays open"]
-    FINAL_LEFT -->|"Anything else"| MARK_DONE["4. Commit: complete-story.sh<br/>Mark story complete, commit the manifest"]
+    BUILD -->|"A question the story and the<br/>four rules leave open"| SEND_UP["Wright sends the question up<br/>with its pick"]
+    SEND_UP --> RULE{"Coordinator: what the user<br/>has said settles it?"}
+    RULE -->|Yes| BUILD
+    RULE -->|No| CARD["Question card to the user"]
+    CARD --> BUILD
 
-    MARK_DONE --> CYCLE_DONE{"5. All stories done?"}
-    CYCLE_DONE -->|Yes| ROUTE_COMPLETE["/craft:cycle-complete"]
-    CYCLE_DONE -->|No| NEXT_READY{"Ready story left?"}
-    NEXT_READY -->|Yes| NEXT_STORY["Chain carries straight on<br/>to the next story"]
-    NEXT_READY -->|"No, stories still in planning"| PLAN_NEXT["craft:plan-chunks for the next planning story"]
-    PLAN_NEXT -->|"Planning done: re-check"| NEXT_READY
-    NEXT_READY -->|"Chain pauses back to the user"| OBS_9A["9a. Surface unread observations<br/>(skipped when autonomous)"]
+    PRE_COMMIT --> READ_BEFORE["Coordinator reads Wright's own changes<br/>before the commit"]
+    READ_BEFORE -->|"Something is wrong"| PRE_COMMIT
+    READ_BEFORE -->|"Clean"| COMMIT["Wright commits:<br/>complete-story.sh"]
+
+    COMMIT --> REPORT["Coordinator's report:<br/>Done, what you can do now, Decided without you,<br/>Left open, Notes waiting, one next-step offer"]
+    STOPPED --> REPORT
+    REPORT --> NEXT_OFFER{"One next step, only on a yes"}
+    NEXT_OFFER -->|"Ready stories left"| NEXT_STORY["craft:story-implement"]
+    NEXT_OFFER -->|"Every story complete"| ROUTE_COMPLETE["/craft:cycle-complete"]
+    NEXT_OFFER -->|"Stories still planning"| PLAN_NEXT["craft:plan-chunks"]
 ```
 
 ---
@@ -303,8 +303,8 @@ flowchart TD
     PLAN_DONE -->|"Planning finished"| SHOW_OVERVIEW
 
     ACTIVATE["Step 3: start-cycle.sh<br/>ACTIVE_CYCLE set, PLANNING_CYCLE cleared"] --> CHOSEN{"Story already chosen?"}
-    CHOSEN -->|"Yes (implement now)"| ROUTE_IMPL["craft:story-coordinate<br/>for that story, no re-ask"]
-    CHOSEN -->|No| ROUTE_IMPL_CYCLE["Step 4: craft:story-coordinate<br/>with the cycle, nothing named"]
+    CHOSEN -->|"Yes (implement now)"| ROUTE_IMPL["craft:story-implement<br/>for that story, no re-ask"]
+    CHOSEN -->|No| ROUTE_IMPL_CYCLE["Step 4: craft:story-implement<br/>with the cycle, nothing named"]
 ```
 
 ---
@@ -335,9 +335,7 @@ flowchart TD
     WALK_CHECK -->|No| INCOMPLETE
     WALKTHROUGH --> INCOMPLETE["Step 3: Move incomplete stories<br/>(ready or active) back to backlog"]
 
-    INCOMPLETE --> OBS_MODE{"Step 3c: Autonomous run?"}
-    OBS_MODE -->|Yes| ARCHIVE
-    OBS_MODE -->|No| OBS_COUNT{"Unread observations?"}
+    INCOMPLETE --> OBS_COUNT{"Step 3c: Unread observations?"}
     OBS_COUNT -->|Yes| OBS_SURFACE["Surface observations<br/>(cluster, digest, route, mark surfaced)"]
     OBS_COUNT -->|No| ARCHIVE
     OBS_SURFACE --> ARCHIVE
@@ -609,7 +607,7 @@ Concept completion is a separate entry point — it is called from the story/cyc
 ```mermaid
 %%{init: {'theme': 'dark'}}%%
 flowchart TD
-    DONE["Story completes<br/>(story-implement / cycle-complete)"] --> HAS_SRC{"Step 10: story frontmatter<br/>has source_concept?"}
+    DONE["Story completes<br/>(story-build / cycle-complete)"] --> HAS_SRC{"Step 10: story frontmatter<br/>has source_concept?"}
     HAS_SRC -->|No| NOOP["No concept check"]
     HAS_SRC -->|Yes| ALL{"All stories linked from<br/>the concept complete?"}
     ALL -->|No| NOOP
@@ -772,8 +770,7 @@ flowchart LR
 | `/craft:status` | Rich dashboard (cycles, stories, backlog) |
 | `/craft:dashboard` | Open the project graph page - cycles, stories, records, and how they connect |
 | `/craft:story-new` | Create story → backlog (with alignment check) |
-| `/craft:story-implement` | Implement story with chunk loop, or resume the one in progress |
-| `/craft:story-implement-auto` | Implement a story (autonomous, for implement phase) |
+| `/craft:story-implement` | Build a story in the background (Wright runs the chunk loop and Story Final), or pick up the one in progress |
 | `/craft:story-archive` | Move story back to backlog |
 | `/craft:story-delete` | Delete a story |
 | `/craft:cycle-design` | Create cycle with planned stories (95% alignment) |
@@ -805,8 +802,8 @@ flowchart LR
 | `/craft:project` | Switch projects or cross-project dashboard |
 | `/craft:browser` | Interactive browser session via playwright-cli (a skill invoked as a command) |
 
-<!-- skill-commands: adhoc, browser -->
-<!-- Commands Reference contract: this table lists every command file (commands/craft.md as /craft, plus commands/craft-*.md as /craft:<name>) PLUS skills invoked as /craft: commands (the skill-commands marker above: adhoc, browser). The doc-integrity check (Story 26) parses the marker to treat those two as skill-backed entry points, not command files. -->
+<!-- skill-commands: adhoc, browser, story-implement -->
+<!-- Commands Reference contract: this table lists every command file (commands/craft.md as /craft, plus commands/craft-*.md as /craft:<name>) PLUS skills invoked as /craft: commands (the skill-commands marker above: adhoc, browser, story-implement). The doc-integrity check (Story 26) parses the marker to treat those three as skill-backed entry points, not command files. -->
 
 ## Skills Reference
 
@@ -820,7 +817,8 @@ flowchart LR
 | `adhoc` | /craft:adhoc | Adhoc fix or tweak without story ceremony |
 | `approve` | any (write gate) | Request scoped write permission from the user |
 | `browser` | /craft:browser | Launch persistent playwright-cli browser session |
-| `story-coordinate` | the user's ask | Implements one story or several in a row and reports when each is done, while the conversation stays free. |
+| `story-implement` | the user's ask | Builds stories in the background while the conversation stays free, and reports when each is done. |
+| `story-build` | Wright, launched by story-implement | The builder's own flow, hidden from the slash menu. Runs a story's chunks and Story Final. |
 
 ## Agents Reference
 
@@ -830,12 +828,12 @@ See `docs/agent-catalog.md` for full descriptions, model assignments, and usage 
 
 | Agent | Invoked During | Purpose |
 |-------|----------------|---------|
-| `implementer` | story-implement | Builds one chunk |
+| `implementer` | story-build | Builds one chunk |
 | `tester` | the user's ask | Unit, integration and edge case tests |
 | `smith` | adhoc (fix) | Takes one adhoc fix end to end, reading the code around the problem first |
 | `plan-chunks-agent` | plan-chunks (batch) | Autonomous chunk planning per story |
 | `project-scanner` | update-docs | Full project analysis for documentation updates |
-| `wright` | story-coordinate | Wright, the master builder: the one person on a small team who is architect, engineer and UX designer at once, and who carries a whole product end to end in any language or stack. |
+| `wright` | story-implement | Wright, the master builder: the one person on a small team who is architect, engineer and UX designer at once, and who carries a whole product end to end in any language or stack. |
 
 **Analysis**
 
@@ -887,7 +885,7 @@ See `docs/agent-catalog.md` for full descriptions, model assignments, and usage 
 
 | File | Purpose | Key Fields |
 |------|---------|------------|
-| `.craft/.global-state` | Global state | ACTIVE_CYCLE, PLANNING_CYCLE, CURRENT_STORY, RUN_MODE |
+| `.craft/.global-state` | Global state | ACTIVE_CYCLE, PLANNING_CYCLE, CURRENT_STORY |
 | `.craft/.continuation` | Breadcrumb for a nested skill invocation (30-min TTL, one-shot) | caller path |
 | `.craft/.gate/<session id>` | One session's write gate, written only by `write-gate.sh` and removed by the SessionEnd hook | line 1 the holder; line 2 only under a story, the holder it replaced |
 | `.craft/settings.yaml` | User preferences | rule_pass_threshold, taste_pass_enabled, taste_pass_threshold, map (enabled, token_budget), dev_mode (true lets writes past the write gate) |
@@ -950,7 +948,7 @@ See `docs/agent-catalog.md` for full descriptions, model assignments, and usage 
 
 | Decision | Resolution |
 |----------|------------|
-| Status transitions | **Gate at command level** — status guards in story-implement and cycle-assign |
+| Status transitions | **Gate at command level** — status guards in story-build and cycle-assign |
 | Backlog vs cycle handling | **Smart inference with AskUserQuestion** — contextual options based on state |
 | Pending findings check | **Include as AskUserQuestion option** — shown when pending > 0 |
 | State corruption recovery | **Hybrid reconstruct + ask** — scan files, rebuild, ask if ambiguous |

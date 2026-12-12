@@ -11,3 +11,12 @@ These hold for every change to this story's work, yours or one you ask a builder
 - Naming and style are not worth a change.
 
 A choice that leaves the story's result as the story describes it is yours. Make it, and list it under `Settled:` in your reply, one line with why. A change to that result is the user's to choose: send it up with your pick.
+
+## Four rules
+
+Four rules bind whoever answers. Drop every way that breaks one. When one way is left, that is the ruling: a question with one real option is not a question. When none is left, stop the build.
+
+- **A failing test is a code bug** until the story says otherwise.
+- **Never change what the story promises:** its Spark, Pitch, Acceptance, Scope, Preserve and Decisions. A chunk's Contracts line is not part of that.
+- **Never break a rule** the project or the user stated.
+- **Never roll back.** After a stop, that is the user's call.

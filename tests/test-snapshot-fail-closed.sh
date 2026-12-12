@@ -7,7 +7,7 @@
 # start-story.sh's: test-start-story.sh runs its cases against the real script.
 #
 # Each test runs the build's own command text, read out of
-# craft-story-implement.md, in a scratch project. The real snapshot scripts run;
+# skills/story-build/SKILL.md, in a scratch project. The real snapshot scripts run;
 # a stand-in line after each call shows whether the build moved on.
 
 set -uo pipefail
@@ -16,7 +16,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$SCRIPT_DIR/test_helper.sh"
 
 REAL_SCRIPTS="$(cd "$SCRIPT_DIR/../plugins/craft/hooks/scripts" && pwd)"
-IMPL="$SCRIPT_DIR/../plugins/craft/commands/craft-story-implement.md"
+IMPL="$SCRIPT_DIR/../plugins/craft/skills/story-build/SKILL.md"
 
 echo "=== test-snapshot-fail-closed.sh ==="
 echo ""

@@ -1,7 +1,7 @@
 #!/bin/bash
 # test-agent-delegation-compliance.sh — Verify the resume path delegates to the implementer agent
 #
-# craft-story-implement.md's Resume steps must route through the implementer
+# skills/story-build/SKILL.md's Resume steps must route through the implementer
 # agent - not implement directly.
 
 set -e
@@ -9,7 +9,7 @@ set -e
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$SCRIPT_DIR/test_helper.sh"
 
-STORY_IMPLEMENT="$PLUGIN_ROOT/commands/craft-story-implement.md"
+STORY_IMPLEMENT="$PLUGIN_ROOT/skills/story-build/SKILL.md"
 
 # --- Tests ---
 

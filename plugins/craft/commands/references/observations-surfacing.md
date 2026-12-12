@@ -1,12 +1,12 @@
 # Observations Surfacing & Routing (orchestrator-inline routine)
 
-The orchestrator **Reads this file and runs it inline** at a human-step-in moment - story-complete or cycle-complete in an attended session. It surfaces the unread implementer-observation basket, lets the user route each cluster, and only then marks the acted-on entries surfaced.
+The orchestrator **Reads this file and runs it inline** at a human-step-in moment: the story coordinator when the user asks for the notes a finished story's report said were waiting, or cycle-complete in an attended session. It surfaces the unread implementer-observation basket, lets the user route each cluster, and only then marks the acted-on entries surfaced.
 
 This is a Read-inline reference, NOT a skill - invoking it via the Skill tool would break the chain back to the caller (see `.claude/rules/skill-invocation-chain-breaks.md`).
 
 ## Preconditions
 
-- **Attended session only.** When `RUN_MODE=autonomous`, this routine does NOT run at all - observations are left in their sidecars (`surfaced: false`) and accumulate until a human steps in. The caller (`craft-story-implement.md`, "When the chain ends") gates this behind a `RUN_MODE != autonomous` check. Never surface, route, or create a todo unattended.
+- **A person is present.** Each cluster is routed by the user's choice, so this routine runs only where the user can answer.
 - Set `CYCLE_DIR` to the active cycle dir: `${CRAFT_PROJECT_ROOT:-.}/.craft/cycles/$ACTIVE_CYCLE`.
 
 ## Step 1 - Compute the count (digest header)

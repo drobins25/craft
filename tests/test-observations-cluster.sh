@@ -107,6 +107,5 @@ assert_file_contains "has worked example" "error-handling (5): story lean" "$DOC
 assert_file_contains "states one line per cluster" "One line per cluster" "$DOC"
 assert_file_contains "mark-surfaced runs LAST" "LAST" "$DOC"
 assert_file_contains "circle-back is exactly one todo" "never N separate todos" "$DOC"
-assert_file_contains "autonomous is a no-op" "RUN_MODE=autonomous" "$DOC"
 
 finish_tests

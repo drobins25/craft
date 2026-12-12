@@ -8,7 +8,7 @@ source "$SCRIPT_DIR/test_helper.sh"
 
 INTAKE="$PLUGIN_ROOT/commands/references/tracker-intake.md"
 REFRESH="$PLUGIN_ROOT/commands/references/tracker-refresh.md"
-IMPL="$PLUGIN_ROOT/commands/craft-story-implement.md"
+IMPL="$PLUGIN_ROOT/skills/story-build/SKILL.md"
 
 echo "=== test-tracker-refresh-wiring.sh ==="
 echo ""
@@ -52,7 +52,7 @@ for h in "When this runs" "Read" "Copy what changed" "Stage" "Continue" "At stor
 done
 assert_eq "seven headings in order" "yes" "$ORDER_OK"
 assert_eq "no Skill invocations beyond the Continue hand-offs" "" \
-  "$([ -f "$REFRESH" ] && grep -o 'craft:[a-z-]*' "$REFRESH" | sort -u | grep -vx -e craft:craft-cycle-start -e craft:story-coordinate -e craft:craft-story-implement-auto || true)"
+  "$([ -f "$REFRESH" ] && grep -o 'craft:[a-z-]*' "$REFRESH" | sort -u | grep -vx -e craft:craft-cycle-start -e craft:story-implement || true)"
 if [ -f "$REFRESH" ] && ! grep -q '—' "$REFRESH"; then
   echo "  PASS: no em dash"; PASS=$((PASS + 1))
 else

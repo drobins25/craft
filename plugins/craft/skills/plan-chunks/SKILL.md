@@ -28,8 +28,6 @@ Callers may pass labeled fields; use them to skip rediscovery, and work without 
 
 **Under a Go run** (only when `${CLAUDE_PLUGIN_ROOT}/commands/references/go-run.md` is in force for this conversation): at the start run `python3 "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/go-brief.py" <cycle-dir>`. On `prompts=answer`, every prompt and card here follows go-run.md's `## Known prompts` and `## Planning`, and the implementation hand-offs go to its `## At the stage ceiling`. Any other verdict ends the Go run as go-run.md says, and this skill asks everything as written.
 
-**Autonomous mode** (invoked from `craft:story-implement-auto`): skip the content, alignment, visual and direction checks; nobody is there to answer them. The story check still runs and takes its recommended answer, because a wrong line in the story costs more when nobody is watching.
-
 ## The planning stage
 
 The progress band shows every terminal which planning phase a story is in, from a `planning_stage` field in the story's frontmatter. Keep it true, and only through the script, which writes the line atomically so other terminals never read a half-written file:
@@ -117,7 +115,7 @@ Write stage `planner` (every launch, including re-launches). Invoke the Task too
 8. Every Spark requirement has a home in some chunk. Read the Spark, list what it asks for, and find each one. Every open question in `## Story Check` is answered by a contract or a named test, or sits on a **Not covered** line with its reason.
 9. No **Not covered** line leaves out a risk that a file some chunk creates or modifies could guard against, or gives as its reason that another program, script or person will behave. Those are covered by a contract and a named test.
 
-If check 1 fails, the agent did not plan: plan inline yourself, following `${CLAUDE_PLUGIN_ROOT}/agents/plan-chunks-agent.md`, rather than blocking the user. If any other check fails, show the user the numbered failures and ask (AskUserQuestion): `Re-plan with the failure list` (re-launch S-1 with it), `Fix the story file by hand` (clear the stage and stop) or `Go on to triage with the gaps named`. Re-plan is the recommended option until the planner has been re-launched once for failed checks on this story. After that, whichever check fails, the question is still asked and its recommended option is to go on to triage, with each failure still standing printed at the top of triage's settled list, so a run never loops. In autonomous mode nobody answers that question and nobody reads that list before the build, so the first time checks fail, take `Re-plan with the failure list` without asking; if any check fails on the plan that re-launch returns, stop this story instead of going on to triage: clear the stage, leave the story in planning, and report the numbered failures.
+If check 1 fails, the agent did not plan: plan inline yourself, following `${CLAUDE_PLUGIN_ROOT}/agents/plan-chunks-agent.md`, rather than blocking the user. If any other check fails, show the user the numbered failures and ask (AskUserQuestion): `Re-plan with the failure list` (re-launch S-1 with it), `Fix the story file by hand` (clear the stage and stop) or `Go on to triage with the gaps named`. Re-plan is the recommended option until the planner has been re-launched once for failed checks on this story. After that, whichever check fails, the question is still asked and its recommended option is to go on to triage, with each failure still standing printed at the top of triage's settled list, so a run never loops.
 
 ## S-3: Triage with the user
 
@@ -148,7 +146,7 @@ ${CLAUDE_PLUGIN_ROOT}/hooks/scripts/update-story-status.sh [story-file] ready
 
 ## S-6: Hand off
 
-**Hand-back rule.** If story-implement, cycle-start, story-new or `craft:story-coordinate` is anywhere up the current call chain, that flow is waiting to resume: on "start implementing", say in one line that the story is ready and control returns to it, and return. Before that, the backlog step below runs if the story is in the backlog. Never invoke the coordinator from inside a flow that is waiting on you; it would run twice.
+**Hand-back rule.** If cycle-start, story-new or `craft:story-implement` is anywhere up the current call chain, that flow is waiting to resume: on "start implementing", say in one line that the story is ready and control returns to it, and return. Before that, the backlog step below runs if the story is in the backlog. Never invoke the coordinator from inside a flow that is waiting on you; it would run twice.
 
 **Backlog step.** It runs only on a "start implementing" answer (`Mark ready and start implementing now` or `Yes, implement now`), never on `Yes, mark ready` alone, which places nothing. A story whose file is under `.craft/backlog/` is placed in a cycle before it is built. Ask once (AskUserQuestion), header `Cycle`, question `This story is in the backlog. Which cycle should it be built in?`. Offer up to three cycles whose `cycle.yaml` status is not `complete`: the active cycle first with ` (Recommended)`, then by number, each with the description `[status], [N] stories`. Then run `bash "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/move-story.sh" "<story path>" "<cycle folder>"` and use the path it prints from here on. A planned story keeps `status: ready` through the move.
 - Exactly one open cycle: ask nothing, use it, and say `"[title]" goes into [cycle title].` (AskUserQuestion needs two options).
@@ -158,7 +156,7 @@ ${CLAUDE_PLUGIN_ROOT}/hooks/scripts/update-story-status.sh [story-file] ready
 The step is asked here and not through cycle-assign, because story-new, then plan-chunks, then cycle-assign would nest two skills deep. Return to a waiting flow after any of the three, or end.
 
 With nothing waiting (for a "start implementing" answer, after the backlog step above when the story is in the backlog):
-- `Mark ready and start implementing now` invokes the Skill tool with `skill: "craft:story-coordinate"`, `args: "[story-file-path]"`. Never implement directly.
+- `Mark ready and start implementing now` invokes the Skill tool with `skill: "craft:story-implement"`, `args: "[story-file-path]"`. Never implement directly.
 - `Yes, mark ready` asks (AskUserQuestion): `Yes, implement now` (same Skill invocation, or the hand-back rule), `Plan another story` or `Come back later`.
 
 ## Batch Planning (`MODE: batch`)

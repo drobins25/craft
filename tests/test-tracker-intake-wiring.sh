@@ -107,8 +107,7 @@ assert_literal "citation reads the cycle being written into" "$DM" '.craft/cycle
 assert_literal "intake citations group" "$INTAKE" '**Tracker context (copied from <KEY>):**'
 echo ""
 
-IMPL="$PLUGIN_ROOT/commands/craft-story-implement.md"
-AUTO="$PLUGIN_ROOT/commands/craft-story-implement-auto.md"
+IMPL="$PLUGIN_ROOT/skills/story-build/SKILL.md"
 
 begin_test "Stage check comes before the Status check, and the cycle switch after both"
 STG_LN=$(grep -n "^[0-9][0-9]*\. \*\*The cycle's stage\.\*\*" "$IMPL" | head -1 | cut -d: -f1)
@@ -131,10 +130,6 @@ if printf '%s' "$STAGE_BLOCK" | grep -qE 'hooks/scripts/complete-story.sh'; then
 else
   echo "  PASS: no completion anchors in the stage check"; PASS=$((PASS + 1))
 fi
-echo ""
-
-begin_test "implement-auto ends the run on a stage stop"
-assert_literal "stage stop ends the run" "$AUTO" 'A stop at "The cycle'"'"'s stage" in `craft:story-implement` ends the run'
 echo ""
 
 finish_tests

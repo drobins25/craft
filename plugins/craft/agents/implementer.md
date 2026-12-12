@@ -8,7 +8,7 @@ description: |
   user: "Implement chunk 2 of the auth story"
   assistant: "I'll use the implementer agent to build chunk 2."
   <commentary>
-  Primary trigger - the story-implement flow delegates each chunk to this agent.
+  Primary trigger - the story-build flow delegates each chunk to this agent.
   </commentary>
   </example>
 

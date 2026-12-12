@@ -578,7 +578,7 @@ assert_eq "a matcher * PreToolUse entry runs the gate in pre-tool mode with time
   "$(jq '[.hooks.PreToolUse[] | select(.matcher == "*") | .hooks[] | select(.command == "\"${CLAUDE_PLUGIN_ROOT}/hooks/scripts/annotate-external-gate.sh\" pre-tool" and .type == "command" and .timeout == 10)] | length' "$HOOKS_JSON")"
 assert_eq "a UserPromptSubmit entry runs the gate in prompt mode with timeout 10" "1" \
   "$(jq '[.hooks.UserPromptSubmit[] | .hooks[] | select(.command == "\"${CLAUDE_PLUGIN_ROOT}/hooks/scripts/annotate-external-gate.sh\" prompt" and .type == "command" and .timeout == 10)] | length' "$HOOKS_JSON")"
-assert_eq "PreToolUse keeps its three original entries" "Write|Edit,Write|Edit,Bash" \
+assert_eq "PreToolUse keeps its original entries" "Write|Edit,Write|Edit,Bash,Skill|Read|Bash" \
   "$(jq -r '[.hooks.PreToolUse[] | select(.matcher != "*") | .matcher] | join(",")' "$HOOKS_JSON")"
 assert_eq "the push gate entry keeps its command and 10-second timeout" "1" \
   "$(jq '[.hooks.PreToolUse[] | select(.matcher == "Bash") | .hooks[] | select(.command == "\"${CLAUDE_PLUGIN_ROOT}/hooks/scripts/push-gate.sh\"" and .timeout == 10)] | length' "$HOOKS_JSON")"

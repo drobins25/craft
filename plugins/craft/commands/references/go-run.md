@@ -122,7 +122,10 @@ These prompts sit on the path from pickup to the stage. Each row names where the
 | BT-5 | per-story approval | `Approve`. The batch form answers `Approve all`. |
 | S-6 | offer implementation | `Yes, implement now` at a build stage, `Come back later` at plan |
 | BT-7 | next steps | `Start implementing` at a build stage, `Done for now` at plan |
-| implement-auto | `Gates` offer | not answered: it takes its no-answer branch |
+| story-implement | Wright's take-over question, `Another session's gate names [story]...` | `Take it over` |
+| story-implement | a question Wright sends up with its pick | the agent's pick, unless `## What still stops` applies |
+| story-implement | a stopped story's `Question:` | not answered: it prints `This one has no clear answer from the Go, so it's yours.` |
+| story-implement | the end `Question:` that offers a next step, and Wright's `Next:` lines | neither is asked, and nothing they name runs. The `Next:` lines are listed under `Left open:`, and the stage line from `## At the stage ceiling` ends the run. |
 | tracker-follow.md card | `Update cycle <N> from <KEY>, keep cycle <N> as it is and plan anyway, or stop here?` | `a. Update cycle <N> from <KEY>`. The diff prints as the log and the save question takes yes. After the write, print `Answered 'Update cycle <N> from <KEY>' with 'a. Update cycle <N> from <KEY>' (recommended).` and the update's `say`. When `go-brief.py <cycle-dir>` prints `questions_line=Questions go to: the issue`, also post one new top-level comment headed `## Update from Claude - cycle <N> follows <KEY>` carrying the diff and `Stories already in cycle <N> are not changed.`, with no file paths and no line starting `## Go`. A confirmed post prints `Posted the update to cycle <N> on <KEY>.`; an unconfirmed one prints `I couldn't post this on <KEY>, so the update is only in this log.` |
 | tracker-follow.md | `Plan anyway, or stop here?` | `Plan anyway` |
 | cycle-design, after a bug ticket | `What should the story do?` | free text: words quoted from the copied issue, or else one sentence drafted from it |
@@ -138,14 +141,14 @@ A triage item that is a product fork is asked on its card as usual. Any other it
 The stage comes from intake's stage line and never goes past it.
 
 - **plan:** the run ends after planning. Print exactly `Stage for <KEY> is plan, so I stop after planning: <R> of <N> stories ready.` where `<R>` counts stories marked ready and `<N>` all stories in the cycle. Nothing is implemented.
-- **build** and **build and open the PR:** invoke `craft:craft-cycle-start` with args `<cycle-dir-name>`. Cycle-start activates the cycle without its Ready prompts and hands to `craft:craft-story-implement-auto`, which brings its own parking, failure and report rules. Craft never opens PRs, so the two build stages behave the same inside Craft.
+- **build** and **build and open the PR:** invoke `craft:craft-cycle-start` with args `<cycle-dir-name>`. Cycle-start activates the cycle without its Ready prompts and hands `craft:story-implement` the args `the cycle's ready stories`, which builds them one at a time in the background. Craft never opens PRs, so the two build stages behave the same inside Craft.
 
-After implement-auto's Final Report shows `Cycle status: complete`:
+After the coordinator's report on the last story, when its read of the cycle's story statuses finds every story `complete`:
 
 - build prints exactly `Stage for <KEY> is build, so I stop here: every story is built and nothing is pushed.`
 - build and open the PR prints exactly `Stage for <KEY> is build and open the PR: every story is built, and Craft doesn't open PRs, so the PR is the next step outside Craft.`
 
-Any other cycle status leaves the report standing alone. `craft:craft-cycle-complete` is never invoked: wrapping up a cycle is past the stage.
+Anything else leaves the coordinator's report standing alone. `craft:craft-cycle-complete` is never invoked: wrapping up a cycle is past the stage.
 
 ## After compaction
 

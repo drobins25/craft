@@ -62,7 +62,7 @@ This takes the chunk's snapshot, then marks that chunk complete: the story's `ch
 
 ### 5. Finish the story
 
-After the final chunk, read `plugins/craft/skills/story-coordinate/references/story-final.md` and do what it says. The project's own suite is `./tests/run-all.sh`. The canonical flow is the Finish section of `plugins/craft/commands/craft-story-implement.md`.
+After the final chunk, read `plugins/craft/skills/story-build/references/story-final.md` and do what it says. The project's own suite is `./tests/run-all.sh`. The canonical flow is the Finish section of `plugins/craft/skills/story-build/SKILL.md`.
 
 ### 6. Complete the story
 
@@ -72,7 +72,7 @@ bash plugins/craft/hooks/scripts/complete-story.sh --no-commit <story-file-path>
 
 This sets the story status to `complete` and clears `CURRENT_STORY`. In a build, the story commit is made first, from `.craft/.commit-manifest` (a file list with a `story:` identity header), in its own index: never from a working-tree sweep, and never with anything else that is already staged. If that commit cannot be made, nothing is marked complete.
 
-**Self-hosting note:** the manifest-write sub-step lives in `plugins/craft/commands/craft-story-implement.md` (Finish, step 4: Commit), which does not run on the manual path. The manual procedure has no manifest-write step, so it runs the script with `--no-commit`: the story is completed and NO commit is made. Without that flag, a missing manifest is refused with exit 5 and nothing changes. Commit your story changes manually per the conventions below (or write a manifest yourself and leave out `--no-commit` if you want the script to create the commit; it then also needs a full run of the story taken after your last change, `check-packet.sh build`, or it refuses with exit 4 and changes nothing).
+**Self-hosting note:** the manifest-write sub-step lives in `plugins/craft/skills/story-build/SKILL.md` (Finish, step 4: Commit), which does not run on the manual path. The manual procedure has no manifest-write step, so it runs the script with `--no-commit`: the story is completed and NO commit is made. Without that flag, a missing manifest is refused with exit 5 and nothing changes. Commit your story changes manually per the conventions below (or write a manifest yourself and leave out `--no-commit` if you want the script to create the commit; it then also needs a full run of the story taken after your last change, `check-packet.sh build`, or it refuses with exit 4 and changes nothing).
 
 ### 7. Commit
 

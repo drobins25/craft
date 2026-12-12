@@ -221,7 +221,7 @@ ${CLAUDE_PLUGIN_ROOT}/hooks/scripts/start-cycle.sh .craft/cycles/[cycle-name]
 
 **If a story is already chosen, do not re-ask.** A story is already chosen when you arrive here from one of two places: (a) the user clicked "Mark ready and start implementing now" or "Yes, implement now" in single-story plan-chunks - that story; (b) the user clicked "Start implementing" at the end of batch planning - batch's first ready story, the lowest-numbered ready one. Confirm activation in one line, and never fall back to the lowest-numbered default for a story you were handed. Go straight to Step 4's hand-off for that story.
 
-**Under a Go run at a build stage:** this applies only when all three hold: `${CLAUDE_PLUGIN_ROOT}/commands/references/go-run.md`'s stage ceiling sent the flow here in this conversation; `python3 "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/go-brief.py" .craft/cycles/[cycle-name]` prints `prompts=answer`; and `bash "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/cycle-stage.sh" .craft/cycles/[cycle-name]` prints `implement=yes`. Then, after the transition script, confirm activation in one line without "Ready?", skip Step 4, and invoke `craft:craft-story-implement-auto` with no args. The run was authorized to build by the copied Go, so there is no one to ask, and the autonomous path brings its own parking and failure rules. If any of the three does not hold, this paragraph does not apply and the steps around it run as written.
+**Under a Go run at a build stage:** this applies only when all three hold: `${CLAUDE_PLUGIN_ROOT}/commands/references/go-run.md`'s stage ceiling sent the flow here in this conversation; `python3 "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/go-brief.py" .craft/cycles/[cycle-name]` prints `prompts=answer`; and `bash "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/cycle-stage.sh" .craft/cycles/[cycle-name]` prints `implement=yes`. Then, after the transition script, confirm activation in one line without "Ready?", skip Step 4, and invoke `craft:story-implement` with args `the cycle's ready stories`. The run was authorized to build by the copied Go, so there is no one to ask, and `go-run.md` answers the coordinator's questions. If any of the three does not hold, this paragraph does not apply and the steps around it run as written.
 
 This updates:
 - Global: `ACTIVE_CYCLE` set, `PLANNING_CYCLE` cleared
@@ -240,7 +240,7 @@ For a story already chosen (Step 3), hand over that story only:
 
 ```
 Skill tool:
-  skill: "craft:story-coordinate"
+  skill: "craft:story-implement"
   args: "[story file path]"
 ```
 
@@ -248,7 +248,7 @@ After a plain activation, hand over the cycle with nothing named:
 
 ```
 Skill tool:
-  skill: "craft:story-coordinate"
+  skill: "craft:story-implement"
 ```
 
 The coordinator reads which stories can be built, launches the build in the background and reports back. Do NOT replicate implementation inline.
