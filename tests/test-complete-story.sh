@@ -9,6 +9,28 @@ source "$SCRIPT_DIR/test_helper.sh"
 source "$SCRIPT_DIR/fixtures/with-story.sh"
 
 COMPLETE_STORY_SCRIPT="$SCRIPTS_DIR/complete-story.sh"
+CHECK_PACKET_SCRIPT="$SCRIPTS_DIR/check-packet.sh"
+
+# A build commits only on a full run taken after its last change: take one, the way
+# Story Final does, so .craft/.full-run covers the files as they are now.
+record_full_run() { # <project-dir> <story-file>
+  local out; out=$(mktemp -d)
+  bash "$CHECK_PACKET_SCRIPT" build "$2" "$1" "$out" >/dev/null 2>&1 || true
+  rm -rf "$out"
+}
+
+# A refused completion changes nothing: the story stays active and current, no
+# commit is made, and the manifest stays on disk for the next try.
+assert_still_active() { # <label> <test-dir> <story-file> <commits expected>
+  local status
+  status=$(grep "^status:" "$3" | sed 's/status: *//')
+  assert_eq "$1: story is still active" "active" "$status"
+  ( source "$2/.craft/.global-state"; [ "$CURRENT_STORY" = "login-form" ] ) \
+    && { echo "  PASS: $1: global CURRENT_STORY still set"; PASS=$((PASS + 1)); } \
+    || { echo "  FAIL: $1: global CURRENT_STORY was cleared"; FAIL=$((FAIL + 1)); }
+  assert_eq "$1: no story commit" "$4" "$(cd "$2" && git log --oneline | wc -l | tr -d ' ')"
+  assert_file_exists "$1: manifest kept for the next try" "$2/.craft/.commit-manifest"
+}
 
 # --- Tests ---
 
@@ -158,6 +180,7 @@ git_init_repo "$TEST_DIR"
 echo "tracked change" >> "$TEST_DIR/f1.txt"
 echo "SECRET=hunter2" > "$TEST_DIR/secret.env"
 printf 'story: 1-login-form\nf1.txt\n' > "$TEST_DIR/.craft/.commit-manifest"
+record_full_run "$TEST_DIR" "$STORY_FILE"
 
 set +e
 (cd "$TEST_DIR" && bash "$COMPLETE_STORY_SCRIPT" "$STORY_FILE" >/dev/null 2>&1)
@@ -200,6 +223,7 @@ git_init_repo "$TEST_DIR"
 echo "feature" > "$TEST_DIR/f1.txt"
 echo "learnings: []" > "$TEST_DIR/.craft/.learnings.yaml"
 printf 'story: 1-login-form\nf1.txt\n.craft/.learnings.yaml\n' > "$TEST_DIR/.craft/.commit-manifest"
+record_full_run "$TEST_DIR" "$STORY_FILE"
 
 set +e
 STDERR_OUT=$(cd "$TEST_DIR" && bash "$COMPLETE_STORY_SCRIPT" "$STORY_FILE" 2>&1 >/dev/null)
@@ -216,8 +240,8 @@ assert_contains "commit contains f1.txt" "f1.txt" "$COMMITTED"
 cleanup_test_dir
 echo ""
 
-# Test 9: Non-gitignore add failure — aborts commit, clears state, exits non-zero
-begin_test "Non-gitignore add failure — aborts commit, state cleared, exit non-zero"
+# Test 9: A manifest line git has no record of — refused, nothing changes
+begin_test "Manifest line git has no record of — refused with exit 5, story still active"
 
 TEST_DIR=$(create_craft_with_story "test-cycle" "login-form" "Login Form" "3" "active")
 STORY_FILE="$TEST_DIR/.craft/cycles/1-test-cycle/stories/1-login-form.md"
@@ -225,24 +249,16 @@ git_init_repo "$TEST_DIR"
 
 echo "feature" > "$TEST_DIR/f1.txt"
 printf 'story: 1-login-form\nf1.txt\ndoes-not-exist.txt\n' > "$TEST_DIR/.craft/.commit-manifest"
+record_full_run "$TEST_DIR" "$STORY_FILE"
 
 set +e
-STDERR_OUT=$(cd "$TEST_DIR" && bash "$COMPLETE_STORY_SCRIPT" "$STORY_FILE" 2>&1 >/dev/null)
+OUT=$(cd "$TEST_DIR" && bash "$COMPLETE_STORY_SCRIPT" "$STORY_FILE" 2>&1)
 EXIT_CODE=$?
 set -e
 
-if [ "$EXIT_CODE" != "0" ]; then
-  echo "  PASS: exits non-zero on add failure"
-  PASS=$((PASS + 1))
-else
-  echo "  FAIL: expected non-zero exit, got 0"
-  FAIL=$((FAIL + 1))
-fi
-assert_contains "stderr names the failing entry" "failed to stage manifest entry" "$STDERR_OUT"
-COMMIT_COUNT=$(cd "$TEST_DIR" && git log --oneline | wc -l | tr -d ' ')
-assert_eq "no commit created" "1" "$COMMIT_COUNT"
-source "$TEST_DIR/.craft/.global-state"
-assert_eq "global CURRENT_STORY still cleared (no stranded state)" "" "$CURRENT_STORY"
+assert_eq "exits 5" "5" "$EXIT_CODE"
+assert_contains "names the failing entry" "failed to stage manifest entry 'does-not-exist.txt'" "$OUT"
+assert_still_active "bad line" "$TEST_DIR" "$STORY_FILE" "1"
 
 cleanup_test_dir
 echo ""
@@ -258,6 +274,7 @@ git_init_repo "$TEST_DIR"
 # The story-final manifest can carry the OLD name when a chunk spec listed a
 # file the implementer later renamed - so both names land in the manifest.
 printf 'story: 1-login-form\nold-name.txt\nnew-name.txt\n' > "$TEST_DIR/.craft/.commit-manifest"
+record_full_run "$TEST_DIR" "$STORY_FILE"
 
 set +e
 STDERR_OUT=$(cd "$TEST_DIR" && bash "$COMPLETE_STORY_SCRIPT" "$STORY_FILE" 2>&1 >/dev/null)
@@ -296,6 +313,7 @@ echo "changed" >> "$TEST_DIR/f1.txt"
 # names it because the chunk spec listed it as a delete target.
 (cd "$TEST_DIR" && git rm -q gone.txt)
 printf 'story: 1-login-form\nf1.txt\ngone.txt\n' > "$TEST_DIR/.craft/.commit-manifest"
+record_full_run "$TEST_DIR" "$STORY_FILE"
 
 set +e
 STDERR_OUT=$(cd "$TEST_DIR" && bash "$COMPLETE_STORY_SCRIPT" "$STORY_FILE" 2>&1 >/dev/null)
@@ -320,8 +338,8 @@ assert_eq "the commit still carries the ordinary modified entry" "1" "$F1_IN_COM
 cleanup_test_dir
 echo ""
 
-# Test 10: Malformed manifest (comma body line) — treated as absent
-begin_test "Malformed manifest (unsplit comma line) — treated as absent"
+# Test 10: Malformed manifest (comma body line) — refused, nothing changes
+begin_test "Malformed manifest (unsplit comma line) — refused with exit 5, story still active"
 
 TEST_DIR=$(create_craft_with_story "test-cycle" "login-form" "Login Form" "3" "active")
 STORY_FILE="$TEST_DIR/.craft/cycles/1-test-cycle/stories/1-login-form.md"
@@ -330,29 +348,19 @@ git_init_repo "$TEST_DIR"
 printf 'story: 1-login-form\nsrc/a.ts,src/b.ts,tests/c.sh\n' > "$TEST_DIR/.craft/.commit-manifest"
 
 set +e
-STDOUT_OUT=$(cd "$TEST_DIR" && bash "$COMPLETE_STORY_SCRIPT" "$STORY_FILE" 2>/dev/null)
+OUT=$(cd "$TEST_DIR" && bash "$COMPLETE_STORY_SCRIPT" "$STORY_FILE" 2>&1)
 EXIT_CODE=$?
 set -e
 
-assert_eq "exits 0" "0" "$EXIT_CODE"
-assert_contains "logs malformed manifest" "malformed manifest, no commit made" "$STDOUT_OUT"
-COMMIT_COUNT=$(cd "$TEST_DIR" && git log --oneline | wc -l | tr -d ' ')
-assert_eq "no commit created" "1" "$COMMIT_COUNT"
-source "$TEST_DIR/.craft/.global-state"
-assert_eq "global CURRENT_STORY cleared" "" "$CURRENT_STORY"
-if [ -f "$TEST_DIR/.craft/.commit-manifest" ]; then
-  echo "  FAIL: manifest not deleted after read (malformed path)"
-  FAIL=$((FAIL + 1))
-else
-  echo "  PASS: manifest deleted after read (malformed path)"
-  PASS=$((PASS + 1))
-fi
+assert_eq "exits 5" "5" "$EXIT_CODE"
+assert_contains "says the manifest is malformed" "refused: malformed commit manifest" "$OUT"
+assert_still_active "malformed" "$TEST_DIR" "$STORY_FILE" "1"
 
 cleanup_test_dir
 echo ""
 
-# Test 11: Story-identity mismatch — loud abort, no stranded state, manifest consumed
-begin_test "Story-identity mismatch — aborts non-zero without stranding state"
+# Test 11: Story-identity mismatch — refused, nothing changes
+begin_test "Manifest for another story — refused with exit 5, story still active"
 
 TEST_DIR=$(create_craft_with_story "test-cycle" "login-form" "Login Form" "3" "active")
 STORY_FILE="$TEST_DIR/.craft/cycles/1-test-cycle/stories/1-login-form.md"
@@ -363,37 +371,21 @@ echo "feature" > "$TEST_DIR/f1.txt"
 printf 'story: other-story\nf1.txt\n' > "$TEST_DIR/.craft/.commit-manifest"
 
 set +e
-STDERR_OUT=$(cd "$TEST_DIR" && bash "$COMPLETE_STORY_SCRIPT" "$STORY_FILE" 2>&1 >/dev/null)
+OUT=$(cd "$TEST_DIR" && bash "$COMPLETE_STORY_SCRIPT" "$STORY_FILE" 2>&1)
 EXIT_CODE=$?
 set -e
 
-if [ "$EXIT_CODE" != "0" ]; then
-  echo "  PASS: exits non-zero on identity mismatch"
-  PASS=$((PASS + 1))
-else
-  echo "  FAIL: expected non-zero exit, got 0"
-  FAIL=$((FAIL + 1))
-fi
-assert_contains "stderr names both stories" "other-story" "$STDERR_OUT"
-COMMIT_COUNT=$(cd "$TEST_DIR" && git log --oneline | wc -l | tr -d ' ')
-assert_eq "no commit created" "1" "$COMMIT_COUNT"
-source "$TEST_DIR/.craft/.global-state"
-assert_eq "global CURRENT_STORY cleared (no stranded state)" "" "$CURRENT_STORY"
+assert_eq "exits 5" "5" "$EXIT_CODE"
+assert_contains "names both stories" "is for story 'other-story', not '1-login-form'" "$OUT"
+assert_still_active "other story" "$TEST_DIR" "$STORY_FILE" "1"
 source "$CYCLE_DIR/.state"
-assert_eq "cycle CURRENT_STORY cleared (no stranded state)" "" "$CURRENT_STORY"
-if [ -f "$TEST_DIR/.craft/.commit-manifest" ]; then
-  echo "  FAIL: manifest not deleted after read (abort path)"
-  FAIL=$((FAIL + 1))
-else
-  echo "  PASS: manifest deleted after read (abort path)"
-  PASS=$((PASS + 1))
-fi
+assert_eq "cycle CURRENT_STORY still set" "login-form" "$CURRENT_STORY"
 
 cleanup_test_dir
 echo ""
 
-# Test 12: Absent manifest — no commit, no sweep, state cleared, exit 0
-begin_test "Absent manifest — no commit made, no sweep, exits 0"
+# Test 12: Absent manifest in a git repository — refused; --no-commit completes with no commit
+begin_test "Absent manifest — refused with exit 5; --no-commit completes with no commit and no sweep"
 
 TEST_DIR=$(create_craft_with_story "test-cycle" "login-form" "Login Form" "3" "active")
 STORY_FILE="$TEST_DIR/.craft/cycles/1-test-cycle/stories/1-login-form.md"
@@ -402,18 +394,25 @@ git_init_repo "$TEST_DIR"
 echo "SECRET=hunter2" > "$TEST_DIR/secret.env"
 
 set +e
-STDOUT_OUT=$(cd "$TEST_DIR" && bash "$COMPLETE_STORY_SCRIPT" "$STORY_FILE" 2>/dev/null)
+OUT=$(cd "$TEST_DIR" && bash "$COMPLETE_STORY_SCRIPT" "$STORY_FILE" 2>&1)
 EXIT_CODE=$?
 set -e
+assert_eq "no manifest: exits 5" "5" "$EXIT_CODE"
+assert_contains "no manifest: says so" "refused: no commit manifest for this story" "$OUT"
+STATUS=$(grep "^status:" "$STORY_FILE" | sed 's/status: *//')
+assert_eq "no manifest: story is still active" "active" "$STATUS"
 
-assert_eq "exits 0" "0" "$EXIT_CODE"
-assert_contains "logs no-manifest" "no manifest found, no commit made" "$STDOUT_OUT"
+set +e
+OUT=$(cd "$TEST_DIR" && bash "$COMPLETE_STORY_SCRIPT" --no-commit "$STORY_FILE" 2>&1)
+EXIT_CODE=$?
+set -e
+assert_eq "--no-commit: exits 0" "0" "$EXIT_CODE"
 COMMIT_COUNT=$(cd "$TEST_DIR" && git log --oneline | wc -l | tr -d ' ')
-assert_eq "no commit created" "1" "$COMMIT_COUNT"
+assert_eq "--no-commit: no commit created" "1" "$COMMIT_COUNT"
 UNTRACKED=$(cd "$TEST_DIR" && git status --porcelain secret.env)
-assert_contains "untracked secret never swept" "?? secret.env" "$UNTRACKED"
+assert_contains "--no-commit: untracked secret never swept" "?? secret.env" "$UNTRACKED"
 source "$TEST_DIR/.craft/.global-state"
-assert_eq "global CURRENT_STORY cleared" "" "$CURRENT_STORY"
+assert_eq "--no-commit: global CURRENT_STORY cleared" "" "$CURRENT_STORY"
 
 cleanup_test_dir
 echo ""
@@ -454,14 +453,12 @@ assert_not_contains "no offer flag once the page exists" "DASHBOARD_OFFER=1" "$S
 cleanup_test_dir
 echo ""
 
-# Test 15: Aborted commit — no offer flag rides the failure turn, still exits 1
-begin_test "Dashboard offer flag never prints on the aborted-commit path"
+# Test 15: Refused commit — no offer flag rides the refusal
+begin_test "Dashboard offer flag never prints on a refused commit"
 
 TEST_DIR=$(create_craft_with_story "test-cycle" "login-form" "Login Form" "3" "active")
 STORY_FILE="$TEST_DIR/.craft/cycles/1-test-cycle/stories/1-login-form.md"
 git_init_repo "$TEST_DIR"
-
-echo "feature" > "$TEST_DIR/f1.txt"
 printf 'story: other-story\nf1.txt\n' > "$TEST_DIR/.craft/.commit-manifest"
 
 set +e
@@ -469,10 +466,791 @@ STDOUT_OUT=$(cd "$TEST_DIR" && bash "$COMPLETE_STORY_SCRIPT" "$STORY_FILE" 2>/de
 EXIT_CODE=$?
 set -e
 
-assert_eq "exits 1" "1" "$EXIT_CODE"
-assert_not_contains "no offer flag on the aborted path" "DASHBOARD_OFFER=1" "$STDOUT_OUT"
+assert_eq "exits 5" "5" "$EXIT_CODE"
+assert_not_contains "no offer flag on the refused path" "DASHBOARD_OFFER=1" "$STDOUT_OUT"
 
 cleanup_test_dir
+echo ""
+
+# Test 15b: Work someone else staged stays out of the story's commit, and stays staged
+begin_test "A file staged before the story completes is not committed with it and stays staged"
+
+TEST_DIR=$(create_craft_with_story "test-cycle" "login-form" "Login Form" "3" "active")
+STORY_FILE="$TEST_DIR/.craft/cycles/1-test-cycle/stories/1-login-form.md"
+git_init_repo "$TEST_DIR"
+echo "story work" >> "$TEST_DIR/f1.txt"
+echo "another session's work" > "$TEST_DIR/unrelated.txt"
+(cd "$TEST_DIR" && git add unrelated.txt)
+printf 'story: 1-login-form\nf1.txt\n' > "$TEST_DIR/.craft/.commit-manifest"
+record_full_run "$TEST_DIR" "$STORY_FILE"
+
+set +e
+(cd "$TEST_DIR" && bash "$COMPLETE_STORY_SCRIPT" "$STORY_FILE" >/dev/null 2>&1)
+EXIT_CODE=$?
+set -e
+
+assert_eq "exits 0" "0" "$EXIT_CODE"
+COMMITTED=$(cd "$TEST_DIR" && git show --name-only --format= HEAD)
+assert_contains "the commit holds the story's file" "f1.txt" "$COMMITTED"
+assert_not_contains "the commit leaves the staged file out" "unrelated.txt" "$COMMITTED"
+STAGED=$(cd "$TEST_DIR" && git diff --cached --name-only)
+assert_eq "the other file is still staged, and only it" "unrelated.txt" "$STAGED"
+
+cleanup_test_dir
+echo ""
+
+# Test 15c: A failed git commit changes nothing, and a later try completes the story
+begin_test "git commit fails — refused with exit 5, story still active; once it can commit, it completes"
+
+TEST_DIR=$(create_craft_with_story "test-cycle" "login-form" "Login Form" "3" "active")
+STORY_FILE="$TEST_DIR/.craft/cycles/1-test-cycle/stories/1-login-form.md"
+git_init_repo "$TEST_DIR"
+echo "story work" >> "$TEST_DIR/f1.txt"
+printf 'story: 1-login-form\nf1.txt\n' > "$TEST_DIR/.craft/.commit-manifest"
+record_full_run "$TEST_DIR" "$STORY_FILE"
+# No author identity: git commit refuses.
+(cd "$TEST_DIR" && git config user.useConfigOnly true && git config --unset user.name && git config --unset user.email)
+
+set +e
+OUT=$(cd "$TEST_DIR" && HOME="$TEST_DIR" XDG_CONFIG_HOME="$TEST_DIR" GIT_CONFIG_GLOBAL=/dev/null \
+  GIT_AUTHOR_NAME= GIT_AUTHOR_EMAIL= GIT_COMMITTER_NAME= GIT_COMMITTER_EMAIL= \
+  bash "$COMPLETE_STORY_SCRIPT" "$STORY_FILE" 2>&1)
+EXIT_CODE=$?
+set -e
+assert_eq "exits 5" "5" "$EXIT_CODE"
+assert_contains "reports the commit failure" "refused: git commit failed" "$OUT"
+assert_still_active "failed commit" "$TEST_DIR" "$STORY_FILE" "1"
+
+(cd "$TEST_DIR" && git config user.name "craft-test" && git config user.email "craft-test@example.com")
+set +e
+(cd "$TEST_DIR" && bash "$COMPLETE_STORY_SCRIPT" "$STORY_FILE" >/dev/null 2>&1)
+EXIT_CODE=$?
+set -e
+assert_eq "retry: exits 0" "0" "$EXIT_CODE"
+assert_eq "retry: the story is committed" "2" "$(cd "$TEST_DIR" && git log --oneline | wc -l | tr -d ' ')"
+STATUS=$(grep "^status:" "$STORY_FILE" | sed 's/status: *//')
+assert_eq "retry: story is complete" "complete" "$STATUS"
+
+cleanup_test_dir
+echo ""
+
+# Test 19: A file changed after the full run blocks the commit, and nothing changes
+begin_test "A manifest file changed after the full run - refused with exit 4, story still active, nothing committed"
+
+TEST_DIR=$(create_craft_with_story "test-cycle" "login-form" "Login Form" "3" "active")
+STORY_FILE="$TEST_DIR/.craft/cycles/1-test-cycle/stories/1-login-form.md"
+git_init_repo "$TEST_DIR"
+echo "feature" >> "$TEST_DIR/f1.txt"
+printf 'story: 1-login-form\nf1.txt\n' > "$TEST_DIR/.craft/.commit-manifest"
+record_full_run "$TEST_DIR" "$STORY_FILE"
+echo "a correction after the run" >> "$TEST_DIR/f1.txt"
+
+set +e
+OUT=$(cd "$TEST_DIR" && bash "$COMPLETE_STORY_SCRIPT" "$STORY_FILE" 2>&1)
+EXIT_CODE=$?
+set -e
+
+assert_eq "exits 4" "4" "$EXIT_CODE"
+assert_contains "names the changed file" "f1.txt" "$OUT"
+assert_contains "says nothing was marked or committed" "Nothing was marked complete or committed." "$OUT"
+STATUS=$(grep "^status:" "$STORY_FILE" | sed 's/status: *//')
+assert_eq "story is still active" "active" "$STATUS"
+source "$TEST_DIR/.craft/.global-state"
+assert_eq "global CURRENT_STORY still set" "login-form" "$CURRENT_STORY"
+COMMIT_COUNT=$(cd "$TEST_DIR" && git log --oneline | wc -l | tr -d ' ')
+assert_eq "no story commit" "1" "$COMMIT_COUNT"
+assert_file_exists "manifest kept for the next try" "$TEST_DIR/.craft/.commit-manifest"
+
+# The full run taken again after the correction covers it
+record_full_run "$TEST_DIR" "$STORY_FILE"
+set +e
+(cd "$TEST_DIR" && bash "$COMPLETE_STORY_SCRIPT" "$STORY_FILE" >/dev/null 2>&1)
+EXIT_CODE=$?
+set -e
+assert_eq "after a fresh run: exits 0" "0" "$EXIT_CODE"
+COMMIT_COUNT=$(cd "$TEST_DIR" && git log --oneline | wc -l | tr -d ' ')
+assert_eq "after a fresh run: the story is committed" "2" "$COMMIT_COUNT"
+COMMITTED=$(cd "$TEST_DIR" && git show --name-only --format= HEAD)
+assert_not_contains "the record is never committed" ".full-run" "$COMMITTED"
+if [ -f "$TEST_DIR/.craft/.full-run" ]; then
+  echo "  FAIL: the record is left behind after the commit"; FAIL=$((FAIL + 1))
+else
+  echo "  PASS: the record is removed after the commit"; PASS=$((PASS + 1))
+fi
+
+cleanup_test_dir
+echo ""
+
+# Test 20: No run on record, or a run with no fingerprint, never commits
+begin_test "No full run on record - exit 4; a run with no fingerprint - exit 5; nothing changes"
+
+TEST_DIR=$(create_craft_with_story "test-cycle" "login-form" "Login Form" "3" "active")
+STORY_FILE="$TEST_DIR/.craft/cycles/1-test-cycle/stories/1-login-form.md"
+git_init_repo "$TEST_DIR"
+echo "feature" >> "$TEST_DIR/f1.txt"
+printf 'story: 1-login-form\nf1.txt\n' > "$TEST_DIR/.craft/.commit-manifest"
+
+set +e
+(cd "$TEST_DIR" && bash "$COMPLETE_STORY_SCRIPT" "$STORY_FILE" >/dev/null 2>&1)
+EXIT_CODE=$?
+set -e
+assert_eq "no record: exits 4" "4" "$EXIT_CODE"
+STATUS=$(grep "^status:" "$STORY_FILE" | sed 's/status: *//')
+assert_eq "no record: story is still active" "active" "$STATUS"
+
+printf 'story: 1-login-form\nexit: 0\nfingerprint: none (git could not read every file)\n' > "$TEST_DIR/.craft/.full-run"
+set +e
+OUT=$(cd "$TEST_DIR" && bash "$COMPLETE_STORY_SCRIPT" "$STORY_FILE" 2>&1)
+EXIT_CODE=$?
+set -e
+assert_eq "no fingerprint: exits 5" "5" "$EXIT_CODE"
+assert_contains "no fingerprint: says it cannot verify" "cannot verify:" "$OUT"
+STATUS=$(grep "^status:" "$STORY_FILE" | sed 's/status: *//')
+assert_eq "no fingerprint: story is still active" "active" "$STATUS"
+COMMIT_COUNT=$(cd "$TEST_DIR" && git log --oneline | wc -l | tr -d ' ')
+assert_eq "no fingerprint: no story commit" "1" "$COMMIT_COUNT"
+
+cleanup_test_dir
+echo ""
+
+# Test 21: Outside a git repository there is no commit to guard - behavior as before
+begin_test "Manifest outside a git repository - no check, story completes as before"
+
+TEST_DIR=$(create_craft_with_story "test-cycle" "login-form" "Login Form" "3" "active")
+STORY_FILE="$TEST_DIR/.craft/cycles/1-test-cycle/stories/1-login-form.md"
+echo "feature" > "$TEST_DIR/f1.txt"
+printf 'story: 1-login-form\nf1.txt\n' > "$TEST_DIR/.craft/.commit-manifest"
+
+set +e
+(cd "$TEST_DIR" && bash "$COMPLETE_STORY_SCRIPT" "$STORY_FILE" >/dev/null 2>&1)
+EXIT_CODE=$?
+set -e
+if [ "$EXIT_CODE" = "4" ] || [ "$EXIT_CODE" = "5" ]; then
+  echo "  FAIL: the check ran outside a git repository (exit $EXIT_CODE)"; FAIL=$((FAIL + 1))
+else
+  echo "  PASS: the check does not run outside a git repository"; PASS=$((PASS + 1))
+fi
+STATUS=$(grep "^status:" "$STORY_FILE" | sed 's/status: *//')
+assert_eq "story is marked complete as before" "complete" "$STATUS"
+
+cleanup_test_dir
+echo ""
+
+# Test 22: Another session commits while the story's commit is being built
+# A stand-in git on PATH makes "another session's" commit right before the story's
+# commit object is made, which is the window between building the story's index
+# and publishing it. The other commit must survive.
+make_race_git() { # <bin-dir> <repo>: git that commits another file before the story commit is made
+  local real; real=$(command -v git)
+  mkdir -p "$1"
+  cat > "$1/git" <<EOF
+#!/bin/bash
+if { [ "\$1" = "commit-tree" ] || [ "\$1" = "commit" ]; } && { [ ! -f "$1/raced" ] || [ "\${RACE_ALWAYS:-0}" = 1 ]; }; then
+  n=\$(( \$(cat "$1/count" 2>/dev/null || echo 0) + 1 )); echo "\$n" > "$1/count"; touch "$1/raced"
+  ( unset GIT_INDEX_FILE; cd "$2" && echo "other \$n" > "other-\$n.txt" && "$real" add -- "other-\$n.txt" \\
+      && "$real" commit -q --no-verify -m "other session \$n" ) >/dev/null 2>&1
+fi
+exec "$real" "\$@"
+EOF
+  chmod +x "$1/git"
+}
+
+begin_test "Another session commits mid-way - its commit survives under the story's commit"
+
+TEST_DIR=$(create_craft_with_story "test-cycle" "login-form" "Login Form" "3" "active")
+STORY_FILE="$TEST_DIR/.craft/cycles/1-test-cycle/stories/1-login-form.md"
+git_init_repo "$TEST_DIR"
+echo "story work" >> "$TEST_DIR/f1.txt"
+printf 'story: 1-login-form\nf1.txt\n' > "$TEST_DIR/.craft/.commit-manifest"
+record_full_run "$TEST_DIR" "$STORY_FILE"
+RACE_BIN="$(mktemp -d)"; make_race_git "$RACE_BIN" "$TEST_DIR"
+
+set +e
+OUT=$(cd "$TEST_DIR" && PATH="$RACE_BIN:$PATH" bash "$COMPLETE_STORY_SCRIPT" "$STORY_FILE" 2>&1)
+EXIT_CODE=$?
+set -e
+
+assert_eq "exits 0" "0" "$EXIT_CODE"
+assert_eq "the other session committed once" "1" "$(cat "$RACE_BIN/count" 2>/dev/null)"
+LOG=$(cd "$TEST_DIR" && git log --format=%s)
+assert_eq "the story commit sits on top of the other commit" "feat: Login Form|other session 1|init" "$(echo "$LOG" | tr '\n' '|' | sed 's/|$//')"
+assert_eq "the other session's file is still in HEAD" "other 1" "$(cd "$TEST_DIR" && git show HEAD:other-1.txt 2>/dev/null)"
+assert_contains "the story's change is in HEAD" "story work" "$(cd "$TEST_DIR" && git show HEAD:f1.txt 2>/dev/null)"
+STATUS=$(grep "^status:" "$STORY_FILE" | sed 's/status: *//')
+assert_eq "story is complete" "complete" "$STATUS"
+
+rm -rf "$RACE_BIN"
+cleanup_test_dir
+echo ""
+
+# Test 23: The branch keeps moving - refused, the other commits survive, nothing else changes
+begin_test "The branch moves on every try - refused with exit 5, story still active, other commits kept"
+
+TEST_DIR=$(create_craft_with_story "test-cycle" "login-form" "Login Form" "3" "active")
+STORY_FILE="$TEST_DIR/.craft/cycles/1-test-cycle/stories/1-login-form.md"
+git_init_repo "$TEST_DIR"
+echo "story work" >> "$TEST_DIR/f1.txt"
+printf 'story: 1-login-form\nf1.txt\n' > "$TEST_DIR/.craft/.commit-manifest"
+record_full_run "$TEST_DIR" "$STORY_FILE"
+RACE_BIN="$(mktemp -d)"; make_race_git "$RACE_BIN" "$TEST_DIR"
+
+set +e
+OUT=$(cd "$TEST_DIR" && RACE_ALWAYS=1 PATH="$RACE_BIN:$PATH" bash "$COMPLETE_STORY_SCRIPT" "$STORY_FILE" 2>&1)
+EXIT_CODE=$?
+set -e
+
+assert_eq "exits 5" "5" "$EXIT_CODE"
+assert_contains "says the branch kept moving" "the branch moved while the story was being committed, twice" "$OUT"
+LOG=$(cd "$TEST_DIR" && git log --format=%s)
+assert_eq "only the other session's commits are on the branch" "other session 2|other session 1|init" "$(echo "$LOG" | tr '\n' '|' | sed 's/|$//')"
+STATUS=$(grep "^status:" "$STORY_FILE" | sed 's/status: *//')
+assert_eq "story is still active" "active" "$STATUS"
+source "$TEST_DIR/.craft/.global-state"
+assert_eq "global CURRENT_STORY still set" "login-form" "$CURRENT_STORY"
+assert_file_exists "manifest kept for the next try" "$TEST_DIR/.craft/.commit-manifest"
+
+rm -rf "$RACE_BIN"
+cleanup_test_dir
+echo ""
+
+# Test 24: A rename whose source the commit adds on its own is checked against the full run too
+begin_test "Manifest lists only a rename's new name - the old name is checked against the full run"
+
+TEST_DIR=$(create_craft_with_story "test-cycle" "login-form" "Login Form" "3" "active")
+STORY_FILE="$TEST_DIR/.craft/cycles/1-test-cycle/stories/1-login-form.md"
+echo "feature" > "$TEST_DIR/old-name.txt"
+git_init_repo "$TEST_DIR"
+(cd "$TEST_DIR" && git mv old-name.txt new-name.txt)
+printf 'story: 1-login-form\nnew-name.txt\n' > "$TEST_DIR/.craft/.commit-manifest"
+record_full_run "$TEST_DIR" "$STORY_FILE"
+echo "written after the run" > "$TEST_DIR/old-name.txt"
+
+set +e
+OUT=$(cd "$TEST_DIR" && bash "$COMPLETE_STORY_SCRIPT" "$STORY_FILE" 2>&1)
+EXIT_CODE=$?
+set -e
+assert_eq "old name recreated after the run: exits 4" "4" "$EXIT_CODE"
+assert_contains "names the old name" "old-name.txt" "$OUT"
+assert_still_active "recreated old name" "$TEST_DIR" "$STORY_FILE" "1"
+
+rm "$TEST_DIR/old-name.txt"
+set +e
+(cd "$TEST_DIR" && bash "$COMPLETE_STORY_SCRIPT" "$STORY_FILE" >/dev/null 2>&1)
+EXIT_CODE=$?
+set -e
+assert_eq "old name gone again: exits 0" "0" "$EXIT_CODE"
+NAME_STATUS=$(cd "$TEST_DIR" && git show --name-status -M --format= HEAD)
+assert_contains "the commit carries the rename" "old-name.txt" "$NAME_STATUS"
+assert_contains "to the new name" "new-name.txt" "$NAME_STATUS"
+
+cleanup_test_dir
+echo ""
+
+# Test 25: Another session took the story over - this session cannot complete it
+begin_test "Gate taken over by another session - refused with exit 5, nothing committed, the other gate untouched"
+
+TEST_DIR=$(create_craft_with_story "test-cycle" "login-form" "Login Form" "3" "active")
+STORY_FILE="$TEST_DIR/.craft/cycles/1-test-cycle/stories/1-login-form.md"
+CANON_STORY="$(cd "$(dirname "$STORY_FILE")" && pwd -P)/1-login-form.md"
+git_init_repo "$TEST_DIR"
+GATE="$SCRIPTS_DIR/write-gate.sh"
+(cd "$TEST_DIR" && CLAUDE_CODE_SESSION_ID=session-a bash "$GATE" --root "$TEST_DIR" open story "$STORY_FILE" >/dev/null)
+echo "story work" >> "$TEST_DIR/f1.txt"
+printf 'story: 1-login-form\nf1.txt\n' > "$TEST_DIR/.craft/.commit-manifest"
+record_full_run "$TEST_DIR" "$STORY_FILE"
+(cd "$TEST_DIR" && CLAUDE_CODE_SESSION_ID=session-b bash "$GATE" --root "$TEST_DIR" open story "$STORY_FILE" --take-over >/dev/null)
+assert_eq "session B holds the story" "mine" "$(cd "$TEST_DIR" && CLAUDE_CODE_SESSION_ID=session-b bash "$GATE" --root "$TEST_DIR" check story "$STORY_FILE")"
+
+set +e
+OUT=$(cd "$TEST_DIR" && CLAUDE_CODE_SESSION_ID=session-a bash "$COMPLETE_STORY_SCRIPT" "$STORY_FILE" 2>&1)
+EXIT_CODE=$?
+set -e
+assert_eq "session A: exits 5" "5" "$EXIT_CODE"
+assert_contains "session A: says another session holds the story" "another session holds this story's write gate" "$OUT"
+assert_still_active "taken over" "$TEST_DIR" "$STORY_FILE" "1"
+assert_eq "session B's gate still names the story" "$CANON_STORY" "$(head -1 "$TEST_DIR/.craft/.gate/session-b")"
+
+# The session that holds the story completes it
+set +e
+(cd "$TEST_DIR" && CLAUDE_CODE_SESSION_ID=session-b bash "$COMPLETE_STORY_SCRIPT" "$STORY_FILE" >/dev/null 2>&1)
+EXIT_CODE=$?
+set -e
+assert_eq "session B: exits 0" "0" "$EXIT_CODE"
+assert_eq "session B: the story is committed" "2" "$(cd "$TEST_DIR" && git log --oneline | wc -l | tr -d ' ')"
+assert_file_not_exists "session B: its gate is closed" "$TEST_DIR/.craft/.gate/session-b"
+
+cleanup_test_dir
+echo ""
+
+# --- CodeRabbit review findings 1-7: each runs a stand-in git that acts at one moment ---
+
+# shim_git <bin-dir> <first-arg> <shell to run once, before that git call>
+shim_git() {
+  local real; real=$(command -v git)
+  mkdir -p "$1"
+  cat > "$1/git" <<EOF
+#!/bin/bash
+if [ "\$1" = "$2" ] && [ ! -f "$1/fired" ]; then
+  touch "$1/fired"
+  ( unset GIT_INDEX_FILE; $3 ) >/dev/null 2>&1
+fi
+exec "$real" "\$@"
+EOF
+  chmod +x "$1/git"
+}
+
+real_git=$(command -v git)
+new_commit_case() { # sets TEST_DIR and STORY_FILE: a repo with the story's change and its full run
+  TEST_DIR=$(create_craft_with_story "test-cycle" "login-form" "Login Form" "3" "active")
+  STORY_FILE="$TEST_DIR/.craft/cycles/1-test-cycle/stories/1-login-form.md"
+  git_init_repo "$TEST_DIR"
+  echo "story work" >> "$TEST_DIR/f1.txt"
+  printf 'story: 1-login-form\nf1.txt\n' > "$TEST_DIR/.craft/.commit-manifest"
+  record_full_run "$TEST_DIR" "$STORY_FILE"
+}
+
+begin_test "Signing on - a signature that cannot be made refuses with exit 5, nothing committed"
+new_commit_case
+(cd "$TEST_DIR" && git config commit.gpgSign true && git config gpg.program "$TEST_DIR/no-such-gpg")
+set +e
+OUT=$(cd "$TEST_DIR" && bash "$COMPLETE_STORY_SCRIPT" "$STORY_FILE" 2>&1); EXIT_CODE=$?
+set -e
+assert_eq "exits 5" "5" "$EXIT_CODE"
+assert_contains "reports the failed commit" "refused: git commit failed" "$OUT"
+assert_still_active "signing fails" "$TEST_DIR" "$STORY_FILE" "1"
+cleanup_test_dir
+echo ""
+
+begin_test "Signing on with an SSH key - the story commit is signed"
+if command -v ssh-keygen >/dev/null 2>&1; then
+  new_commit_case
+  ssh-keygen -q -t ed25519 -N '' -f "$TEST_DIR/.signing-key" >/dev/null 2>&1
+  echo ".signing-key*" >> "$TEST_DIR/.git/info/exclude"
+  (cd "$TEST_DIR" && git config gpg.format ssh && git config user.signingKey "$TEST_DIR/.signing-key.pub" \
+     && git config commit.gpgSign true)
+  set +e
+  (cd "$TEST_DIR" && bash "$COMPLETE_STORY_SCRIPT" "$STORY_FILE" >/dev/null 2>&1); EXIT_CODE=$?
+  set -e
+  assert_eq "exits 0" "0" "$EXIT_CODE"
+  if (cd "$TEST_DIR" && git cat-file -p HEAD | grep -q '^gpgsig'); then
+    echo "  PASS: the story commit carries a signature"; PASS=$((PASS + 1))
+  else
+    echo "  FAIL: the story commit is not signed"; FAIL=$((FAIL + 1))
+  fi
+  cleanup_test_dir
+else
+  echo "  (skipped: no ssh-keygen)"
+fi
+echo ""
+
+# A takeover tried while the story is being committed: at the publish, and after
+# it while the state is cleaned up. The completion holds the story's commit lock,
+# so the takeover is refused and nothing ends half-done.
+for WINDOW in update-ref reset; do
+begin_test "Takeover tried at git $WINDOW during completion - refused; the completion finishes whole"
+new_commit_case
+GATE="$SCRIPTS_DIR/write-gate.sh"
+(cd "$TEST_DIR" && bash "$GATE" --root "$TEST_DIR" open story "$STORY_FILE" >/dev/null)
+SHIM="$(mktemp -d)"
+shim_git "$SHIM" "$WINDOW" "CLAUDE_CODE_SESSION_ID=session-b bash '$GATE' --root '$TEST_DIR' open story '$STORY_FILE' --take-over 2> '$SHIM/takeover.err'; echo \$? > '$SHIM/takeover.rc'"
+set +e
+OUT=$(cd "$TEST_DIR" && PATH="$SHIM:$PATH" bash "$COMPLETE_STORY_SCRIPT" "$STORY_FILE" 2>&1); EXIT_CODE=$?
+set -e
+assert_eq "the takeover was tried" "1" "$( [ -f "$SHIM/takeover.rc" ] && echo 1 || echo 0)"
+assert_eq "the takeover is refused" "1" "$(cat "$SHIM/takeover.rc" 2>/dev/null)"
+assert_contains "and says the story is being committed" "the story is being committed right now by another session" "$(cat "$SHIM/takeover.err" 2>/dev/null)"
+assert_eq "the completion exits 0" "0" "$EXIT_CODE"
+assert_eq "the story is committed" "2" "$(cd "$TEST_DIR" && git log --oneline | wc -l | tr -d ' ')"
+STATUS=$(grep "^status:" "$STORY_FILE" | sed 's/status: *//')
+assert_eq "the story is complete" "complete" "$STATUS"
+assert_file_not_exists "session B holds no gate" "$TEST_DIR/.craft/.gate/session-b"
+assert_file_not_exists "the commit lock is released" "$TEST_DIR/.craft/.commit-lock.1-login-form"
+assert_eq "B can take nothing over now: the story is free" "free" "$(cd "$TEST_DIR" && CLAUDE_CODE_SESSION_ID=session-b bash "$GATE" --root "$TEST_DIR" check story "$STORY_FILE")"
+rm -rf "$SHIM"; cleanup_test_dir
+echo ""
+done
+
+begin_test "A commit lock left by a crash blocks neither a takeover nor a completion"
+new_commit_case
+GATE="$SCRIPTS_DIR/write-gate.sh"
+(cd "$TEST_DIR" && bash "$GATE" --root "$TEST_DIR" open story "$STORY_FILE" >/dev/null)
+DEAD_PID=$( (sh -c 'echo $$') )
+echo "$DEAD_PID" > "$TEST_DIR/.craft/.commit-lock.1-login-form"
+set +e
+(cd "$TEST_DIR" && CLAUDE_CODE_SESSION_ID=session-b bash "$GATE" --root "$TEST_DIR" open story "$STORY_FILE" --take-over >/dev/null 2>&1); RC=$?
+set -e
+assert_eq "the takeover goes through" "0" "$RC"
+assert_file_not_exists "and clears the crashed lock" "$TEST_DIR/.craft/.commit-lock.1-login-form"
+echo "$DEAD_PID" > "$TEST_DIR/.craft/.commit-lock.1-login-form"
+set +e
+(cd "$TEST_DIR" && CLAUDE_CODE_SESSION_ID=session-b bash "$COMPLETE_STORY_SCRIPT" "$STORY_FILE" >/dev/null 2>&1); EXIT_CODE=$?
+set -e
+assert_eq "the completion goes through too" "0" "$EXIT_CODE"
+assert_file_not_exists "and leaves no lock" "$TEST_DIR/.craft/.commit-lock.1-login-form"
+cleanup_test_dir
+echo ""
+
+begin_test "A live commit lock - the completion waits, then refuses with exit 5, nothing changed"
+new_commit_case
+sleep 30 & HOLDER_PID=$!
+echo "$HOLDER_PID" > "$TEST_DIR/.craft/.commit-lock.1-login-form"
+set +e
+OUT=$(cd "$TEST_DIR" && bash "$COMPLETE_STORY_SCRIPT" "$STORY_FILE" 2>&1); EXIT_CODE=$?
+set -e
+kill "$HOLDER_PID" 2>/dev/null || true; wait "$HOLDER_PID" 2>/dev/null || true
+assert_eq "exits 5" "5" "$EXIT_CODE"
+assert_contains "says another session is at the story" "another session is committing or taking over this story right now" "$OUT"
+assert_still_active "live lock" "$TEST_DIR" "$STORY_FILE" "1"
+assert_eq "the other holder's lock is left alone" "$HOLDER_PID" "$(cat "$TEST_DIR/.craft/.commit-lock.1-login-form" 2>/dev/null)"
+cleanup_test_dir
+echo ""
+
+# HEAD moves to another branch after the publish, and someone stages there.
+# (a) before the index is synced: it is left as they have it. (b) while it is
+# being synced: git's own index lock refuses their add, so nothing is lost silently.
+for WHEN in before during; do
+begin_test "HEAD moves and someone stages $WHEN the index sync - their staging is never silently overwritten"
+TEST_DIR=$(create_craft_with_story "test-cycle" "login-form" "Login Form" "3" "active")
+STORY_FILE="$TEST_DIR/.craft/cycles/1-test-cycle/stories/1-login-form.md"
+echo "base" > "$TEST_DIR/f1.txt"
+git_init_repo "$TEST_DIR"
+MAIN_BRANCH=$(cd "$TEST_DIR" && git symbolic-ref --short HEAD)
+(cd "$TEST_DIR" && git checkout -q -b other && echo "OTHER BRANCH VERSION" > f1.txt && git commit -qam other --no-verify && git checkout -q "$MAIN_BRANCH")
+echo "story work" >> "$TEST_DIR/f1.txt"
+printf 'story: 1-login-form\nf1.txt\n' > "$TEST_DIR/.craft/.commit-manifest"
+record_full_run "$TEST_DIR" "$STORY_FILE"
+SHIM="$(mktemp -d)"
+if [ "$WHEN" = before ]; then TRIGGER='rev-parse\ --git-path\ index'; else TRIGGER='reset*'; fi
+cat > "$SHIM/git" <<EOF
+#!/bin/bash
+case "\$*" in
+  $TRIGGER) if [ ! -f "$SHIM/fired" ]; then touch "$SHIM/fired"
+      ( unset GIT_INDEX_FILE; cd "$TEST_DIR" && "$real_git" symbolic-ref HEAD refs/heads/other \
+        && echo 'USER STAGED ON OTHER' > f1.txt && "$real_git" add f1.txt ) >/dev/null 2>&1
+      echo \$? > "$SHIM/add-rc"; fi ;;
+esac
+exec "$real_git" "\$@"
+EOF
+chmod +x "$SHIM/git"
+set +e
+OUT=$(cd "$TEST_DIR" && PATH="$SHIM:$PATH" bash "$COMPLETE_STORY_SCRIPT" "$STORY_FILE" 2>&1); EXIT_CODE=$?
+set -e
+assert_eq "exits 0" "0" "$EXIT_CODE"
+assert_contains "the story is committed on its branch" "story work" "$(cd "$TEST_DIR" && git show "$MAIN_BRANCH":f1.txt)"
+if [ "$WHEN" = before ]; then
+  assert_eq "their add went through" "0" "$(cat "$SHIM/add-rc")"
+  assert_contains "the script says it left the index alone" "HEAD moved, so the shared index was left as you have it" "$OUT"
+  assert_eq "what they staged is still staged" "USER STAGED ON OTHER" "$(cd "$TEST_DIR" && git show :f1.txt)"
+else
+  assert_eq "their add was refused by git, not silently undone" "1" "$( [ "$(cat "$SHIM/add-rc")" != 0 ] && echo 1 || echo 0)"
+fi
+rm -rf "$SHIM"; cleanup_test_dir
+echo ""
+done
+
+# --- Concurrent lock tests: stand-in commands hold each side at a chosen point
+# until a signal file appears, so every interleaving below is forced, not timed.
+wait_for() { local i=0; while [ ! -f "$1" ]; do sleep 0.05; i=$((i + 1)); [ "$i" -lt 400 ] || return 1; done; }
+lock_shim() { # <bin-dir> <command> <args-glob> <reached-file> <go-file>: hold <command> once
+  local real pat; real=$(command -v "$2"); pat="${3// /\\ }"
+  mkdir -p "$1"
+  cat > "$1/$2" <<EOF
+#!/bin/bash
+case "\$*" in
+  $pat) if [ ! -f "$4" ]; then touch "$4"; i=0; while [ ! -f "$5" ]; do sleep 0.05; i=\$((i+1)); [ \$i -lt 400 ] || break; done; fi ;;
+esac
+exec "$real" "\$@"
+EOF
+  chmod +x "$1/$2"
+}
+
+begin_test "Race: a takeover while the completion has just taken the lock - refused, the completion finishes whole"
+new_commit_case
+GATE="$SCRIPTS_DIR/write-gate.sh"; SIG="$(mktemp -d)"; CB="$SIG/complete-bin"
+LOCK="$TEST_DIR/.craft/.commit-lock.1-login-form"
+(cd "$TEST_DIR" && bash "$GATE" --root "$TEST_DIR" open story "$STORY_FILE" >/dev/null)
+# The completion is held at its gate check, the step right after taking the lock.
+lock_shim "$CB" git "*rev-parse --is-inside-work-tree*" "$SIG/c-held" "$SIG/c-go"
+( rc=0; cd "$TEST_DIR" && PATH="$CB:$PATH" bash "$COMPLETE_STORY_SCRIPT" "$STORY_FILE" > "$SIG/c-out" 2>&1 || rc=$?; echo "$rc" > "$SIG/c-rc" ) &
+wait_for "$SIG/c-held"
+assert_eq "the completion holds the lock, with its holder in it from the start" "1" "$( [ -s "$LOCK" ] && echo 1 || echo 0)"
+set +e
+TOUT=$(cd "$TEST_DIR" && CLAUDE_CODE_SESSION_ID=session-b bash "$GATE" --root "$TEST_DIR" open story "$STORY_FILE" --take-over 2>&1); TRC=$?
+set -e
+touch "$SIG/c-go"; wait_for "$SIG/c-rc"
+assert_eq "the takeover is refused" "1" "$TRC"
+assert_contains "and says the story is being committed" "the story is being committed right now by another session" "$TOUT"
+assert_eq "the completion exits 0" "0" "$(cat "$SIG/c-rc")"
+assert_eq "the story is committed" "2" "$(cd "$TEST_DIR" && git log --oneline | wc -l | tr -d ' ')"
+assert_file_not_exists "session B holds no gate" "$TEST_DIR/.craft/.gate/session-b"
+assert_file_not_exists "the lock is released" "$LOCK"
+rm -rf "$SIG"; cleanup_test_dir
+echo ""
+
+begin_test "Race: the takeover takes the lock first, right before the completion's - the completion waits, then refuses"
+new_commit_case
+GATE="$SCRIPTS_DIR/write-gate.sh"; SIG="$(mktemp -d)"; CB="$SIG/complete-bin"; TB="$SIG/take-bin"
+LOCK="$TEST_DIR/.craft/.commit-lock.1-login-form"
+(cd "$TEST_DIR" && bash "$GATE" --root "$TEST_DIR" open story "$STORY_FILE" >/dev/null)
+# The completion is held with its lock file written but not yet linked into place;
+# the takeover is held after taking the lock, while it edits the gate files.
+lock_shim "$CB" ln "$LOCK.new.* $LOCK" "$SIG/c-link" "$SIG/c-go"
+lock_shim "$TB" mktemp "*.gate/.tmp*" "$SIG/t-edit" "$SIG/t-go"
+( rc=0; cd "$TEST_DIR" && PATH="$CB:$PATH" bash "$COMPLETE_STORY_SCRIPT" "$STORY_FILE" > "$SIG/c-out" 2>&1 || rc=$?; echo "$rc" > "$SIG/c-rc" ) &
+wait_for "$SIG/c-link"
+( rc=0; cd "$TEST_DIR" && CLAUDE_CODE_SESSION_ID=session-b PATH="$TB:$PATH" bash "$GATE" --root "$TEST_DIR" open story "$STORY_FILE" --take-over > "$SIG/t-out" 2>&1 || rc=$?; echo "$rc" > "$SIG/t-rc" ) &
+wait_for "$SIG/t-edit"
+touch "$SIG/c-go"; sleep 1
+assert_eq "the completion is still waiting while the takeover holds the lock" "0" "$( [ -f "$SIG/c-rc" ] && echo 1 || echo 0)"
+touch "$SIG/t-go"; wait_for "$SIG/t-rc"; wait_for "$SIG/c-rc"
+assert_eq "the takeover goes through" "0" "$(cat "$SIG/t-rc")"
+assert_eq "the completion refuses with exit 5" "5" "$(cat "$SIG/c-rc")"
+assert_contains "because another session holds the story now" "another session holds this story's write gate" "$(cat "$SIG/c-out")"
+assert_still_active "takeover first" "$TEST_DIR" "$STORY_FILE" "1"
+assert_eq "session B holds the story" "mine" "$(cd "$TEST_DIR" && CLAUDE_CODE_SESSION_ID=session-b bash "$GATE" --root "$TEST_DIR" check story "$STORY_FILE")"
+assert_file_not_exists "no lock is left" "$LOCK"
+rm -rf "$SIG"; cleanup_test_dir
+echo ""
+
+begin_test "Race: both sides find a crashed lock at once - one clears it, the other's late clear puts a live lock back"
+new_commit_case
+GATE="$SCRIPTS_DIR/write-gate.sh"; SIG="$(mktemp -d)"; CB="$SIG/complete-bin"; TB="$SIG/take-bin"
+LOCK="$TEST_DIR/.craft/.commit-lock.1-login-form"
+(cd "$TEST_DIR" && bash "$GATE" --root "$TEST_DIR" open story "$STORY_FILE" >/dev/null)
+DEAD_PID=$( (sh -c 'echo $$') )
+echo "$DEAD_PID" > "$LOCK"
+# Each side is held right before it claims the crashed lock; the completion is
+# also held at its publish until the takeover has finished.
+# write-gate.sh names the lock by the project's canonical path (/private/var on macOS)
+LOCK_CANON="$(cd "$TEST_DIR/.craft" && pwd -P)/.commit-lock.1-login-form"
+lock_shim "$TB" mv "$LOCK_CANON $LOCK_CANON.stale.*" "$SIG/t-claim" "$SIG/t-go"
+lock_shim "$CB" mv "$LOCK $LOCK.stale.*" "$SIG/c-claim" "$SIG/c-go"
+lock_shim "$CB" git "update-ref*" "$SIG/c-pub" "$SIG/c-pub-go"
+( rc=0; cd "$TEST_DIR" && CLAUDE_CODE_SESSION_ID=session-b PATH="$TB:$PATH" bash "$GATE" --root "$TEST_DIR" open story "$STORY_FILE" --take-over > "$SIG/t-out" 2>&1 || rc=$?; echo "$rc" > "$SIG/t-rc" ) &
+wait_for "$SIG/t-claim"
+( rc=0; cd "$TEST_DIR" && PATH="$CB:$PATH" bash "$COMPLETE_STORY_SCRIPT" "$STORY_FILE" > "$SIG/c-out" 2>&1 || rc=$?; echo "$rc" > "$SIG/c-rc" ) &
+wait_for "$SIG/c-claim"
+touch "$SIG/c-go"; wait_for "$SIG/c-pub"
+assert_eq "the completion cleared the crashed lock and holds its own" "1" "$( [ -f "$LOCK" ] && kill -0 "$(cat "$LOCK")" 2>/dev/null && echo 1 || echo 0)"
+touch "$SIG/t-go"; wait_for "$SIG/t-rc"
+assert_eq "the takeover's late clear found a live lock and is refused" "1" "$(cat "$SIG/t-rc")"
+assert_contains "with the being-committed message" "the story is being committed right now by another session" "$(cat "$SIG/t-out")"
+assert_eq "the completion's lock was put back" "1" "$( [ -f "$LOCK" ] && kill -0 "$(cat "$LOCK")" 2>/dev/null && echo 1 || echo 0)"
+touch "$SIG/c-pub-go"; wait_for "$SIG/c-rc"
+assert_eq "the completion exits 0" "0" "$(cat "$SIG/c-rc")"
+STATUS=$(grep "^status:" "$STORY_FILE" | sed 's/status: *//')
+assert_eq "the story is complete" "complete" "$STATUS"
+assert_file_not_exists "session B holds no gate" "$TEST_DIR/.craft/.gate/session-b"
+assert_file_not_exists "the lock is released" "$LOCK"
+rm -rf "$SIG"; cleanup_test_dir
+echo ""
+
+begin_test "A worktree whose git metadata is gone - refused with exit 5, not treated as a project outside git"
+MAIN_DIR=$(create_craft_with_story "test-cycle" "login-form" "Login Form" "3" "active")
+git_init_repo "$MAIN_DIR"
+TEST_DIR="$(mktemp -d)/wt"
+git -C "$MAIN_DIR" worktree add -q "$TEST_DIR" -b wt >/dev/null 2>&1
+STORY_FILE="$TEST_DIR/.craft/cycles/1-test-cycle/stories/1-login-form.md"
+echo "story work" >> "$TEST_DIR/f1.txt"
+printf 'story: 1-login-form\nf1.txt\n' > "$TEST_DIR/.craft/.commit-manifest"
+record_full_run "$TEST_DIR" "$STORY_FILE"
+rm -rf "$MAIN_DIR/.git/worktrees/wt"
+set +e
+OUT=$(cd "$TEST_DIR" && bash "$COMPLETE_STORY_SCRIPT" "$STORY_FILE" 2>&1); EXIT_CODE=$?
+set -e
+assert_eq "exits 5" "5" "$EXIT_CODE"
+assert_contains "says git cannot read the repository" "refused: git cannot read this repository" "$OUT"
+STATUS=$(grep "^status:" "$STORY_FILE" | sed 's/status: *//')
+assert_eq "story is still active" "active" "$STATUS"
+assert_file_exists "manifest kept" "$TEST_DIR/.craft/.commit-manifest"
+rm -rf "$MAIN_DIR" "$(dirname "$TEST_DIR")"
+echo ""
+
+begin_test "A file saved after the freshness check - refused with exit 4, the commit never holds it"
+new_commit_case
+SHIM="$(mktemp -d)"
+real_git=$(command -v git)
+mkdir -p "$SHIM"
+cat > "$SHIM/git" <<EOF
+#!/bin/bash
+if [ "\$1" = "add" ] && [ -n "\$GIT_INDEX_FILE" ] && [ ! -f "$SHIM/fired" ]; then
+  touch "$SHIM/fired"; echo "UNSEEN EDIT" >> "$TEST_DIR/f1.txt"
+fi
+exec "$real_git" "\$@"
+EOF
+chmod +x "$SHIM/git"
+set +e
+OUT=$(cd "$TEST_DIR" && PATH="$SHIM:$PATH" bash "$COMPLETE_STORY_SCRIPT" "$STORY_FILE" 2>&1); EXIT_CODE=$?
+set -e
+assert_eq "exits 4" "4" "$EXIT_CODE"
+assert_contains "names the file" "f1.txt" "$OUT"
+assert_still_active "saved mid-commit" "$TEST_DIR" "$STORY_FILE" "1"
+assert_not_contains "HEAD never holds the unseen edit" "UNSEEN EDIT" "$(cd "$TEST_DIR" && git show HEAD:f1.txt)"
+rm -rf "$SHIM"; cleanup_test_dir
+echo ""
+
+begin_test "A file saved while the branch moves - the retry is checked too, refused with exit 4"
+new_commit_case
+SHIM="$(mktemp -d)"
+shim_git "$SHIM" commit-tree "cd '$TEST_DIR' && echo o > other.txt && '$real_git' add other.txt && '$real_git' commit -qm other --no-verify && echo 'UNSEEN EDIT ON RETRY' >> f1.txt"
+set +e
+OUT=$(cd "$TEST_DIR" && PATH="$SHIM:$PATH" bash "$COMPLETE_STORY_SCRIPT" "$STORY_FILE" 2>&1); EXIT_CODE=$?
+set -e
+assert_eq "exits 4" "4" "$EXIT_CODE"
+assert_not_contains "HEAD never holds the unseen edit" "UNSEEN EDIT" "$(cd "$TEST_DIR" && git show HEAD:f1.txt)"
+assert_eq "only the other session's commit was added" "other|init" "$(cd "$TEST_DIR" && git log --format=%s | tr '\n' '|' | sed 's/|$//')"
+rm -rf "$SHIM"; cleanup_test_dir
+echo ""
+
+begin_test "HEAD switched to another branch mid-commit - refused with exit 5, neither branch moves"
+new_commit_case
+(cd "$TEST_DIR" && git branch other)
+START=$(cd "$TEST_DIR" && git rev-parse HEAD)
+SHIM="$(mktemp -d)"
+shim_git "$SHIM" commit-tree "'$real_git' -C '$TEST_DIR' symbolic-ref HEAD refs/heads/other"
+set +e
+OUT=$(cd "$TEST_DIR" && PATH="$SHIM:$PATH" bash "$COMPLETE_STORY_SCRIPT" "$STORY_FILE" 2>&1); EXIT_CODE=$?
+set -e
+assert_eq "exits 5" "5" "$EXIT_CODE"
+assert_contains "says HEAD moved to another branch" "HEAD moved to another branch" "$OUT"
+assert_eq "the first branch did not move" "$START" "$(cd "$TEST_DIR" && git rev-parse refs/heads/$(git -C "$TEST_DIR" for-each-ref --format='%(refname:short)' refs/heads | grep -v '^other$' | head -1))"
+assert_eq "the other branch did not move" "$START" "$(cd "$TEST_DIR" && git rev-parse refs/heads/other)"
+rm -rf "$SHIM"; cleanup_test_dir
+echo ""
+
+begin_test "A failure after the commit - the rest of finalization still runs, exit 1 with a warning"
+new_commit_case
+GATE="$SCRIPTS_DIR/write-gate.sh"
+(cd "$TEST_DIR" && bash "$GATE" --root "$TEST_DIR" open story "$STORY_FILE" >/dev/null)
+SHIM="$(mktemp -d)"
+shim_git "$SHIM" reset "chmod a-w '$TEST_DIR/.craft'"
+set +e
+OUT=$(cd "$TEST_DIR" && PATH="$SHIM:$PATH" bash "$COMPLETE_STORY_SCRIPT" "$STORY_FILE" 2>&1); EXIT_CODE=$?
+set -e
+chmod u+w "$TEST_DIR/.craft"
+assert_eq "exits 1" "1" "$EXIT_CODE"
+assert_contains "warns the manifest could not be removed" "could not be removed" "$OUT"
+assert_contains "says the story is committed" "the story is committed, but some of its state could not be updated" "$OUT"
+assert_eq "the story commit was made" "2" "$(cd "$TEST_DIR" && git log --oneline | wc -l | tr -d ' ')"
+source "$TEST_DIR/.craft/cycles/1-test-cycle/.state"
+assert_eq "the cycle's current story was still cleared" "" "$CURRENT_STORY"
+assert_file_not_exists "the gate was still closed" "$TEST_DIR/.craft/.gate/craft-test-session"
+rm -rf "$SHIM"; cleanup_test_dir
+echo ""
+
+begin_test "Manifest lines in another form - ./a.txt is a.txt for the check and the commit; ../ is refused"
+TEST_DIR=$(create_craft_with_story "test-cycle" "login-form" "Login Form" "3" "active")
+STORY_FILE="$TEST_DIR/.craft/cycles/1-test-cycle/stories/1-login-form.md"
+git_init_repo "$TEST_DIR"
+echo "validated" > "$TEST_DIR/a.txt"
+printf 'story: 1-login-form\n./a.txt\n' > "$TEST_DIR/.craft/.commit-manifest"
+record_full_run "$TEST_DIR" "$STORY_FILE"
+echo "CHANGED AFTER FULL RUN" >> "$TEST_DIR/a.txt"
+set +e
+OUT=$(cd "$TEST_DIR" && bash "$COMPLETE_STORY_SCRIPT" "$STORY_FILE" 2>&1); EXIT_CODE=$?
+set -e
+assert_eq "./a.txt changed after the run: exits 4" "4" "$EXIT_CODE"
+assert_still_active "dot-slash" "$TEST_DIR" "$STORY_FILE" "1"
+echo "validated" > "$TEST_DIR/a.txt"
+set +e
+(cd "$TEST_DIR" && bash "$COMPLETE_STORY_SCRIPT" "$STORY_FILE" >/dev/null 2>&1); EXIT_CODE=$?
+set -e
+assert_eq "./a.txt unchanged: exits 0" "0" "$EXIT_CODE"
+assert_eq "the commit holds a.txt as checked" "validated" "$(cd "$TEST_DIR" && git show HEAD:a.txt)"
+cleanup_test_dir
+
+TEST_DIR=$(create_craft_with_story "test-cycle" "login-form" "Login Form" "3" "active")
+STORY_FILE="$TEST_DIR/.craft/cycles/1-test-cycle/stories/1-login-form.md"
+git_init_repo "$TEST_DIR"
+printf 'story: 1-login-form\nsub/../f1.txt\n' > "$TEST_DIR/.craft/.commit-manifest"
+set +e
+OUT=$(cd "$TEST_DIR" && bash "$COMPLETE_STORY_SCRIPT" "$STORY_FILE" 2>&1); EXIT_CODE=$?
+set -e
+assert_eq "a line with ../ is refused: exits 5" "5" "$EXIT_CODE"
+assert_contains "and says it is not a plain path" "is not a plain project-relative path" "$OUT"
+cleanup_test_dir
+echo ""
+
+# --- A temporary file that cannot be deleted never interrupts a refusal, a rollback
+# or finalization. A stand-in rm fails on one temp file, picked by its first line:
+# the freshness list ("story: ...") or the story file's backup ("---").
+make_failing_rm() { # <bin-dir>
+  local real; real=$(command -v rm)
+  mkdir -p "$1"
+  cat > "$1/rm" <<EOF
+#!/bin/bash
+if [ "\$1" = "-f" ] && [ \$# -eq 2 ] && [ -f "\$2" ]; then
+  case "\${2##*/}" in tmp.*) h=\$(head -1 "\$2")
+    if { [ "\$FAIL_RM" = fresh ] && [ "\$h" = "story: 1-login-form" ]; } || { [ "\$FAIL_RM" = backup ] && [ "\$h" = "---" ]; }; then
+      echo "rm: \$2: Operation not permitted" >&2; exit 1
+    fi ;;
+  esac
+fi
+exec "$real" "\$@"
+EOF
+  chmod +x "$1/rm"
+}
+
+for CASE in "fresh commits" "backup commits" "fresh refused" "backup refused"; do
+  WHICH=${CASE% *}; OUTCOME=${CASE#* }
+if [ "$OUTCOME" = commits ]; then WHAT="the story commits"; else WHAT="the commit is refused"; fi
+begin_test "The $WHICH temp file cannot be deleted and $WHAT - the script still ends right"
+new_commit_case
+GATE="$SCRIPTS_DIR/write-gate.sh"
+(cd "$TEST_DIR" && bash "$GATE" --root "$TEST_DIR" open story "$STORY_FILE" >/dev/null)
+[ "$OUTCOME" = commits ] || (cd "$TEST_DIR" && git config commit.gpgSign true && git config gpg.program "$TEST_DIR/no-such-gpg")
+RMBIN="$(mktemp -d)"; make_failing_rm "$RMBIN"
+set +e
+OUT=$(cd "$TEST_DIR" && FAIL_RM="$WHICH" PATH="$RMBIN:$PATH" bash "$COMPLETE_STORY_SCRIPT" "$STORY_FILE" 2>&1); EXIT_CODE=$?
+set -e
+STATUS=$(grep "^status:" "$STORY_FILE" | sed 's/status: *//')
+if [ "$OUTCOME" = commits ]; then
+  assert_eq "exits 0" "0" "$EXIT_CODE"
+  assert_eq "the story is committed" "2" "$(cd "$TEST_DIR" && git log --oneline | wc -l | tr -d ' ')"
+  assert_eq "the story is complete" "complete" "$STATUS"
+  assert_file_not_exists "the gate is closed" "$TEST_DIR/.craft/.gate/craft-test-session"
+  assert_file_not_exists "the manifest is removed" "$TEST_DIR/.craft/.commit-manifest"
+else
+  assert_eq "exits 5" "5" "$EXIT_CODE"
+  assert_contains "says why" "refused: git commit failed" "$OUT"
+  assert_still_active "rm fails on the refusal" "$TEST_DIR" "$STORY_FILE" "1"
+fi
+rm -rf "$RMBIN"; cleanup_test_dir
+echo ""
+done
+
+begin_test "The freshness list cannot be deleted when freshness refuses - still exit 4, story still active"
+new_commit_case
+echo "changed after the run" >> "$TEST_DIR/f1.txt"
+RMBIN="$(mktemp -d)"; make_failing_rm "$RMBIN"
+set +e
+OUT=$(cd "$TEST_DIR" && FAIL_RM=fresh PATH="$RMBIN:$PATH" bash "$COMPLETE_STORY_SCRIPT" "$STORY_FILE" 2>&1); EXIT_CODE=$?
+set -e
+assert_eq "exits 4" "4" "$EXIT_CODE"
+assert_contains "names the changed file" "f1.txt" "$OUT"
+assert_still_active "rm fails before the commit" "$TEST_DIR" "$STORY_FILE" "1"
+rm -rf "$RMBIN"; cleanup_test_dir
+echo ""
+
+begin_test "The story file cannot be put back after a refused commit - it says so instead of stopping silently"
+new_commit_case
+(cd "$TEST_DIR" && git config commit.gpgSign true && git config gpg.program "$TEST_DIR/no-such-gpg")
+CPBIN="$(mktemp -d)"; real_cp=$(command -v cp)
+cat > "$CPBIN/cp" <<EOF
+#!/bin/bash
+[ "\$2" = "$STORY_FILE" ] && { echo "cp: \$2: Operation not permitted" >&2; exit 1; }
+exec "$real_cp" "\$@"
+EOF
+chmod +x "$CPBIN/cp"
+set +e
+OUT=$(cd "$TEST_DIR" && PATH="$CPBIN:$PATH" bash "$COMPLETE_STORY_SCRIPT" "$STORY_FILE" 2>&1); EXIT_CODE=$?
+set -e
+assert_eq "exits 5" "5" "$EXIT_CODE"
+assert_contains "says the story file could not be put back" "the story file could not be put back" "$OUT"
+assert_eq "nothing was committed" "1" "$(cd "$TEST_DIR" && git log --oneline | wc -l | tr -d ' ')"
+source "$TEST_DIR/.craft/.global-state"
+assert_eq "global CURRENT_STORY still set" "login-form" "$CURRENT_STORY"
+rm -rf "$CPBIN"; cleanup_test_dir
 echo ""
 
 # --- Summary ---

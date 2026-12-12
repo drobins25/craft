@@ -161,13 +161,6 @@ for f in reference/*.md reference/*.min; do
     || add "[orphan] reference/$base is referenced by no hook/command/skill/agent and is not on the allowlist"
 done
 
-# 6. Forbidden-stale sentinel: the retired validation-invocation pattern must
-#    not appear in the public docs (the live loop invokes the chunk-validator
-#    agent via Task; the skill is manual-only).
-sentinel="$(grep -rln 'validate-chunk via Skill\|Invoke validate-chunk skill' \
-  reference/ docs/ "$ROOT/README.md" "$ROOT/DESIGN.md" 2>/dev/null)"
-[ -n "$sentinel" ] && add "[sentinel] retired 'validate-chunk via Skill' wording found in: $(echo $sentinel | tr '\n' ' ')"
-
 # 7. Reference-path existence: every references/<path>.md named in a decision
 #    -tree node must resolve (allow a commands/ prefix, since some nodes write
 #    the path relative to commands/).

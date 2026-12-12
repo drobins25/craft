@@ -10,6 +10,22 @@ source "$SCRIPT_DIR/fixtures/with-story.sh"
 
 COMPLETE_CHUNK_SCRIPT="$SCRIPTS_DIR/complete-chunk.sh"
 
+# complete-chunk.sh takes the chunk's snapshot with git, so every project in this
+# file is a git repository (no commit needed): the fixture builders are wrapped.
+eval "orig_$(declare -f create_craft_with_story)"
+eval "orig_$(declare -f create_craft_with_cycle)"
+create_craft_with_story() { local d; d=$(orig_create_craft_with_story "$@"); git -C "$d" init -q; echo "$d"; }
+create_craft_with_cycle() { local d; d=$(orig_create_craft_with_cycle "$@"); git -C "$d" init -q; echo "$d"; }
+
+# close <dir> <story file> <N> [flags...]: the close the build runs; sets RESULT and EXIT_CODE.
+close() {
+  local dir="$1" story="$2" n="$3"; shift 3
+  set +e
+  RESULT=$(cd "$dir" && bash "$COMPLETE_CHUNK_SCRIPT" "$@" "$story" "$n" 2>/dev/null)
+  EXIT_CODE=$?
+  set -e
+}
+
 # --- Tests ---
 
 echo "=== test-complete-chunk.sh ==="
@@ -23,27 +39,14 @@ trap cleanup_test_dir EXIT
 CYCLE_DIR="$TEST_DIR/.craft/cycles/1-test-cycle"
 STORY_FILE="$CYCLE_DIR/stories/1-test-story.md"
 
-set +e
-RESULT=$(cd "$TEST_DIR" && bash "$COMPLETE_CHUNK_SCRIPT" "$CYCLE_DIR" 2>/dev/null)
-EXIT_CODE=$?
-set -e
-
+close "$TEST_DIR" "$STORY_FILE" 1
 assert_eq "exits 0" "0" "$EXIT_CODE"
-
-# Cycle state should show CURRENT_CHUNK=2
 source "$CYCLE_DIR/.state"
 assert_eq "CURRENT_CHUNK is 2" "2" "$CURRENT_CHUNK"
-
-# Story frontmatter chunks_complete should be 1
-CHUNKS_COMPLETE=$(grep "^chunks_complete:" "$STORY_FILE" | sed 's/chunks_complete: *//')
-assert_eq "chunks_complete is 1" "1" "$CHUNKS_COMPLETE"
-
-# Story frontmatter current_chunk should be 2
-CURRENT_CHUNK_FM=$(grep "^current_chunk:" "$STORY_FILE" | sed 's/current_chunk: *//')
-assert_eq "current_chunk is 2" "2" "$CURRENT_CHUNK_FM"
-
-# Output should indicate continuation
+assert_eq "chunks_complete is 1" "1" "$(grep "^chunks_complete:" "$STORY_FILE" | sed 's/chunks_complete: *//')"
+assert_eq "current_chunk is 2" "2" "$(grep "^current_chunk:" "$STORY_FILE" | sed 's/current_chunk: *//')"
 assert_contains "output shows chunk progress" "chunk 2" "$RESULT"
+assert_contains "chunk 1's snapshot is in the story's log" '"name":"chunk-1"' "$(cat "$CYCLE_DIR/.events/1-test-story.jsonl")"
 
 cleanup_test_dir
 echo ""
@@ -53,100 +56,62 @@ begin_test "Last chunk — signals all chunks complete"
 
 TEST_DIR=$(create_craft_with_story "test-cycle" "test-story" "Test Story" "2" "active")
 CYCLE_DIR="$TEST_DIR/.craft/cycles/1-test-cycle"
+STORY_FILE="$CYCLE_DIR/stories/1-test-story.md"
+sed -i.bak 's/^chunks_complete:.*/chunks_complete: 1/' "$STORY_FILE"; rm -f "$STORY_FILE.bak"
 
-# Set to chunk 2 of 2 (about to complete last chunk)
-cat > "$CYCLE_DIR/.state" << 'EOF'
-CYCLE_NAME="test-cycle"
-CYCLE_STATUS="active"
-CURRENT_STORY="test-story"
-CURRENT_CHUNK="2"
-TOTAL_CHUNKS="2"
-LAST_VALIDATION=""
-LAST_CHECKPOINT=""
-EOF
-
-set +e
-RESULT=$(cd "$TEST_DIR" && bash "$COMPLETE_CHUNK_SCRIPT" "$CYCLE_DIR" 2>/dev/null)
-set -e
-
-# Output should signal completion
+close "$TEST_DIR" "$STORY_FILE" 2
 assert_contains "signals ALL CHUNKS COMPLETE" "ALL CHUNKS COMPLETE" "$RESULT"
-
-# CURRENT_CHUNK should be 3 (past total)
 source "$CYCLE_DIR/.state"
 assert_eq "CURRENT_CHUNK is 3 (past total)" "3" "$CURRENT_CHUNK"
 
 cleanup_test_dir
 echo ""
 
-# Test 3: Updates story frontmatter — chunks_complete incremented
+# Test 3: Updates story frontmatter — updated date changes
 begin_test "Updates story frontmatter — updated date changes"
 
 TEST_DIR=$(create_craft_with_story "test-cycle" "test-story" "Test Story" "3" "active")
 CYCLE_DIR="$TEST_DIR/.craft/cycles/1-test-cycle"
 STORY_FILE="$CYCLE_DIR/stories/1-test-story.md"
 
-# Check original date
-ORIG_UPDATED=$(grep "^updated:" "$STORY_FILE" | sed 's/updated: *//')
-
-set +e
-(cd "$TEST_DIR" && bash "$COMPLETE_CHUNK_SCRIPT" "$CYCLE_DIR" 2>/dev/null)
-set -e
-
-# Updated date should be today
-TODAY=$(date +%Y-%m-%d)
-NEW_UPDATED=$(grep "^updated:" "$STORY_FILE" | sed 's/updated: *//')
-assert_eq "updated date is today" "$TODAY" "$NEW_UPDATED"
+close "$TEST_DIR" "$STORY_FILE" 1
+assert_eq "updated date is today" "$(date +%Y-%m-%d)" "$(grep "^updated:" "$STORY_FILE" | sed 's/updated: *//')"
 
 cleanup_test_dir
 echo ""
 
-# Test 4: BUG — complete-chunk.sh picks up CRAFT_PROJECT_ROOT from environment
-# When called with no args from a random directory, find-workshop.sh inherits
-# CRAFT_PROJECT_ROOT from the parent environment and operates on the REAL project.
-# This is a safety issue: an accidental invocation can corrupt real state.
-# The test verifies the bug exists by checking that env isolation changes behavior.
-begin_test "BUG: no args + no env isolation → picks up real CRAFT_PROJECT_ROOT"
+# Test 4: No arguments — usage, exit 1, nothing read from the environment
+begin_test "No arguments: usage and exit 1, never a story found from the environment"
 
 TEST_DIR=$(mktemp -d)
 mkdir -p "$TEST_DIR/.craft"
-
-# WITHOUT env isolation — script inherits CRAFT_PROJECT_ROOT from parent
-# It will find the real project and try to operate on it (dangerous!)
-# WITH env isolation — script can't find any active cycle → should exit 1
 set +e
-RESULT=$(cd "$TEST_DIR" && unset CRAFT_PROJECT_ROOT && unset PROJECT_ROOT && bash "$COMPLETE_CHUNK_SCRIPT" 2>/dev/null)
+RESULT=$(cd "$TEST_DIR" && bash "$COMPLETE_CHUNK_SCRIPT" 2>/dev/null)
 EXIT_CODE=$?
 set -e
-
-assert_eq "exits 1 with no cycle (env isolated)" "1" "$EXIT_CODE"
+assert_eq "exits 1" "1" "$EXIT_CODE"
+assert_contains "prints the usage" "Usage: complete-chunk.sh" "$RESULT"
+set +e
+RESULT=$(cd "$TEST_DIR" && bash "$COMPLETE_CHUNK_SCRIPT" --not-done "$TEST_DIR/.craft/cycles/1-x" 2>/dev/null)
+EXIT_CODE=$?
+set -e
+assert_eq "the old cycle-folder call is refused: exit 1" "1" "$EXIT_CODE"
 
 rm -rf "$TEST_DIR"
 echo ""
 
-# Test 5: No active story in cycle — exits 1
-begin_test "No active story in cycle — exits 1"
+# Test 5: The cycle names no story — refused
+begin_test "The cycle names no story: refused, nothing changed"
 
-TEST_DIR=$(create_craft_with_cycle "test-cycle" "Test Cycle" "1")
+TEST_DIR=$(create_craft_with_story "test-cycle" "test-story" "Test Story" "3" "active")
 CYCLE_DIR="$TEST_DIR/.craft/cycles/1-test-cycle"
-
-# Ensure no CURRENT_STORY
-cat > "$CYCLE_DIR/.state" << 'EOF'
-CYCLE_NAME="test-cycle"
-CYCLE_STATUS="active"
-CURRENT_STORY=""
-CURRENT_CHUNK="0"
-TOTAL_CHUNKS="0"
-LAST_VALIDATION=""
-LAST_CHECKPOINT=""
-EOF
-
-set +e
-RESULT=$(cd "$TEST_DIR" && bash "$COMPLETE_CHUNK_SCRIPT" "$CYCLE_DIR" 2>/dev/null)
-EXIT_CODE=$?
-set -e
-
-assert_eq "exits 1 with no story" "1" "$EXIT_CODE"
+STORY_FILE="$CYCLE_DIR/stories/1-test-story.md"
+printf 'CYCLE_NAME="test-cycle"\nCURRENT_STORY=""\nCURRENT_CHUNK="0"\n' > "$CYCLE_DIR/.state"
+cp "$STORY_FILE" "$TEST_DIR/before.md"
+close "$TEST_DIR" "$STORY_FILE" 1
+assert_eq "exits 1" "1" "$EXIT_CODE"
+assert_contains "says the cycle is building no story" "refused: the cycle is building no story" "$RESULT"
+assert_eq "the story file is untouched" "same" "$(cmp -s "$TEST_DIR/before.md" "$STORY_FILE" && echo same || echo differs)"
 
 cleanup_test_dir
 echo ""
@@ -262,12 +227,9 @@ write_nd() {
   } > "$ND"
 }
 
-# Run the script the way the build loop does with a cycle dir; sets RESULT and EXIT_CODE.
+# Close the story's next chunk the way the build loop does; sets RESULT and EXIT_CODE.
 run_cc() {
-  set +e
-  RESULT=$(cd "$TEST_DIR" && bash "$COMPLETE_CHUNK_SCRIPT" "$@" "$CYCLE_DIR" 2>/dev/null)
-  EXIT_CODE=$?
-  set -e
+  close "$TEST_DIR" "$STORY" "$(( $(fm_value "$STORY" chunks_complete) + 1 ))" "$@"
 }
 
 # The story without its frontmatter, as a file.
@@ -326,13 +288,12 @@ mkdir -p "$TEST_DIR/fakebin"
 printf '#!/bin/sh\nexit 2\n' > "$TEST_DIR/fakebin/python3"
 chmod +x "$TEST_DIR/fakebin/python3"
 set +e
-RESULT=$(cd "$TEST_DIR" && PATH="$TEST_DIR/fakebin:$PATH" bash "$COMPLETE_CHUNK_SCRIPT" --not-done "$CYCLE_DIR" 2>/dev/null)
+RESULT=$(cd "$TEST_DIR" && PATH="$TEST_DIR/fakebin:$PATH" bash "$COMPLETE_CHUNK_SCRIPT" --not-done "$STORY" 2 2>/dev/null)
 EXIT_CODE=$?
 set -e
 assert_eq "exits 0" "0" "$EXIT_CODE"
 assert_eq "CURRENT_CHUNK moved" "3" "$(state_chunk)"
 assert_eq "chunks_complete moved" "2" "$(fm_value "$STORY" chunks_complete)"
-assert_file_not_exists "chunk-state removed" "$TEST_DIR/.craft/.chunk-state"
 assert_eq "event appended" "1" "$( (cat "$CYCLE_DIR"/.events/* 2>/dev/null || true) | grep -c chunk_completed || true)"
 assert_contains_literal "reports no boxes changed" "Done When: chunk 2 - no boxes changed (" "$RESULT"
 assert_eq "last line unchanged" "Chunk 2 complete. Now on chunk 3 of 3." "$(last_line "$RESULT")"
@@ -379,7 +340,7 @@ assert_eq "last line mid-story" "Chunk 2 complete. Now on chunk 3 of 3." "$(last
 write_state "tick-story" 3 3
 write_nd "tick-story" 3
 run_cc --not-done
-assert_eq "last line on the last chunk" "ALL CHUNKS COMPLETE (3/3). Run complete-story.sh to finalize." "$(last_line "$RESULT")"
+assert_eq "last line on the last chunk" "ALL CHUNKS COMPLETE (3/3). Story Final comes next." "$(last_line "$RESULT")"
 cleanup_test_dir
 echo ""
 
@@ -504,6 +465,7 @@ set_story << 'EOF'
 - [ ] Ten A
 EOF
 write_state "tick-story" 1 3
+sed -i.bak 's/^chunks_complete:.*/chunks_complete: 0/' "$STORY"; rm -f "$STORY.bak"
 write_nd "tick-story" 1
 run_cc --not-done
 same_body "$TEST_DIR/exp.body"
@@ -596,6 +558,7 @@ same_body "$TEST_DIR/exp.body"
 check_malformed() { # <desc>; the file is already written
   cp "$TEST_DIR/before.md" "$STORY"
   write_state "tick-story" 2 3
+  rm -f "$CYCLE_DIR/.events/tick-story.jsonl"
   run_cc --not-done
   assert_body "$1: no change" "$TEST_DIR/exp.body"
   assert_contains_literal "$1: refusal line" "no boxes changed (" "$RESULT"
@@ -631,12 +594,12 @@ assert_eq "last line" "Chunk 2 complete. Now on chunk 3 of 3." "$(last_line "$RE
 cleanup_test_dir
 echo ""
 
-# Test: no cycle dir, the way the build loop calls it
-begin_test "the flag with no cycle dir finds the file and ticks"
+# Test: a relative story path, from the project folder, the way the build loop calls it
+begin_test "a story path relative to the project folder closes and ticks"
 new_tick_fixture
 write_nd "tick-story" 2
 set +e
-RESULT=$(cd "$TEST_DIR" && CRAFT_PROJECT_ROOT="$TEST_DIR" bash "$COMPLETE_CHUNK_SCRIPT" --not-done 2>/dev/null)
+RESULT=$(cd "$TEST_DIR" && bash "$COMPLETE_CHUNK_SCRIPT" --not-done ".craft/cycles/1-test-cycle/stories/tick-story.md" 2 2>/dev/null)
 EXIT_CODE=$?
 set -e
 assert_eq "exit 0" "0" "$EXIT_CODE"
@@ -710,7 +673,7 @@ cleanup_test_dir
 echo ""
 
 # Test: file removed on every path
-begin_test "the open-box file is gone after a success, a refusal and an early exit 1"
+begin_test "the open-box file is used up by a close (even when its list is refused) and kept by a refused close"
 new_tick_fixture
 write_nd "tick-story" 2
 run_cc --not-done
@@ -725,19 +688,19 @@ new_tick_fixture
 write_state "" 0 0
 write_nd "tick-story" 2
 run_cc --not-done
-assert_eq "early exit is 1" "1" "$EXIT_CODE"
-assert_file_not_exists "after early exit 1" "$ND"
+assert_eq "a refused close exits 1" "1" "$EXIT_CODE"
+assert_file_exists "a refused close keeps the builder's report for the retry" "$ND"
 cleanup_test_dir
 echo ""
 
 # Test: CRLF, no final newline, mode
 begin_test "CRLF lines keep CRLF, a missing final newline stays missing, and mode 0644 stays 0644"
 new_tick_fixture
-printf -- '---\nname: tick-story\nchunks_complete: 1\ncurrent_chunk: 2\nupdated: 2026-02-14\n---\r\n### Chunk 2: Second\r\n**Done When:**\r\n- [ ] Crlf one\r\n- [ ] Crlf two\r\n- [ ] Last no newline' > "$STORY"
+printf -- '---\nname: tick-story\nstatus: active\nchunks_total: 3\nchunks_complete: 1\ncurrent_chunk: 2\nupdated: 2026-02-14\n---\r\n### Chunk 2: Second\r\n**Done When:**\r\n- [ ] Crlf one\r\n- [ ] Crlf two\r\n- [ ] Last no newline' > "$STORY"
 chmod 0644 "$STORY"
 write_nd "tick-story" 2 "Crlf two" "r"
 run_cc --not-done
-printf -- '---\nname: tick-story\nchunks_complete: 2\ncurrent_chunk: 3\nupdated: %s\n---\r\n### Chunk 2: Second\r\n**Done When:**\r\n- [x] Crlf one\r\n- [ ] Crlf two (not done: r)\r\n- [x] Last no newline' "$(date +%Y-%m-%d)" > "$TEST_DIR/exp.md"
+printf -- '---\nname: tick-story\nstatus: active\nchunks_total: 3\nchunks_complete: 2\ncurrent_chunk: 3\nupdated: %s\n---\r\n### Chunk 2: Second\r\n**Done When:**\r\n- [x] Crlf one\r\n- [ ] Crlf two (not done: r)\r\n- [x] Last no newline' "$(date +%Y-%m-%d)" > "$TEST_DIR/exp.md"
 if cmp -s "$TEST_DIR/exp.md" "$STORY"; then
   assert_eq "bytes exact (CRLF kept, no final newline)" "same" "same"
 else
@@ -748,40 +711,21 @@ assert_eq "mode kept" "644" "$MODE"
 cleanup_test_dir
 echo ""
 
-# Test: two stories whose names contain the current one
-begin_test "two stories whose names contain the current one: only the current story moves"
+# Test: names that contain one another
+begin_test "two stories whose names contain one another: only the named story moves"
 for FLAG in "" "--not-done"; do
   TEST_DIR=$(create_craft_with_story "test-cycle" "auth-x" "X" "3" "active")
   CYCLE_DIR="$TEST_DIR/.craft/cycles/1-test-cycle"
   rm -f "$CYCLE_DIR/stories/1-auth-x.md"
   for NAME in 11-auth 1-auth; do
-    STORY="$CYCLE_DIR/stories/$NAME.md"
-    {
-      cat << 'EOF'
----
-name: auth
-chunks_total: 3
-chunks_complete: 0
-current_chunk: 1
-updated: 2026-01-01
----
-
-@@@ Chunk 1: First
-**Done When:**
-- [ ] Auth box
-EOF
-    } | sed 's/^@@@ /### /' > "$STORY"
+    printf -- '---\nname: auth\nstatus: active\nchunks_total: 3\nchunks_complete: 0\ncurrent_chunk: 1\nupdated: 2026-01-01\n---\n\n### Chunk 1: First\n**Done When:**\n- [ ] Auth box\n' > "$CYCLE_DIR/stories/$NAME.md"
   done
   write_state "1-auth" 1 3
   ND="$TEST_DIR/.craft/.chunk-not-done.txt"
   printf 'story: 1-auth\nchunk: 1\n' > "$ND"
   cp "$CYCLE_DIR/stories/11-auth.md" "$TEST_DIR/other.before"
   STORY="$CYCLE_DIR/stories/1-auth.md"
-  if [ -n "$FLAG" ]; then
-    run_cc "$FLAG"
-  else
-    run_cc
-  fi
+  if [ -n "$FLAG" ]; then run_cc "$FLAG"; else run_cc; fi
   assert_eq "[$FLAG] 1-auth chunks_complete" "1" "$(fm_value "$STORY" chunks_complete)"
   assert_eq "[$FLAG] 1-auth current_chunk" "2" "$(fm_value "$STORY" current_chunk)"
   assert_eq "[$FLAG] 11-auth untouched" "same" "$(cmp -s "$TEST_DIR/other.before" "$CYCLE_DIR/stories/11-auth.md" && echo same || echo differs)"
@@ -789,42 +733,44 @@ EOF
     assert_eq "1-auth box ticked" "1" "$(grep -c '^- \[x\] Auth box$' "$CYCLE_DIR/stories/1-auth.md" || true)"
     assert_eq "11-auth box still open" "1" "$(grep -c '^- \[ \] Auth box$' "$CYCLE_DIR/stories/11-auth.md" || true)"
   fi
+  STORY="$CYCLE_DIR/stories/11-auth.md"
+  run_cc
+  assert_eq "[$FLAG] closing 11-auth, which the cycle does not name, is refused" "1" "$EXIT_CODE"
+  assert_eq "[$FLAG] and leaves it untouched" "same" "$(cmp -s "$TEST_DIR/other.before" "$CYCLE_DIR/stories/11-auth.md" && echo same || echo differs)"
   cleanup_test_dir
 done
 echo ""
 
-# Test: exact file missing, one numbered file
-begin_test "exact file missing, one numbered file: its counters move"
+# Test: the cycle names the story without its number
+begin_test "the cycle names the story without its number: the named file closes"
 TEST_DIR=$(create_craft_with_story "test-cycle" "test-story" "Test Story" "3" "active")
 CYCLE_DIR="$TEST_DIR/.craft/cycles/1-test-cycle"
 STORY="$CYCLE_DIR/stories/1-test-story.md"
 ND="$TEST_DIR/.craft/.chunk-not-done.txt"
 cp "$STORY" "$TEST_DIR/before.md"
-write_nd "test-story" 1
+write_nd "1-test-story" 1
 run_cc --not-done
+assert_eq "exit 0" "0" "$EXIT_CODE"
 assert_eq "chunks_complete" "1" "$(fm_value "$STORY" chunks_complete)"
 assert_eq "current_chunk" "2" "$(fm_value "$STORY" current_chunk)"
 assert_eq "updated today" "$(date +%Y-%m-%d)" "$(fm_value "$STORY" updated)"
-assert_contains_literal "tick refuses" "no boxes changed (" "$RESULT"
-same_body "$TEST_DIR/exp.body"
-assert_body "body unchanged" "$TEST_DIR/exp.body"
 cleanup_test_dir
 echo ""
 
-# Test: two numbered files
-begin_test "exact file missing, two numbered files: neither is touched"
+# Test: two numbered files with the cycle's name
+begin_test "two numbered files carry the cycle's name: only the one named moves"
 TEST_DIR=$(create_craft_with_story "test-cycle" "auth-x" "X" "3" "active")
 CYCLE_DIR="$TEST_DIR/.craft/cycles/1-test-cycle"
 rm -f "$CYCLE_DIR/stories/1-auth-x.md"
 for NAME in 1-auth 2-auth; do
-  printf -- '---\nname: auth\nchunks_complete: 0\ncurrent_chunk: 1\nupdated: 2026-01-01\n---\nbody\n' > "$CYCLE_DIR/stories/$NAME.md"
+  printf -- '---\nname: auth\nstatus: active\nchunks_total: 3\nchunks_complete: 0\ncurrent_chunk: 1\nupdated: 2026-01-01\n---\nbody\n' > "$CYCLE_DIR/stories/$NAME.md"
 done
 write_state "auth" 1 3
-cp "$CYCLE_DIR/stories/1-auth.md" "$TEST_DIR/a.before"
 cp "$CYCLE_DIR/stories/2-auth.md" "$TEST_DIR/b.before"
+STORY="$CYCLE_DIR/stories/1-auth.md"
 run_cc
 assert_eq "exit 0" "0" "$EXIT_CODE"
-assert_eq "1-auth untouched" "same" "$(cmp -s "$TEST_DIR/a.before" "$CYCLE_DIR/stories/1-auth.md" && echo same || echo differs)"
+assert_eq "1-auth moved" "1" "$(fm_value "$STORY" chunks_complete)"
 assert_eq "2-auth untouched" "same" "$(cmp -s "$TEST_DIR/b.before" "$CYCLE_DIR/stories/2-auth.md" && echo same || echo differs)"
 assert_eq "state moved" "2" "$(state_chunk)"
 assert_eq "last line" "Chunk 1 complete. Now on chunk 2 of 3." "$(last_line "$RESULT")"
@@ -832,32 +778,318 @@ cleanup_test_dir
 echo ""
 
 # Test: loose match only
-begin_test "exact file missing, only a loose match: it is not touched"
+begin_test "the cycle names a shorter story: a file that only loosely matches is refused"
 TEST_DIR=$(create_craft_with_story "test-cycle" "auth-x" "X" "3" "active")
 CYCLE_DIR="$TEST_DIR/.craft/cycles/1-test-cycle"
 rm -f "$CYCLE_DIR/stories/1-auth-x.md"
-printf -- '---\nname: login-form\nchunks_complete: 0\ncurrent_chunk: 1\nupdated: 2026-01-01\n---\nbody\n' > "$CYCLE_DIR/stories/3-login-form.md"
+printf -- '---\nname: login-form\nstatus: active\nchunks_total: 3\nchunks_complete: 0\ncurrent_chunk: 1\nupdated: 2026-01-01\n---\nbody\n' > "$CYCLE_DIR/stories/3-login-form.md"
 write_state "login" 1 3
 cp "$CYCLE_DIR/stories/3-login-form.md" "$TEST_DIR/a.before"
+STORY="$CYCLE_DIR/stories/3-login-form.md"
 run_cc
-assert_eq "exit 0" "0" "$EXIT_CODE"
+assert_eq "exit 1" "1" "$EXIT_CODE"
+assert_contains "names what the cycle is building" "refused: the cycle is building login, not 3-login-form" "$RESULT"
 assert_eq "loose match untouched" "same" "$(cmp -s "$TEST_DIR/a.before" "$CYCLE_DIR/stories/3-login-form.md" && echo same || echo differs)"
-assert_eq "state moved" "2" "$(state_chunk)"
+assert_eq "state unchanged" "1" "$(state_chunk)"
+cleanup_test_dir
+echo ""
+
+# --- The close as one step, on real builds ---
+# A git project, started by the real start-story.sh (its start snapshot and its
+# gate), with three chunks; session A builds it unless a test says otherwise.
+
+new_build() {
+  TEST_DIR=$(mktemp -d); TEST_DIR=$(cd "$TEST_DIR" && pwd -P)
+  CYCLE_DIR="$TEST_DIR/.craft/cycles/1-c"
+  STORY="$CYCLE_DIR/stories/1-s.md"
+  ND="$TEST_DIR/.craft/.chunk-not-done.txt"
+  LOG="$CYCLE_DIR/.events/1-s.jsonl"
+  mkdir -p "$CYCLE_DIR/stories" "$TEST_DIR/src"
+  printf 'ACTIVE_CYCLE="1-c"\n' > "$TEST_DIR/.craft/.global-state"
+  printf 'CURRENT_STORY=""\n' > "$CYCLE_DIR/.state"
+  printf -- '---\ntitle: S\nstatus: ready\ncycle: 1-c\nstory_number: 1\ncurrent_chunk: 0\nchunks_total: 3\nchunks_complete: 0\nupdated: 2026-01-01\n---\n# S\n### Chunk 1: one\n**Done When:**\n- [ ] one works\n- [ ] one documented\n### Chunk 2: two\n**Done When:**\n- [ ] two works\n### Chunk 3: three\n**Done When:**\n- [ ] three works\n' > "$STORY"
+  ( cd "$TEST_DIR" && git init -q && git config user.name t && git config user.email t@example.com \
+    && echo base > src/base.txt && git add -A && git commit -q -m init )
+  (cd "$TEST_DIR" && CLAUDE_CODE_SESSION_ID=sessA bash "$SCRIPTS_DIR/start-story.sh" "$STORY" >/dev/null)
+}
+# close_as <session> <N> [flags]: sets RESULT and EXIT_CODE.
+close_as() {
+  local who="$1" n="$2"; shift 2
+  set +e
+  RESULT=$(cd "$TEST_DIR" && CLAUDE_CODE_SESSION_ID="$who" bash "$COMPLETE_CHUNK_SCRIPT" "$@" "$STORY" "$n" 2>/dev/null)
+  EXIT_CODE=$?
+  set -e
+}
+count_in_log() { grep -c -- "$1" "$LOG" 2>/dev/null || true; }
+fingerprint() { cat "$STORY" "$CYCLE_DIR/.state" "$LOG" 2>/dev/null | cksum; }
+
+begin_test "the normal path: three chunks closed in turn, each with its own snapshot, boxes and event"
+new_build
+echo c1 > "$TEST_DIR/src/c1.txt"
+printf 'story: 1-s\nchunk: 1\n' > "$ND"
+close_as sessA 1 --not-done
+assert_eq "chunk 1 closes" "Chunk 1 complete. Now on chunk 2 of 3." "$(last_line "$RESULT")"
+assert_file_not_exists "the builder's report is used up" "$ND"
+echo c2 > "$TEST_DIR/src/c2.txt"
+printf 'story: 1-s\nchunk: 2\nbox: two works\nreason: Safari not run\n' > "$ND"
+close_as sessA 2 --not-done
+echo c3 > "$TEST_DIR/src/c3.txt"
+close_as sessA 3
+assert_eq "the last close hands over to Story Final" "ALL CHUNKS COMPLETE (3/3). Story Final comes next." "$(last_line "$RESULT")"
+assert_eq "chunks_complete is 3" "3" "$(fm_value "$STORY" chunks_complete)"
+assert_eq "CURRENT_CHUNK is 4" "4" "$(state_chunk)"
+for n in 1 2 3; do
+  assert_eq "one chunk-$n snapshot" "1" "$(count_in_log "\"name\":\"chunk-$n\"")"
+  assert_eq "one chunk_completed for chunk $n" "1" "$(grep '"type":"chunk_completed"' "$LOG" | grep -c "\"chunk\":\"$n\"" || true)"
+done
+assert_contains_literal "chunk 1's boxes ticked" "- [x] one documented" "$(cat "$STORY")"
+assert_contains_literal "chunk 2's open box keeps its reason" "- [ ] two works (not done: Safari not run)" "$(cat "$STORY")"
+assert_contains_literal "chunk 3 without the flag: no box changed" "- [ ] three works" "$(cat "$STORY")"
+CH=$(bash "$SCRIPTS_DIR/story-snapshot.sh" changes "$STORY" "$TEST_DIR" chunk-1 chunk-2)
+assert_contains "chunk 2's look holds chunk 2's file" "src/c2.txt" "$CH"
+assert_not_contains "and not chunk 1's" "src/c1.txt" "$CH"
+assert_file_not_exists "no close writes a continuation note" "$TEST_DIR/.craft/.continuation"
+cleanup_test_dir
+echo ""
+
+begin_test "a repeated close is idempotent: already closed, nothing redone, the next chunk still closes"
+new_build
+echo c1 > "$TEST_DIR/src/c1.txt"
+printf 'story: 1-s\nchunk: 1\nbox: one documented\nreason: no docs yet\n' > "$ND"
+close_as sessA 1 --not-done
+BEFORE=$(fingerprint)
+printf 'story: 1-s\nchunk: 1\nbox: one documented\nreason: no docs yet\n' > "$ND"
+close_as sessA 1 --not-done
+assert_eq "exit 0" "0" "$EXIT_CODE"
+assert_contains "says already closed" "Chunk 1 already closed; nothing was redone. Now on chunk 2 of 3." "$(last_line "$RESULT")"
+assert_eq "story, state and log unchanged" "$BEFORE" "$(fingerprint)"
+assert_eq "the open box's reason is not written twice" "1" "$(grep -c 'not done: no docs yet' "$STORY" || true)"
+assert_eq "chunk 2 is not marked complete" "1" "$(fm_value "$STORY" chunks_complete)"
+echo c2 > "$TEST_DIR/src/c2.txt"
+close_as sessA 2
+assert_eq "chunk 2 then closes normally" "Chunk 2 complete. Now on chunk 3 of 3." "$(last_line "$RESULT")"
+cleanup_test_dir
+echo ""
+
+begin_test "a close whose later steps were lost is finished by running it again"
+new_build
+echo c1 > "$TEST_DIR/src/c1.txt"
+close_as sessA 1
+# As if the close stopped after the story's count: the cycle's CURRENT_CHUNK and the event never written.
+bash "$SCRIPTS_DIR/update-cycle-state.sh" "$CYCLE_DIR" CURRENT_CHUNK 1 >/dev/null
+grep -v '"type":"chunk_completed"' "$LOG" > "$LOG.tmp"; mv "$LOG.tmp" "$LOG"
+close_as sessA 1
+assert_eq "exit 0" "0" "$EXIT_CODE"
+assert_contains "says it finished what was left undone" "Chunk 1 already closed; finished what an earlier attempt left undone." "$RESULT"
+assert_eq "the cycle's CURRENT_CHUNK is put right" "2" "$(state_chunk)"
+assert_eq "the event is written once" "1" "$(count_in_log '"type":"chunk_completed"')"
+cleanup_test_dir
+echo ""
+
+begin_test "a chunk counted complete with no snapshot (an older build) is refused, never remade from later work"
+new_build
+echo c1 > "$TEST_DIR/src/c1.txt"
+sed -i.bak 's/^chunks_complete:.*/chunks_complete: 1/' "$STORY"; rm -f "$STORY.bak"
+echo later > "$TEST_DIR/src/later.txt"
+BEFORE=$(fingerprint)
+close_as sessA 1
+assert_eq "exit 1" "1" "$EXIT_CODE"
+assert_contains "says the snapshot is missing and what to do" "refused: chunk 1 of 1-s is counted complete, but its snapshot is not in the story's log" "$RESULT"
+assert_contains "resume goes on to chunk 2" "resume it to go on" "$RESULT"
+assert_eq "nothing changed" "$BEFORE" "$(fingerprint)"
+assert_eq "no chunk-1 snapshot was made" "0" "$(count_in_log '"name":"chunk-1"')"
+cleanup_test_dir
+echo ""
+
+begin_test "a snapshot that cannot be taken moves nothing and keeps the report; the retry applies it"
+if [ "$(id -u)" = "0" ]; then
+  echo "  SKIP: running as root, which reads any file"
+else
+  new_build
+  echo c1 > "$TEST_DIR/src/c1.txt"
+  echo secret > "$TEST_DIR/src/locked.txt"; chmod 000 "$TEST_DIR/src/locked.txt"
+  printf 'story: 1-s\nchunk: 1\nbox: one documented\nreason: docs later\n' > "$ND"
+  BEFORE=$(fingerprint)
+  close_as sessA 1 --not-done
+  assert_eq "exit 1" "1" "$EXIT_CODE"
+  assert_contains "says the snapshot could not be taken" "refused: chunk 1's snapshot could not be taken" "$RESULT"
+  assert_eq "story, state and log unchanged" "$BEFORE" "$(fingerprint)"
+  assert_file_exists "the builder's report is kept" "$ND"
+  chmod 644 "$TEST_DIR/src/locked.txt"
+  close_as sessA 1 --not-done
+  assert_eq "the same call run again closes" "Chunk 1 complete. Now on chunk 2 of 3." "$(last_line "$RESULT")"
+  assert_contains_literal "and applies the kept report" "- [ ] one documented (not done: docs later)" "$(cat "$STORY")"
+  assert_contains_literal "the other box is ticked" "- [x] one works" "$(cat "$STORY")"
+  assert_file_not_exists "then the report is used up" "$ND"
+  cleanup_test_dir
+fi
+echo ""
+
+begin_test "an earlier attempt's snapshot is used only while the files are unchanged"
+new_build
+echo c1 > "$TEST_DIR/src/c1.txt"
+# As if an earlier attempt took chunk 1's snapshot and stopped before its counters.
+bash "$SCRIPTS_DIR/story-snapshot.sh" take "$STORY" "$TEST_DIR" chunk-1 >/dev/null
+close_as sessA 1
+assert_eq "files unchanged: the close goes on" "Chunk 1 complete. Now on chunk 2 of 3." "$(last_line "$RESULT")"
+assert_eq "with that one snapshot" "1" "$(count_in_log '"name":"chunk-1"')"
+cleanup_test_dir
+new_build
+echo c1 > "$TEST_DIR/src/c1.txt"
+bash "$SCRIPTS_DIR/story-snapshot.sh" take "$STORY" "$TEST_DIR" chunk-1 >/dev/null
+echo "more chunk 1 work" > "$TEST_DIR/src/c1b.txt"
+BEFORE=$(fingerprint)
+close_as sessA 1
+assert_eq "files changed since: exit 1" "1" "$EXIT_CODE"
+assert_contains "names the snapshot line to remove" "remove the story_snapshot_named line named chunk-1 from $LOG" "$RESULT"
+assert_eq "nothing changed" "$BEFORE" "$(fingerprint)"
+grep -v '"name":"chunk-1"' "$LOG" > "$LOG.tmp"; mv "$LOG.tmp" "$LOG"
+close_as sessA 1
+assert_eq "after the recovery the close goes on" "Chunk 1 complete. Now on chunk 2 of 3." "$(last_line "$RESULT")"
+CH=$(bash "$SCRIPTS_DIR/story-snapshot.sh" changes "$STORY" "$TEST_DIR" chunk-1)
+assert_contains "and chunk 1's snapshot holds the later work" "changed: 0 files" "$CH"
+cleanup_test_dir
+echo ""
+
+begin_test "a wrong chunk number or a story not being built is refused with nothing changed"
+new_build
+echo c1 > "$TEST_DIR/src/c1.txt"
+BEFORE=$(fingerprint)
+for n in 0 abc 4 2; do
+  close_as sessA "$n"
+  assert_eq "chunk '$n': exit 1" "1" "$EXIT_CODE"
+  assert_contains "chunk '$n': a refused: line" "^refused: " "$RESULT"
+done
+assert_eq "nothing changed" "$BEFORE" "$(fingerprint)"
+close_as sessA 1
+echo c2 > "$TEST_DIR/src/c2.txt"
+close_as sessA 2
+BEFORE=$(fingerprint)
+close_as sessA 1
+assert_eq "a chunk the story has moved past: exit 1" "1" "$EXIT_CODE"
+assert_contains "says it moved on" "has moved on to chunk 3" "$RESULT"
+assert_eq "and nothing changed" "$BEFORE" "$(fingerprint)"
+sed -i.bak 's/^status:.*/status: complete/' "$STORY"; rm -f "$STORY.bak"
+close_as sessA 3
+assert_eq "a story not active: exit 1" "1" "$EXIT_CODE"
+assert_contains "says it is not being built" "is not being built" "$RESULT"
+cleanup_test_dir
+echo ""
+
+begin_test "a new session: the one that lost the story is refused, the one that took it over closes, and a compaction redo is idempotent"
+new_build
+echo c1 > "$TEST_DIR/src/c1.txt"
+close_as sessB 1
+assert_eq "a session without the story's gate: exit 1" "1" "$EXIT_CODE"
+assert_contains "says another session holds it" "another session holds story 1-s's write gate" "$RESULT"
+close_as sessA 1
+(cd "$TEST_DIR" && CLAUDE_CODE_SESSION_ID=sessB bash "$SCRIPTS_DIR/write-gate.sh" --root "$TEST_DIR" open story "$STORY" --take-over >/dev/null)
+NEXT_N=$(( $(fm_value "$STORY" chunks_complete) + 1 ))
+assert_eq "Resume reads chunk 2 as next" "2" "$NEXT_N"
+RC=0; (cd "$TEST_DIR" && bash "$SCRIPTS_DIR/fix-checks.sh" changed "$TEST_DIR" "$(grep -o '"snapshot":"[0-9a-f]*"' "$LOG" | tail -1 | cut -d'"' -f4)" >/dev/null 2>&1) || RC=$?
+assert_eq "Resume's start-snapshot check passes" "0" "$RC"
+close_as sessB 1
+assert_contains "the new session's redo of chunk 1 is already closed" "already closed" "$RESULT"
+echo c2 > "$TEST_DIR/src/c2.txt"
+close_as sessA 2
+assert_eq "the session that lost the story cannot close chunk 2" "1" "$EXIT_CODE"
+close_as sessB 2
+assert_eq "the session holding it closes chunk 2" "Chunk 2 complete. Now on chunk 3 of 3." "$(last_line "$RESULT")"
+cleanup_test_dir
+echo ""
+
+begin_test "the repeat-close check needs no python3: with a broken python3 a repeat close is still already closed"
+new_build
+echo c1 > "$TEST_DIR/src/c1.txt"
+close_as sessA 1
+mkdir -p "$TEST_DIR/fakebin"; printf '#!/bin/sh\nexit 2\n' > "$TEST_DIR/fakebin/python3"; chmod +x "$TEST_DIR/fakebin/python3"
+set +e
+RESULT=$(cd "$TEST_DIR" && PATH="$TEST_DIR/fakebin:$PATH" CLAUDE_CODE_SESSION_ID=sessA bash "$COMPLETE_CHUNK_SCRIPT" "$STORY" 1 2>/dev/null)
+EXIT_CODE=$?
+set -e
+assert_eq "exit 0" "0" "$EXIT_CODE"
+assert_contains "already closed" "Chunk 1 already closed; nothing was redone." "$RESULT"
+rm -rf "$TEST_DIR/fakebin"
+cleanup_test_dir
+echo ""
+
+begin_test "an older build with no chunk snapshots closes its next chunk normally"
+new_build
+sed -i.bak -e 's/^chunks_complete:.*/chunks_complete: 1/' -e 's/^current_chunk:.*/current_chunk: 2/' "$STORY"; rm -f "$STORY.bak"
+bash "$SCRIPTS_DIR/update-cycle-state.sh" "$CYCLE_DIR" CURRENT_CHUNK 2 >/dev/null
+echo "chunk 1 of the older build" > "$TEST_DIR/src/c1.txt"
+echo "chunk 2" > "$TEST_DIR/src/c2.txt"
+close_as sessA 2
+assert_eq "chunk 2 closes" "Chunk 2 complete. Now on chunk 3 of 3." "$(last_line "$RESULT")"
+assert_eq "with its own snapshot" "1" "$(count_in_log '"name":"chunk-2"')"
+assert_eq "and none remade for chunk 1" "0" "$(count_in_log '"name":"chunk-1"')"
+cleanup_test_dir
+echo ""
+
+begin_test "the last chunk counted closed without its snapshot says every chunk is built"
+new_build
+sed -i.bak 's/^chunks_complete:.*/chunks_complete: 3/' "$STORY"; rm -f "$STORY.bak"
+close_as sessA 3
+assert_eq "exit 1" "1" "$EXIT_CODE"
+assert_contains "points to finishing the story" "every chunk is built: resume it to finish the story" "$RESULT"
+assert_not_contains "and names no chunk past the last" "chunk 4" "$RESULT"
+cleanup_test_dir
+echo ""
+
+begin_test "a close without the flag also uses up a report left behind"
+new_build
+echo c1 > "$TEST_DIR/src/c1.txt"
+printf 'story: 1-s\nchunk: 1\n' > "$ND"
+close_as sessA 1
+assert_eq "closes" "0" "$EXIT_CODE"
+assert_contains_literal "no box changed" "- [ ] one works" "$(cat "$STORY")"
+assert_file_not_exists "the old report is gone" "$ND"
+cleanup_test_dir
+echo ""
+
+begin_test "two stories started in one cycle (the investigator's two-story case): a close only touches the story the cycle builds"
+new_build
+T="$CYCLE_DIR/stories/2-t.md"
+printf -- '---\ntitle: T\nstatus: ready\ncycle: 1-c\nstory_number: 2\ncurrent_chunk: 0\nchunks_total: 2\nchunks_complete: 0\n---\n# T\n### Chunk 1: one\n**Done When:**\n- [ ] t works\n' > "$T"
+(cd "$TEST_DIR" && CLAUDE_CODE_SESSION_ID=sessB bash "$SCRIPTS_DIR/start-story.sh" "$T" >/dev/null)
+echo c1 > "$TEST_DIR/src/c1.txt"
+S_BEFORE=$(cksum < "$STORY"); T_BEFORE=$(cksum < "$T")
+close_as sessA 1
+assert_eq "A's close of its story is refused" "1" "$EXIT_CODE"
+assert_contains "because the cycle now builds B's story" "refused: the cycle is building 2-t, not 1-s" "$RESULT"
+assert_eq "A's story is untouched" "$S_BEFORE" "$(cksum < "$STORY")"
+assert_eq "B's story is untouched (the old close bumped it)" "$T_BEFORE" "$(cksum < "$T")"
+set +e
+RESULT=$(cd "$TEST_DIR" && CLAUDE_CODE_SESSION_ID=sessB bash "$COMPLETE_CHUNK_SCRIPT" "$T" 1 2>/dev/null)
+EXIT_CODE=$?
+set -e
+assert_eq "B closes its own chunk" "0" "$EXIT_CODE"
+assert_eq "B's count moved" "1" "$(fm_value "$T" chunks_complete)"
+cleanup_test_dir
+echo ""
+
+begin_test "the background build's last close hands Story Final a story with every chunk's work since its start"
+new_build
+for n in 1 2 3; do
+  echo "chunk $n" > "$TEST_DIR/src/c$n.txt"
+  close_as sessA "$n"
+done
+assert_eq "every chunk counted" "3" "$(fm_value "$STORY" chunks_complete)"
+assert_eq "Resume would finish the story (N is past chunks_total)" "yes" "$([ $(( $(fm_value "$STORY" chunks_complete) + 1 )) -gt 3 ] && echo yes || echo no)"
+FINAL=$(bash "$SCRIPTS_DIR/story-snapshot.sh" changes "$STORY" "$TEST_DIR" start)
+for n in 1 2 3; do assert_contains "Story Final's diff holds chunk $n's work" "src/c$n.txt" "$FINAL"; done
+assert_not_contains "and not what was there before the start" "src/base.txt" "$FINAL"
+assert_file_not_exists "no continuation note from the closes" "$TEST_DIR/.craft/.continuation"
 cleanup_test_dir
 echo ""
 
 # Test: build loop wiring
-begin_test "the build loop's passed-chunk call passes the flag, and manual validation's calls do not"
-IMPL_CMD="$SCRIPT_DIR/../plugins/craft/commands/craft-story-implement.md"
-VALIDATE_SKILL="$SCRIPT_DIR/../plugins/craft/skills/validate-chunk/SKILL.md"
-assert_contains "build loop uses the flag" "complete-chunk.sh --not-done" "$(cat "$IMPL_CMD")"
+begin_test "the build loop's passed-chunk call passes the flag"
+IMPL_CMD="$SCRIPT_DIR/../plugins/craft/skills/story-build/SKILL.md"
+assert_contains_literal "build loop uses the flag" 'complete-chunk.sh" --not-done "<story file>" <N>' "$(cat "$IMPL_CMD")"
 LOOP_CALLS=$(grep -c 'bash .*complete-chunk\.sh' "$IMPL_CMD" || true)
 LOOP_FLAGGED=$(grep 'bash .*complete-chunk\.sh' "$IMPL_CMD" | grep -c -- '--not-done' || true)
 assert_eq "every build loop call carries the flag" "$LOOP_CALLS" "$LOOP_FLAGGED"
-VAL_CALLS=$(grep -c 'bash .*complete-chunk\.sh' "$VALIDATE_SKILL" || true)
-VAL_FLAGGED=$(grep 'complete-chunk\.sh' "$VALIDATE_SKILL" | grep -c -- '--not-done' || true)
-assert_eq "manual validation has its three calls" "3" "$VAL_CALLS"
-assert_eq "no manual validation call carries the flag" "0" "$VAL_FLAGGED"
 echo ""
 
 # --- Summary ---

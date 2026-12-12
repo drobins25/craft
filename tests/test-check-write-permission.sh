@@ -45,7 +45,7 @@ echo ""
 # every fixture here uses the resolved path.
 SESSION_A="session-a"
 SESSION_B="session-b"
-EXPECTED_DENY_REASON="BLOCKED: No active story or workflow session. For workflow sessions, run start-workflow-session.sh to activate the session first. For small targeted changes to existing behavior or appearance - a bug with a known root cause OR a small enhancement to something already built (different icon, wording, spacing) - use Skill(craft:adhoc). For new features or complex changes, use Skill(craft:craft-story-new) or Skill(craft:craft-story-implement)."
+EXPECTED_DENY_REASON="BLOCKED: No active story or workflow session. For workflow sessions, run start-workflow-session.sh to activate the session first. For small targeted changes to existing behavior or appearance - a bug with a known root cause OR a small enhancement to something already built (different icon, wording, spacing) - use Skill(craft:adhoc). For new features or complex changes, use Skill(craft:craft-story-new) or Skill(craft:story-implement)."
 
 # Prints the resolved path of a fresh minimal Craft project
 fresh_project() {

@@ -459,8 +459,6 @@ cleanup_test_dir
 # =====================================================================
 
 ALIGNMENT_CHECK="$PLUGIN_ROOT/commands/references/alignment-check.md"
-STORY_IMPLEMENT="$PLUGIN_ROOT/commands/craft-story-implement.md"
-CLAIMS_AUDITOR="$PLUGIN_ROOT/agents/claims-auditor.md"
 LEGACY_STORIES_DIR="$REPO_ROOT/tests/fixtures/legacy-stories"
 
 # --- Step 0.5 detection names decisions: alongside source_concept: ---
@@ -534,17 +532,6 @@ else
   echo "    first bad tier: '$BAD_TIER'"
   FAIL=$((FAIL + 1))
 fi
-
-# --- The claims audit names the decisions claim, conditional on a non-empty list ---
-begin_test "the claims audit names the decisions claim, conditional on a non-empty list"
-assert_file_contains "the claims audit adds the bare decisions claim" 'frontmatter decisions: present and equals \[slug, \.\.\.\]' "$STORY_IMPLEMENT"
-assert_contains_literal "the claim is added only when the decisions list is not empty" 'when the story'"'"'s frontmatter `decisions:` list is not empty, `frontmatter decisions: present and equals [slug, ...]`' "$(cat "$STORY_IMPLEMENT")"
-
-# --- The claims auditor evidence table still has exactly three data rows ---
-begin_test "the claims auditor evidence table still has exactly three rows"
-EVIDENCE_TABLE_TEXT=$(extract_section_text "$CLAIMS_AUDITOR" '## Evidence sources' '## Verdict rules')
-EVIDENCE_ROW_COUNT=$(echo "$EVIDENCE_TABLE_TEXT" | grep '^|' | grep -v 'Claim type' | grep -v '^|-' | grep -c '.')
-assert_eq "evidence table has exactly three data rows" "3" "$EVIDENCE_ROW_COUNT"
 
 # --- The field survives completion (update-story-status.sh) ---
 begin_test "the field survives completion"
@@ -634,9 +621,8 @@ assert_eq "a heading behind across a minor boundary passes" "yes" "$(not_ahead 2
 assert_eq "a heading ahead of the version fails" "no" "$(not_ahead 2.10.0 2.10.1)"
 assert_eq "a missing version fails" "no" "$(not_ahead "" 2.10.0)"
 
-# --- agents/claims-auditor.md and agents/implementer.md carry no mention of decisions: ---
-begin_test "agents/claims-auditor.md and agents/implementer.md carry no decisions: mention"
-assert_file_not_contains "claims-auditor.md has no decisions: mention" 'decisions:' "$CLAIMS_AUDITOR"
+# --- agents/implementer.md carries no mention of decisions: ---
+begin_test "agents/implementer.md carries no decisions: mention"
 assert_file_not_contains "implementer.md has no decisions: mention" 'decisions:' "$IMPLEMENTER_AGENT"
 
 # --- Pre-update stories are untouched by the parser, the row-9 gate mirror,

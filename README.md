@@ -279,11 +279,11 @@ Craft is a Claude Code plugin - it runs inside `claude` CLI sessions and adds op
 
 - **Start building your taste with a mockup or a tweak.** `/craft:mockup` introduces muse and alchemist, your first two crystallized agents: muse asks what it should feel like, alchemist builds three live directions to react to - even in an empty folder. Or tweak something already built - an icon, a wording change. Either way, what you love gets remembered. That's the taste engine starting.
 - **Or fix that bug that's been hanging around.** `/craft:adhoc` names the root cause, checks its confidence with you, then fixes and validates. No ceremony.
-- **Or build something small and new.** `/craft:story-new` → `/craft:story-implement`, and watch the implement → validate → refine loop run for the first time.
+- **Or build something small and new.** `/craft:story-new` → `/craft:story-implement`, and watch the build and its end-of-story check run for the first time.
 
 You don't have to type these commands, by the way - say it in your own words ("mock up a landing page", "that icon's wrong", "fix the login redirect") and craft opens the right door. Whichever it is, you'll have real work shipped within the hour.
 
-**By week two.** Plan a real cycle and run multiple stories through it. Watch the chunk-validator + refine-chunk loop catch failures and route them to fixes without you babysitting. Run the analyzer agents post-cycle via `/craft:analyze`. Consult one of the crystallized experts via `/craft:ask` when you're stuck on a design call.
+**By week two.** Plan a real cycle and run multiple stories through it. Watch the end-of-story check catch failures and fix them without you babysitting. Run the analyzer agents post-cycle via `/craft:analyze`. Consult one of the crystallized experts via `/craft:ask` when you're stuck on a design call.
 
 **After a month.** You stop hand-rolling the prompts you used to write every time. No more ad-hoc planning, no improvised validation chains, no choreographing the steps of a pairing session yourself. The harness owns that loop. You spend your attention on what to build, not on the routine of building.
 
@@ -376,7 +376,6 @@ Both paths start with `/craft:init` - and it's much more than scaffolding. Where
 
 - **Your intent, in your words.** Two short questions about what you're building, then craft's muse distills them into the project's Emotional Core - the job, the killer moment, the share trigger. Every cycle you plan later reads it.
 - **Design pulled from inspiration.** Name the sites you admire and craft opens each one in a real browser and extracts what you point at - colors from one site, typography from another, spacing from a third - then assembles them into one design language with a name ("Linear's restraint meets Stripe's confidence"). Can't name one? Craft suggests live, verified reference sites from what you told it about your project - deliberately different directions, starting points to react against. You riff in plain words - "more warmth," "less corporate" - until it feels right. Lock it, and those tokens are enforced from then on.
-- **The energy.** Steady and solid, move fast, or learning mode - validation and checkpoints adapt to match.
 
 It ends with a real first move, not a blank prompt: **mock up a screen**, **describe a feature**, or take it from here. On a blank canvas craft recommends the mockup - three live options in your browser before a line of code, and the one that clicks becomes your first story.
 
@@ -443,7 +442,7 @@ Questions and decisions: comments on this issue
 /craft:story-implement
 ```
 
-This runs the story end-to-end. Craft flows through four beats: a creative pass to flesh the idea out, [**chunk**](#chunk) planning (each chunk is an implementable unit with a rollback boundary), execution with quality gates per chunk, and final validation. You're in the loop at each gate.
+This builds the story in the background while you keep working. Craft flows through four beats: a creative pass to flesh the idea out, [**chunk**](#chunk) planning (each chunk is an implementable unit, checkpointed before it starts), building the chunks, and a final check of the whole story. The builder settles what the story and the code settle, and you're asked only when something needs your call. When the story is done, Craft tells you what you can do now and offers one next step.
 
 ## Commands
 
@@ -461,9 +460,7 @@ You rarely type these. Craft routes plain English to the right one - this table 
 | `/craft:bugs` | File a bug without fixing it - one door for a person mid-conversation or an agent mid-run. Opens with the open pile; closing a bug is a word and one confirmation. See [Bugs](#bugs). |
 | `/craft:riff` | Riff on an idea together - a two-player conversation in small beats, one concept at a time, until it's ready to build. Bare invocation opens from the oldest open notebook idea. |
 | `/craft:story-new` | Create story (lands in backlog) |
-| `/craft:story-implement` | Implement a story (interactive) |
-| `/craft:story-implement-auto` | Implement a story (autonomous) |
-| `/craft:story-continue` | Resume interrupted story |
+| `/craft:story-implement` | Build a story in the background, or pick up the one in progress |
 | `/craft:story-archive` | Move story back to backlog |
 | `/craft:story-delete` | Delete a story |
 | `/craft:cycle-design` | Design a cycle (new or existing) |
@@ -659,28 +656,24 @@ Not for new features or for choosing between creative directions; adding somethi
 | `design-vibe` | Creative | Visual cohesion review across stories |
 | `lock-decision` | Creative | Formalize approved decisions |
 | `plan-chunks` | Creative | Transform stories into implementation plans. Supports parallel batch mode with file-based dependency verification |
-| `validate-chunk` | Implement | Quick validation after chunk implementation. Derives `FILES_CHANGED` from git diff, not spec file list |
-| `refine-chunk` | Implement | Targeted fixes for validation failures |
-| `test-fix` | Implement | Triage failing tests, fix the right thing |
 | `adhoc` | Any | Adhoc fix or tweak without story ceremony. Classifies bug vs tweak: fixes gate on root-cause confidence, tweaks on visual fit - your reaction closes them |
 | `approve` | Any | Request scoped write permission from the user. Opens the write gate only after explicit AskUserQuestion approval |
 | `browser` | Any | Launch a persistent playwright-cli browser session. ~4x cheaper than Chrome DevTools MCP in token cost |
 
 ## Agents
 
-28 agents across six categories. See `plugins/craft/docs/agent-catalog.md` for full descriptions, model assignments, and when to use each.
+27 agents across six categories. See `plugins/craft/docs/agent-catalog.md` for full descriptions, model assignments, and when to use each.
 
 **Core Workflow** - run inside the implementation pipeline
 
 | Agent | Role |
 |-------|------|
-| `implementer` | Owns the implement → validate → refine loop per chunk |
-| `tester` | Integration tests, E2E, final validation |
+| `implementer` | Builds one chunk |
+| `tester` | Unit, integration and edge case tests, when you ask for them |
 | `smith` | Takes one adhoc fix end to end, reading the code around the problem first |
-| `chunk-validator` | Runs quality checks, returns structured report (haiku model) |
 | `plan-chunks-agent` | Autonomous chunk planning per story - used in batch mode |
 | `project-scanner` | Full project analysis for documentation updates |
-| `claims-auditor` | Verifies completion claims against on-disk artifacts at story-final (haiku model) |
+| `wright` | Wright, the master builder: the one person on a small team who is architect, engineer and UX designer at once, and who carries a whole product end to end in any language or stack. |
 
 **Analysis** - inspect the live app post-cycle
 
@@ -753,7 +746,7 @@ Story creation, design, planning, and locking decisions. Write access restricted
 ### Implement Phase
 *The line.*
 
-Autonomous execution against a ready story. The implementer builds each chunk; chunk-validator checks it; failures route to refine-chunk or test-fix. Full write access, gated by the active story.
+Autonomous execution against a ready story. The implementer builds each chunk; at the end the whole story is checked, and what fails is fixed there. Full write access, gated by the active story.
 
 ### Analysis Phase
 *Tasting after service.*
@@ -789,7 +782,7 @@ After initialization, your project will have:
 │       ├── cycle.yaml
 │       ├── .state
 │       └── stories/
-├── checkpoints/          # Chunk rollback points
+├── checkpoints/          # Chunk checkpoints (state snapshots)
 ├── fixes/                # Adhoc fix records (created by /craft:adhoc, bug path)
 ├── tweaks/               # Tweak records (created by /craft:adhoc, open until accepted)
 ├── bugs/                 # Open bug records (created by /craft:bugs)
@@ -841,31 +834,21 @@ Two kinds of gates run on every story - the ones a script can verify, and the on
 
 ### Automated gates
 
-Run by the `chunk-validator` agent after every chunk:
+At the end of every story, Story Final proves its Acceptance items and finishes anything left. Its last step runs the automated gates once, as the last thing before the story completes:
 
-1. **TypeScript Strict** - tsconfig.json must have `strict: true`.
-2. **Lint** - the project's lint script must pass.
-3. **No Any Types** - no `any` annotations in production source (test files exempted).
-4. **Build** - story-final only. The project's build script must succeed.
-5. **Tests + Coverage** - story-final only. Affected tests must pass. In a Vitest project craft runs `npx vitest run`; if Vitest isn't installed yet, npx downloads it from npm first.
-6. **Design Tokens** - hardcoded values in UI code that should reference `tokens.yaml` get flagged.
-7. **Visual Binding Assignment** - when a chunk's contract names the token a visual element must use, the element must carry that token, not merely some valid one. Best-effort: a mismatch warns.
-8. **Citation Scan** - story-final only. Code comments citing craft planning artifacts ("Chunk 3", "Story 4", tokens.yaml key paths) get flagged - comments should say why, not which planning step wrote them.
+**The story's own commands.** The Run commands its chunks list. For a story planned without them, the project's lint, build and tests and its verified checks.
 
-Failures route to `refine-chunk` (build/lint) or `test-fix` (tests). FAIL is FAIL - no override.
+A failure is fixed on the spot and the full run goes again. If it fails a second time the build stops and keeps the work. A check that cannot start fails like any other, unless you set it not to block.
 
 ### Beyond npm: verified command gates
 
 The built-ins auto-detect npm-shaped projects. For everything else, .NET, Go, Python, Rust, Java, Ruby, Elixir, Deno, Make, monorepos, craft never guesses. It measures what it can see and says what it can't.
 
-- **A coverage line on every report.** A fast probe fingerprints which toolchain manifests your repo has. When every one is measured, the `Gates` row reads `full coverage`; otherwise it names what isn't.
-- **One real question, once.** When a chunk passes while a toolchain sits unmeasured, craft asks whether to wire up a gate for it. Decline and it confirms what you're waiving, then never asks about that toolchain again. No answer means the question returns next time; a timeout is not a decision. Autonomous runs ask at launch, while you're still at the keyboard.
-- **Declined stays visible.** A waived toolchain shows in every coverage row and in `/craft:status` as your choice, never as an accident. "Wire up the csproj" reopens it any time.
-- **Setup is a draft, not a dictate.** Accept and craft proposes a command from the evidence. Your edits become the candidate, which runs once to prove it starts before anything is written. Pre-existing failures get a `blocking: false` option, so the gate catches new breakage only.
+- **No build asks about gates.** `/craft:status` lists the toolchains no gate measures, and a gate you add by hand in `.craft/quality.yaml` measures one.
+- **Declined stays visible.** A waived toolchain shows in `/craft:status` as your choice, never as an accident. To measure it later, add a gate for it by hand in `.craft/quality.yaml`.
 - **Only verified commands run.** The result lands in `quality.yaml` with a `verified:` date. A command without the stamp is inert. Write and verify one by hand and it's honored the same way.
-- **Rot is a warning, not a failure.** If a verified command stops starting, the report warns and offers to re-verify. A gate that can't start never fails your chunk and never goes silent.
 
-Two things worth knowing: `quality.yaml` commands run in your shell, and craft's hooks load `.craft/.global-state` and each cycle's `.state` as shell scripts, so treat a cloned `.craft/` the way you treat package.json scripts. And declined signals live in `.craft/.gate-signals`, per machine, so on projects that gitignore `.craft/` each teammate is asked once.
+Two things worth knowing: `quality.yaml` commands run in your shell, and craft's hooks load `.craft/.global-state` and each cycle's `.state` as shell scripts, so treat a cloned `.craft/` the way you treat package.json scripts.
 
 ### Reviewer-enforced polish
 
@@ -875,13 +858,13 @@ These can't be unit-tested - they need an agent reading the UI like a person. Th
 - **`style-analyzer`** - design token compliance (colors, spacing, type scale), responsive consistency, and animation styling. Catches drift from `tokens.yaml` and `locked.md`.
 - **`walkthrough-analyzer`** - first-time-user simulation: clicks every element, checks console and network for errors, presses each keyboard binding, captures mobile/tablet/desktop screenshots, and verifies the live experience matches the design intent. It restarts your dev server first, stopping whatever is running on that port.
 
-The chunk-validator confirms code health. The analyzers confirm the experience. Both run; neither replaces the other.
+The end-of-story check confirms code health. The analyzers confirm the experience. Both run; neither replaces the other.
 
 ## A note on the vocabulary
 
 We considered renaming chunk, spark, lock, and mode to more familiar words. We kept them because each term encodes meaning that generic words lose:
 
-- **chunk** is "implementable unit with a rollback boundary," not just "task."
+- **chunk** is "implementable unit, checkpointed before it starts," not just "task."
 - **spark** is "creative seed before research," not just "idea."
 - **lock** is "approved and enforced," not just "decided."
 - **mode** is "what the harness allows you to do right now," not just "state."
@@ -926,13 +909,13 @@ A batch of related stories shipped together. Has its own state, learnings, and c
 A focused unit of work that owns one outcome. Has a spark, design decisions, an implementation plan, and a completion state.
 
 ### chunk
-An implementable unit inside a story with a rollback boundary. Each chunk is checkpointed before it starts; failures roll back to that checkpoint. The git commit happens once, at story completion. Only that commit skips git hooks (`--no-verify`), so a hook can't block or change it mid-flow. Your own commits, and your hooks, work as normal.
+An implementable unit inside a story. Each chunk is checkpointed before it starts, and a stopped story picks up where it stopped through `/craft:story-implement`. The git commit happens once, at story completion. Only that commit skips git hooks (`--no-verify`), so a hook can't block or change it mid-flow. Your own commits, and your hooks, work as normal.
 
 ### spark
 The creative seed of a story before it's been researched or planned. Captured first; everything else expands outward from it.
 
 ### lock
-A decision that's been approved and is now enforced (by the validator, by analyzers, or by hooks). Locked decisions can be referenced; they can't be silently reversed.
+A decision that's been approved and is now enforced (by the plan and the implementer, by analyzers, or by hooks). Locked decisions can be referenced; they can't be silently reversed.
 
 ### mode
 The harness's current operating context (permission/state model). Determines what writes are allowed, which agents run, and how transitions are gated. Distinct from **phase** below: mode is about what the system is configured to do right now, not which stage of a story you're in.

@@ -93,7 +93,7 @@ ${CLAUDE_PLUGIN_ROOT}/hooks/scripts/move-story.sh .craft/backlog/[story].md [cyc
 This handles:
 - Moving the file to `.craft/cycles/[cycle]/stories/`
 - Numbering the file (e.g., `1-story-name.md`)
-- Updating story frontmatter (cycle, story_number, status → ready)
+- Updating story frontmatter (cycle, story_number, status): a planned story stays `ready` (it has approved chunks); any other story becomes `planning`
 
 ### Step 4: Confirm
 
@@ -113,6 +113,8 @@ options:
   - label: "Done for now"
     description: "Exit assignment flow"
 ```
+
+**"Yes, start implementing":** invoke Skill `craft:story-implement` with the story's new path, the one `move-story.sh` printed. The coordinator checks that the story can be built and hands back a story that is not ready.
 
 **If user provides custom text:** Ask a clarifying AskUserQuestion to understand their intent.
 

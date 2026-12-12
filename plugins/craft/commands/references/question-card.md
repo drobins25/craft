@@ -102,8 +102,8 @@ Settled without asking - say which to reopen
 ```
 a. Fail before complete (proposed)
    The scan runs before the story is marked complete. A hit looks
-   like any other failed check: you see the line, the fix loop
-   runs, completion runs again.
+   like any other failed check: you see the line, it gets fixed,
+   and completion runs again.
 
 b. Withhold the commit after complete
    The story is marked complete, then the commit is withheld. You

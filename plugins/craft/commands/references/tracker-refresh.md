@@ -1,6 +1,6 @@
 # Tracker Refresh (Inline Reference)
 
-This file is read by `tracker-intake.md` when the issue already has a cycle, and by `craft-story-implement.md` at every story start. It re-reads the issue, copies only what changed into the cycle's `context/` folder, re-resolves the newest Go, states the stage first, and continues the cycle where it stood.
+This file is read by `tracker-intake.md` when the issue already has a cycle, and by the builder (`story-build`) at every story start. It re-reads the issue, copies only what changed into the cycle's `context/` folder, re-resolves the newest Go, states the stage first, and continues the cycle where it stood.
 
 **DO NOT invoke this as a skill via the Skill tool.** The parent flow Reads this file and executes the sections inline. The only Skill invocations are the hand-offs in `## Continue`.
 
@@ -9,7 +9,7 @@ This file is read by `tracker-intake.md` when the issue already has a cycle, and
 ## When this runs
 
 - **Pickup:** intake's `## Detect` found a planning, ready or active cycle for `<KEY>`. `<cycle-dir>` is its `cycle_dir`. No gate and no new cycle. Run `## Read` through `## Continue`.
-- **Story start:** story-implement's stage check ("The cycle's stage") found a `source_issue`. Run `## At story start` instead.
+- **Story start:** story-build's stage check ("The cycle's stage") found a `source_issue`. Run `## At story start` instead.
 
 Set `slug` to the key lowercased, with each run of characters outside `a-z0-9` replaced by one `-`. An earlier copy is never edited: refresh only adds new dated files.
 
@@ -58,9 +58,9 @@ By the cycle's status:
 
 - **planning:** Read `${CLAUDE_PLUGIN_ROOT}/commands/references/cycle-design/detailing-mode.md` with the cycle dir name as its arg.
 - **ready:** invoke `craft:craft-cycle-start` with the cycle dir name.
-- **active:** invoke `craft:craft-story-continue`.
+- **active:** invoke `craft:story-implement` with no args.
 
-Under a Go run, ready and active follow go-run.md's `## At the stage ceiling` instead. For an active cycle at a build stage, that invokes `craft:craft-story-implement-auto` directly, because cycle-start only lists planning and ready cycles.
+Under a Go run, ready and active follow go-run.md's `## At the stage ceiling` instead. For an active cycle at a build stage, that invokes `craft:story-implement` with `the cycle's ready stories` directly, because cycle-start only lists planning and ready cycles.
 
 ## At story start
 

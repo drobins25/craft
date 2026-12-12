@@ -41,7 +41,7 @@ group_for() {
     test-dashboard*) echo "dashboard" ;;
     test-create*|test-start*|test-complete*|test-move*|test-delete*|test-update*|\
     test-session*|test-append*|test-read-events*|test-event-log*|test-lifecycle*|\
-    test-salvage*|test-statusline*|test-export*|test-find-workshop*|test-discover*|\
+    test-statusline*|test-export*|test-find-workshop*|test-discover*|\
     test-inject*|test-stop-hook*|test-handle-tool*|test-aggregate*|test-gate-signals*|\
     test-check-write*|test-secret-deny*|test-push-gate*|test-triage-ledger*|test-fix-commit*)
       echo "lifecycle" ;;

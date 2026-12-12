@@ -1068,10 +1068,10 @@ EOF
 
 # run_flip — runs complete-story.sh against $STORY_FILE from $ROOT, leaving
 # FLIP_STDOUT, FLIP_STDERR and FLIP_RC set.
-run_flip() {
+run_flip() { # [--no-commit]
   local stderr_file="$ROOT/.flip-stderr"
   set +e
-  FLIP_STDOUT=$(cd "$ROOT" && bash "$COMPLETE_STORY" "$STORY_FILE" 2>"$stderr_file")
+  FLIP_STDOUT=$(cd "$ROOT" && bash "$COMPLETE_STORY" "$@" "$STORY_FILE" 2>"$stderr_file")
   FLIP_RC=$?
   set -e
   FLIP_STDERR=$(cat "$stderr_file" 2>/dev/null || true)
@@ -1083,7 +1083,7 @@ fresh_root
   && echo ".craft/" > .gitignore && git add -A && git commit -q -m init --no-verify --allow-empty)
 write_record "approved" "gitignore-record" "2026-01-01" "Gitignore record" "accepted" "tag-a"
 write_flip_story "2026-01-01-gitignore-record" 1
-run_flip
+run_flip --no-commit
 [ "$FLIP_RC" -eq 0 ] && pass "gitignored .craft/: exits 0" || fail "gitignored .craft/: exits 0" "0" "$FLIP_RC"
 echo "$FLIP_STDOUT" | grep -q "^Crafted: Gitignore record$" && pass "gitignored .craft/: still flips and prints Crafted" || fail "gitignored .craft/: still flips and prints Crafted" "Crafted: Gitignore record" "$FLIP_STDOUT"
 echo "$FLIP_STDERR" | grep -qi "gitignored" && fail "gitignored .craft/: no gitignore warning leaks in" "(no gitignore warning)" "$FLIP_STDERR" || pass "gitignored .craft/: no gitignore warning leaks in"
@@ -1138,20 +1138,19 @@ echo "$FLIP_STDOUT" | grep -q "^Crafted: Count A$" && pass "Crafted line names C
 echo "$FLIP_STDOUT" | grep -q "^Crafted: Count B$" && pass "Crafted line names Count B" || fail "Crafted line names Count B" "Crafted: Count B" "$FLIP_STDOUT"
 rm -rf "$ROOT"
 
-echo "-- Test: Crafted: lines are present when the commit is aborted, and precede the deferred abort message --"
+echo "-- Test: a refused commit flips nothing and prints no Crafted: line --"
 fresh_root
+(cd "$ROOT" && git init -q && git config user.email "t@example.com" && git config user.name "t" \
+  && git commit -q -m init --no-verify --allow-empty)
 write_record "approved" "abort-record" "2026-01-01" "Abort record" "accepted" "tag-a"
 write_flip_story "2026-01-01-abort-record" 1
 printf 'story: some-other-story\n' > "$ROOT/.craft/.commit-manifest"
-set +e
-COMBINED=$(cd "$ROOT" && bash "$COMPLETE_STORY" "$STORY_FILE" 2>&1)
-RC=$?
-set -e
-[ "$RC" -eq 1 ] && pass "aborted commit + flip: exits 1" || fail "aborted commit + flip: exits 1" "1" "$RC"
-echo "$COMBINED" | grep -q "^Crafted: Abort record$" && pass "aborted commit: Crafted line still printed" || fail "aborted commit: Crafted line still printed" "Crafted: Abort record" "$COMBINED"
-CRAFTED_LINE_NUM=$(echo "$COMBINED" | grep -n "^Crafted: Abort record$" | head -1 | cut -d: -f1)
-ABORT_LINE_NUM=$(echo "$COMBINED" | grep -n "commit was aborted" | head -1 | cut -d: -f1)
-[ -n "$CRAFTED_LINE_NUM" ] && [ -n "$ABORT_LINE_NUM" ] && [ "$CRAFTED_LINE_NUM" -lt "$ABORT_LINE_NUM" ] && pass "Crafted line precedes the deferred abort message" || fail "Crafted line precedes the deferred abort message" "Crafted before Error" "Crafted@$CRAFTED_LINE_NUM Error@$ABORT_LINE_NUM"
+run_flip
+[ "$FLIP_RC" -eq 5 ] && pass "refused commit: exits 5" || fail "refused commit: exits 5" "5" "$FLIP_RC"
+echo "$FLIP_STDOUT" | grep -q "^Crafted:" && fail "refused commit: no Crafted line" "(none)" "$FLIP_STDOUT" || pass "refused commit: no Crafted line"
+grep -q "^status: active" "$STORY_FILE" && pass "refused commit: story still active" || fail "refused commit: story still active" "status: active" "$(grep '^status:' "$STORY_FILE")"
+[ -f "$ROOT/.craft/decisions/approved/2026-01-01-abort-record.md" ] && ! grep -q "flip-story" "$ROOT/.craft/decisions/approved/2026-01-01-abort-record.md" \
+  && pass "refused commit: the record is not flipped" || fail "refused commit: the record is not flipped" "record unchanged" "$(ls "$ROOT/.craft/decisions/"* 2>&1)"
 rm -rf "$ROOT"
 
 echo "-- Test: an already-crafted record prints no Crafted: line but still gains the story name --"
@@ -1197,23 +1196,16 @@ FLIP_ONLY_MSG=$(echo "$FLIP_STDERR" | grep "decision record(s) could not be flip
 [ -n "$FLIP_ONLY_MSG" ] && ! echo "$FLIP_ONLY_MSG" | grep -q "commit was aborted" && pass "flip-only error message names decision records, not the commit" || fail "flip-only error message names decision records, not the commit" "distinct message" "$FLIP_ONLY_MSG"
 rm -rf "$ROOT"
 
-echo "-- Test: when the commit is aborted AND a slug fails, both error lines print and the exit is 1 --"
+echo "-- Test: a refused commit with a failing slug reports only the refusal --"
 fresh_root
+(cd "$ROOT" && git init -q && git config user.email "t@example.com" && git config user.name "t" \
+  && git commit -q -m init --no-verify --allow-empty)
 write_flip_story "2026-01-01-does-not-exist" 1
 printf 'story: some-other-story\n' > "$ROOT/.craft/.commit-manifest"
 run_flip
-[ "$FLIP_RC" -eq 1 ] && pass "both failures: exits 1" || fail "both failures: exits 1" "1" "$FLIP_RC"
-echo "$FLIP_STDERR" | grep -q "commit was aborted" && pass "both failures: commit-abort message prints" || fail "both failures: commit-abort message prints" "commit was aborted" "$FLIP_STDERR"
-echo "$FLIP_STDERR" | grep -q "decision record(s) could not be flipped" && pass "both failures: flip-failure message prints" || fail "both failures: flip-failure message prints" "decision record(s) could not be flipped" "$FLIP_STDERR"
-rm -rf "$ROOT"
-
-echo "-- Test: when the run exits at the deferred abort with no decisions carried, no Crafted: lines are printed --"
-fresh_root
-write_flip_story "" 0
-printf 'story: some-other-story\n' > "$ROOT/.craft/.commit-manifest"
-run_flip
-[ "$FLIP_RC" -eq 1 ] && pass "abort with no decisions: exits 1" || fail "abort with no decisions: exits 1" "1" "$FLIP_RC"
-echo "$FLIP_STDOUT" | grep -q "^Crafted:" && fail "abort with no decisions: no Crafted line printed" "(none)" "$FLIP_STDOUT" || pass "abort with no decisions: no Crafted line printed"
+[ "$FLIP_RC" -eq 5 ] && pass "refused + failing slug: exits 5" || fail "refused + failing slug: exits 5" "5" "$FLIP_RC"
+echo "$FLIP_STDERR" | grep -q "decision record(s) could not be flipped" && fail "refused + failing slug: the flip never ran" "(no flip message)" "$FLIP_STDERR" || pass "refused + failing slug: the flip never ran"
+echo "$FLIP_STDOUT" | grep -q "is for story 'some-other-story'" && pass "refused + failing slug: names the refusal" || fail "refused + failing slug: names the refusal" "is for story 'some-other-story'" "$FLIP_STDOUT"
 rm -rf "$ROOT"
 
 echo "=== decisions-list.sh --claimants ==="

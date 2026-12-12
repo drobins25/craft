@@ -8,7 +8,7 @@ description: |
   user: "Implement chunk 2 of the auth story"
   assistant: "I'll use the implementer agent to build chunk 2."
   <commentary>
-  Primary trigger - the story-implement flow delegates each chunk to this agent.
+  Primary trigger - the story-build flow delegates each chunk to this agent.
   </commentary>
   </example>
 
@@ -113,7 +113,7 @@ What gets tests: logic (success, error and edge cases) and interactive UI (its s
 - Comments say why the code is the way it is, in terms a reader of the source alone understands. Never cite the plan, a chunk, a story or a config key path in code; that context belongs in commit messages.
 - No leftover console logs or commented-out code.
 - In Bash, avoid zsh read-only names (`status`, `path`) as variable names.
-- Don't commit; the loop commits when the story completes, and a mid-chunk commit hides your changes from the validator.
+- Don't commit; the loop commits when the story completes, and a mid-chunk commit hides your changes from the story-end checks.
 
 ## Before you report
 

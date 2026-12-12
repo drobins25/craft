@@ -213,7 +213,7 @@ if [ -f "${PROJECT_ROOT}.craft/.global-state" ]; then
           if [ "$MARKER_AGE" -lt 120 ]; then
             # Second stop within 2 minutes — allow it (prevents infinite loops)
             rm -f "$CHUNK_MARKER"
-            echo "{\"systemMessage\": \"○ ${CURRENT_STORY} set down · [${CYCLE_TITLE}] · chunk ${CURRENT_CHUNK} of ${TOTAL_CHUNKS} · /craft:story-continue${GATE_SUFFIX}\"}"
+            echo "{\"systemMessage\": \"○ ${CURRENT_STORY} set down · [${CYCLE_TITLE}] · chunk ${CURRENT_CHUNK} of ${TOTAL_CHUNKS} · /craft:story-implement${GATE_SUFFIX}\"}"
             exit 0
           fi
         fi
@@ -247,7 +247,7 @@ touch "$MARKER_FILE"
 if [ -f "${PROJECT_ROOT}.craft/.global-state" ]; then
   source "${PROJECT_ROOT}.craft/.global-state"
   if [ -n "$CURRENT_STORY" ]; then
-    echo "{\"systemMessage\": \"○ ${CURRENT_STORY} set down · [${CYCLE_TITLE}] · /craft:story-continue${GATE_SUFFIX}\"}"
+    echo "{\"systemMessage\": \"○ ${CURRENT_STORY} set down · [${CYCLE_TITLE}] · /craft:story-implement${GATE_SUFFIX}\"}"
     exit 0
   fi
 fi

@@ -2,6 +2,28 @@
 
 Notable, user-facing changes per version. Internal changes (tests, refactors, contributor tooling) bump the version without an entry, so version numbers here may skip.
 
+## 2.23.0 - 2026-12-06
+
+- Changed `/craft:story-implement` to build in the background. You keep working in the same conversation while the story builds, and it reports back when the story is done. It is now the only way to build a story.
+- Removed `/craft:story-implement-auto`. A tracker Go that reaches a build stage now builds through `/craft:story-implement`, and the run ends when every story in the cycle is complete.
+- Changed how a story is checked. As each chunk lands, the build looks at what it changed, and the builder who wrote it fixes what the story still needs before the next chunk starts. Once every chunk is built, the build runs the story's own commands as the last step before the story completes, fixes what fails, and runs them again. A check that cannot start counts as failed, unless you set it not to block. A story is only called done after they pass and each item in its Acceptance is proved; an item that cannot be proved stops the story and says what blocked it.
+- Fixed a background build committing a story whose Acceptance items were only read, never run. The builder now says what it ran to prove each item, and the build goes back to it for any item about what the product does that was only read, marked not run, or left out.
+- Changed the end report. It now says what was fixed at the end of the build, and a story with nothing to run says so under Not done. So does a story whose only checks are ones set not to block, when every one of them fails.
+- Changed the progress band. It reads "building" while chunks are being built and "validating" once every chunk is built, and shows "stopped" with a still sheen when a build stops. It shows a build only in the terminal that is building it, so other terminals on the project no longer read "building" after a build's session ends. A terminal that is not building no longer names another terminal's story on its ready row; the row reads "ready to implement", and pressing it while another story is building or stopped tells you which. The row no longer vanishes when another terminal starts a story, and it comes back after your own build finishes.
+- Changed how a story is committed. A story is committed only when its last full run of checks was taken after the last change to the files being committed, so a fix made after the checks ran sends them round once more before the commit. When Craft cannot tell, it stops and keeps the story open instead of committing. Files you staged yourself are no longer swept into a story's commit, and a story whose commit cannot be made stays open instead of being marked complete.
+- Changed gate questions. No build asks to wire up a check or re-verify one, and `/craft:status` still lists toolchains nobody has decided on.
+- Fixed the docs for agents and skills so they match what ships.
+- Fixed `/craft:status` and the README promising that asking to "wire up" a toolchain you had declined would start checking it. Nothing did. To check it later, add a gate for it by hand in `.craft/quality.yaml`.
+- Fixed a chunk closed a second time, as when a build retried a step or picked up again after a long conversation was shortened, counting the next chunk as built when it never was. Closing a chunk now names the story and the chunk, and closing the same chunk again changes nothing.
+- Fixed a story build carrying on when Craft could not record what your folder held before the story started. Files you had already changed were then counted as the story's and could go into its commit. The build now stops with the reason and keeps the story where it was.
+- Removed the energy question from `/craft:init`. The answer never changed how a story was built, and the note it left in your project told the builder to validate every chunk, which a build no longer does.
+- Removed the `refine-chunk` and `test-fix` skills. The end-of-story check no longer hands failures to them: it fixes what fails itself and stops, keeping the work, if the full run fails a second time.
+- Removed `/craft:story-continue`. `/craft` hands the story in progress to the background build, and `/craft:story-implement` with no story named now picks it back up. Its options to roll a stopped story back to a checkpoint or start it over are gone, so picking a story back up never discards work.
+- Changed how every build starts. `/craft`, finishing a plan, activating a cycle, assigning a story and picking up a tracker issue all hand the work to the background build, and `/craft` no longer shows a card to start or pick a story. Activating a cycle no longer shows the cruise banner or asks "Ready to start?".
+- Changed what a build does with a story that is not ready. A story with no chunks planned, or one still in the backlog, gets one line saying what it needs, and nothing is built or planned in the background.
+- Changed the end of a watched build. It no longer starts the next story, plans, or completes the cycle on its own; the build ends by offering one next step and waits for your yes.
+- Fixed a planned backlog story losing its ready status when it was assigned to a cycle.
+
 ## 2.22.0 - 2026-12-04
 
 - Rewrote the command that builds a story. `/craft:story-implement` runs on 333 lines where it ran on 1,191, and a build asks less of you and costs less. In our measurements a two-chunk build went from about $1.53 to about $1.20.

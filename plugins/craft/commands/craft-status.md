@@ -118,10 +118,10 @@ bash ${CLAUDE_PLUGIN_ROOT}/hooks/scripts/gate-signals.sh scan
 Each output line is `manifest <glob> <count>` (undecided) or `manifest <glob> <count> <state> <date>` (recorded decision). Render:
 - All signals wired or built-in-covered (package.json with runnable scripts) → `Gates: full coverage`
 - Declined signals exist → append them labeled as chosen: `Gates: 1 ungated by choice: *.csproj (declined 2026-07-08)` - the user waived it; this is information, never a prompt
-- Undecided signals exist → `Gates: N undecided: <globs>` - craft will ask at the next attended validation
+- Undecided signals exist → `Gates: N undecided: <globs>` - no build asks about them; a gate added by hand in `.craft/quality.yaml` measures one
 - No manifests found or scan unavailable → omit the line entirely
 
-This line never asks anything. Its job is that a declined toolchain stays visible as the user's choice - and quietly reminds that saying "wire up <glob>" reopens it any time.
+This line never asks anything. Its job is that a declined toolchain stays visible as the user's choice.
 
 ## Mockups
 
@@ -179,7 +179,7 @@ The dashboard IS the answer. Render it, then close with 2-3 SHORT next-move sugg
 Derive the suggestions from the state you just rendered - name the specific story or cycle and the command that advances it. Never offer canned moves the data contradicts (no "continue current story" when no story is active). Examples of the shape:
 
 > Story 14 (agent-finding-handoff) is still unplanned - `/craft:plan-chunks` gets it ready.
-> The active story is mid-chunk (3/5) - `/craft:story-continue` picks it back up.
+> The active story is mid-chunk (3/5) - `/craft:story-implement` picks it back up.
 > All stories in this cycle are complete - `/craft:cycle-complete` archives it.
 
 Then end the turn. The user replies conversationally and normal routing takes it from there.

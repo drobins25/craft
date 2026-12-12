@@ -575,6 +575,8 @@ This hands off to `plan-chunks` which reads the story file (including wireframe,
 
 When complete, update story: `status: ready`, add chunks, set `chunks_total`
 
+When plan-chunks returns having moved the story out of `.craft/backlog/` to build it now (the user chose "start implementing now" and picked a cycle), the story is already placed: skip Step 12 and invoke Skill `craft:story-implement` with the story's new path. Otherwise Step 12 runs as today.
+
 **If "Explore creatively first":**
 
 ⛔ **DO NOT generate creative options from scratch. DO NOT invoke creative-spark via the Skill tool (chain break).** Instead, Read and execute inline:

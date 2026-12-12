@@ -92,7 +92,7 @@ spacing:
   base: 8  # Locked: [Date]
 ```
 
-**This file is the source of truth.** The implementer agent reads this when writing styles. Quality gates validate against it.
+**This file is the source of truth.** The implementer agent reads this when writing styles. Plan-chunks checks each story against it.
 
 #### Technical Approach → Story file or `project.md`
 
@@ -126,7 +126,7 @@ Locked decisions are enforced via:
 1. **Style hooks** — Grep for token violations on Write/Edit
 2. **Adhoc Fit Check** - on the adhoc tweak path, the Fit Check's read of locked.md (plus its mid-pass pivot re-check) is the lock gate - no blocking hook checks locked.md compliance; the write-gate hook checks only write permission
 3. **Code review** — Analyzer agents reference locked patterns
-4. **Validation** — Validation enforces locked decisions during implementation
+4. **Plan and build** - plan-chunks checks each story against locked.md and the implementer reads it while building
 
 ## Unlocking (Rare)
 
@@ -155,7 +155,7 @@ The adhoc tweak flow (`skills/adhoc/references/tweak.md`) may alter or remove a 
 
 - **Locks are sacred** — they represent approved decisions
 - **Context is crucial** — always record why something was locked
-- **Enforcement is layered, not hooked** - implementers and validation enforce locks at story time, the adhoc Fit Check at tweak time; no hook blocks a write on lock compliance
+- **Enforcement is layered, not hooked** - plan-chunks and implementers enforce locks at story time, the adhoc Fit Check at tweak time; no hook blocks a write on lock compliance
 - **Quality only goes up** — new locks can add requirements, never remove
 
 Your goal: Turn "yes" into "always" — making decisions stick.

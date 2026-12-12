@@ -42,42 +42,34 @@ Check for obvious resume actions **before** scanning anything else. These skip l
 
 Use **Glob** with pattern `$PROJECT/.craft/requests/*.md`. Count the results → `requests_count` (informational only for fast path awareness).
 
-**Fast path 1: Story in progress → resume immediately**
+**Also waiting:** Before each hand-off to the coordinator (fast path 1, fast paths 2 and 3 when ready stories wait, and Step 4's ready branch), check what else is waiting. /craft prints one line and asks nothing: `Also waiting: ` followed by the items, each with its command. Each item names the command that reaches it: plain `/craft` goes to the build while a story is in progress or ready, so a request is reached through `/craft` only once nothing is waiting to build. The items are:
+- `PLANNING_CYCLE` is set and its `cycle.yaml` exists: `[cycle title] is still being planned (/craft:cycle-design)`
+- `requests_count > 0`: `[N] request(s) (/craft, once nothing is waiting to build)`
+- `$PROJECT/.craft/design/.inspiration-session` exists (Glob): `an unfinished inspiration session (/craft:init RESUME_INSPIRATION=true)`
+
+Join several items with commas. With nothing else waiting, print no line. The build goes ahead either way.
+
+**Ready stories wait:** `ACTIVE_CYCLE` is set, no story is in progress, and **Grep** with pattern `^status: ready`, path `$PROJECT/.craft/cycles/$ACTIVE_CYCLE/stories/`, glob `*.md`, output_mode `files_with_matches` finds a file. Step 2.5 and fast paths 2 and 3 then ask nothing and change no state: go to Step 4's ready branch, which prints the Also waiting line and builds.
+**Fast path 1: Story in progress -> hand it to the coordinator**
 
 If `CURRENT_STORY` and `ACTIVE_CYCLE` are set:
 
   Use **Glob** with pattern `$PROJECT/.craft/cycles/$ACTIVE_CYCLE/stories/*${CURRENT_STORY}*.md` to validate the story file exists.
 
-  **If found:**
-    Use **Read** to read `$PROJECT/.craft/cycles/$ACTIVE_CYCLE/.state`. Parse key=value pairs to extract `CURRENT_CHUNK`, `TOTAL_CHUNKS`.
-    → AskUserQuestion (see below), then route
+  **If found:** ask nothing. Print the Also waiting line (above), then invoke `craft:story-implement` with no args: its readiness script finds the active story and the coordinator builds it in the background. **Done. No further scanning.**
 
-  **If not found** — story file gone, clear orphaned state:
+  **If not found** - story file gone, clear orphaned state:
     ```bash
     ${CLAUDE_PLUGIN_ROOT}/hooks/scripts/update-global-state.sh CURRENT_STORY ""
     ${CLAUDE_PLUGIN_ROOT}/hooks/scripts/update-cycle-state.sh "$PROJECT/.craft/cycles/$ACTIVE_CYCLE" CURRENT_STORY ""
     ${CLAUDE_PLUGIN_ROOT}/hooks/scripts/update-cycle-state.sh "$PROJECT/.craft/cycles/$ACTIVE_CYCLE" CURRENT_CHUNK "0"
     ${CLAUDE_PLUGIN_ROOT}/hooks/scripts/update-cycle-state.sh "$PROJECT/.craft/cycles/$ACTIVE_CYCLE" TOTAL_CHUNKS "0"
     ```
-
-Use **AskUserQuestion** (if `requests_count > 0`, append `" ([N] request(s) pending)"` to the question text — informational only, fast path still routes normally):
-```
-question: "[Story Name] in progress (chunk X/Y). Pick up where you left off?"
-header: "Resume"
-options:
-  - label: "Continue (Recommended)"
-    description: "Resume [Story Name]"
-    → routes to: craft:craft-story-continue
-  - label: "Do something else"
-    description: "Switch story, check backlog, etc."
-    → falls through to planning cycle check
-```
-
-If user selects "Continue" → invoke `craft:craft-story-continue` immediately. **Done. No further scanning.**
-
-If user selects "Do something else" → fall through to Step 2.5 (request gate).
+    Then fall through to Step 2.5 (request gate).
 
 ### Step 2.5: Request Priority Gate
+
+If ready stories wait (see "Ready stories wait" above), skip this step: the requests go on the Also waiting line.
 
 Before scanning cycles/stories/backlog, check for pending feature requests. Requests come from external tools (Craftsman UI, etc.) and should be surfaced early — when the user is in "what should I do next?" mode.
 
@@ -106,6 +98,8 @@ If user selects "Skip for now" → fall through to planning cycle check below.
 
 
 **Fast path 2: Planning cycle in progress → resume immediately**
+
+If ready stories wait (see "Ready stories wait" above), skip this path.
 
 If `PLANNING_CYCLE` is set:
 
@@ -169,6 +163,8 @@ If user selects "Continue planning" → invoke `craft:craft-cycle-design` with a
 If user selects "Do something else" → fall through to Step 2.5 (request gate).
 
 **Fast path 3: Inspiration session in progress -> resume immediately**
+
+If ready stories wait (see "Ready stories wait" above), skip this path.
 
 Use **Glob** to check if `$PROJECT/.craft/design/.inspiration-session` exists.
 
@@ -251,21 +247,7 @@ Use **AskUserQuestion** with options based on state. **Each option maps to a ski
 Cycle [Name] - [N] stories ready. What would you like to do?
 ```
 
-**If ACTIVE_CYCLE with ready stories:**
-```
-question: "Cycle [Name] — [N] stories ready. What would you like to do?"
-header: "Next"
-options:
-  - label: "Start [First Ready Story Name]"
-    description: "[Story spark summary]"
-    → routes to: craft:craft-story-implement with story name
-  - label: "Pick a different story"
-    description: "See all stories in cycle"
-    → routes to: craft:craft-story-implement (with story selection)
-  - label: "Create new story"
-    description: "Add a new story to backlog"
-    → routes to: craft:craft-story-new
-```
+**If ACTIVE_CYCLE with ready stories:** show no card. Print the Also waiting line (Step 2), then invoke `craft:story-implement` with no args. The coordinator names the story it builds, or asks one question when more than one could be meant.
 
 **If no active cycle (or active cycle all-complete) AND planning cycles exist:**
 
@@ -328,8 +310,7 @@ options:
 
 | User Choice | Action |
 |-------------|--------|
-| Continue story | `Skill tool: craft:craft-story-continue` |
-| Start/pick a story | `Skill tool: craft:craft-story-implement` |
+| Build work in the active cycle (an active story, or ready stories) | `Skill tool: craft:story-implement` with no args |
 | Create new story | `Skill tool: craft:craft-story-new` |
 | Create new cycle | `Skill tool: craft:craft-cycle-design` |
 | Review findings | `Skill tool: craft:craft-analyze` with args `pending` |
@@ -337,10 +318,9 @@ options:
 | Detail a planning cycle | `Skill tool: craft:craft-cycle-design` with args `[cycle-dir-name]` |
 | Activate a planning cycle | `Skill tool: craft:craft-cycle-start` with args `[cycle-name]` |
 
-**Example:** If user selects "Start Kanban Story Board", immediately invoke:
+**Example:** If user selects "Create new story", immediately invoke:
 ```
-Skill tool: craft:craft-story-implement
-args: kanban-story-board
+Skill tool: craft:craft-story-new
 ```
 
 Do NOT just acknowledge the choice. Do NOT describe what you'll do. **Invoke the skill immediately.**
@@ -505,7 +485,7 @@ If `.global-state` is missing or corrupt, attempt reconstruction:
 | Phase | When | What Happens |
 |-------|------|--------------|
 | Creative Phase | During story creation | Explore options, lock decisions, plan chunks |
-| Implement Phase | During implementation | Execute chunks, validate, refine |
+| Implement Phase | During implementation | Execute chunks, then check and fix the whole story |
 | Analysis Phase | After implementation | QA, UX, Creative, Style audits |
 
 **Key principle:** The Creative Phase happens in `story-new`. By the time a story exists, it's fully designed and ready to implement.
@@ -517,8 +497,7 @@ If `.global-state` is missing or corrupt, attempt reconstruction:
    - "Option 2 fits better because Z"
 
 2. **Checkpoint before changes**
-   - Git commit before each chunk
-   - Offer rollback if anything breaks
+   - A state snapshot before each chunk, one commit when the story is done
 
 3. **Celebrate progress**
    - "Chunk 2 done, looking good!"
@@ -536,7 +515,7 @@ Update the status line with current state:
 ```
 
 **Run indicator:**
-- `🚀` = craft running autonomously through the cycle (cruise)
+- `🚀` = a story is building in the background
 
 **Status indicators:**
 - `●` = In progress
@@ -551,15 +530,14 @@ Example:
 
 ## Transition Prompts
 
-craft runs autonomously through a cycle (cruise 🚀) - it chains chunks and stories without stopping, and only surfaces a prompt at genuine decision points or when something breaks.
+While a story builds in the background (🚀), the conversation stays free: Wright builds it chunk by chunk and the coordinator reports when it is done or stops.
 
 **After chunk complete:**
 - Log to status line, continue immediately
 - No user prompt
 
 **After story complete:**
-- Log summary, continue to next story
-- No user prompt
+- The coordinator reports it and offers one next step; nothing starts without a yes
 
 ## Remember
 
