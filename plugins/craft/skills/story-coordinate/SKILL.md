@@ -25,7 +25,7 @@ When no line starting `active cycle:` or `readiness:` sits right above, the line
 
 **Named stories** match a line by its path, its file name with or without `.md` and its number prefix, or its title. Build each match in the order the user named them. A match with a `not ready` line gets its hand-back line. A name with no line at all gets `"[name]" is not a story I can build: no planned story by that name is waiting in a cycle.` A name that matches two or more lines is a "more than one" question. An ask for the cycle or all ready stories builds every active-cycle `resume` and then `build` line in printed order, with no question.
 
-**The one question** is this AskUserQuestion. End the label of your pick with "(Recommended)". Descriptions say only what each option builds, with no reasoning. Add no "do something else" option.
+**The one question** is this AskUserQuestion. Each story's label is `Story [N]`, the number its file name starts with, and its description is `Title: ` followed by the story's title; a story whose file name has no number uses its title as the label. End the label of your pick with "(Recommended)". Add no "do something else" option. With four choices or fewer, offer each one. With more, offer the story you recommend and `All [N] ready stories`.
 
 ```json
 {"questions": [{"header": "Build", "multiSelect": false,
