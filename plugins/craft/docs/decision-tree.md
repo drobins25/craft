@@ -176,7 +176,7 @@ flowchart TD
 
     FINAL --> FINAL_LEFT{"What Story Final left"}
     FINAL_LEFT -->|"Broken, incomplete,<br/>or the full run failed twice"| STOPPED["Stop: Wright reports,<br/>the story stays open"]
-    FINAL_LEFT -->|"Passed"| PRE_COMMIT["Wright replies Ready to commit:<br/>with what it changed after the last chunk"]
+    FINAL_LEFT -->|"Passed"| PRE_COMMIT["Wright replies Ready to commit:<br/>with what it changed after the last chunk<br/>and what it ran to prove the Acceptance"]
 
     BUILD -->|"A question the story and the<br/>four rules leave open"| SEND_UP["Wright sends the question up<br/>with its pick"]
     SEND_UP --> RULE{"Coordinator: what the user<br/>has said settles it?"}
@@ -184,7 +184,7 @@ flowchart TD
     RULE -->|No| CARD["Question card to the user"]
     CARD --> BUILD
 
-    PRE_COMMIT --> READ_BEFORE["Coordinator reads Wright's own changes<br/>before the commit"]
+    PRE_COMMIT --> READ_BEFORE["Coordinator reads Wright's own changes<br/>and walks the Acceptance items before the commit"]
     READ_BEFORE -->|"Something is wrong"| PRE_COMMIT
     READ_BEFORE -->|"Clean"| COMMIT["Wright commits:<br/>complete-story.sh"]
 
