@@ -91,6 +91,15 @@ def ignored(folder):
     return True
 
 
+def last_rule(path):
+    """The last line of an ignore file that is a rule: not blank, not a comment."""
+    rules = [
+        line.strip() for line in open(path, encoding="utf-8").read().splitlines()
+        if line.strip() and not line.lstrip().startswith("#")
+    ]
+    return rules[-1] if rules else None
+
+
 COMMENT = "# craft keeps Wright's memory out of git.\n"
 
 
@@ -121,11 +130,8 @@ def ensure(folder):
     if os.path.islink(gi) or (os.path.exists(gi) and not os.path.isfile(gi)):
         raise Refuse("its .gitignore is not a plain file")
     try:
-        # Git's last matching rule wins, so `*` only covers the folder as the last rule.
-        have = os.path.exists(gi) and [
-            line.strip() for line in open(gi, encoding="utf-8").read().splitlines()
-            if line.strip() and not line.lstrip().startswith("#")
-        ][-1:] == ["*"]
+        # Git's last matching rule wins, so `*` covers the folder only as the last rule.
+        have = os.path.exists(gi) and last_rule(gi) == "*"
     except (OSError, UnicodeDecodeError):
         raise Refuse("its .gitignore could not be read")
     if not have:

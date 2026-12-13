@@ -131,12 +131,16 @@ lock_release() { # <lock file>: remove it only while it still names this process
   [ -r "$1" ] && IFS= read -r pid < "$1"
   [ "$pid" != "$$" ] || rm -f "$1" 2>/dev/null
 }
+release_index_lock() { # drop git's index.lock if this run still holds it
+  [ -z "$INDEX_LOCK" ] || rm -f "$INDEX_LOCK"
+  INDEX_LOCK=""
+}
 take_commit_lock() { # holds the story's commit lock, or refuses
   local lock="${PROJECT_ROOT}.craft/.commit-lock.${STORY_NAME}" tries=0 rc
   while :; do
     rc=0; lock_try "$lock" || rc=$?
     case "$rc" in
-      0) COMMIT_LOCK="$lock"; trap 'lock_release "$COMMIT_LOCK"; [ -z "$INDEX_LOCK" ] || rm -f "$INDEX_LOCK"' EXIT; return 0 ;;
+      0) COMMIT_LOCK="$lock"; trap 'lock_release "$COMMIT_LOCK"; release_index_lock' EXIT; return 0 ;;
       2) refuse 5 "refused: could not take the story's commit lock ($lock)" ;;
       3) ;;
       1) sleep 0.5 ;;
@@ -320,6 +324,12 @@ commit_attempt() { # <scratch-dir>: one try at the story's commit on top of HEAD
   return 0
 }
 
+seed_index() { # <index> <copy>: start from the current index, or from no file
+  # A repo where nothing was ever staged has no index. Git reads a missing
+  # index as empty and rejects a zero-byte one.
+  if [ -f "$1" ]; then cp "$1" "$2"; else rm -f "$2"; fi
+}
+
 sync_shared_index() { # the shared index takes the story's commit for its paths
   # Done the way git itself writes the index: under git's own index.lock, so no
   # one can stage in the middle of it. HEAD is checked while the lock is held:
@@ -335,22 +345,21 @@ sync_shared_index() { # the shared index takes the story's commit for its paths
   fi
   INDEX_LOCK="$lock"
   if [ "$(git symbolic-ref -q HEAD 2>/dev/null || echo HEAD)" != "$COMMIT_REF" ]; then
-    rm -f "$lock"; INDEX_LOCK=""
+    release_index_lock
     echo "Warning: committed as $COMMIT_MADE on ${COMMIT_REF#refs/heads/}; HEAD moved, so the shared index was left as you have it" >&2
     return 1
   fi
   while IFS= read -r line; do [ -n "$line" ] && reset_paths+=("$line"); done <<< "$COMMIT_PATHS"
-  new=$(mktemp "$real.craft.XXXXXX" 2>/dev/null) || { rm -f "$lock"; INDEX_LOCK=""; return 1; }
-  # No index yet (a repo where nothing was ever staged): start from none, which git
-  # reads as empty, and the reset below writes a fresh one. A zero-byte file is not that.
-  if { if [ -f "$real" ]; then cp "$real" "$new"; else rm -f "$new"; fi; } \
+  new=$(mktemp "$real.craft.XXXXXX" 2>/dev/null) || { release_index_lock; return 1; }
+  if seed_index "$real" "$new" \
      && env GIT_LITERAL_PATHSPECS=1 GIT_INDEX_FILE="$new" git reset -q "$COMMIT_OID" -- "${reset_paths[@]}" 2>/dev/null \
      && cat "$new" > "$lock" && mv -f "$lock" "$real"; then
-    INDEX_LOCK=""
+    INDEX_LOCK=""   # the lock has become the index
     rm -f "$new"
     return 0
   fi
-  rm -f "$new" "$lock"; INDEX_LOCK=""
+  rm -f "$new"
+  release_index_lock
   echo "Warning: committed, but the shared index could not be updated for the story's paths" >&2
   return 1
 }

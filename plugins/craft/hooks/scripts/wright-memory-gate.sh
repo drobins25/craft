@@ -37,7 +37,10 @@ esac
 HOLDS=0
 case "$MODE:$INPUT" in
   tool:*agent-memory-local*craft-wright*|tool:*craft-wright*agent-memory-local*) HOLDS=1 ;;
-  tool:*'"agent_type":"craft:wright"'*|tool:*'"agent_type": "craft:wright"'*) HOLDS=1 ;;
+  # A call from Wright carries its agent type as a field. JSON may or may not
+  # put a space after the colon.
+  tool:*'"agent_type":"craft:wright"'*) HOLDS=1 ;;
+  tool:*'"agent_type": "craft:wright"'*) HOLDS=1 ;;
 esac
 shopt -u nocasematch
 

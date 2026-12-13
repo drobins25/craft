@@ -96,8 +96,12 @@ esac
 STORY_ARG="$2"
 ROOT_ARG="$3"
 [ -d "$ROOT_ARG" ] || fail "not a folder: $ROOT_ARG"
-[ -f "$STORY_ARG" ] || { [ -f "$ROOT_ARG/$STORY_ARG" ] && STORY_ARG="$ROOT_ARG/$STORY_ARG"; } \
-  || fail "no story file at: $STORY_ARG"
+# story-readiness.sh prints story paths from the project root. When one is not
+# found from the current folder, look for it under the project root.
+if [ ! -f "$STORY_ARG" ] && [ -f "$ROOT_ARG/$STORY_ARG" ]; then
+  STORY_ARG="$ROOT_ARG/$STORY_ARG"
+fi
+[ -f "$STORY_ARG" ] || fail "no story file at: $STORY_ARG"
 
 ROOT="$(cd "$ROOT_ARG" && pwd -P)"
 STORY_DIR="$(cd "$(dirname "$STORY_ARG")" && pwd -P)"

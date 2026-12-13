@@ -1147,17 +1147,18 @@ case "$mode" in
         changed_line="changed: yes"
         echo "changed: the commands changed files they check; the commit needs a run that changes nothing"
       fi
+      record_unwritable() { # a tool error, never a failed command
+        echo "STOP: could not write the full-run record ($record)"
+        exit 2
+      }
       # The end line comes last, so a record cut off anywhere is never read as whole.
       { printf 'story: %s\nexit: %s\n%s\n%s\n' "$(basename "$story" .md)" "$status" "$taken_line" "$changed_line"
         [ "$viewed" != "0" ] || cat "$out/staged.view"
-        printf 'end of record\n'; } > "$out/record.new" || { echo "STOP: could not write the full-run record ($record)"; exit 2; }
+        printf 'end of record\n'; } > "$out/record.new" || record_unwritable
       # Atomic when .craft/ can be written to, in place when only the record can be.
       if ! { cp "$out/record.new" "$record.partial" 2>/dev/null && mv "$record.partial" "$record" 2>/dev/null; }; then
         rm -f "$record.partial" 2>/dev/null
-        cat "$out/record.new" > "$record" 2>/dev/null || {
-          echo "STOP: could not write the full-run record ($record)"
-          exit 2
-        }
+        cat "$out/record.new" > "$record" 2>/dev/null || record_unwritable
       fi
     fi
     exit "$status"
