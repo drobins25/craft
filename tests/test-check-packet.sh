@@ -1540,4 +1540,31 @@ run bash "$CHECK_PACKET" fresh "$S" "$P" "$ROOT/cutoff-manifest"
 assert_eq "the whole record still catches the deletion" "4" "$RC"
 echo ""
 
+begin_test "fresh never reads an index git cannot read as one with no entry for a deleted file"
+
+P="$(new_project unreadable)"
+mkdir -p "$P/.craft"
+echo g > "$P/gone.txt"
+( cd "$P" && git add . && git commit -qm files ) >/dev/null 2>&1
+S="$P/.craft/unreadable.md"
+printf -- '---\nname: unreadable\ntitle: "Unreadable"\nstatus: active\n---\n\n# Story: Unreadable\n\n## Acceptance\n- [ ] ok\n\n## Chunks\n\n### Chunk 1: Ok\n\n**Run:**\n- `true`\n' > "$S"
+rm "$P/gone.txt"
+build "$S" "$P" "$ROOT/unreadable-out"
+printf 'story: unreadable\ngone.txt\n' > "$ROOT/unreadable-manifest"
+echo garbage > "$ROOT/unreadable.index"
+run bash "$CHECK_PACKET" fresh "$S" "$P" "$ROOT/unreadable-manifest" "$ROOT/unreadable.index"
+assert_eq "a garbage index handed to fresh is a tool error, exit 2" "2" "$RC"
+assert_contains_literal "and fresh says git cannot read it" "STOP: git cannot read the index" "$OUT"
+cp "$P/.git/index" "$ROOT/unreadable-good.index"
+echo garbage > "$P/.git/index"
+run bash "$CHECK_PACKET" fresh "$S" "$P" "$ROOT/unreadable-manifest"
+assert_eq "a project index git cannot read is the same tool error" "2" "$RC"
+cp "$ROOT/unreadable-good.index" "$P/.git/index"
+run bash "$CHECK_PACKET" fresh "$S" "$P" "$ROOT/unreadable-manifest" "$ROOT/unreadable-good.index"
+assert_eq "a readable index that still holds the deleted file is refused" "4" "$RC"
+( cd "$P" && GIT_INDEX_FILE="$ROOT/unreadable-good.index" git rm --cached -q gone.txt ) >/dev/null 2>&1
+run bash "$CHECK_PACKET" fresh "$S" "$P" "$ROOT/unreadable-manifest" "$ROOT/unreadable-good.index"
+assert_eq "a readable index that records the deletion passes" "0" "$RC"
+echo ""
+
 finish_tests

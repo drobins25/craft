@@ -1201,6 +1201,15 @@ def entries(raw):
     return found
 
 
+def staged(index, paths, label):
+    """What `index` holds for paths; an index git cannot read is a tool error, not an empty one."""
+    done = git('ls-files', '-s', '-z', '--', *paths, index=index)
+    if done.returncode != 0:
+        print('STOP: git cannot read the index: %s' % label)
+        sys.exit(2)
+    return entries(done.stdout)
+
+
 def under(found, paths):
     return {p: v for p, v in found.items()
             if any(p == q or p.startswith(q.rstrip(b'/') + b'/') for q in paths)}
@@ -1277,7 +1286,7 @@ index = os.path.join(scratch, 'index')
 try:
     if given_index:
         # The index a commit is about to publish: compare exactly what it holds.
-        now = entries(git('ls-files', '-s', '-z', '--', *paths, index=given_index).stdout) if paths else {}
+        now = staged(given_index, paths, given_index) if paths else {}
         paths_staged = True
     else:
         paths_staged = False
@@ -1292,7 +1301,7 @@ try:
             print('cannot verify: git could not read %s' % path.decode('utf-8', 'replace'))
             sys.exit(5)
     if not paths_staged:
-        now = entries(git('ls-files', '-s', '-z', '--', *paths, index=index).stdout) if paths else {}
+        now = staged(index, paths, real.decode('utf-8', 'replace')) if paths else {}
 finally:
     shutil.rmtree(scratch, ignore_errors=True)
 
