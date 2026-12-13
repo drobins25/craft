@@ -139,6 +139,11 @@ P="$(newrepo)"; mkdir -p "$P/$REL"; printf '# craft keeps Wright'"'"'s memory ou
 run tool "$P" "$(call Write "$(fp "$P/$REL/MEMORY.md")" "$P")" >/dev/null
 echo n > "$P/$REL/MEMORY.md"
 assert_eq "comment plus a later ! rule: still ends ignored" "" "$(status "$P")"
+P="$(newrepo)"; mkdir -p "$P/$REL"; printf '*\n!private.md\n' > "$P/$REL/.gitignore"
+run tool "$P" "$(call Write "$(fp "$P/$REL/private.md")" "$P")" >/dev/null
+echo secret > "$P/$REL/private.md"
+assert_eq "a ! rule after * for another name: * is re-added last" "$(printf '*\n!private.md\n*')" "$(gi "$P")"
+assert_eq "a ! rule after * for another name: the note is not staged" "" "$(status "$P")"
 
 begin_test "the project's own ignore rules and root .gitignore are preserved"
 P="$(newrepo)"; printf 'node_modules/\n' > "$P/.gitignore"; git -C "$P" add .gitignore; git -C "$P" commit -qm gi

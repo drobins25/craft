@@ -121,9 +121,11 @@ def ensure(folder):
     if os.path.islink(gi) or (os.path.exists(gi) and not os.path.isfile(gi)):
         raise Refuse("its .gitignore is not a plain file")
     try:
-        have = os.path.exists(gi) and any(
-            line.strip() == "*" for line in open(gi, encoding="utf-8").read().splitlines()
-        )
+        # Git's last matching rule wins, so `*` only covers the folder as the last rule.
+        have = os.path.exists(gi) and [
+            line.strip() for line in open(gi, encoding="utf-8").read().splitlines()
+            if line.strip() and not line.lstrip().startswith("#")
+        ][-1:] == ["*"]
     except (OSError, UnicodeDecodeError):
         raise Refuse("its .gitignore could not be read")
     if not have:
