@@ -313,8 +313,8 @@ echo ""
 
 begin_test "the release is recorded"
 PJ_VER="$(grep '"version"' "$REPO/.claude-plugin/plugin.json" | sed -E 's/.*"([0-9.]+)".*/\1/')"
-assert_eq "plugin.json version" "2.23.0" "$PJ_VER"
-has "changelog heading" "$(cat "$SCRIPT_DIR/../CHANGELOG.md")" '## 2.23.0 - '
+assert_eq "plugin.json version" "3.0.0" "$PJ_VER"
+has "changelog heading" "$(cat "$SCRIPT_DIR/../CHANGELOG.md")" '## 3.0.0 - '
 echo ""
 
 finish_tests

@@ -2,7 +2,7 @@
 
 Notable, user-facing changes per version. Internal changes (tests, refactors, contributor tooling) bump the version without an entry, so version numbers here may skip.
 
-## 2.23.0 - 2026-12-06
+## 3.0.0 - 2026-12-06
 
 - Added memory to Wright, Craft's builder agent. It now remembers what it learns about your project from one session to the next and brings that knowledge to its next job there. Its notes stay on your machine: Craft keeps them out of git on its own, so they never end up in a commit, even when you start Claude from a subfolder of your repo.
 - Changed `/craft:story-implement` to build in the background. You keep working in the same conversation while the story builds, and it reports back when the story is done. It is now the only way to build a story.
