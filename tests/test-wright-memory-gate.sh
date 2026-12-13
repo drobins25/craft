@@ -178,12 +178,30 @@ P="$(newrepo)"
 assert_eq "Write" "$DENY" "$(run tool "$P" "$(call Write "$(fp "$P/$REL/.gitignore")" "$P")")"
 assert_eq "Edit" "$DENY" "$(run tool "$P" "$(call Edit "$(fp "$P/$REL/.gitignore")" "$P")")"
 
-begin_test "python3 missing or the input unreadable holds only calls that name Wright or its folder"
+begin_test "python3 missing or the input unreadable holds only writes to Wright's memory"
 P="$(newrepo)"
 assert_eq "folder write held with no python3" "rc=2|out=" "$(run_nopython tool "$P" "$(call Write "$(fp "$P/$REL/a.md")" "$P")")"
 assert_eq "hold says why" "yes" "$(grep -q 'needs python3' "$BASE/err" && echo yes || echo no)"
-assert_eq "not-JSON input naming the folder is held" "rc=2|out=" "$(run tool "$P" "craft-wright but not json")"
+assert_eq "not-JSON input naming both the memory area and the folder is held" "rc=2|out=" "$(run tool "$P" "agent-memory-local/craft-wright but not json")"
+assert_eq "not-JSON input naming only the folder passes" "$SILENT" "$(run tool "$P" "craft-wright but not json")"
 assert_eq "an unrelated call is not held" "$SILENT" "$(run_nopython tool "$P" "$(call Bash "$(cmd 'git status')" "$P")")"
+assert_eq "ls, no python3" "$SILENT" "$(run_nopython tool "$P" "$(call Bash "$(cmd 'ls')" "$P")")"
+assert_eq "main-session Bash that only mentions craft-wright, no python3" "$SILENT" "$(run_nopython tool "$P" "$(call Bash "$(cmd 'git log --grep craft-wright')" "$P")")"
+assert_eq "main-session Write whose text mentions craft-wright, no python3" "$SILENT" "$(run_nopython tool "$P" "$(call Write "$(jq -nc --arg p "$P/notes.md" '{file_path:$p,content:"craft-wright"}')" "$P")")"
+assert_eq "another agent saving its own memory, no python3" "$SILENT" "$(run_nopython tool "$P" "$(call Write "$(fp "$P/.claude/agent-memory-local/helper/MEMORY.md")" "$P" helper h1)")"
+assert_eq "another agent saving its own memory, python3 present" "$SILENT" "$(run tool "$P" "$(call Write "$(fp "$P/.claude/agent-memory-local/helper/MEMORY.md")" "$P" helper h1)")"
+assert_eq "Wright writing its own folder, no python3" "rc=2|out=" "$(run_nopython tool "$P" "$(call Write "$(fp "$P/$REL/MEMORY.md")" "$P" craft:wright w1)")"
+assert_eq "main session writing into the folder, no python3" "rc=2|out=" "$(run_nopython tool "$P" "$(call Write "$(fp "$P/$REL/MEMORY.md")" "$P")")"
+assert_eq "Wright's split-path write in one command, no python3" "rc=2|out=" "$(run_nopython tool "$P" "$(call Bash "$(cmd 'cd .claude/agent-memory-local && echo x >> craft-wright/MEMORY.md')" "$P" craft:wright w1)")"
+assert_eq "Wright's split path across two calls, second call, no python3" "rc=2|out=" "$(run_nopython tool "$P" "$(call Bash "$(cmd 'echo x >> craft-wright/MEMORY.md')" "$P" craft:wright w1)")"
+MISSING="$BASE/nopy"; mkdir -p "$MISSING/hooks/scripts"; cp "$SRC/wright-memory-gate.sh" "$MISSING/hooks/scripts/"
+run_nopy_file() { # the gate with no wright-memory-gate.py beside it
+  local rc
+  printf '%s' "$2" | CLAUDE_PROJECT_DIR="$1" "$MISSING/hooks/scripts/wright-memory-gate.sh" tool >/dev/null 2>&1; rc=$?
+  printf 'rc=%s|out=' "$rc"
+}
+assert_eq "program missing: a folder write is held" "rc=2|out=" "$(run_nopy_file "$P" "$(call Write "$(fp "$P/$REL/a.md")" "$P")")"
+assert_eq "program missing: a call that only mentions craft-wright passes" "$SILENT" "$(run_nopy_file "$P" "$(call Bash "$(cmd 'git log --grep craft-wright')" "$P")")"
 
 # --- Bash --------------------------------------------------------------------------
 begin_test "a Wright Bash command naming the folder protects it first; other callers and commands are left alone"

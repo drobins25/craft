@@ -14,9 +14,10 @@
 # Cost: runs on every Write, Edit and Bash call. The input is read once, and unless it
 # mentions craft-wright or craft:wright nothing else starts, python3 included.
 #
-# Failure: when a call does mention one of them and python3 is missing, the program is
-# missing, or it fails, the call is held (exit 2). Calls that do not name Wright or its
-# memory folder are never held by this hook.
+# Failure: when python3 is missing, the program is missing, or it fails, a call is held
+# (exit 2) only when it names both agent-memory-local and craft-wright, or comes from
+# Wright and names either. Every other call passes unchecked, so another agent's memory
+# and ordinary calls that merely mention Wright are never blocked.
 
 IFS= read -r -d '' INPUT
 
@@ -30,10 +31,18 @@ case "$MODE:$INPUT" in
   tool:*craft-wright*|tool:*agent-memory-local*) ;;
   *) exit 0 ;;
 esac
+# What a gate that cannot run still holds: a call that names both the memory area and
+# Wright's folder (a write into it, or a path split across one command), and any call
+# from Wright that names either (a path split across two calls).
+HOLDS=0
+case "$MODE:$INPUT" in
+  tool:*agent-memory-local*craft-wright*|tool:*craft-wright*agent-memory-local*) HOLDS=1 ;;
+  tool:*craft:wright*) HOLDS=1 ;;
+esac
 shopt -u nocasematch
 
 hold() {
-  if [ "$MODE" = "start" ]; then
+  if [ "$MODE" = "start" ] || [ "$HOLDS" = 0 ]; then
     exit 0
   fi
   echo "Wright's memory gate could not check this call, so it is held. Wright's memory needs python3 to be saved safely." >&2
