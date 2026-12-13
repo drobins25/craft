@@ -96,7 +96,8 @@ esac
 STORY_ARG="$2"
 ROOT_ARG="$3"
 [ -d "$ROOT_ARG" ] || fail "not a folder: $ROOT_ARG"
-[ -f "$STORY_ARG" ] || fail "no story file at: $STORY_ARG"
+[ -f "$STORY_ARG" ] || { [ -f "$ROOT_ARG/$STORY_ARG" ] && STORY_ARG="$ROOT_ARG/$STORY_ARG"; } \
+  || fail "no story file at: $STORY_ARG"
 
 ROOT="$(cd "$ROOT_ARG" && pwd -P)"
 STORY_DIR="$(cd "$(dirname "$STORY_ARG")" && pwd -P)"

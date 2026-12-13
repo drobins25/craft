@@ -426,6 +426,13 @@ run changes "$STORY" "$PROJ" a b c
 assert_exit_code "changes with too many arguments" 2 "$RC"
 echo ""
 
+begin_test "a project-relative story path is found from a folder below the project root"
+build_project ignored
+(cd "$PROJ/src" && bash "$SS" changes ".craft/cycles/c1/stories/s1.md" "$PROJ" >"$SANDBOX/rel.out" 2>"$SANDBOX/rel.err") && RC=0 || RC=$?
+assert_exit_code "changes from src/ with the relative path exits 0" 0 "$RC"
+assert_contains "it names the story" "^story: s1" "$(cat "$SANDBOX/rel.out")"
+echo ""
+
 # --- 17 ---
 begin_test "take when the log cannot be written exits 2"
 build_project ignored
