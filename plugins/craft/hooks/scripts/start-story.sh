@@ -11,12 +11,55 @@
 # In this order, and any failure exits 1 before the status moves, with nothing
 # changed: take the start snapshot (fix-checks.sh snapshot; needs git), refuse a
 # story whose status is already active ("already active": resume it instead),
-# check the gate can open, append the start snapshot to the story's event log
-# and read it back. Only then does the story become active.
+# refuse while a different story of the project is being built, check the gate
+# can open, append the start snapshot to the story's event log and read it
+# back. Only then does the story become active.
 
 set -e
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=read-key.sh
+source "$SCRIPT_DIR/read-key.sh"
+
+# Prints the file of a story other than $2 that is being built in one of the
+# cycles under $1, or nothing. Being built means the story's status is active,
+# its cycle's .state names it as CURRENT_STORY, and that cycle's BUILD_STOPPED
+# does not. A pointer to a story that is gone or not active never counts.
+building_elsewhere() {
+  local cycles_dir="$1" this_story="$2"
+  local numbered_re='^[0-9]+[a-z]?-(.*)$'
+  local state cycle_dir current stopped file name bare
+
+  for state in "$cycles_dir"/*/.state; do
+    if [ ! -f "$state" ]; then
+      continue
+    fi
+    cycle_dir=$(dirname "$state")
+    # A cycle's .state is a file of NAME="value" lines that scripts source;
+    # each is read in a subshell so this script's own variables stay as they are.
+    current=$(CURRENT_STORY=""; source "$state" >/dev/null 2>&1; printf '%s' "$CURRENT_STORY")
+    stopped=$(BUILD_STOPPED=""; source "$state" >/dev/null 2>&1; printf '%s' "$BUILD_STOPPED")
+    if [ -z "$current" ] || [ "$stopped" = "$current" ]; then
+      continue
+    fi
+    # The cycle names a story by its file name, or without the number in front
+    # of it (a story moved in from the backlog).
+    for file in "$cycle_dir"/stories/*.md; do
+      name=$(basename "$file" .md)
+      bare="$name"
+      if [[ "$name" =~ $numbered_re ]]; then
+        bare="${BASH_REMATCH[1]}"
+      fi
+      if [ "$name" != "$current" ] && [ "$bare" != "$current" ]; then
+        continue
+      fi
+      if [ -f "$file" ] && [ ! "$file" -ef "$this_story" ] && grep -q '^status: *active' "$file"; then
+        echo "$file"
+        return 0
+      fi
+    done
+  done
+}
 
 STORY_FILE="$1"
 
@@ -112,6 +155,17 @@ fi
 # over. Nothing has moved yet.
 if grep -q '^status: *active' "$STORY_FILE"; then
   echo "Error: story $STORY_NAME is already active: another session may be building it. Resume it instead of starting it."
+  exit 1
+fi
+
+# One story builds at a time in a project: a second start would move the
+# project's current-story pointer and the session's write gate off the build in
+# progress, and its changes would be read as part of the other story's. A build
+# that stopped (BUILD_STOPPED) has given up its place. Nothing has moved yet.
+BUSY_FILE="$(building_elsewhere "${PROJECT_ROOT}.craft/cycles" "$STORY_FILE")"
+if [ -n "$BUSY_FILE" ]; then
+  BUSY_TITLE="$(read_field "$BUSY_FILE" title)"
+  echo "Error: story $STORY_NAME was not started: \"${BUSY_TITLE:-$(basename "$BUSY_FILE" .md)}\" is being built, and one story builds at a time. Start it when that build finishes or stops."
   exit 1
 fi
 
