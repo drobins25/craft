@@ -80,15 +80,21 @@ def normalize(text):
     return text.lower()
 
 
+def skill_names(tool_input):
+    """The names a Skill call can carry, read from every field but args, which holds
+    the user's own text and says nothing about which skill runs."""
+    return {normalize(v) for k, v in tool_input.items() if k != "args" and isinstance(v, str)}
+
+
 def is_builder_skill_call(data, tool_input):
-    names = {normalize(v) for v in tool_input.values() if isinstance(v, str)}
+    names = skill_names(tool_input)
     if BUILDER in names:
         return True
     return BARE in names and not own_skill_exists(data)
 
 
 def is_coordinator_call(tool_input):
-    names = {normalize(v) for v in tool_input.values() if isinstance(v, str)}
+    names = skill_names(tool_input)
     return COORDINATOR in names or COORDINATOR_BARE in names
 
 

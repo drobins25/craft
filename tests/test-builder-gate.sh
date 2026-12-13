@@ -117,6 +117,12 @@ assert_eq "skill folder gone: bare refused again" "$DENY_SKILL" "$(g "$(call Ski
 begin_test "the name under a field other than skill is still caught"
 assert_eq "{name: craft:story-build}" "$DENY_SKILL" "$(g "$(call Skill '{"name":"craft:story-build"}')")"
 
+begin_test "a call's arguments are not the skill: a story named like the builder starts through the coordinator"
+assert_eq "story-implement, args craft:story-build" "$SILENT" "$(g "$(call Skill '{"skill":"craft:story-implement","args":"craft:story-build"}')")"
+assert_eq "story-implement, args story-build" "$SILENT" "$(g "$(call Skill '{"skill":"craft:story-implement","args":"story-build"}')")"
+assert_eq "Wright, craft:story-build, args story-implement" "$SILENT" "$(g "$(call Skill '{"skill":"craft:story-build","args":"story-implement"}' craft:wright agent-1)")"
+assert_eq "craft:story-build with args is still refused" "$DENY_SKILL" "$(g "$(call Skill '{"skill":"craft:story-build","args":"my-story"}')")"
+
 # --- Read -----------------------------------------------------------------------
 INSTALLED="$ROOT/skills/story-build/SKILL.md"
 begin_test "main-session Read of the builder file is refused with the exact Read text; Wright's Read passes"
