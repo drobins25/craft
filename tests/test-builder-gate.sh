@@ -219,7 +219,19 @@ assert_eq "Wright, craft:story-build still passes" "$SILENT" "$(g "$(call Skill 
 assert_eq "Wright, craft:story-implementer is not the coordinator" "$SILENT" "$(g "$(call Skill "$(skill_in craft:story-implementer)" craft:wright agent-1)")"
 assert_eq "Wright's Bash naming story-implement passes" "$SILENT" "$(g "$(call Bash "$(bash_in 'echo story-implement')" craft:wright agent-1)")"
 assert_eq "no python3: an unrelated call passes" "$SILENT" "$(run_gate_nopython "$GATE" "$(call Bash "$(bash_in 'git status')")")"
-assert_eq "no python3: Wright naming story-implement is held" "$HELD" "$(run_gate_nopython "$GATE" "$(call Skill "$(skill_in craft:story-implement)" craft:wright agent-1)")"
+assert_eq "no python3: Wright naming story-implement passes unchecked" "$SILENT" "$(run_gate_nopython "$GATE" "$(call Skill "$(skill_in craft:story-implement)" craft:wright agent-1)")"
+
+begin_test "a call that only mentions story-implement passes with and without python3; one naming story-build is still held without it"
+for name_case in \
+  "git log --grep|$(call Bash "$(bash_in 'git log --grep story-implement')")" \
+  "Read of story-implement SKILL.md|$(call Read "$(read_in "$BASE/skills/story-implement/SKILL.md")")" \
+  "main session Skill craft:story-implement|$(call Skill "$(skill_in craft:story-implement)")"; do
+  assert_eq "${name_case%%|*}, python3 present" "$SILENT" "$(g "${name_case#*|}")"
+  assert_eq "${name_case%%|*}, no python3" "$SILENT" "$(run_gate_nopython "$GATE" "${name_case#*|}")"
+done
+assert_eq "ls, no python3" "$SILENT" "$(run_gate_nopython "$GATE" "$(call Bash "$(bash_in 'ls')")")"
+assert_eq "story-build and story-implement together, no python3" "$HELD" "$(run_gate_nopython "$GATE" "$(call Bash "$(bash_in 'echo story-implement story-build')")")"
+assert_eq "story-implement with the .py missing passes" "$SILENT" "$(run_gate "$BROKEN/hooks/scripts/builder-gate.sh" "$(call Skill "$(skill_in craft:story-implement)")")"
 
 # --- Wiring ---------------------------------------------------------------------
 begin_test "hooks.json has the Skill|Read|Bash entry with the quoted command and timeout 10, and the script is executable"
