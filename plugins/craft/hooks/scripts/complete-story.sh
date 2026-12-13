@@ -201,7 +201,7 @@ else
     case "/$entry/" in
       //*|*/../*|*/./*|*//*) refuse 5 "refused: the manifest line '$entry' is not a plain project-relative path" ;;
     esac
-    [ "$entry" = ".craft/.full-run" ] && continue
+    case "$entry" in .craft/.full-run|.craft/.full-run.*) continue ;; esac
     if git -C "$PROJECT_ROOT" check-ignore -q -- "$entry" 2>/dev/null; then
       echo "Warning: skipping gitignored manifest entry: $entry" >&2
       continue
@@ -514,8 +514,8 @@ if [ -n "$cycle_name" ] && [ -n "$cycle_dir" ]; then
 fi
 
 # Clean up checkpoint YAML files — no longer needed after story commit
-rm -f "${PROJECT_ROOT}.craft/checkpoints/"*.yaml 2>/dev/null || true
-rm -f "${PROJECT_ROOT}.craft/.full-run" 2>/dev/null || echo "Warning: ${PROJECT_ROOT}.craft/.full-run could not be removed" >&2
+rm -f "${PROJECT_ROOT}.craft/checkpoints/${STORY_NAME}-chunk-"*.yaml 2>/dev/null || true
+rm -f "${PROJECT_ROOT}.craft/.full-run.${STORY_NAME}" 2>/dev/null || echo "Warning: ${PROJECT_ROOT}.craft/.full-run.${STORY_NAME} could not be removed" >&2
 
 # Refresh the dashboard graph data - before the deferred flip-failure exit,
 # because the story's state did change. Silenced so callers still read this

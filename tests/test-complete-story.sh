@@ -12,7 +12,7 @@ COMPLETE_STORY_SCRIPT="$SCRIPTS_DIR/complete-story.sh"
 CHECK_PACKET_SCRIPT="$SCRIPTS_DIR/check-packet.sh"
 
 # A build commits only on a full run taken after its last change: take one, the way
-# Story Final does, so .craft/.full-run covers the files as they are now.
+# Story Final does, so .craft/.full-run.<story name> covers the files as they are now.
 record_full_run() { # <project-dir> <story-file>
   local out; out=$(mktemp -d)
   bash "$CHECK_PACKET_SCRIPT" build "$2" "$1" "$out" >/dev/null 2>&1 || true
@@ -596,7 +596,7 @@ COMMIT_COUNT=$(cd "$TEST_DIR" && git log --oneline | wc -l | tr -d ' ')
 assert_eq "after a fresh run: the story is committed" "2" "$COMMIT_COUNT"
 COMMITTED=$(cd "$TEST_DIR" && git show --name-only --format= HEAD)
 assert_not_contains "the record is never committed" ".full-run" "$COMMITTED"
-if [ -f "$TEST_DIR/.craft/.full-run" ]; then
+if [ -f "$TEST_DIR/.craft/.full-run.1-login-form" ]; then
   echo "  FAIL: the record is left behind after the commit"; FAIL=$((FAIL + 1))
 else
   echo "  PASS: the record is removed after the commit"; PASS=$((PASS + 1))
@@ -622,7 +622,7 @@ assert_eq "no record: exits 4" "4" "$EXIT_CODE"
 STATUS=$(grep "^status:" "$STORY_FILE" | sed 's/status: *//')
 assert_eq "no record: story is still active" "active" "$STATUS"
 
-printf 'story: 1-login-form\nexit: 0\nfingerprint: none (git could not read every file)\n' > "$TEST_DIR/.craft/.full-run"
+printf 'story: 1-login-form\nexit: 0\nfingerprint: none (git could not read every file)\n' > "$TEST_DIR/.craft/.full-run.1-login-form"
 set +e
 OUT=$(cd "$TEST_DIR" && bash "$COMPLETE_STORY_SCRIPT" "$STORY_FILE" 2>&1)
 EXIT_CODE=$?
@@ -1307,6 +1307,48 @@ assert_eq "nothing was committed" "1" "$(cd "$TEST_DIR" && git log --oneline | w
 source "$TEST_DIR/.craft/.global-state"
 assert_eq "global CURRENT_STORY still set" "login-form" "$CURRENT_STORY"
 rm -rf "$CPBIN"; cleanup_test_dir
+echo ""
+
+# Two stories of one cycle, built in two terminals: finishing one leaves the other's records
+begin_test "Finishing one of two active stories leaves the other's checkpoints and full-run record; the other then commits"
+
+TEST_DIR=$(create_craft_with_story "test-cycle" "login-form" "Login Form" "3" "active")
+CYCLE_DIR="$TEST_DIR/.craft/cycles/1-test-cycle"
+STORY_A="$CYCLE_DIR/stories/1-login-form.md"
+STORY_B="$CYCLE_DIR/stories/2-signup.md"
+sed -e 's/^name:.*/name: signup/' -e 's/^story_number:.*/story_number: 2/' "$STORY_A" > "$STORY_B"
+git_init_repo "$TEST_DIR"
+for n in 1-login-form 2-signup; do
+  bash "$SCRIPTS_DIR/create-checkpoint.sh" "$n" 1 ".craft/cycles/1-test-cycle" "$TEST_DIR" >/dev/null
+done
+echo "a" > "$TEST_DIR/a.txt"; echo "b" > "$TEST_DIR/b.txt"
+record_full_run "$TEST_DIR" "$STORY_A"
+record_full_run "$TEST_DIR" "$STORY_B"
+assert_file_exists "each story has its own record: A" "$TEST_DIR/.craft/.full-run.1-login-form"
+assert_file_exists "each story has its own record: B" "$TEST_DIR/.craft/.full-run.2-signup"
+
+printf 'story: 1-login-form\na.txt\n' > "$TEST_DIR/.craft/.commit-manifest"
+set +e
+(cd "$TEST_DIR" && bash "$COMPLETE_STORY_SCRIPT" "$STORY_A" >/dev/null 2>&1)
+EXIT_CODE=$?
+set -e
+assert_eq "the first story commits on the first try" "0" "$EXIT_CODE"
+assert_file_not_exists "A's checkpoint is cleaned up" "$TEST_DIR/.craft/checkpoints/1-login-form-chunk-1.yaml"
+assert_file_not_exists "A's record is cleaned up" "$TEST_DIR/.craft/.full-run.1-login-form"
+assert_file_exists "B's checkpoint is left" "$TEST_DIR/.craft/checkpoints/2-signup-chunk-1.yaml"
+assert_file_exists "B's record is left" "$TEST_DIR/.craft/.full-run.2-signup"
+
+printf 'story: 2-signup\nb.txt\n' > "$TEST_DIR/.craft/.commit-manifest"
+set +e
+(cd "$TEST_DIR" && bash "$COMPLETE_STORY_SCRIPT" "$STORY_B" >/dev/null 2>&1)
+EXIT_CODE=$?
+set -e
+assert_eq "the second story commits on the first try" "0" "$EXIT_CODE"
+assert_eq "two story commits" "3" "$(cd "$TEST_DIR" && git log --oneline | wc -l | tr -d ' ')"
+assert_contains "the second commit holds b.txt" "b.txt" "$(cd "$TEST_DIR" && git show --name-only --format= HEAD)"
+assert_not_contains "and not a.txt" "a.txt" "$(cd "$TEST_DIR" && git show --name-only --format= HEAD)"
+
+cleanup_test_dir
 echo ""
 
 # --- Summary ---

@@ -4,12 +4,12 @@
 # Usage: complete-chunk.sh [--not-done] <story-file> <chunk-number>
 #
 # The build closes chunk N of the story it is building with this one call. The
-# story and the chunk are named, never read from the cycle's shared state, so a
-# close can only ever touch the chunk it names. Nothing moves until every check
+# story and the chunk are named by the caller. The cycle's current-story line
+# is never read, so a close can only ever touch the chunk it names, and two
+# stories of one cycle can each close their own. Nothing moves until every check
 # passes, in this order:
 #   1. Identity: the story file sits in a cycle's stories folder, its status is
-#      active, the cycle's .state names it as CURRENT_STORY, and N is between 1
-#      and its chunks_total.
+#      active, and N is between 1 and its chunks_total.
 #   2. Ownership: refused when another session holds the story's write gate.
 #   3. Where the story stands: chunks_complete must be N-1. When it is already
 #      N, this close ran before: it is "already closed" only when chunk N's
@@ -83,20 +83,9 @@ DONE="$(front chunks_complete)"; DONE="${DONE:-0}"
 [ "$N" -le "$TOTAL_CHUNKS" ] || refuse "story $STORY_NAME has $TOTAL_CHUNKS chunks, so there is no chunk $N; nothing was changed"
 
 [ -f "$CYCLE_DIR/.state" ] || refuse "the cycle state file is missing: $CYCLE_DIR/.state; nothing was changed"
-CURRENT_STORY=""
 CURRENT_CHUNK=""
 # shellcheck disable=SC1091
 source "$CYCLE_DIR/.state"
-# The cycle names the story by its file name, or (a story moved in from the
-# backlog) without the number in front of it.
-numbered_re='^[0-9]+[a-z]?-(.*)$'
-NAMED=0
-[ "$CURRENT_STORY" = "$STORY_NAME" ] && NAMED=1
-if [ "$NAMED" = 0 ] && [[ "$STORY_NAME" =~ $numbered_re ]] && [ -n "$CURRENT_STORY" ] \
-   && [ "${BASH_REMATCH[1]}" = "$CURRENT_STORY" ]; then
-  NAMED=1
-fi
-[ "$NAMED" = 1 ] || refuse "the cycle is building ${CURRENT_STORY:-no story}, not $STORY_NAME; nothing was changed"
 
 # --- 2. Ownership ---
 GATE_ANSWER=$("$SCRIPT_DIR/write-gate.sh" --root "$ROOT" check story "$STORY_FILE" 2>/dev/null || true)

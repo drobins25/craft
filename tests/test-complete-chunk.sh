@@ -100,18 +100,17 @@ assert_eq "the old cycle-folder call is refused: exit 1" "1" "$EXIT_CODE"
 rm -rf "$TEST_DIR"
 echo ""
 
-# Test 5: The cycle names no story — refused
-begin_test "The cycle names no story: refused, nothing changed"
+# Test 5: The cycle names no story - the close still goes through
+begin_test "The cycle names no story: the close goes through, only the named story moves"
 
 TEST_DIR=$(create_craft_with_story "test-cycle" "test-story" "Test Story" "3" "active")
 CYCLE_DIR="$TEST_DIR/.craft/cycles/1-test-cycle"
 STORY_FILE="$CYCLE_DIR/stories/1-test-story.md"
 printf 'CYCLE_NAME="test-cycle"\nCURRENT_STORY=""\nCURRENT_CHUNK="0"\n' > "$CYCLE_DIR/.state"
-cp "$STORY_FILE" "$TEST_DIR/before.md"
 close "$TEST_DIR" "$STORY_FILE" 1
-assert_eq "exits 1" "1" "$EXIT_CODE"
-assert_contains "says the cycle is building no story" "refused: the cycle is building no story" "$RESULT"
-assert_eq "the story file is untouched" "same" "$(cmp -s "$TEST_DIR/before.md" "$STORY_FILE" && echo same || echo differs)"
+assert_eq "exits 0" "0" "$EXIT_CODE"
+assert_eq "chunks_complete is 1" "1" "$(grep "^chunks_complete:" "$STORY_FILE" | sed 's/chunks_complete: *//')"
+assert_eq "current_chunk is 2" "2" "$(grep "^current_chunk:" "$STORY_FILE" | sed 's/current_chunk: *//')"
 
 cleanup_test_dir
 echo ""
@@ -685,7 +684,7 @@ run_cc --not-done
 assert_file_not_exists "after refusal" "$ND"
 cleanup_test_dir
 new_tick_fixture
-write_state "" 0 0
+sed -i.bak 's/^status:.*/status: complete/' "$STORY"; rm -f "$STORY.bak"
 write_nd "tick-story" 2
 run_cc --not-done
 assert_eq "a refused close exits 1" "1" "$EXIT_CODE"
@@ -735,26 +734,11 @@ for FLAG in "" "--not-done"; do
   fi
   STORY="$CYCLE_DIR/stories/11-auth.md"
   run_cc
-  assert_eq "[$FLAG] closing 11-auth, which the cycle does not name, is refused" "1" "$EXIT_CODE"
-  assert_eq "[$FLAG] and leaves it untouched" "same" "$(cmp -s "$TEST_DIR/other.before" "$CYCLE_DIR/stories/11-auth.md" && echo same || echo differs)"
+  assert_eq "[$FLAG] closing 11-auth, which the cycle does not name, goes through" "0" "$EXIT_CODE"
+  assert_eq "[$FLAG] and moves 11-auth's chunk" "1" "$(fm_value "$STORY" chunks_complete)"
+  assert_eq "[$FLAG] and leaves 1-auth where it was" "1" "$(fm_value "$CYCLE_DIR/stories/1-auth.md" chunks_complete)"
   cleanup_test_dir
 done
-echo ""
-
-# Test: the cycle names the story without its number
-begin_test "the cycle names the story without its number: the named file closes"
-TEST_DIR=$(create_craft_with_story "test-cycle" "test-story" "Test Story" "3" "active")
-CYCLE_DIR="$TEST_DIR/.craft/cycles/1-test-cycle"
-STORY="$CYCLE_DIR/stories/1-test-story.md"
-ND="$TEST_DIR/.craft/.chunk-not-done.txt"
-cp "$STORY" "$TEST_DIR/before.md"
-write_nd "1-test-story" 1
-run_cc --not-done
-assert_eq "exit 0" "0" "$EXIT_CODE"
-assert_eq "chunks_complete" "1" "$(fm_value "$STORY" chunks_complete)"
-assert_eq "current_chunk" "2" "$(fm_value "$STORY" current_chunk)"
-assert_eq "updated today" "$(date +%Y-%m-%d)" "$(fm_value "$STORY" updated)"
-cleanup_test_dir
 echo ""
 
 # Test: two numbered files with the cycle's name
@@ -774,23 +758,6 @@ assert_eq "1-auth moved" "1" "$(fm_value "$STORY" chunks_complete)"
 assert_eq "2-auth untouched" "same" "$(cmp -s "$TEST_DIR/b.before" "$CYCLE_DIR/stories/2-auth.md" && echo same || echo differs)"
 assert_eq "state moved" "2" "$(state_chunk)"
 assert_eq "last line" "Chunk 1 complete. Now on chunk 2 of 3." "$(last_line "$RESULT")"
-cleanup_test_dir
-echo ""
-
-# Test: loose match only
-begin_test "the cycle names a shorter story: a file that only loosely matches is refused"
-TEST_DIR=$(create_craft_with_story "test-cycle" "auth-x" "X" "3" "active")
-CYCLE_DIR="$TEST_DIR/.craft/cycles/1-test-cycle"
-rm -f "$CYCLE_DIR/stories/1-auth-x.md"
-printf -- '---\nname: login-form\nstatus: active\nchunks_total: 3\nchunks_complete: 0\ncurrent_chunk: 1\nupdated: 2026-01-01\n---\nbody\n' > "$CYCLE_DIR/stories/3-login-form.md"
-write_state "login" 1 3
-cp "$CYCLE_DIR/stories/3-login-form.md" "$TEST_DIR/a.before"
-STORY="$CYCLE_DIR/stories/3-login-form.md"
-run_cc
-assert_eq "exit 1" "1" "$EXIT_CODE"
-assert_contains "names what the cycle is building" "refused: the cycle is building login, not 3-login-form" "$RESULT"
-assert_eq "loose match untouched" "same" "$(cmp -s "$TEST_DIR/a.before" "$CYCLE_DIR/stories/3-login-form.md" && echo same || echo differs)"
-assert_eq "state unchanged" "1" "$(state_chunk)"
 cleanup_test_dir
 echo ""
 
@@ -1065,24 +1032,30 @@ assert_file_not_exists "the old report is gone" "$ND"
 cleanup_test_dir
 echo ""
 
-begin_test "two stories started in one cycle (the investigator's two-story case): a close only touches the story the cycle builds"
+begin_test "two stories started in one cycle by two sessions: each closes its own chunks"
 new_build
 T="$CYCLE_DIR/stories/2-t.md"
-printf -- '---\ntitle: T\nstatus: ready\ncycle: 1-c\nstory_number: 2\ncurrent_chunk: 0\nchunks_total: 2\nchunks_complete: 0\n---\n# T\n### Chunk 1: one\n**Done When:**\n- [ ] t works\n' > "$T"
+printf -- '---\ntitle: T\nstatus: ready\ncycle: 1-c\nstory_number: 2\ncurrent_chunk: 0\nchunks_total: 2\nchunks_complete: 0\n---\n# T\n### Chunk 1: one\n**Done When:**\n- [ ] t works\n### Chunk 2: two\n**Done When:**\n- [ ] t two works\n' > "$T"
 (cd "$TEST_DIR" && CLAUDE_CODE_SESSION_ID=sessB bash "$SCRIPTS_DIR/start-story.sh" "$T" >/dev/null)
+close_b() { set +e; RESULT=$(cd "$TEST_DIR" && CLAUDE_CODE_SESSION_ID=sessB bash "$COMPLETE_CHUNK_SCRIPT" "$T" "$1" 2>/dev/null); EXIT_CODE=$?; set -e; }
 echo c1 > "$TEST_DIR/src/c1.txt"
-S_BEFORE=$(cksum < "$STORY"); T_BEFORE=$(cksum < "$T")
+T_BEFORE=$(cksum < "$T")
 close_as sessA 1
-assert_eq "A's close of its story is refused" "1" "$EXIT_CODE"
-assert_contains "because the cycle now builds B's story" "refused: the cycle is building 2-t, not 1-s" "$RESULT"
-assert_eq "A's story is untouched" "$S_BEFORE" "$(cksum < "$STORY")"
-assert_eq "B's story is untouched (the old close bumped it)" "$T_BEFORE" "$(cksum < "$T")"
-set +e
-RESULT=$(cd "$TEST_DIR" && CLAUDE_CODE_SESSION_ID=sessB bash "$COMPLETE_CHUNK_SCRIPT" "$T" 1 2>/dev/null)
-EXIT_CODE=$?
-set -e
+assert_eq "A closes its chunk although the cycle now names B's story" "0" "$EXIT_CODE"
+assert_eq "A's count moved" "1" "$(fm_value "$STORY" chunks_complete)"
+assert_eq "B's story is untouched by A's close" "$T_BEFORE" "$(cksum < "$T")"
+echo t1 > "$TEST_DIR/src/t1.txt"
+close_b 1
 assert_eq "B closes its own chunk" "0" "$EXIT_CODE"
 assert_eq "B's count moved" "1" "$(fm_value "$T" chunks_complete)"
+assert_eq "A's count did not move" "1" "$(fm_value "$STORY" chunks_complete)"
+echo c2 > "$TEST_DIR/src/c2.txt"; echo t2 > "$TEST_DIR/src/t2.txt"
+close_as sessA 2
+assert_eq "A closes chunk 2" "0" "$EXIT_CODE"
+close_b 2
+assert_eq "B closes chunk 2" "0" "$EXIT_CODE"
+assert_eq "A is at chunk 2 of its own" "2" "$(fm_value "$STORY" chunks_complete)"
+assert_eq "B is at chunk 2 of its own" "2" "$(fm_value "$T" chunks_complete)"
 cleanup_test_dir
 echo ""
 

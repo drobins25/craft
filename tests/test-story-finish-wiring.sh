@@ -211,7 +211,7 @@ has "Finish routes a refusal back to the full run" "$FINISH" 'When it printed `c
 has "the refusal gets one retry" "$FINISH" 'on exit 0 or 3, do this step again, once'
 has "a second refusal stops" "$FINISH" '`complete-story exit 4` a second time: stop (When something is off)'
 has "any other refusal stops" "$FINISH" 'When it printed `complete-story exit 5`, nothing was marked complete or committed, and the lines before it say why'
-has "the record is never in the manifest" "$FINISH" '`.craft/.full-run`'
+has "the record is never in the manifest" "$FINISH" '`.craft/.full-run.<story name>`'
 echo ""
 
 begin_test "an Acceptance item still open after Story Final stops before Commit; broken and exit 3 keep their routes"

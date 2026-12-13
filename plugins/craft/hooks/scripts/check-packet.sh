@@ -38,7 +38,8 @@
 #       CHECK_ACCEPTANCE_FROM replace the story title and the "Acceptance
 #       copied from" line on the page.
 #
-#       A build that ran its commands also writes <project-dir>/.craft/.full-run
+#       A build that ran its commands also writes <project-dir>/.craft/.full-run.<story name>
+#       (one record for each story, so two stories built in one project never share one)
 #       when <project-dir>/.craft exists: "story: <name>", "exit: <0, 1 or 3>",
 #       "fingerprint: taken" or "fingerprint: none (<why>)", "changed: yes" when
 #       the commands changed what git would stage, "changed: unknown" when that
@@ -51,7 +52,7 @@
 #
 #   check-packet.sh fresh <story-file> <project-dir> <manifest> [<index-file>]
 #       Checks that the last full run covers the files a commit manifest lists.
-#       Exit 0 when .craft/.full-run names this story, its exit is 0 or 3, and
+#       Exit 0 when .craft/.full-run.<story name> names this story, its exit is 0 or 3, and
 #       for every manifest path outside .craft/ that git does not ignore, what
 #       `git add` would stage now (a file's content, a link's target, a
 #       submodule's commit, each file in a folder) is what it would have staged
@@ -1093,7 +1094,7 @@ case "$mode" in
       count="$(planner plan "$story" "$work" "$out")" || { echo "$count"; exit 2; }
       # An earlier run's record never outlives a run that starts: it is overwritten
       # in place, which works even when .craft/ itself cannot be written to.
-      record="$work/.craft/.full-run"
+      record="$work/.craft/.full-run.$(basename "$story" .md)"
       if [ -e "$record" ] || [ -L "$record" ]; then
         printf 'story: %s\nexit: running\nfingerprint: none (a full run started and did not finish)\nchanged: no\n' \
           "$(basename "$story" .md)" > "$record" 2>/dev/null || rm -f "$record" 2>/dev/null || true
@@ -1131,7 +1132,7 @@ case "$mode" in
     case "$status" in 0|1|3) ;; *) exit 2 ;; esac
     # The record the commit checks: only a run that ran its commands writes it.
     if [ "$ran_now" = "1" ] && [ -d "$work/.craft" ]; then
-      record="$work/.craft/.full-run"
+      record="$work/.craft/.full-run.$(basename "$story" .md)"
       viewed=0
       staged_view "$work" "$out/staged.view" || viewed=$?
       case "$viewed" in
@@ -1179,7 +1180,7 @@ import sys
 import tempfile
 
 name, work, manifest, given_index = sys.argv[1:5]
-record = os.path.join(work, '.craft', '.full-run')
+record = os.path.join(work, '.craft', '.full-run.' + name)
 env = dict(os.environ, GIT_LITERAL_PATHSPECS='1')
 
 
