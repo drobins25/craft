@@ -20,8 +20,10 @@ JSON object, which the shell wrapper turns into a held call.
 import json
 import os
 import re
+import signal
 import subprocess
 import sys
+import time
 
 WRIGHT = "craft:wright"
 REL = ".claude/agent-memory-local/craft-wright"
@@ -35,15 +37,37 @@ class Refuse(Exception):
     pass
 
 
+# Every git call shares one deadline, inside the hook's 10-second budget.
+BUDGET = 7.0
+DEADLINE = [time.monotonic() + BUDGET]
+
+
 def git(folder, args):
     """(returncode, stdout, stderr) of git run in folder, or None when git is not installed."""
+    left = DEADLINE[0] - time.monotonic()
+    if left <= 0:
+        raise Refuse("git took too long to check the folder")
+    # English messages, so "not a git repository" is recognised under any locale.
+    env = dict(os.environ, LC_ALL="C", LANGUAGE="C")
     try:
-        r = subprocess.run(["git", "-C", folder] + args, capture_output=True, text=True, timeout=8)
+        p = subprocess.Popen(
+            ["git", "-C", folder] + args, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+            text=True, env=env, start_new_session=True,
+        )
     except FileNotFoundError:
         return None
-    except (OSError, subprocess.SubprocessError):
+    except OSError:
         raise Refuse("git could not be run to check the folder")
-    return r.returncode, r.stdout, r.stderr
+    try:
+        out, err = p.communicate(timeout=left)
+    except subprocess.TimeoutExpired:
+        try:
+            os.killpg(p.pid, signal.SIGKILL)  # git and anything it started
+        except OSError:
+            pass
+        p.communicate()
+        raise Refuse("git took too long to check the folder")
+    return p.returncode, out, err
 
 
 def in_repo(folder):
@@ -86,16 +110,7 @@ def ensure(folder):
         os.makedirs(folder, exist_ok=True)
     except OSError:
         raise Refuse("its folder could not be created")
-    repo = in_repo(folder)
-    if repo:
-        r = git(folder, ["ls-files", "-z", "--", "."])
-        if r is None or r[0] != 0:
-            raise Refuse("git could not list the files it tracks in the folder")
-        if r[1]:
-            raise Refuse(
-                "git already tracks files in this folder, and an ignore rule cannot untrack them. "
-                "Ask the user to run: git rm -r --cached " + REL
-            )
+    # The .gitignore comes first, before any git call, so a cut-off later leaves it in place.
     gi = os.path.join(folder, ".gitignore")
     if os.path.islink(gi) or (os.path.exists(gi) and not os.path.isfile(gi)):
         raise Refuse("its .gitignore is not a plain file")
@@ -107,6 +122,16 @@ def ensure(folder):
         raise Refuse("its .gitignore could not be read")
     if not have:
         append_star(gi)
+    repo = in_repo(folder)
+    if repo:
+        r = git(folder, ["ls-files", "-z", "--", "."])
+        if r is None or r[0] != 0:
+            raise Refuse("git could not list the files it tracks in the folder")
+        if r[1]:
+            raise Refuse(
+                "git already tracks files in this folder, and an ignore rule cannot untrack them. "
+                "Ask the user to run: git rm -r --cached " + REL
+            )
     if repo and not ignored(folder):
         # An earlier rule in the same file un-ignores something: a last `*` wins over it.
         append_star(gi)
@@ -182,12 +207,16 @@ def tool(data):
         if "craft-wright" not in low and "agent-memory-local" not in low:
             return
         # A path split across a cd can land in the folder of the project or of the cwd.
-        folders.append(os.path.join(project_dir(data), REL))
-        folders.append(os.path.join(cwd, REL))
+        # Only inside the project folder: a command that merely names the folder from
+        # elsewhere, or names another project's path, leaves nothing behind there.
+        proj = project_dir(data)
+        folders.append(os.path.join(proj, REL))
+        candidates = [os.path.join(cwd, REL)]
         for m in CMD_PATH.finditer(command):
-            prefix = m.group(1)
-            if prefix.startswith("/"):
-                folders.append(os.path.normpath(prefix + REL))
+            if m.group(1).startswith("/"):
+                candidates.append(m.group(1) + REL)
+        real = os.path.realpath(proj)
+        folders += [c for c in candidates if (os.path.realpath(c) + os.sep).startswith(real + os.sep)]
     else:
         return
     try:

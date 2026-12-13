@@ -134,7 +134,7 @@ assert_eq "nothing created" "no" "$([ -e "$P/.claude" ] && echo yes || echo no)"
 begin_test "git already tracks a file in the folder: refused, and nothing is written"
 P="$(newrepo)"; mkdir -p "$P/$REL"; echo old > "$P/$REL/MEMORY.md"; git -C "$P" add -f "$REL/MEMORY.md"; git -C "$P" commit -qm tracked
 assert_eq "Write refused" "$DENY" "$(run tool "$P" "$(call Write "$(fp "$P/$REL/new.md")" "$P")")"
-assert_eq "no .gitignore written" "MISSING" "$(gi "$P")"
+assert_eq ".gitignore is written first and the tracked file is left alone" "*|old" "$(gi "$P")|$(cat "$P/$REL/MEMORY.md")"
 assert_eq "a normal write elsewhere passes" "$SILENT" "$(run tool "$P" "$(call Write "$(fp "$P/src/x.ts")" "$P" craft:wright w1)")"
 assert_eq "Wright Bash naming the folder refused" "$DENY" "$(run tool "$P" "$(call Bash "$(cmd "echo x > $REL/n.md")" "$P" craft:wright w1)")"
 assert_eq "the user's own Bash (git rm --cached) is not refused" "$SILENT" "$(run tool "$P" "$(call Bash "$(cmd "git rm -r --cached $REL")" "$P")")"
@@ -181,7 +181,7 @@ begin_test "a split-path Wright shell command (cd, then a relative name) is chec
 SPLIT="cd .claude/agent-memory-local && echo FALCON >> craft-wright/MEMORY.md"
 P="$(newrepo)"; mkdir -p "$P/$REL"; echo old > "$P/$REL/MEMORY.md"; git -C "$P" add -f "$REL/MEMORY.md"; git -C "$P" commit -qm tracked
 assert_eq "tracked folder: refused" "$DENY" "$(run tool "$P" "$(call Bash "$(cmd "$SPLIT")" "$P" craft:wright a1)")"
-assert_eq "tracked folder: nothing written" "MISSING" "$(gi "$P")"
+assert_eq "tracked folder: the ignore file is in place, the command still refused" "*" "$(gi "$P")"
 assert_eq "only the folder name, no craft-wright: refused too" "$DENY" "$(run tool "$P" "$(call Bash "$(cmd 'cd .claude/AGENT-MEMORY-LOCAL && ls')" "$P" craft:wright a1)")"
 assert_eq "main session, same command: untouched" "$SILENT" "$(run tool "$P" "$(call Bash "$(cmd "$SPLIT")" "$P")")"
 P="$(newrepo)"
@@ -227,7 +227,7 @@ run start "" "$(jq -nc --arg c "$P" '{agent_type:"craft:wright",agent_id:"a3",cw
 assert_eq "falls back to cwd without CLAUDE_PROJECT_DIR" "*" "$(gi "$P")"
 P="$(newrepo)"; mkdir -p "$P/$REL"; echo old > "$P/$REL/MEMORY.md"; git -C "$P" add -f "$REL/MEMORY.md"; git -C "$P" commit -qm tracked
 assert_eq "tracked memory: start still lets Wright run" "$SILENT" "$(run start "$P" "$(jq -nc --arg c "$P" '{agent_type:"craft:wright",agent_id:"a4",cwd:$c}')")"
-assert_eq "tracked memory: no .gitignore written" "MISSING" "$(gi "$P")"
+assert_eq "tracked memory: the ignore file is in place" "*" "$(gi "$P")"
 P="$(newrepo)"
 assert_eq "no python3: start never blocks" "$SILENT" "$(run_nopython start "$P" "$(jq -nc --arg c "$P" '{agent_type:"craft:wright",agent_id:"a5",cwd:$c}')")"
 
@@ -237,6 +237,41 @@ assert_eq "passes" "$SILENT" "$(run tool "$D" "$(call Write "$(fp "$D/$REL/a.md"
 assert_eq "gitignore made" "*" "$(gi "$D")"
 
 # --- separate sessions ---------------------------------------------------------------
+begin_test "slow git: the .gitignore exists before any git call, the call is refused inside the hook budget, start never blocks"
+FAKE="$BASE/fakebin"; mkdir -p "$FAKE"
+REALGIT="$(command -v git)"
+printf '#!/bin/bash\nsleep 4\nexec "%s" "$@"\n' "$REALGIT" > "$FAKE/git"; chmod +x "$FAKE/git"
+P="$(newrepo)"
+T0=$SECONDS
+OUT="$(printf '%s' "$(call Write "$(fp "$P/$REL/a.md")" "$P")" | CLAUDE_PROJECT_DIR="$P" PATH="$FAKE:$PATH" "$GATE" tool 2>/dev/null | jq -r .hookSpecificOutput.permissionDecision)"
+T1=$((SECONDS - T0))
+assert_eq "memory write refused when git runs out of time" "deny" "$OUT"
+assert_eq "finished inside the 10-second hook budget" "yes" "$([ "$T1" -lt 10 ] && echo yes || echo no)"
+assert_eq ".gitignore was already written" "*" "$(gi "$P")"
+P="$(newrepo)"
+OUT="$(printf '%s' "$(jq -nc --arg c "$P" '{agent_type:"craft:wright",agent_id:"s1",cwd:$c}')" | CLAUDE_PROJECT_DIR="$P" PATH="$FAKE:$PATH" "$GATE" start 2>/dev/null; echo "rc=$?")"
+assert_eq "SubagentStart under slow git does not block" "rc=0" "$OUT"
+assert_eq "SubagentStart still left the .gitignore" "*" "$(gi "$P")"
+
+begin_test "a Wright shell command protects nothing outside the project folder; inside it the cwd still counts"
+P="$(newrepo)"; mkdir -p "$P/packages/web"; OTHER="$(mktemp -d "$BASE/o.XXXXXX")"
+assert_eq "read-only command naming the folder, cwd inside the project" "$SILENT" "$(run tool "$P" "$(call Bash "$(cmd 'git log --grep=craft-wright')" "$P/packages/web" craft:wright w1)")"
+assert_eq "cwd inside the project is still protected" "*" "$(cat "$P/packages/web/$REL/.gitignore")"
+assert_eq "cwd outside the project" "$SILENT" "$(run tool "$P" "$(call Bash "$(cmd 'git log --grep=craft-wright')" "$OTHER" craft:wright w1)")"
+assert_eq "absolute path in another project" "$SILENT" "$(run tool "$P" "$(call Bash "$(cmd "cat $OTHER/$REL/MEMORY.md")" "$P" craft:wright w1)")"
+assert_eq "nothing created outside the project" "0" "$(find "$OTHER" -name .gitignore | wc -l | tr -d ' ')"
+assert_eq "an absolute path inside the project is protected" "*" "$(gi "$P")"
+P="$(newrepo)"; mkdir -p "$P/packages/web"
+run tool "$P" "$(call Bash "$(cmd "cat $P/packages/web/$REL/MEMORY.md")" "$P" craft:wright w1)" >/dev/null
+assert_eq "an absolute path in a project subfolder is protected" "*" "$(cat "$P/packages/web/$REL/.gitignore")"
+
+begin_test "git runs with English messages: a translated git is still told apart from a failure"
+# A fake git that answers in German unless LC_ALL=C and LANGUAGE=C are set.
+printf '#!/bin/bash\nif [ "$LC_ALL" = C ] && [ "$LANGUAGE" = C ]; then echo "fatal: not a git repository" >&2; else echo "fatal: kein Git-Repository" >&2; fi\nexit 128\n' > "$FAKE/git"
+D="$BASE/plain2"; mkdir -p "$D"
+assert_eq "non-repo with a locale-sensitive git: write passes" "$SILENT" "$(printf '%s' "$(call Write "$(fp "$D/$REL/a.md")" "$D")" | CLAUDE_PROJECT_DIR="$D" LC_ALL=de_DE.UTF-8 LANGUAGE=de PATH="$FAKE:$PATH" "$GATE" tool 2>/dev/null | { read -r l; printf 'rc=0|out=%s' "$l"; })"
+assert_eq "gitignore made" "*" "$(gi "$D")"
+
 begin_test "a folder left by an earlier session keeps its protection across new sessions"
 P="$(newrepo)"
 run start "$P" "$(jq -nc --arg c "$P" '{agent_type:"craft:wright",agent_id:"s1",cwd:$c}')" >/dev/null
