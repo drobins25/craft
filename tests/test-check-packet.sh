@@ -1472,6 +1472,18 @@ fi
 chmod 755 "$P/.craft"
 echo ""
 
+begin_test "a record that cannot be written to the out folder is a tool error, not a failed command"
+
+P="$(new_project nowrite)"
+mkdir -p "$P/.craft" "$ROOT/nowrite-bin"
+S="$P/.craft/nowrite.md"
+printf -- '---\nname: nowrite\ntitle: "No write"\nstatus: active\n---\n\n# Story: No write\n\n## Acceptance\n- [ ] ok\n\n## Chunks\n\n### Chunk 1: Check\n\n**Run:**\n- `checker`\n' > "$S"
+printf '#!/bin/sh\nmkdir -p "%s/nowrite-out/record.new"\necho ok\n' "$ROOT" > "$ROOT/nowrite-bin/checker"; chmod +x "$ROOT/nowrite-bin/checker"
+OUT="$(PATH="$ROOT/nowrite-bin:$PATH" bash "$CHECK_PACKET" build "$S" "$P" "$ROOT/nowrite-out" 2>&1)"; RC=$?
+assert_eq "a record the out folder refuses is a tool error, exit 2" "2" "$RC"
+assert_contains_literal "and build says so" "STOP: could not write the full-run record" "$OUT"
+echo ""
+
 begin_test "a run that could not see the files before its commands never reads as unchanged"
 
 P="$(new_project unseenbefore)"
