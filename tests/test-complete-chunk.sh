@@ -1065,22 +1065,24 @@ assert_file_not_exists "the old report is gone" "$ND"
 cleanup_test_dir
 echo ""
 
-begin_test "a second story's start is refused while the cycle builds one, so a close only touches the story being built"
+begin_test "two stories started in one cycle (the investigator's two-story case): a close only touches the story the cycle builds"
 new_build
 T="$CYCLE_DIR/stories/2-t.md"
 printf -- '---\ntitle: T\nstatus: ready\ncycle: 1-c\nstory_number: 2\ncurrent_chunk: 0\nchunks_total: 2\nchunks_complete: 0\n---\n# T\n### Chunk 1: one\n**Done When:**\n- [ ] t works\n' > "$T"
-set +e
-START_OUT=$(cd "$TEST_DIR" && CLAUDE_CODE_SESSION_ID=sessB bash "$SCRIPTS_DIR/start-story.sh" "$T" 2>&1)
-START_RC=$?
-set -e
-assert_eq "B's start is refused" "1" "$START_RC"
-assert_contains "because A is being built" "is being built, and one story builds at a time" "$START_OUT"
+(cd "$TEST_DIR" && CLAUDE_CODE_SESSION_ID=sessB bash "$SCRIPTS_DIR/start-story.sh" "$T" >/dev/null)
 echo c1 > "$TEST_DIR/src/c1.txt"
-T_BEFORE=$(cksum < "$T")
+S_BEFORE=$(cksum < "$STORY"); T_BEFORE=$(cksum < "$T")
 close_as sessA 1
-assert_eq "A closes its own chunk" "0" "$EXIT_CODE"
-assert_eq "A's count moved" "1" "$(fm_value "$STORY" chunks_complete)"
-assert_eq "B's story is untouched" "$T_BEFORE" "$(cksum < "$T")"
+assert_eq "A's close of its story is refused" "1" "$EXIT_CODE"
+assert_contains "because the cycle now builds B's story" "refused: the cycle is building 2-t, not 1-s" "$RESULT"
+assert_eq "A's story is untouched" "$S_BEFORE" "$(cksum < "$STORY")"
+assert_eq "B's story is untouched (the old close bumped it)" "$T_BEFORE" "$(cksum < "$T")"
+set +e
+RESULT=$(cd "$TEST_DIR" && CLAUDE_CODE_SESSION_ID=sessB bash "$COMPLETE_CHUNK_SCRIPT" "$T" 1 2>/dev/null)
+EXIT_CODE=$?
+set -e
+assert_eq "B closes its own chunk" "0" "$EXIT_CODE"
+assert_eq "B's count moved" "1" "$(fm_value "$T" chunks_complete)"
 cleanup_test_dir
 echo ""
 
