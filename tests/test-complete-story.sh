@@ -472,6 +472,30 @@ assert_not_contains "no offer flag on the refused path" "DASHBOARD_OFFER=1" "$ST
 cleanup_test_dir
 echo ""
 
+# Test 15a2: A first story in a repo that has no index yet still creates the shared index
+begin_test "The first story in a repo with no index creates the shared index and leaves a clean status"
+
+TEST_DIR=$(create_craft_with_story "test-cycle" "login-form" "Login Form" "3" "active")
+STORY_FILE="$TEST_DIR/.craft/cycles/1-test-cycle/stories/1-login-form.md"
+(cd "$TEST_DIR" && git init -q && git config user.name "craft-test" && git config user.email "craft-test@example.com")
+echo "story work" > "$TEST_DIR/f1.txt"
+printf 'story: 1-login-form\nf1.txt\n' > "$TEST_DIR/.craft/.commit-manifest"
+record_full_run "$TEST_DIR" "$STORY_FILE"
+assert_file_not_exists "no index before the story completes" "$TEST_DIR/.git/index"
+
+set +e
+OUT=$(cd "$TEST_DIR" && bash "$COMPLETE_STORY_SCRIPT" "$STORY_FILE" 2>&1)
+EXIT_CODE=$?
+set -e
+
+assert_eq "exits 0" "0" "$EXIT_CODE"
+assert_not_contains "no shared-index warning" "shared index could not be updated" "$OUT"
+assert_file_exists "the shared index now exists" "$TEST_DIR/.git/index"
+assert_eq "the story's file is tracked once, not deleted and untracked" "" "$(cd "$TEST_DIR" && git status --short -- f1.txt)"
+
+cleanup_test_dir
+echo ""
+
 # Test 15b: Work someone else staged stays out of the story's commit, and stays staged
 begin_test "A file staged before the story completes is not committed with it and stays staged"
 

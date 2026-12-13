@@ -339,7 +339,9 @@ sync_shared_index() { # the shared index takes the story's commit for its paths
   fi
   while IFS= read -r line; do [ -n "$line" ] && reset_paths+=("$line"); done <<< "$COMMIT_PATHS"
   new=$(mktemp "$real.craft.XXXXXX" 2>/dev/null) || { rm -f "$lock"; return 1; }
-  if [ -f "$real" ] && cp "$real" "$new" \
+  # No index yet (a repo where nothing was ever staged): start from none, which git
+  # reads as empty, and the reset below writes a fresh one. A zero-byte file is not that.
+  if { if [ -f "$real" ]; then cp "$real" "$new"; else rm -f "$new"; fi; } \
      && env GIT_LITERAL_PATHSPECS=1 GIT_INDEX_FILE="$new" git reset -q "$COMMIT_OID" -- "${reset_paths[@]}" 2>/dev/null \
      && cat "$new" > "$lock" && mv -f "$lock" "$real"; then
     rm -f "$new"
