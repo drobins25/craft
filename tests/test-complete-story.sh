@@ -1162,6 +1162,38 @@ assert_file_not_exists "the gate was still closed" "$TEST_DIR/.craft/.gate/craft
 rm -rf "$SHIM"; cleanup_test_dir
 echo ""
 
+# The shared index is rewritten under git's own index.lock. A stand-in git
+# terminates the script at its git reset, which runs while that lock is held.
+begin_test "Terminated while it holds git's index lock - the lock is removed, the user can stage again"
+new_commit_case
+SHIM="$(mktemp -d)"
+shim_git "$SHIM" reset 'kill -TERM $PPID'
+set +e
+(cd "$TEST_DIR" && PATH="$SHIM:$PATH" bash "$COMPLETE_STORY_SCRIPT" "$STORY_FILE" >/dev/null 2>&1); EXIT_CODE=$?
+set -e
+assert_eq "the script was terminated mid-update" "143" "$EXIT_CODE"
+assert_eq "the story commit was made" "2" "$(cd "$TEST_DIR" && git log --oneline | wc -l | tr -d ' ')"
+assert_file_not_exists "git's index.lock is gone" "$TEST_DIR/.git/index.lock"
+assert_file_not_exists "the story's commit lock is gone" "$TEST_DIR/.craft/.commit-lock.1-login-form"
+echo "more" > "$TEST_DIR/new.txt"
+set +e
+STAGE_OUT=$(cd "$TEST_DIR" && git add new.txt 2>&1); STAGE_RC=$?
+set -e
+assert_eq "git add works afterwards" "0" "$STAGE_RC"
+rm -rf "$SHIM"; cleanup_test_dir
+echo ""
+
+begin_test "Another process holds git's index.lock - the script leaves that lock alone"
+new_commit_case
+touch "$TEST_DIR/.git/index.lock"
+set +e
+OUT=$(cd "$TEST_DIR" && bash "$COMPLETE_STORY_SCRIPT" "$STORY_FILE" 2>&1); EXIT_CODE=$?
+set -e
+assert_contains "says git's index is in use" "git's index is in use" "$OUT"
+assert_file_exists "the other process's index.lock is still there" "$TEST_DIR/.git/index.lock"
+cleanup_test_dir
+echo ""
+
 begin_test "Manifest lines in another form - ./a.txt is a.txt for the check and the commit; ../ is refused"
 TEST_DIR=$(create_craft_with_story "test-cycle" "login-form" "Login Form" "3" "active")
 STORY_FILE="$TEST_DIR/.craft/cycles/1-test-cycle/stories/1-login-form.md"

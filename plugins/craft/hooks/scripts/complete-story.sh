@@ -96,6 +96,7 @@ refuse() { # <exit> <line>...: print why, say nothing changed, exit
 # takeover holds the same lock for the moment it edits the gate files, so this
 # waits a few seconds for one. A lock whose process is gone was left by a crash.
 COMMIT_LOCK=""
+INDEX_LOCK=""   # git's index.lock while this run holds it (sync_shared_index), so an exit releases it
 lock_is_live() { # <lock file>: its holder process is still running
   local pid=""
   [ -r "$1" ] && IFS= read -r pid < "$1"
@@ -135,7 +136,7 @@ take_commit_lock() { # holds the story's commit lock, or refuses
   while :; do
     rc=0; lock_try "$lock" || rc=$?
     case "$rc" in
-      0) COMMIT_LOCK="$lock"; trap 'lock_release "$COMMIT_LOCK"' EXIT; return 0 ;;
+      0) COMMIT_LOCK="$lock"; trap 'lock_release "$COMMIT_LOCK"; [ -z "$INDEX_LOCK" ] || rm -f "$INDEX_LOCK"' EXIT; return 0 ;;
       2) refuse 5 "refused: could not take the story's commit lock ($lock)" ;;
       3) ;;
       1) sleep 0.5 ;;
@@ -332,22 +333,24 @@ sync_shared_index() { # the shared index takes the story's commit for its paths
     echo "Warning: committed as $COMMIT_MADE, but git's index is in use, so the shared index was left as you have it" >&2
     return 1
   fi
+  INDEX_LOCK="$lock"
   if [ "$(git symbolic-ref -q HEAD 2>/dev/null || echo HEAD)" != "$COMMIT_REF" ]; then
-    rm -f "$lock"
+    rm -f "$lock"; INDEX_LOCK=""
     echo "Warning: committed as $COMMIT_MADE on ${COMMIT_REF#refs/heads/}; HEAD moved, so the shared index was left as you have it" >&2
     return 1
   fi
   while IFS= read -r line; do [ -n "$line" ] && reset_paths+=("$line"); done <<< "$COMMIT_PATHS"
-  new=$(mktemp "$real.craft.XXXXXX" 2>/dev/null) || { rm -f "$lock"; return 1; }
+  new=$(mktemp "$real.craft.XXXXXX" 2>/dev/null) || { rm -f "$lock"; INDEX_LOCK=""; return 1; }
   # No index yet (a repo where nothing was ever staged): start from none, which git
   # reads as empty, and the reset below writes a fresh one. A zero-byte file is not that.
   if { if [ -f "$real" ]; then cp "$real" "$new"; else rm -f "$new"; fi; } \
      && env GIT_LITERAL_PATHSPECS=1 GIT_INDEX_FILE="$new" git reset -q "$COMMIT_OID" -- "${reset_paths[@]}" 2>/dev/null \
      && cat "$new" > "$lock" && mv -f "$lock" "$real"; then
+    INDEX_LOCK=""
     rm -f "$new"
     return 0
   fi
-  rm -f "$new" "$lock"
+  rm -f "$new" "$lock"; INDEX_LOCK=""
   echo "Warning: committed, but the shared index could not be updated for the story's paths" >&2
   return 1
 }
