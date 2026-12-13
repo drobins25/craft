@@ -91,13 +91,19 @@ def ignored(folder):
     return True
 
 
+COMMENT = "# craft keeps Wright's memory out of git.\n"
+
+
 def append_star(path):
     try:
         text = ""
+        lead = ""
         if os.path.exists(path):
             with open(path, encoding="utf-8") as f:
                 text = f.read()
-        lead = "" if text == "" or text.endswith("\n") else "\n"
+            lead = "" if text == "" or text.endswith("\n") else "\n"
+        else:
+            lead = COMMENT  # only a file the gate creates gets the comment
         with open(path, "a", encoding="utf-8") as f:
             f.write(lead + "*\n")
     except (OSError, UnicodeDecodeError):

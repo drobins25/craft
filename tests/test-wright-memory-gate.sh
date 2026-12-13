@@ -62,7 +62,9 @@ call() { # call <tool> <tool_input json> <cwd> [agent_type] [agent_id]
 }
 fp() { jq -nc --arg p "$1" '{file_path:$p}'; }
 cmd() { jq -nc --arg c "$1" '{command:$c}'; }
-gi() { cat "$1/$REL/.gitignore" 2>/dev/null || echo MISSING; }
+CRAFT_COMMENT="# craft keeps Wright's memory out of git."
+# The .gitignore without craft's own comment line (checked exactly in its own test).
+gi() { [ -f "$1/$REL/.gitignore" ] && { grep -vxF "$CRAFT_COMMENT" "$1/$REL/.gitignore" || true; } || echo MISSING; }
 
 # --- cheap path -----------------------------------------------------------------
 begin_test "calls that name neither Wright nor its folder pass untouched, with no python3 needed"
@@ -101,7 +103,7 @@ run tool "$P" "$(call Write "$(fp "$P/.claude/agent-memory-local/./craft-wright/
 assert_eq "./ segment" "*" "$(gi "$P")"
 P="$(newrepo)"
 run tool "$P" "$(call Write "$(fp "$P/.Claude/Agent-Memory-Local/Craft-Wright/x.md")" "$P")" >/dev/null
-assert_eq "other case: a folder made, gitignore inside" "*" "$(cat "$P"/.[Cc]laude/[Aa]gent-[Mm]emory-[Ll]ocal/[Cc]raft-[Ww]right/.gitignore)"
+assert_eq "other case: a folder made, gitignore inside" "*" "$(grep -vxF "$CRAFT_COMMENT" "$P"/.[Cc]laude/[Aa]gent-[Mm]emory-[Ll]ocal/[Cc]raft-[Ww]right/.gitignore)"
 P="$(newrepo)"
 assert_eq "path that leaves the folder passes" "$SILENT" "$(run tool "$P" "$(call Write "$(fp "$P/$REL/../../../src/craft-wright-notes.md")" "$P")")"
 assert_eq "nothing created" "no" "$([ -e "$P/.claude" ] && echo yes || echo no)"
@@ -117,6 +119,26 @@ P="$(newrepo)"; mkdir -p "$P/$REL"; printf '*\n!MEMORY.md\n' > "$P/$REL/.gitigno
 assert_eq "a later ! rule is overridden" "$SILENT" "$(run tool "$P" "$(call Write "$(fp "$P/$REL/MEMORY.md")" "$P")")"
 echo n > "$P/$REL/MEMORY.md"
 assert_eq "MEMORY.md is ignored" "" "$(status "$P")"
+
+begin_test "a .gitignore the gate creates reads exactly the comment and *; an existing one gets no comment"
+P="$(newrepo)"
+run tool "$P" "$(call Write "$(fp "$P/$REL/a.md")" "$P")" >/dev/null
+assert_eq "fresh folder: exactly two lines" "$(printf "%s\n*" "$CRAFT_COMMENT")" "$(cat "$P/$REL/.gitignore")"
+assert_eq "two newline-ended lines" "2" "$(wc -l < "$P/$REL/.gitignore" | tr -d ' ')"
+run tool "$P" "$(call Write "$(fp "$P/$REL/a.md")" "$P")" >/dev/null
+assert_eq "a second call leaves it as is" "2" "$(wc -l < "$P/$REL/.gitignore" | tr -d ' ')"
+echo n > "$P/$REL/MEMORY.md"
+assert_eq "the comment does not stop the file ignoring" "" "$(status "$P")"
+P="$(newrepo)"; mkdir -p "$P/$REL"; printf 'keep.me\n' > "$P/$REL/.gitignore"
+run tool "$P" "$(call Write "$(fp "$P/$REL/a.md")" "$P")" >/dev/null
+assert_eq "existing file: only * appended, no comment" "$(printf 'keep.me\n*\n')" "$(cat "$P/$REL/.gitignore")"
+P="$(newrepo)"; mkdir -p "$P/$REL"; : > "$P/$REL/.gitignore"
+run tool "$P" "$(call Write "$(fp "$P/$REL/a.md")" "$P")" >/dev/null
+assert_eq "existing empty file counts as existing: only *" "$(printf '*\n')" "$(cat "$P/$REL/.gitignore")"
+P="$(newrepo)"; mkdir -p "$P/$REL"; printf '# craft keeps Wright'"'"'s memory out of git.\n*\n!MEMORY.md\n' > "$P/$REL/.gitignore"
+run tool "$P" "$(call Write "$(fp "$P/$REL/MEMORY.md")" "$P")" >/dev/null
+echo n > "$P/$REL/MEMORY.md"
+assert_eq "comment plus a later ! rule: still ends ignored" "" "$(status "$P")"
 
 begin_test "the project's own ignore rules and root .gitignore are preserved"
 P="$(newrepo)"; printf 'node_modules/\n' > "$P/.gitignore"; git -C "$P" add .gitignore; git -C "$P" commit -qm gi
@@ -200,7 +222,7 @@ begin_test "a different cwd: protection covers both the launch folder and the cw
 P="$(newrepo)"; mkdir -p "$P/packages/web"
 SUB="$P/packages/web"
 run start "$SUB" "$(jq -nc --arg c "$SUB" '{agent_type:"craft:wright",agent_id:"w1",cwd:$c}')" >/dev/null
-assert_eq "launch folder in a repo subfolder: gitignore lands there" "*" "$(cat "$SUB/$REL/.gitignore")"
+assert_eq "launch folder in a repo subfolder: gitignore lands there" "*" "$(gi "$SUB")"
 echo n > "$SUB/$REL/MEMORY.md"
 assert_eq "status from the repo root is empty" "" "$(status "$P")"
 assert_eq "status from the subfolder is empty" "" "$(git -C "$SUB" -c core.excludesFile=/dev/null status --porcelain -uall)"
@@ -209,7 +231,7 @@ assert_eq "Write by path from the subfolder passes" "$SILENT" "$(run tool "$SUB"
 P="$(newrepo)"; mkdir -p "$P/packages/web"
 assert_eq "launched at the root, Wright cd'd into the subfolder: allowed" "$SILENT" "$(run tool "$P" "$(call Bash "$(cmd 'echo x >> craft-wright/MEMORY.md')" "$P/packages/web" craft:wright w1)")"
 assert_eq "root folder protected" "*" "$(gi "$P")"
-assert_eq "cwd folder protected too" "*" "$(cat "$P/packages/web/$REL/.gitignore")"
+assert_eq "cwd folder protected too" "*" "$(gi "$P/packages/web")"
 P="$(newrepo)"; mkdir -p "$P/packages/web/$REL"; echo old > "$P/packages/web/$REL/MEMORY.md"; git -C "$P" add -f "packages/web/$REL/MEMORY.md"; git -C "$P" commit -qm t
 assert_eq "tracked memory in the cwd's folder: refused" "$DENY" "$(run tool "$P" "$(call Bash "$(cmd 'echo x >> craft-wright/MEMORY.md')" "$P/packages/web" craft:wright w1)")"
 
@@ -256,14 +278,14 @@ assert_eq "SubagentStart still left the .gitignore" "*" "$(gi "$P")"
 begin_test "a Wright shell command protects nothing outside the project folder; inside it the cwd still counts"
 P="$(newrepo)"; mkdir -p "$P/packages/web"; OTHER="$(mktemp -d "$BASE/o.XXXXXX")"
 assert_eq "read-only command naming the folder, cwd inside the project" "$SILENT" "$(run tool "$P" "$(call Bash "$(cmd 'git log --grep=craft-wright')" "$P/packages/web" craft:wright w1)")"
-assert_eq "cwd inside the project is still protected" "*" "$(cat "$P/packages/web/$REL/.gitignore")"
+assert_eq "cwd inside the project is still protected" "*" "$(gi "$P/packages/web")"
 assert_eq "cwd outside the project" "$SILENT" "$(run tool "$P" "$(call Bash "$(cmd 'git log --grep=craft-wright')" "$OTHER" craft:wright w1)")"
 assert_eq "absolute path in another project" "$SILENT" "$(run tool "$P" "$(call Bash "$(cmd "cat $OTHER/$REL/MEMORY.md")" "$P" craft:wright w1)")"
 assert_eq "nothing created outside the project" "0" "$(find "$OTHER" -name .gitignore | wc -l | tr -d ' ')"
 assert_eq "an absolute path inside the project is protected" "*" "$(gi "$P")"
 P="$(newrepo)"; mkdir -p "$P/packages/web"
 run tool "$P" "$(call Bash "$(cmd "cat $P/packages/web/$REL/MEMORY.md")" "$P" craft:wright w1)" >/dev/null
-assert_eq "an absolute path in a project subfolder is protected" "*" "$(cat "$P/packages/web/$REL/.gitignore")"
+assert_eq "an absolute path in a project subfolder is protected" "*" "$(gi "$P/packages/web")"
 
 begin_test "git runs with English messages: a translated git is still told apart from a failure"
 # A fake git that answers in German unless LC_ALL=C and LANGUAGE=C are set.
