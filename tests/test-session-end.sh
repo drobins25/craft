@@ -162,9 +162,9 @@ assert_eq "gate folder unchanged" "$BEFORE" "$(SNAP)"
 rm -rf "$P"
 echo ""
 
-begin_test "session-end.sh is executable; hooks.json has 7 events and one SessionEnd entry with timeout 2"
+begin_test "session-end.sh is executable; hooks.json has 8 events and one SessionEnd entry with timeout 2"
 if [ -x "$END" ]; then echo "  PASS: executable"; PASS=$((PASS + 1)); else echo "  FAIL: not executable"; FAIL=$((FAIL + 1)); fi
-assert_eq "7 events" "7" "$(jq '.hooks | length' "$HOOKS_JSON")"
+assert_eq "8 events" "8" "$(jq '.hooks | length' "$HOOKS_JSON")"
 assert_eq "one SessionEnd group" "1" "$(jq '.hooks.SessionEnd | length' "$HOOKS_JSON")"
 assert_eq "one SessionEnd hook" "1" "$(jq '[.hooks.SessionEnd[].hooks[]] | length' "$HOOKS_JSON")"
 assert_eq "it runs session-end.sh with timeout 2" "1" \
