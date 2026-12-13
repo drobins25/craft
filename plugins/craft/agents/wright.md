@@ -21,6 +21,7 @@ description: |
   </commentary>
   </example>
 model: sonnet
+memory: local
 color: orange
 crystallized_from: ".craft/research/master-builder-of-software-products-become/"
 crystallized_date: 2026-12-01
