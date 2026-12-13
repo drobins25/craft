@@ -138,6 +138,14 @@ next_line() { # <lead>
   fi
 }
 
+# What a close that got as far as its count still owes: the two timestamps, and
+# the builder's report used up. A close and a retry of one share these lines.
+finish_close() {
+  "$SCRIPT_DIR/update-cycle-state.sh" "$CYCLE_DIR" LAST_VALIDATION "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+  "$SCRIPT_DIR/update-global-state.sh" LAST_ACTIVITY "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$PROJECT_ROOT"
+  rm -f "${PROJECT_ROOT}.craft/.chunk-not-done.txt" 2>/dev/null || true
+}
+
 # --- 3. Where the story stands ---
 if [ "$DONE" -eq "$N" ]; then
   # This close ran before. Its snapshot came first, so without it nothing here
@@ -161,6 +169,7 @@ if [ "$DONE" -eq "$N" ]; then
     FINISHED=1
   fi
   if [ "$FINISHED" = 1 ]; then
+    finish_close
     next_line "Chunk $N already closed; finished what an earlier attempt left undone."
   else
     next_line "Chunk $N already closed; nothing was redone."
@@ -355,13 +364,11 @@ sed -i.bak \
   -e "s/^updated:.*/updated: $(date +%Y-%m-%d)/" "$STORY_FILE"
 rm -f "$STORY_FILE.bak"
 "$SCRIPT_DIR/update-cycle-state.sh" "$CYCLE_DIR" CURRENT_CHUNK "$NEXT"
-"$SCRIPT_DIR/update-cycle-state.sh" "$CYCLE_DIR" LAST_VALIDATION "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
-"$SCRIPT_DIR/update-global-state.sh" LAST_ACTIVITY "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$PROJECT_ROOT"
 [ -n "$(chunk_event)" ] \
   || "$SCRIPT_DIR/append-event.sh" "$CYCLE_DIR/.events" "chunk_completed" "$STORY_NAME" chunk="$N" total="$TOTAL_CHUNKS" || true
 
-# --- 7. The builder's report is used up (by any close that got this far) ---
-rm -f "${PROJECT_ROOT}.craft/.chunk-not-done.txt" 2>/dev/null || true
+# --- 7. The timestamps, and the builder's report is used up (by any close that got this far) ---
+finish_close
 
 # Refresh the dashboard graph data. Silenced so callers still read this
 # script's own final line; guarded so a missing wrapper never fails a flow.

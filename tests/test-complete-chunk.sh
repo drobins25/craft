@@ -886,6 +886,24 @@ assert_eq "the event is written once" "1" "$(count_in_log '"type":"chunk_complet
 cleanup_test_dir
 echo ""
 
+begin_test "a retried close finishes the bookkeeping of a normal close: both timestamps and the used-up report"
+new_build
+echo c1 > "$TEST_DIR/src/c1.txt"
+close_as sessA 1
+# As if the close stopped after the story's count: CURRENT_CHUNK, both timestamps and the event never written, the report still there.
+bash "$SCRIPTS_DIR/update-cycle-state.sh" "$CYCLE_DIR" CURRENT_CHUNK 1 >/dev/null
+bash "$SCRIPTS_DIR/update-cycle-state.sh" "$CYCLE_DIR" LAST_VALIDATION "" >/dev/null
+bash "$SCRIPTS_DIR/update-global-state.sh" LAST_ACTIVITY "" "$TEST_DIR" >/dev/null
+printf 'story: 1-s\nchunk: 1\n' > "$ND"
+close_as sessA 1 --not-done
+assert_eq "exit 0" "0" "$EXIT_CODE"
+assert_contains "says it finished what was left undone" "finished what an earlier attempt left undone" "$RESULT"
+assert_contains "the cycle's LAST_VALIDATION is set" 'LAST_VALIDATION="20' "$(cat "$CYCLE_DIR/.state")"
+assert_contains "the global LAST_ACTIVITY is set" 'LAST_ACTIVITY="20' "$(cat "$TEST_DIR/.craft/.global-state")"
+assert_file_not_exists "the used-up report is removed" "$ND"
+cleanup_test_dir
+echo ""
+
 begin_test "a chunk counted complete with no snapshot (an older build) is refused, never remade from later work"
 new_build
 echo c1 > "$TEST_DIR/src/c1.txt"
