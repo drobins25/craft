@@ -2,7 +2,7 @@
 
 Notable, user-facing changes per version. Internal changes (tests, refactors, contributor tooling) bump the version without an entry, so version numbers here may skip.
 
-## 3.0.0 - 2026-12-06
+## 3.0.0 - 2026-12-13
 
 Craft 3.0 gives every story a senior engineer who owns it. Wright is a crystallized agent, built with `/craft:become`: the master builder who is architect, engineer and UX designer at once. When you build a story, Wright owns it from the first chunk to the commit. It hands each chunk to a builder agent, reads what came back, finishes what the story still needs, and proves the story by running the product. It works in the background, so your conversation stays yours.
 
