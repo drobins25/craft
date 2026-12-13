@@ -69,7 +69,7 @@ One comments read (`## Read`, comments only), then `## Copy what changed`, then 
 - Print record-go's `say` only on `changed=yes`. Print nothing on `changed=no`.
 - On `changed=yes` while this conversation is running a Go run, re-derive with `go-brief.py <cycle-dir>` as go-run.md's `## When a run is a Go run` says.
 - Run `question-answers.py` with `--new-in <comments_file>` and print its lines (the `line=` values), when snapshot-delta wrote a comments file.
-- Print nothing else, and do not continue the cycle. Story-implement's "The cycle's stage" step runs as written and decides.
+- Print nothing else, and do not continue the cycle. Story-build's "The cycle's stage" step runs as written and decides.
 
 ## No tracker tools
 

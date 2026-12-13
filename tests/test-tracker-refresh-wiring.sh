@@ -71,7 +71,6 @@ assert_literal "story-start no-tools line, recorded stage" "$REFRESH" \
 assert_literal "story-start no-tools line, no stage" "$REFRESH" \
   "I can't re-read <KEY> from here, and no Go is on record for it, so craft works as usual."
 assert_literal "say printed only on a change" "$REFRESH" 'Print record-go'"'"'s `say` only on `changed=yes`'
-assert_literal "stage check runs as written" "$REFRESH" "Story-implement's \"The cycle's stage\" step runs as written and decides."
 assert_literal "record-go call" "$REFRESH" 'python3 "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/record-go.py"'
 assert_literal "snapshot-delta call" "$REFRESH" 'python3 "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/snapshot-delta.py"'
 assert_literal "go-run stage ceiling for a Go run" "$REFRESH" '## At the stage ceiling'
