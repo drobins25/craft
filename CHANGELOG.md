@@ -4,6 +4,7 @@ Notable, user-facing changes per version. Internal changes (tests, refactors, co
 
 ## 2.23.0 - 2026-12-06
 
+- Added memory to Wright, Craft's builder agent. It now remembers what it learns about your project from one session to the next and brings that knowledge to its next job there. Its notes stay on your machine: Craft keeps them out of git on its own, so they never end up in a commit, even when you start Claude from a subfolder of your repo.
 - Changed `/craft:story-implement` to build in the background. You keep working in the same conversation while the story builds, and it reports back when the story is done. It is now the only way to build a story.
 - Removed `/craft:story-implement-auto`. A tracker Go that reaches a build stage now builds through `/craft:story-implement`, and the run ends when every story in the cycle is complete.
 - Changed how a story is checked. As each chunk lands, the build looks at what it changed, and the builder who wrote it fixes what the story still needs before the next chunk starts. Once every chunk is built, the build runs the story's own commands as the last step before the story completes, fixes what fails, and runs them again. A check that cannot start counts as failed, unless you set it not to block. A story is only called done after they pass and each item in its Acceptance is proved; an item that cannot be proved stops the story and says what blocked it.
