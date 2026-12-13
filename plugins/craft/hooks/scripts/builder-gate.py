@@ -38,7 +38,7 @@ IMPLEMENT_REASON = (
 )
 
 # What may follow the folder name in a shell command, so story-builder never matches.
-FOLDER_END = r"""(?=[/"'\s;|)]|$)"""
+FOLDER_END = r"""(?=[/"'\s;|)&<>`}]|$)"""
 # What may not come right before a path, so a longer path that merely contains
 # the plugin root is not mistaken for it.
 PATH_START = r"(?<![\w./~-])"
@@ -115,9 +115,22 @@ def folder_forms():
     if home and home != "/":
         for root in list(forms):
             if root.startswith(home + "/"):
-                forms.add("~/" + root[len(home) + 1:])
+                rest = root[len(home) + 1:]
+                forms.update(("~/" + rest, "$HOME/" + rest, "${HOME}/" + rest))
     forms.update(("${CLAUDE_PLUGIN_ROOT}", "$CLAUDE_PLUGIN_ROOT"))
     return forms
+
+
+def form_pattern(form):
+    """The folder under one spelling of the root: any case, repeated slashes, and
+    a quote that closes right after a variable name."""
+    path = form + "/skills/" + BARE
+    head = re.match(r"\$(\{\w+\}|\w+)", path)
+    start = ""
+    if head:
+        start = re.escape(head.group(0)) + '"?'
+        path = path[head.end():]
+    return start + "/+".join(re.escape(part) for part in path.split("/"))
 
 
 def is_builder_shell_read(tool_input):
@@ -125,8 +138,8 @@ def is_builder_shell_read(tool_input):
     if not isinstance(command, str):
         return False
     for form in folder_forms():
-        pattern = PATH_START + re.escape(form + "/skills/" + BARE) + FOLDER_END
-        if re.search(pattern, command):
+        pattern = PATH_START + form_pattern(form) + FOLDER_END
+        if re.search(pattern, command, re.IGNORECASE):
             return True
     return False
 

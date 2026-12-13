@@ -198,6 +198,36 @@ assert_eq "a longer path that contains the plugin root" "$SILENT" "$(g "$(call B
 begin_test "a Bash command naming <plugin root>/skills/story-builder/x passes"
 assert_eq "story-builder boundary" "$SILENT" "$(g "$(call Bash "$(bash_in "cat $ROOT/skills/story-builder/x")")")"
 
+# Spellings a model writes by habit. The fixture root sits under $BASE, so HOME=$BASE
+# makes $HOME/plug the same folder.
+begin_test "main-session Bash naming the builder folder in a habitual spelling is refused; Wright's passes"
+REL="${ROOT#$BASE/}"
+for sp in \
+  'quoted $CLAUDE_PLUGIN_ROOT|cat "$CLAUDE_PLUGIN_ROOT"/skills/story-build/SKILL.md' \
+  'quoted ${CLAUDE_PLUGIN_ROOT}|cat "${CLAUDE_PLUGIN_ROOT}"/skills/story-build/SKILL.md' \
+  "\$HOME|cat \$HOME/$REL/skills/story-build/SKILL.md" \
+  "\${HOME}|cat \${HOME}/$REL/skills/story-build/SKILL.md" \
+  "quoted \$HOME|cat \"\$HOME\"/$REL/skills/story-build/SKILL.md" \
+  "&& after the folder|cd $ROOT/skills/story-build&&ls" \
+  "> after the folder|ls $ROOT/skills/story-build>out" \
+  "< after the folder|cat $ROOT/skills/story-build<in" \
+  "backtick after the folder|echo \`ls $ROOT/skills/story-build\`" \
+  "} after the folder|echo \${X:+$ROOT/skills/story-build}" \
+  "mixed case folder|cat $ROOT/skills/Story-Build/SKILL.md" \
+  "mixed case path|cat ${ROOT}/SKILLS/STORY-BUILD/skill.md" \
+  "doubled slash|cat $ROOT/skills//story-build/SKILL.md" \
+  "doubled slash in the root|cat $BASE//plug/skills/story-build/SKILL.md"; do
+  label="${sp%%|*}"; cmd="${sp#*|}"
+  assert_eq "main session, $label" "$DENY_READ" "$(HOME="$BASE" g "$(call Bash "$(bash_in "$cmd")")")"
+  assert_eq "Wright, $label" "$SILENT" "$(HOME="$BASE" g "$(call Bash "$(bash_in "$cmd")" craft:wright agent-1)")"
+done
+
+begin_test "the limits stay open: a wildcard and cd then a relative path pass, as DESIGN.md lists"
+assert_eq "wildcard folder" "$SILENT" "$(g "$(call Bash "$(bash_in "cat $ROOT/skills/story-b*/SKILL.md")")")"
+assert_eq "cd to the plugin root, then a relative path" "$SILENT" "$(g "$(call Bash "$(bash_in "cd $ROOT && cat skills/story-build/SKILL.md")")")"
+assert_eq "story-builder in a habitual spelling" "$SILENT" "$(HOME="$BASE" g "$(call Bash "$(bash_in "cat \"\$HOME\"/$REL/skills/Story-Builder/x&&ls")")")"
+assert_eq "a working-tree copy with a doubled slash and mixed case" "$SILENT" "$(g "$(call Bash "$(bash_in "cat /elsewhere//plug/Skills/Story-Build/SKILL.md")")")"
+
 begin_test "an unrelated Bash command passes with python3 off PATH"
 assert_eq "git status" "$SILENT" "$(run_gate_nopython "$GATE" "$(call Bash "$(bash_in 'git status')")")"
 
