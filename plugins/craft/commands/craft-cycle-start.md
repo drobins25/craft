@@ -219,98 +219,39 @@ This hands off to `plan-chunks` which produces detailed implementation plans. Do
 ${CLAUDE_PLUGIN_ROOT}/hooks/scripts/start-cycle.sh .craft/cycles/[cycle-name]
 ```
 
-**If a story is already chosen, do not re-ask.** A story is already chosen when you arrive here from one of three places: (a) the user clicked "Mark ready and start implementing now" or "Yes, implement now" in single-story plan-chunks - that story; (b) the user clicked "Start implementing" at the end of batch planning - batch's first ready story, the lowest-numbered ready one; (c) story-implement called cycle-start to activate the cycle for a story it named. Confirm activation in one line without "Ready?", skip "Ready to start?", "Ready to implement this story?" and "Which story do you want to start?", and never fall back to the lowest-numbered default for a story you were handed. For (a) and (b), go straight to Step 4's story-implement hand-off for that story. For (c), return to story-implement, which is already waiting and runs the original story itself - do not invoke it again from here.
+**If a story is already chosen, do not re-ask.** A story is already chosen when you arrive here from one of two places: (a) the user clicked "Mark ready and start implementing now" or "Yes, implement now" in single-story plan-chunks - that story; (b) the user clicked "Start implementing" at the end of batch planning - batch's first ready story, the lowest-numbered ready one. Confirm activation in one line, and never fall back to the lowest-numbered default for a story you were handed. Go straight to Step 4's hand-off for that story.
 
-**Under a Go run at a build stage:** this applies only when all three hold: `${CLAUDE_PLUGIN_ROOT}/commands/references/go-run.md`'s stage ceiling sent the flow here in this conversation; `python3 "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/go-brief.py" .craft/cycles/[cycle-name]` prints `prompts=answer`; and `bash "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/cycle-stage.sh" .craft/cycles/[cycle-name]` prints `implement=yes`. Then, after the transition script, confirm activation in one line without "Ready?", skip "Ready to start?" and Step 4, and invoke `craft:craft-story-implement-auto` with no args. The run was authorized to build by the copied Go, so there is no one to ask, and the autonomous path brings its own parking and failure rules. If any of the three does not hold, this paragraph does not apply and the steps around it run as written.
+**Under a Go run at a build stage:** this applies only when all three hold: `${CLAUDE_PLUGIN_ROOT}/commands/references/go-run.md`'s stage ceiling sent the flow here in this conversation; `python3 "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/go-brief.py" .craft/cycles/[cycle-name]` prints `prompts=answer`; and `bash "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/cycle-stage.sh" .craft/cycles/[cycle-name]` prints `implement=yes`. Then, after the transition script, confirm activation in one line without "Ready?", skip Step 4, and invoke `craft:story-implement` with args `the cycle's ready stories`. The run was authorized to build by the copied Go, so there is no one to ask, and `go-run.md` answers the coordinator's questions. If any of the three does not hold, this paragraph does not apply and the steps around it run as written.
 
 This updates:
 - Global: `ACTIVE_CYCLE` set, `PLANNING_CYCLE` cleared
 - Cycle: `CYCLE_STATUS = active`
 - cycle.yaml: `status: active`
 
-**Confirm activation:**
+**Confirm activation** in one line: "[cycle title] is now the active cycle." Nothing else is shown and nothing is asked.
 
-> "**Cycle activated: [Name]**
->
-> 🚀 **Cruise mode ON** — I'll run autonomously
-> ├── Implement all [N] stories ([M] chunks)
-> ├── State snapshot before each chunk, manifest-staged commit at story completion
-> ├── Validate after each chunk
-> └── Only stop if something breaks
->
-> You'll see progress in the status line. Ready?"
+### Step 4: Hand Off to the Coordinator
 
-Use **AskUserQuestion**:
-```
-question: "Ready to start?"
-header: "Go"
-options:
-  - label: "Go — review first story"
-    description: "Review before implementing"
-  - label: "Let me pick which story"
-    description: "Choose a different starting story"
-```
+Nothing is asked here. The coordinator builds, and it names the story or asks which one when more than one could be meant.
 
-**If user provides custom text:** Ask a clarifying AskUserQuestion to understand their intent.
+⛔ **DO NOT implement the story directly. You MUST invoke the skill:**
 
-### Step 4: Start First Story (Optional)
-
-**If user chose "start with Story 1":**
-
-> "Starting **Story 1: [Name]**
->
-> [Spark summary]
->
-> This story has [N] chunks. Ready to implement?"
-
-Use **AskUserQuestion**:
-```
-question: "Ready to implement this story?"
-header: "Start"
-options:
-  - label: "Yes, begin implementation"
-    description: "Start working on chunks"
-  - label: "Review the full story first"
-    description: "Show me all the details"
-  - label: "Pick a different story"
-    description: "Choose another story to start"
-```
-
-**If user provides custom text:** Ask a clarifying AskUserQuestion to understand their intent.
-
-⛔ **DO NOT implement the story directly. You MUST invoke the command:**
+For a story already chosen (Step 3), hand over that story only:
 
 ```
 Skill tool:
-  skill: "craft:craft-story-implement"
-  args: "[story file path] — Cycle '[cycle name]', starting implementation.
-  STORY: [story-name]
-  CYCLE: [cycle-dir-name]
-  STORY_POSITION: [M] of [total]"
+  skill: "craft:story-implement"
+  args: "[story file path]"
 ```
 
-Include the story path, chunk count, and cycle position. This gives story-implement full context for how to run.
+After a plain activation, hand over the cycle with nothing named:
 
-This hands off to `story-implement` which orchestrates the full implementation workflow with checkpoints, validation, and agent invocations. Do NOT replicate implementation inline.
-
-**If user chose "let me pick":**
-
-> "Which story?"
-
-Use **AskUserQuestion** (options based on ready stories):
 ```
-question: "Which story do you want to start?"
-header: "Story"
-options:
-  - label: "Story 1: [Name]"
-    description: "[brief spark summary]"
-  - label: "Story 2: [Name]"
-    description: "[brief spark summary]"
-  - label: "Story 3: [Name]"
-    description: "[brief spark summary]"
+Skill tool:
+  skill: "craft:story-implement"
 ```
 
-**If user provides custom text:** Ask a clarifying AskUserQuestion to confirm which story.
+The coordinator reads which stories can be built, launches the build in the background and reports back. Do NOT replicate implementation inline.
 
 ## Quick Start
 
@@ -319,7 +260,7 @@ With cycle name:
 /craft:cycle-start dashboard-foundation
 ```
 
-Activates immediately and offers to start Story 1.
+Activates immediately and hands the cycle to the coordinator.
 
 ## Switching Cycles
 

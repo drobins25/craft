@@ -11,7 +11,6 @@ TEMPLATES_DIR="${SCRIPT_DIR%/hooks/scripts}/templates"
 
 # Arguments (given as environment variables or command line)
 PROJECT_NAME="${PROJECT_NAME:-MyProject}"
-ENERGY="${ENERGY:-solid}"
 PACKAGE_MANAGER="${PACKAGE_MANAGER:-npm}"
 FRAMEWORK="${FRAMEWORK:-Next.js 14 (App Router)}"
 STYLING="${STYLING:-Tailwind CSS}"
@@ -29,7 +28,6 @@ DATE=$(date +%Y-%m-%d)
 if [ -f "$TEMPLATES_DIR/craft/project.md" ]; then
   sed "s|{{PROJECT_NAME}}|$PROJECT_NAME|g; \
        s|{{DATE}}|$DATE|g; \
-       s|{{ENERGY}}|$ENERGY|g; \
        s|{{PACKAGE_MANAGER}}|$PACKAGE_MANAGER|g; \
        s|{{FRAMEWORK}}|$FRAMEWORK|g; \
        s|{{STYLING}}|$STYLING|g; \

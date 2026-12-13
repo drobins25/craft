@@ -72,7 +72,7 @@ The write gate is now open. The agent can write files.
 
 ### Step 5: Do the Work
 
-The caller (workflow, fix skill, implementer, etc.) performs the approved changes. The gate stays open until the caller closes it in Step 6.
+The caller (workflow, implementer, etc.) performs the approved changes. The gate stays open until the caller closes it in Step 6.
 
 **This skill does NOT do the writing itself.** It opens the gate and returns control to the caller. The caller writes, then calls back to close.
 

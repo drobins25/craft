@@ -39,7 +39,7 @@ bash plugins/craft/hooks/scripts/start-cycle.sh <cycle-dir-name>
 bash plugins/craft/hooks/scripts/start-story.sh <story-file-path>
 ```
 
-This sets the story to `active`, initializes chunk state in `.craft/cycles/<cycle>/.state`, and opens your session's write gate, the file `.craft/.gate/<session id>`, through `write-gate.sh`.
+This records the story's start snapshot (so it runs inside the git repository), sets the story to `active`, initializes chunk state in `.craft/cycles/<cycle>/.state`, and opens your session's write gate, the file `.craft/.gate/<session id>`, through `write-gate.sh`.
 
 ### 3. Read the story spec
 
@@ -55,31 +55,24 @@ For each chunk:
 - Mark the chunk complete:
 
 ```
-bash plugins/craft/hooks/scripts/complete-chunk.sh
+bash plugins/craft/hooks/scripts/complete-chunk.sh <story-file-path> <chunk-number>
 ```
 
-This increments `CURRENT_CHUNK` and updates the story frontmatter.
+This takes the chunk's snapshot, then marks that chunk complete: the story's `chunks_complete` becomes the chunk number and `CURRENT_CHUNK` the next one. It refuses a chunk that is not the next one, and running it again for the same chunk changes nothing.
 
-### 5. Audit your completion claims
+### 5. Finish the story
 
-After the final chunk, verify the suite is green (`./tests/run-all.sh`), then audit your completion claims before completing the story - the audit verifies the narrator, not the code:
-
-- Persist the verification results to `.craft/.validation-receipt.md`, opening with a `story: <name>` header line
-- Reduce every completion statement you intend to report ("all tests pass", "acceptance criteria met") to a bare claim with no justification attached
-- Invoke the `craft:claims-auditor` agent (Task tool, haiku) with the claim list, the receipt path, and the story file path - never your narrative or reasoning
-- An unsupported claim means fix the underlying issue or correct the claim before completing; the audit itself never blocks completion
-
-The canonical flow with all result branches is `plugins/craft/commands/craft-story-implement.md` Step 5.1b.
+After the final chunk, read `plugins/craft/skills/story-build/references/story-final.md` and do what it says. The project's own suite is `./tests/run-all.sh`. The canonical flow is the Finish section of `plugins/craft/skills/story-build/SKILL.md`.
 
 ### 6. Complete the story
 
 ```
-bash plugins/craft/hooks/scripts/complete-story.sh <story-file-path>
+bash plugins/craft/hooks/scripts/complete-story.sh --no-commit <story-file-path>
 ```
 
-This sets the story status to `complete` and clears `CURRENT_STORY`. The story commit is staged from `.craft/.commit-manifest` (a validated file list with a `story:` identity header) - never from a working-tree sweep, so leftover untracked files stay out of the commit.
+This sets the story status to `complete` and clears `CURRENT_STORY`. In a build, the story commit is made first, from `.craft/.commit-manifest` (a file list with a `story:` identity header), in its own index: never from a working-tree sweep, and never with anything else that is already staged. If that commit cannot be made, nothing is marked complete.
 
-**Self-hosting note:** the manifest-write sub-step lives in `plugins/craft/commands/craft-story-implement.md` (7b), which does not run on the manual path. The manual procedure has no manifest-write step, so `complete-story.sh` here takes the absent-manifest path by design: it logs "no manifest found, no commit made" and makes NO commit. Commit your story changes manually per the conventions below (or write a manifest yourself before running the script if you want it to create the commit).
+**Self-hosting note:** the manifest-write sub-step lives in `plugins/craft/skills/story-build/SKILL.md` (Finish, step 4: Commit), which does not run on the manual path. The manual procedure has no manifest-write step, so it runs the script with `--no-commit`: the story is completed and NO commit is made. Without that flag, a missing manifest is refused with exit 5 and nothing changes. Commit your story changes manually per the conventions below (or write a manifest yourself and leave out `--no-commit` if you want the script to create the commit; it then also needs a full run of the story taken after your last change, `check-packet.sh build`, or it refuses with exit 4 and changes nothing).
 
 ### 7. Commit
 

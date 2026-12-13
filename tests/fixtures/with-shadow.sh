@@ -121,7 +121,7 @@ LAST_CHECKPOINT=""
 EOF
 
   # Rogue .craft/ — bare directory, no .global-state, no project.md
-  # This is what mkdir -p creates when append-recovery-log.sh runs in wrong dir
+  # This is what mkdir -p creates when a script runs in the wrong dir
   mkdir -p "$project/apps/web/.craft"
 
   echo "$dir"

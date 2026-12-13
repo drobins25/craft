@@ -91,6 +91,7 @@ snapshot_tree() {
 }
 
 need_snapshot() {
+  [ -n "$1" ] || { echo "fix-checks: no snapshot id given" >&2; exit 2; }
   git cat-file -e "${1}^{tree}" 2>/dev/null \
     || { echo "fix-checks: unknown snapshot id: $1" >&2; exit 2; }
 }

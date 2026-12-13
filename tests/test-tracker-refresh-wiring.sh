@@ -8,7 +8,7 @@ source "$SCRIPT_DIR/test_helper.sh"
 
 INTAKE="$PLUGIN_ROOT/commands/references/tracker-intake.md"
 REFRESH="$PLUGIN_ROOT/commands/references/tracker-refresh.md"
-IMPL="$PLUGIN_ROOT/commands/craft-story-implement.md"
+IMPL="$PLUGIN_ROOT/skills/story-build/SKILL.md"
 
 echo "=== test-tracker-refresh-wiring.sh ==="
 echo ""
@@ -52,7 +52,7 @@ for h in "When this runs" "Read" "Copy what changed" "Stage" "Continue" "At stor
 done
 assert_eq "seven headings in order" "yes" "$ORDER_OK"
 assert_eq "no Skill invocations beyond the Continue hand-offs" "" \
-  "$([ -f "$REFRESH" ] && grep -o 'craft:[a-z-]*' "$REFRESH" | sort -u | grep -vx -e craft:craft-cycle-start -e craft:craft-story-continue -e craft:craft-story-implement-auto || true)"
+  "$([ -f "$REFRESH" ] && grep -o 'craft:[a-z-]*' "$REFRESH" | sort -u | grep -vx -e craft:craft-cycle-start -e craft:story-implement || true)"
 if [ -f "$REFRESH" ] && ! grep -q '—' "$REFRESH"; then
   echo "  PASS: no em dash"; PASS=$((PASS + 1))
 else
@@ -71,7 +71,6 @@ assert_literal "story-start no-tools line, recorded stage" "$REFRESH" \
 assert_literal "story-start no-tools line, no stage" "$REFRESH" \
   "I can't re-read <KEY> from here, and no Go is on record for it, so craft works as usual."
 assert_literal "say printed only on a change" "$REFRESH" 'Print record-go'"'"'s `say` only on `changed=yes`'
-assert_literal "stage check runs as written" "$REFRESH" "Story-implement's \"The cycle's stage\" step runs as written and decides."
 assert_literal "record-go call" "$REFRESH" 'python3 "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/record-go.py"'
 assert_literal "snapshot-delta call" "$REFRESH" 'python3 "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/snapshot-delta.py"'
 assert_literal "go-run stage ceiling for a Go run" "$REFRESH" '## At the stage ceiling'
@@ -94,7 +93,6 @@ assert_contains_literal "keyed on source_issue" 'source_issue=' "$BLOCK"
 echo ""
 
 begin_test "story-implement guards intact"
-assert_not_contains "no claims-auditor in the block" "claims-auditor" "$BLOCK"
 assert_not_contains "no complete-story.sh in the block" "complete-story.sh" "$BLOCK"
 assert_eq "no heading line in the block" "0" "$(printf '%s\n' "$BLOCK" | grep -c '^## ' || true)"
 echo ""

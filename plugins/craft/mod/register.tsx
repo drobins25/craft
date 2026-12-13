@@ -5,7 +5,7 @@ import type { Chooser } from '../types'
 
 import { draw, drawChooser, FRAME_MS, FRAMES, moves } from './draw'
 import type { ChooserActions } from './draw'
-import { compose, findRoot, parseStageLines, readChoices, take, whyNotStart } from './take'
+import { compose, findRoot, parseStageLines, readChoices, readSlot, readStopped, slotReason, take, whyNotStart } from './take'
 import type { Disk, DiskFacts, ScanEntry } from './take'
 
 // The band's session-only values: whether the user hid it, the snapshot it
@@ -14,10 +14,10 @@ import type { Disk, DiskFacts, ScanEntry } from './take'
 // a value an older version left reads as absent and the band redraws from disk.
 export const progressHidden = atom({ plugin: 'craft', key: 'progressHidden' } as const, false)
 export const progress = atom({ plugin: 'craft', key: 'progress' } as const, null, {
-  shape: 'progress-2',
+  shape: 'progress-4',
 })
 export const ownPlanning = atom({ plugin: 'craft', key: 'ownPlanning' } as const, [] as string[], {
-  shape: 'progress-2',
+  shape: 'progress-4',
 })
 export const progressFrame = atom({ plugin: 'craft', key: 'progressFrame' } as const, 0)
 
@@ -30,7 +30,6 @@ export const chooser = atom({ plugin: 'craft', key: 'chooser' } as const, CLOSED
 const REFRESH_MS = 3000
 // A timer that has not ticked in this many periods is taken for dead and restarted.
 const STALE_PERIODS = 3
-const VALIDATORS = /(^|:)(chunk-validator|claims-auditor)$/
 
 // A repeating timer and when it last ticked. `generation` lets a restart that
 // began first lose to one that began later.
@@ -44,10 +43,6 @@ const frameTicker: Ticker = { timer: null, lastTickAt: 0, generation: 0 }
 // so every hook below only forwards.
 let live = false
 let waiting = 0
-const validators = new Set<string>()
-// Subagents whose first turn started before the engine listed them: their type
-// is unknown, so the refresh tick looks them up again.
-const unlisted = new Set<string>()
 let lastFacts: DiskFacts | null = null
 // Set while start checks the story and the slot and fills the prompt box, cleared
 // only when the start handler returns: a redraw or a turn end during the file
@@ -62,7 +57,7 @@ let again = false
 let publishing: Promise<void> = Promise.resolve()
 
 // The engine calls take.ts makes, each written as a plain $.noun.method(...) here,
-// so take.ts gets these five and never the engine object.
+// so take.ts gets these six and never the engine object.
 function disk($: EngineInterface): Disk {
   return {
     fs: {
@@ -71,7 +66,7 @@ function disk($: EngineInterface): Disk {
       has: path => $.fs.exists(path),
     },
     projectRoot: () => $.env.get('CRAFT_PROJECT_ROOT'),
-    session: { root: () => $.session.root() },
+    session: { root: () => $.session.root(), id: () => $.session.id() },
   }
 }
 
@@ -82,7 +77,7 @@ async function publishNow($: EngineInterface): Promise<void> {
     const held = await read($, progress)
     const next = compose(
       lastFacts,
-      { waiting, validating: validators.size > 0 },
+      { waiting },
       held,
       await $.clock.now(),
     )
@@ -157,57 +152,22 @@ function stop(ticker: Ticker): void {
   ticker.timer = null
 }
 
-// A validator the engine no longer lists as running ended without its turn
-// reaching this module, so it must not hold the band on `validating`.
-async function dropEndedValidators($: EngineInterface): Promise<void> {
-  if (validators.size === 0) return
-  try {
-    const running = new Set(
-      (await $.agent.list()).filter(a => a.status === 'pending' || a.status === 'running').map(a => a.id),
-    )
-    const before = validators.size
-    for (const id of [...validators]) if (!running.has(id)) validators.delete(id)
-    if (validators.size !== before) await publish($)
-  } catch {
-    // No agent list here: a validator's own turn end still clears it.
-  }
-}
-
-// A subagent's first turn names it: when the engine lists it as a validator,
-// the band holds on `validating` until its turn ends. An id the engine does not
-// list yet is kept in `unlisted` and looked up again on the refresh tick.
-async function adoptValidator($: EngineInterface, id: string): Promise<void> {
-  try {
-    const mine = (await $.agent.list()).find(a => a.id === id)
-    if (!mine) {
-      unlisted.add(id)
-      return
-    }
-    unlisted.delete(id)
-    if (!VALIDATORS.test(mine.type) || (mine.status !== 'pending' && mine.status !== 'running')) return
-    validators.add(id)
-    await publish($)
-  } catch {
-    // No agent list here: the band stays as it was.
-  }
-}
-
-async function adoptUnlisted($: EngineInterface): Promise<void> {
-  for (const id of [...unlisted]) await adoptValidator($, id)
-}
-
 // The ready row's control: turns the band into the story chooser, listing the
 // row's own story first and then the active cycle's ready stories. It runs
 // nothing; the list is read here, on the press, never on the band's refresh.
 async function openChooser($: EngineInterface): Promise<void> {
   try {
     const snap = await read($, progress)
-    if (!snap || snap.stage !== 'ready' || snap.slotHolder !== '') return
+    if (!snap || snap.stage !== 'ready') return
     const root = lastFacts?.root || (await findRoot(disk($)))
     if (!root) return
     const choices = await readChoices(disk($), root, snap.path)
     if (choices.length === 0) return
-    await update($, chooser, (): Chooser => ({ mode: 'list', own: snap.path, choices, picked: 0, start: 0, earlier: [], reason: '' }))
+    // Another story is the cycle's current one: the list opens with line 1 saying
+    // why nothing starts, read fresh from the disk. A free cycle opens it plain.
+    const slot = await readSlot(disk($), root)
+    const reason = slot ? slotReason(slot, await readStopped(disk($), root, slot)) : ''
+    await update($, chooser, (): Chooser => ({ mode: 'list', own: snap.path, choices, picked: 0, start: 0, earlier: [], reason }))
   } catch {
     // A failed read leaves the ready row as it was.
   }
@@ -301,8 +261,6 @@ async function rememberOwn($: EngineInterface, stdout: string): Promise<void> {
 
 function refreshTick($: EngineInterface): () => Promise<void> {
   return async () => {
-    await adoptUnlisted($)
-    await dropEndedValidators($)
     await requestRefresh($)
   }
 }
@@ -340,8 +298,6 @@ export const register: Register = on => {
       description: "Show or hide craft's progress band above the prompt",
     })
     waiting = 0
-    validators.clear()
-    unlisted.clear()
     lastFacts = null
     starting = false
     session += 1
@@ -370,8 +326,6 @@ export const register: Register = on => {
       // A new main-loop turn means no card from an earlier one is still open.
       waiting = 0
       await publish($)
-    } else {
-      await adoptValidator($, e.agentId)
     }
     return next(e)
   })
@@ -379,10 +333,6 @@ export const register: Register = on => {
   on('turn.complete', async ($, e, next) => {
     if (!live) return next(e)
     await revive($)
-    if (e.agentId === undefined) return next(e)
-    validators.delete(e.agentId)
-    unlisted.delete(e.agentId)
-    await publish($)
     return next(e)
   })
 

@@ -47,15 +47,15 @@ TOTAL_FILES=$(grep -rlF "$ANCHOR_STR" "$HOOKS" | wc -l | tr -d ' ')
 assert_eq "exactly the eighteen wired scripts reference the wrapper" "18" "$TOTAL_FILES"
 echo ""
 
-begin_test "complete-story.sh rebuilds before its deferred abort exit"
+begin_test "complete-story.sh rebuilds before its deferred flip-failure exit"
 
 INVOKE_LINE=$(grep -nF "$ANCHOR_STR" "$HOOKS/complete-story.sh" | head -1 | cut -d: -f1)
-ABORT_LINE=$(grep -n 'COMMIT_ABORTED:-0' "$HOOKS/complete-story.sh" | tail -1 | cut -d: -f1)
+ABORT_LINE=$(grep -n 'DECISIONS_FLIP_FAILED:-0' "$HOOKS/complete-story.sh" | tail -1 | cut -d: -f1)
 if [ -n "$INVOKE_LINE" ] && [ -n "$ABORT_LINE" ] && [ "$INVOKE_LINE" -lt "$ABORT_LINE" ]; then
-  echo "  PASS: invocation (line $INVOKE_LINE) precedes the deferred abort exit (line $ABORT_LINE)"
+  echo "  PASS: invocation (line $INVOKE_LINE) precedes the deferred flip-failure exit (line $ABORT_LINE)"
   PASS=$((PASS + 1))
 else
-  echo "  FAIL: invocation line '$INVOKE_LINE' does not precede abort guard line '$ABORT_LINE'"
+  echo "  FAIL: invocation line '$INVOKE_LINE' does not precede the flip-failure exit line '$ABORT_LINE'"
   FAIL=$((FAIL + 1))
 fi
 echo ""
@@ -64,6 +64,7 @@ echo ""
 begin_test "start-story.sh stdout is unchanged and the graph is rebuilt"
 
 TEST_DIR=$(create_craft_with_story "trigger-cycle" "trigger-story" "Trigger Story" "3" "ready")
+git_init_repo "$TEST_DIR"  # start-story.sh takes the start snapshot with git
 STORY="$TEST_DIR/.craft/cycles/1-trigger-cycle/stories/1-trigger-story.md"
 
 set +e
@@ -101,10 +102,11 @@ echo ""
 begin_test "a trigger run with no python3 still succeeds with unchanged stdout"
 
 TEST_DIR=$(create_craft_with_story "trigger-cycle" "degraded-story" "Degraded Story" "2" "ready")
+git_init_repo "$TEST_DIR"  # start-story.sh takes the start snapshot with git
 STORY="$TEST_DIR/.craft/cycles/1-trigger-cycle/stories/1-degraded-story.md"
 
 STUB=$(mktemp -d)
-for tool in bash sh dirname basename mkdir printf date find rm cp mv cat grep sed ls touch awk head tail sort uniq wc tr mktemp env chmod ln; do
+for tool in bash sh dirname basename mkdir printf date find rm cp mv cat grep sed ls touch awk head tail sort uniq wc tr mktemp env chmod ln git; do
   src=$(command -v "$tool" 2>/dev/null) || continue
   ln -s "$src" "$STUB/$tool" 2>/dev/null || true
 done
@@ -284,7 +286,20 @@ TEST_DIR=$(create_craft_with_story "rel-cycle" "rel-story" "Rel Story" "3" "read
 REL_CYCLE=".craft/cycles/1-rel-cycle"
 REL_STORY="$REL_CYCLE/stories/1-rel-story.md"
 
-for hook_args in "start-cycle.sh $REL_CYCLE" "start-cycle.sh 1-rel-cycle" "complete-cycle.sh $REL_CYCLE" "start-story.sh $REL_STORY" "complete-story.sh $REL_STORY"; do
+# start-story.sh needs git for its start snapshot, so it runs on its own copy
+# of the project as a git repository; the loop keeps the plain folder the
+# other hooks are written for.
+GIT_COPY=$(mktemp -d)
+cp -R "$TEST_DIR/." "$GIT_COPY/"
+git_init_repo "$GIT_COPY"
+rm -rf "$GIT_COPY/.craft/graph"
+set +e
+(cd "$GIT_COPY" && bash "$HOOKS/start-story.sh" "$REL_STORY" >/dev/null 2>&1)
+set -e
+assert_file_exists "start-story.sh $REL_STORY rebuilds the project's graph" "$GIT_COPY/.craft/graph/graph.js"
+rm -rf "$GIT_COPY"
+
+for hook_args in "start-cycle.sh $REL_CYCLE" "start-cycle.sh 1-rel-cycle" "complete-cycle.sh $REL_CYCLE" "complete-story.sh $REL_STORY"; do
   rm -rf "$TEST_DIR/.craft/graph"
   set +e
   # shellcheck disable=SC2086

@@ -48,13 +48,6 @@ has_text "approve closes" "$APPROVE" 'write-gate.sh close approve'
 has_text "approve checks for a held gate" "$APPROVE" 'write-gate.sh holder'
 echo ""
 
-begin_test "the autonomous run closes only its own gate"
-has_text "auto run closes the story's gate" "$REPO/commands/craft-story-implement-auto.md" 'write-gate.sh close story'
-AUTO_CLOSES=$(count_text "$REPO/commands/craft-story-implement-auto.md" 'write-gate.sh close story')
-assert_eq "stale-state row and give-up each close it" "2" "$AUTO_CLOSES"
-has_text "a failed gate step stops the run" "$REPO/commands/craft-story-implement-auto.md" "stopped - <the gate script's message>"
-echo ""
-
 begin_test "smith never runs the gate script"
 SMITH="$REPO/agents/smith.md"
 lacks_text "smith calls no open" "$SMITH" 'write-gate.sh open'
@@ -86,7 +79,7 @@ lacks_text "session start has no gate reset" "$REPO/hooks/scripts/session-start.
 echo ""
 
 begin_test "continuing a story holds this session's gate first"
-IMPL="$REPO/commands/craft-story-implement.md"
+IMPL="$REPO/skills/story-build/SKILL.md"
 has_text "the command has the Hold This Session's Gate subsection" "$IMPL" "### Hold This Session's Gate"
 HOLD_LINE=$(grep -nF "### Hold This Session's Gate" "$IMPL" | head -1 | cut -d: -f1)
 RESUME_LINE=$(grep -nF '**Resume** an active story' "$IMPL" | head -1 | cut -d: -f1)
@@ -100,20 +93,11 @@ CHECKPOINT_CLAIMS=$(grep -F 'create-checkpoint.sh' "$IMPL" | grep -cF '&& ${CLAU
 if [ "$CHECKPOINT_CALLS" -ge 1 ] && [ "$CHECKPOINT_CALLS" = "$CHECKPOINT_CLAIMS" ] && [ -n "$CLAIM_LINE" ] && [ -n "$FIRST_IMPLEMENTER" ] && [ "$CLAIM_LINE" -lt "$FIRST_IMPLEMENTER" ]; then echo "  PASS: claim story is in the same Bash call as every checkpoint, above the first implementer launch"; PASS=$((PASS + 1)); else echo "  FAIL: claim story is not in every checkpoint call above the first implementer launch ($CHECKPOINT_CLAIMS of $CHECKPOINT_CALLS)"; FAIL=$((FAIL + 1)); fi
 HOLD_END=$(awk -v s="$HOLD_LINE" 'NR > s && /^#/ {print NR; exit}' "$IMPL")
 if [ -n "$OPEN_LINE" ] && [ -n "$HOLD_LINE" ] && [ -n "$HOLD_END" ] && [ "$OPEN_LINE" -gt "$HOLD_LINE" ] && [ "$OPEN_LINE" -lt "$HOLD_END" ]; then echo "  PASS: open story sits inside Hold This Session's Gate"; PASS=$((PASS + 1)); else echo "  FAIL: open story not inside Hold This Session's Gate"; FAIL=$((FAIL + 1)); fi
-has_text "the takeover question is worded as ruled" "$IMPL" "Another session's gate names [story]. It may be building now. Take it over, or stop?"
 EACH_LINE=$(grep -n '^## Each chunk' "$IMPL" | head -1 | cut -d: -f1)
 GATE_READ=$(grep -nF "read its line as Hold This Session's Gate says before launching anything" "$IMPL" | head -1 | cut -d: -f1)
 LAUNCH_AFTER=$(grep -nF "**Launch the implementer** in the message after the gate's line is read" "$IMPL" | head -1 | cut -d: -f1)
 IMPLEMENTER_TASK=$(grep -nF 'subagent_type: "craft:implementer"' "$IMPL" | cut -d: -f1 | awk -v s="$EACH_LINE" '$1 > s {print; exit}')
 if [ -n "$EACH_LINE" ] && [ -n "$CLAIM_LINE" ] && [ -n "$GATE_READ" ] && [ -n "$LAUNCH_AFTER" ] && [ -n "$IMPLEMENTER_TASK" ] && [ "$EACH_LINE" -lt "$CLAIM_LINE" ] && [ "$CLAIM_LINE" -lt "$GATE_READ" ] && [ "$GATE_READ" -lt "$LAUNCH_AFTER" ] && [ "$LAUNCH_AFTER" -lt "$IMPLEMENTER_TASK" ]; then echo "  PASS: Each chunk holds the gate and reads its line before the implementer Task call"; PASS=$((PASS + 1)); else echo "  FAIL: Each chunk does not hold the gate before the implementer Task call"; FAIL=$((FAIL + 1)); fi
-FIXLOOP="$REPO/commands/references/validate-fix-loop.md"
-HOLD_FIX=$(grep -nF "Hold This Session's Gate" "$FIXLOOP" | head -1 | cut -d: -f1)
-FIX_BREADCRUMB=$(grep -nF 'Before invoking ANY fix skill' "$FIXLOOP" | head -1 | cut -d: -f1)
-if [ -n "$HOLD_FIX" ] && [ "$HOLD_FIX" -eq "$FIX_BREADCRUMB" ]; then echo "  PASS: validate-fix-loop holds the gate before invoking a fix skill"; PASS=$((PASS + 1)); else echo "  FAIL: validate-fix-loop does not hold the gate before a fix skill"; FAIL=$((FAIL + 1)); fi
-has_text "story-continue holds the gate" "$REPO/commands/craft-story-continue.md" "Hold This Session's Gate"
-has_text "story-implement-auto holds the gate" "$REPO/commands/craft-story-implement-auto.md" "Hold This Session's Gate"
-has_text "auto run reports takeovers" "$REPO/commands/craft-story-implement-auto.md" "Write gate taken over from another session: [story names, or \"none\"]"
-has_text "auto run stop line" "$REPO/commands/craft-story-implement-auto.md" "stopped - another session's gate names <story>"
 echo ""
 
 begin_test "workflow-run holds this session's gate in Step 1g and the run-all resume, and nowhere else"
@@ -144,7 +128,6 @@ every_line_has_flag() {
   else echo "  FAIL: $1"; echo "    $with of $total lines with '$3' in $2 carry --take-over"; FAIL=$((FAIL + 1)); fi
 }
 every_line_has_flag "story-implement's Take it over line" "$IMPL" 'write-gate.sh open story'
-every_line_has_flag "story-implement-auto's Take it over line" "$REPO/commands/craft-story-implement-auto.md" 'write-gate.sh open story'
 every_line_has_flag "workflow-run's Take it over line" "$WFRUN" 'write-gate.sh open workflow "<session folder>"'
 every_line_has_flag "workflow-run's unanswered-question line" "$WFRUN" 'run the same `open workflow'
 echo ""

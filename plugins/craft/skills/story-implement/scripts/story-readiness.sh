@@ -1,0 +1,215 @@
+#!/bin/bash
+# story-readiness.sh - which waiting stories can be built right now.
+#
+# Claude Code runs this while it loads the coordinator skill, and aborts the
+# whole skill on any non-zero exit. So it exits 0 in every case, prints only to
+# stdout, writes no file and needs no python3. It reads story files only.
+#
+# Output: line 1 names the active cycle, then one line per waiting story:
+#   resume <path> | <title>
+#   build <path> | <title>
+#   not ready <path> | <title> | <need>
+# Arguments are ignored: user text never reaches a pre-approved shell command.
+
+exec 2>/dev/null
+
+READY_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+
+# find-workshop.sh skips resolution when PROJECT_ROOT is already set, so an
+# inherited value would point this script at the wrong project.
+unset PROJECT_ROOT
+# shellcheck disable=SC1091
+if ! source "$READY_DIR/../../../hooks/scripts/find-workshop.sh" >/dev/null 2>&1 \
+  || [ -z "${PROJECT_ROOT:-}" ] || [ ! -d "${PROJECT_ROOT}.craft" ]; then
+  echo "readiness: no Craft project found"
+  exit 0
+fi
+# shellcheck disable=SC1091
+source "$READY_DIR/../../../hooks/scripts/read-key.sh" >/dev/null 2>&1
+
+ROOT="${PROJECT_ROOT%/}"
+CYCLES="$ROOT/.craft/cycles"
+NL=$'\n'
+TAB=$'\t'
+BIG=99999999999999
+
+# Strip control characters from text that is printed.
+clean() { printf '%s' "${1//[[:cntrl:]]/}"; }
+
+# A file name is shown with each control character as ? so it can never split a line.
+safe_name() { printf '%s' "${1//[[:cntrl:]]/?}"; }
+
+# Leading digits of a name as a number for sorting; BIG when there are none.
+lead_num() {
+  local n
+  if [[ "$1" =~ ^([0-9]+) ]]; then
+    n="${BASH_REMATCH[1]}"
+    n="${n#"${n%%[!0]*}"}"
+    [ -z "$n" ] && n=0
+    if [ "${#n}" -gt 14 ]; then n=$BIG; fi
+    printf '%s' "$n"
+  else
+    printf '%s' "$BIG"
+  fi
+}
+
+# Decode a frontmatter title the way read_field does: one pair of surrounding
+# quotes comes off, and '' inside single quotes reads as '.
+decode_title() {
+  local v="$1" q="'" inner
+  if [ "${#v}" -ge 2 ]; then
+    case "$v" in
+      "$q"*"$q")
+        inner="${v#?}"
+        inner="${inner%?}"
+        v="${inner//"$q$q"/$q}"
+        ;;
+      \"*\")
+        inner="${v#?}"
+        v="${inner%?}"
+        ;;
+    esac
+  fi
+  clean "$v"
+}
+
+# The frontmatter block only: line 1 is ---, closed by the next --- line within
+# the first 200 lines. Prints status, chunks_total and title (one per line), or
+# nothing when the file has no such block. First occurrence of each key wins.
+read_front() {
+  awk '
+    function trim(s) { sub(/^[ \t]+/, "", s); sub(/[ \t]+$/, "", s); return s }
+    NR == 1 {
+      l = $0; sub(/[ \t\r]+$/, "", l)
+      if (l != "---") exit
+      next
+    }
+    NR > 200 { exit }
+    {
+      l = $0; sub(/\r$/, "", l)
+      t = l; sub(/[ \t]+$/, "", t)
+      if (t == "---") { closed = 1; exit }
+      if (!hs && l ~ /^status:/) { hs = 1; st = trim(substr(l, 8)) }
+      else if (!hc && l ~ /^chunks_total:/) { hc = 1; ch = trim(substr(l, 14)) }
+      else if (!ht && l ~ /^title:/) { ht = 1; ti = trim(substr(l, 7)) }
+    }
+    END { if (closed) { print st; print ch; print ti; print "." } }
+  ' "$1"
+}
+
+has_chunks() { [[ "$1" =~ ^[0-9]+$ ]] && [[ ! "$1" =~ ^0+$ ]]; }
+
+# --- active cycle ---
+ACTIVE=""
+if [ -f "$ROOT/.craft/.global-state" ]; then
+  ACTIVE=$(grep -m1 '^ACTIVE_CYCLE=' "$ROOT/.craft/.global-state" 2>/dev/null)
+  ACTIVE="${ACTIVE#ACTIVE_CYCLE=}"
+  ACTIVE="${ACTIVE%$'\r'}"
+  case "$ACTIVE" in
+    \"*\") ACTIVE="${ACTIVE#\"}"; ACTIVE="${ACTIVE%\"}" ;;
+    "'"*"'") ACTIVE="${ACTIVE#\'}"; ACTIVE="${ACTIVE%\'}" ;;
+  esac
+fi
+
+ACTIVE_OK=0
+if [ -z "$ACTIVE" ]; then
+  echo "active cycle: none"
+elif [[ "$ACTIVE" == */* ]] || [ ! -d "$CYCLES/$ACTIVE" ]; then
+  echo "active cycle: none ($(safe_name "$ACTIVE") has no folder)"
+else
+  ACTIVE_OK=1
+  _title=$(read_field "$CYCLES/$ACTIVE/cycle.yaml" title)
+  _title=$(clean "$_title")
+  [ -z "$_title" ] && _title="$ACTIVE"
+  echo "active cycle: $(safe_name "$ACTIVE") | $_title"
+fi
+
+RECORDS=""
+
+# add_story <file> <group-of-origin: cycle|backlog> <cycle sort rank> <is-active 1|0>
+add_story() {
+  local file="$1" kind="$2" cyc="$3" act="$4"
+  local front st ch raw base rel title verdict need group name num line
+  [ -f "$file" ] || return 0
+  front=$(read_front "$file") || return 0
+  [ -n "$front" ] || return 0
+  { IFS= read -r st; IFS= read -r ch; IFS= read -r raw; } <<< "$front"
+
+  base="${file##*/}"
+  name=$(safe_name "${base%.md}")
+  rel="${file#"$ROOT"/}"
+  rel=$(safe_name "$rel")
+  title=$(decode_title "$raw")
+  [ -z "$title" ] && title="$name"
+  num=$(lead_num "$base")
+
+  if has_chunks "$ch"; then _c=1; else _c=0; fi
+
+  verdict=""
+  need=""
+  if [ "$kind" = "cycle" ]; then
+    case "$st" in
+      active) if [ "$_c" = 1 ]; then verdict=resume; else verdict="not ready"; need="needs its chunks planned"; fi ;;
+      ready)  if [ "$_c" = 1 ]; then verdict=build;  else verdict="not ready"; need="needs its chunks planned"; fi ;;
+      planning) verdict="not ready"; need="needs its chunks planned" ;;
+    esac
+  else
+    case "$st" in
+      complete|superseded) ;;
+      ready) if [ "$_c" = 1 ]; then verdict="not ready"; need="needs a cycle"; else verdict="not ready"; need="needs a cycle and its chunks planned"; fi ;;
+      *) verdict="not ready"; need="needs a cycle and its chunks planned" ;;
+    esac
+  fi
+
+  if [[ "$base" == *[[:cntrl:]]* ]]; then
+    verdict="not ready"
+    need="needs its file renamed"
+  fi
+  [ -n "$verdict" ] || return 0
+
+  case "$verdict" in
+    resume) group=0; line="resume $rel | $title" ;;
+    build) group=1; line="build $rel | $title" ;;
+    *) group=2; line="not ready $rel | $title | $need" ;;
+  esac
+  RECORDS="${RECORDS}${group}${TAB}${cyc}${TAB}${num}${TAB}${name}${TAB}${act}${TAB}${line}${NL}"
+}
+
+# --- the active cycle, then every other open cycle ---
+if [ "$ACTIVE_OK" = 1 ]; then
+  for f in "$CYCLES/$ACTIVE"/stories/*.md; do
+    add_story "$f" cycle 0 1
+  done
+fi
+
+for d in "$CYCLES"/*/; do
+  [ -d "$d" ] || continue
+  folder="${d%/}"
+  folder="${folder##*/}"
+  [ "$ACTIVE_OK" = 1 ] && [ "$folder" = "$ACTIVE" ] && continue
+  cstatus=$(read_field "$d/cycle.yaml" status)
+  [ "$cstatus" = "complete" ] && continue
+  rank=$(lead_num "$folder")
+  [ "$rank" = "$BIG" ] || rank=$((rank + 1))
+  for f in "$d"stories/*.md; do
+    add_story "$f" cycle "$rank" 0
+  done
+done
+
+for f in "$ROOT"/.craft/backlog/*.md; do
+  add_story "$f" backlog "$BIG" 0
+done
+
+if [ -z "$RECORDS" ]; then
+  echo "nothing waiting"
+  exit 0
+fi
+
+# Resume lines, then build, then not ready; within a group the active cycle,
+# the other open cycles by number, then the backlog; stories by number, then name.
+printf '%s' "$RECORDS" | LC_ALL=C sort -t "$TAB" -k1,1n -k2,2n -k3,3n -k4,4 | LC_ALL=C awk -F "\t" '
+  $1 == 2 && $5 == 0 { if (shown >= 20) { more++; next } shown++ }
+  { print $6 }
+  END { if (more > 0) print "not ready: " more " more outside the active cycle" }
+'
+exit 0

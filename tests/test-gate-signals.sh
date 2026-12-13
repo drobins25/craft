@@ -2,8 +2,8 @@
 # test-gate-signals.sh - fixture-driven coverage for the stack-signal probe.
 #
 # The scan contract (present-manifests-only, prune list, depth cap, counts not
-# paths) and the reconcile-state contract (lookup/record roundtrip, one line
-# per signal) are load-bearing for gate coverage reporting, so they are unit
+# paths, recorded states joined from the record file) is load-bearing for gate
+# coverage reporting, so it is unit
 # tested here rather than trusted.
 
 set -e
@@ -94,46 +94,11 @@ assert_not_contains "no path strings in output" "frontend" "$OUT"
 rm -rf "$TR"
 echo ""
 
-# --- lookup: empty when unrecorded ---
-begin_test "lookup prints empty and exits 0 when no record"
-TR=$(new_root)
-set +e
-OUT=$(run_signals "$TR" lookup "*.csproj")
-EXIT_CODE=$?
-set -e
-assert_eq "exit 0" "0" "$EXIT_CODE"
-assert_eq "empty output" "" "$OUT"
-rm -rf "$TR"
-echo ""
-
-# --- record + lookup roundtrip ---
-begin_test "record then lookup roundtrips"
-TR=$(new_root)
-run_signals "$TR" record "*.csproj" declined
-OUT=$(run_signals "$TR" lookup "*.csproj")
-assert_eq "lookup returns recorded state" "declined" "$OUT"
-assert_contains "state line carries a date stamp" "\*.csproj: declined $(date +%Y-%m-%d)" "$(cat "$TR/.craft/.gate-signals")"
-rm -rf "$TR"
-echo ""
-
-# --- re-record replaces ---
-begin_test "re-record replaces (one line per signal)"
-TR=$(new_root)
-run_signals "$TR" record "*.csproj" declined
-run_signals "$TR" record "go.mod" declined
-run_signals "$TR" record "*.csproj" wired
-LINES=$(grep -c '^\*\.csproj: ' "$TR/.craft/.gate-signals")
-assert_eq "exactly one line for the re-recorded signal" "1" "$LINES"
-assert_eq "state updated to the latest record" "wired" "$(run_signals "$TR" lookup "*.csproj")"
-assert_eq "other signals untouched" "declined" "$(run_signals "$TR" lookup "go.mod")"
-rm -rf "$TR"
-echo ""
-
 # --- scan joins reconcile state ---
 begin_test "scan annotates recorded signals with state and date"
 TR=$(new_root)
 touch "$TR/go.mod" "$TR/Makefile"
-run_signals "$TR" record "go.mod" declined
+printf 'go.mod: declined %s\n' "$(date +%Y-%m-%d)" > "$TR/.craft/.gate-signals"
 OUT=$(run_signals "$TR" scan)
 assert_contains "declined signal annotated" "manifest go.mod 1 declined $(date +%Y-%m-%d)" "$OUT"
 assert_contains "unrecorded signal stays bare" "manifest Makefile 1" "$OUT"
@@ -142,10 +107,17 @@ rm -rf "$TR"
 echo ""
 
 # --- root scoping ---
-begin_test "runs scoped to the invoking project dir"
+begin_test "lookup and record exit 1 with the unknown-action line"
 TR=$(new_root)
-run_signals "$TR" record "pyproject.toml" declined
-assert_file_exists "state written under the fixture .craft" "$TR/.craft/.gate-signals"
+for ACT in lookup record; do
+  set +e
+  ERR=$(run_signals "$TR" "$ACT" "go.mod" declined 2>&1 >/dev/null)
+  EXIT_CODE=$?
+  set -e
+  assert_eq "$ACT exits 1" "1" "$EXIT_CODE"
+  assert_eq "$ACT prints the unknown-action line" "Error: unknown action '$ACT' (expected scan)" "$ERR"
+done
+assert_file_not_exists "no record file written" "$TR/.craft/.gate-signals"
 rm -rf "$TR"
 echo ""
 

@@ -2,7 +2,7 @@ import type { EngineInterface } from 'claude-code'
 
 import type { Choice, PlanStage, ProgressChunk, ProgressSnapshot } from '../types'
 
-// The five engine calls this file makes. register.tsx builds one from the engine
+// The six engine calls this file makes. register.tsx builds one from the engine
 // object, so the engine object itself never leaves that file.
 export type Disk = {
   fs: {
@@ -12,7 +12,10 @@ export type Disk = {
   }
   // The CRAFT_PROJECT_ROOT variable; the engine wants the variable's name written out at the call.
   projectRoot(): ReturnType<EngineInterface['env']['get']>
-  session: { root(): ReturnType<EngineInterface['session']['root']> }
+  session: {
+    root(): ReturnType<EngineInterface['session']['root']>
+    id(): ReturnType<EngineInterface['session']['id']>
+  }
 }
 
 const MAX_CHUNKS = 99
@@ -43,12 +46,13 @@ export type DiskFacts = {
   heldReady: { path: string; label: string; title: string } | null
   // The cycle's raw current-story value; '' when no story holds the slot.
   slot: string
+  // Story implement stopped the slot's build: the cycle's stop record names it.
+  stopped: boolean
   motion: boolean
 }
 
-// What the session knows that no file says: a model turn is running, how many
-// question cards are open, a chunk validator or the claims audit is running.
-export type SessionFlags = { waiting: number; validating: boolean }
+// What the session knows that no file says: how many question cards are open.
+export type SessionFlags = { waiting: number }
 
 function trimSlashes(path: string): string {
   return path.replace(/\/+$/, '')
@@ -229,18 +233,23 @@ async function readOwn(disk: Disk, paths: readonly string[]): Promise<StagedStor
   return stories.sort(byFileName)
 }
 
-// The story this session planned, read again after its stage left: it is a ready
-// row only while the file carries no stage and reads ready.
-async function readHeldReady(
-  disk: Disk,
-  held: ProgressSnapshot | null,
-  own: readonly string[],
-): Promise<DiskFacts['heldReady']> {
-  if (!held || held.view !== 'planning' || !held.owned || !own.includes(held.path)) return null
-  const text = await readOr(disk,held.path)
-  const meta = frontmatter(text)
-  if (!text || field(meta, 'planning_stage') !== '' || field(meta, 'status') !== 'ready') return null
-  return { path: held.path, label: held.label, title: field(meta, 'title') }
+// The ready row follows the stories this session planned and nothing else: a
+// story on its list is a row while its file carries no stage and reads ready,
+// and stops being one when the file stops reading ready (the build began). With
+// several, the one the chooser lists first: the lowest story number, else the
+// file name.
+async function readOwnReady(disk: Disk, own: readonly string[]): Promise<DiskFacts['heldReady']> {
+  let best: { path: string; label: string; title: string; number: number } | null = null
+  for (const path of new Set(own)) {
+    const text = await readOr(disk,path)
+    if (!text || !readyToStart(text)) continue
+    const row = describeChoice(path, text)
+    const number = sortNumber(row)
+    if (!best || number < best.number || (number === best.number && byFileName(row, best) < 0)) {
+      best = { path, label: row.label, title: row.title, number }
+    }
+  }
+  return best ? { path: best.path, label: best.label, title: best.title } : null
 }
 
 // Every story in the cycle that carries a stage. A file is read again only when
@@ -286,6 +295,22 @@ async function holdFinished(
   return describeStory(held.path, text, 0)
 }
 
+// Whether this session's own write gate holds the story's build: its gate file,
+// named by the session id, has the story file's absolute path on its first or
+// second line. A suffix match, so a project reached through a symlinked folder
+// still matches. A missing id or file, or one that cannot be read, is not holding.
+async function ownGateHolds(disk: Disk, root: string, cycle: string, storyFile: string): Promise<boolean> {
+  const suffix = `/.craft/cycles/${cycle}/stories/${storyFile}`
+  try {
+    const id = await disk.session.id()
+    if (!id || id.includes('/')) return false
+    const [first = '', second = ''] = (await disk.fs.text(`${root}/.craft/.gate/${id}`)).split('\n')
+    return first.trimEnd().endsWith(suffix) || second.trimEnd().endsWith(suffix)
+  } catch {
+    return false
+  }
+}
+
 // The cycle's raw current-story value, read fresh; '' when free or unreadable.
 export async function readSlot(disk: Disk, known?: string): Promise<string> {
   const root = known || (await findRoot(disk))
@@ -293,6 +318,17 @@ export async function readSlot(disk: Disk, known?: string): Promise<string> {
   const cycleName = stateField(await readOr(disk,`${root}/.craft/.global-state`), 'ACTIVE_CYCLE')
   if (!cycleName) return ''
   return stateField(await readOr(disk,`${root}/.craft/cycles/${cycleName}/.state`), 'CURRENT_STORY')
+}
+
+// Whether the cycle's stop note names the story in the slot; false when the slot
+// is free, the note is empty or it names another story.
+export async function readStopped(disk: Disk, known: string | undefined, slot: string): Promise<boolean> {
+  const root = known || (await findRoot(disk))
+  if (!root || !slot) return false
+  const cycleName = stateField(await readOr(disk,`${root}/.craft/.global-state`), 'ACTIVE_CYCLE')
+  if (!cycleName) return false
+  const recorded = stateField(await readOr(disk,`${root}/.craft/cycles/${cycleName}/.state`), 'BUILD_STOPPED')
+  return recorded !== '' && recorded === slot
 }
 
 // The story a held slot names: its leading digits as `Story <n>`, else the
@@ -361,10 +397,22 @@ export async function readChoices(disk: Disk, root: string, ownPath: string): Pr
   return orderChoices(own, others)
 }
 
+// Line 1 of a refused start while another story is the cycle's current one.
+export function slotReason(slot: string, stopped: boolean): string {
+  return `${whoHolds(slot)} is ${stopped ? 'stopped' : 'building'}`
+}
+
 // Why a chosen story cannot start now; '' when it can. A held slot wins, then
 // the cycle (the row's own story may live outside it), then readiness.
-export function blockReason(choice: Choice, text: string, ownPath: string, cycleStories: string, slot: string): string {
-  if (slot) return `${whoHolds(slot)} is building`
+export function blockReason(
+  choice: Choice,
+  text: string,
+  ownPath: string,
+  cycleStories: string,
+  slot: string,
+  stopped = false,
+): string {
+  if (slot) return slotReason(slot, stopped)
   if (choice.path !== ownPath && (!cycleStories || !choice.path.startsWith(`${cycleStories}/`) || !text)) {
     return `${choice.label} isn't in the active cycle anymore`
   }
@@ -374,9 +422,10 @@ export function blockReason(choice: Choice, text: string, ownPath: string, cycle
 
 export async function whyNotStart(disk: Disk, root: string, ownPath: string, choice: Choice): Promise<string> {
   const slot = await readSlot(disk,root)
+  const stopped = await readStopped(disk, root, slot)
   const cycleStories = await cycleStoriesDir(disk,root)
   const text = await readOr(disk,choice.path)
-  return blockReason(choice, text, ownPath, cycleStories, slot)
+  return blockReason(choice, text, ownPath, cycleStories, slot, stopped)
 }
 
 // What the project's files say, read lazily in precedence order: this session's
@@ -401,13 +450,14 @@ export async function take(
     heldComplete: null,
     heldReady: null,
     slot: '',
+    stopped: false,
     motion,
   }
 
   facts.own = await readOwn(disk,input.own.filter(path => path.startsWith(`${root}/.craft/`)))
   if (facts.own.length > 0) return facts
 
-  facts.heldReady = await readHeldReady(disk,input.held, input.own)
+  facts.heldReady = await readOwnReady(disk, input.own.filter(path => path.startsWith(`${root}/.craft/`)))
   const cycleName = stateField(await readOr(disk,`${root}/.craft/.global-state`), 'ACTIVE_CYCLE')
   if (!cycleName) return facts.heldReady ? facts : null
 
@@ -415,13 +465,21 @@ export async function take(
   const state = await readOr(disk,`${cycle}/.state`)
   facts.slot = stateField(state, 'CURRENT_STORY')
 
+  // The build draws only in the session whose own gate file names its story;
+  // any other terminal shows what it would with no build running.
   if (facts.slot) {
     const path = await findStoryFile(disk,`${cycle}/stories`, facts.slot)
-    const text = path ? await readOr(disk,path) : ''
-    facts.building = text
-      ? describeStory(path, text, parseInt(stateField(state, 'CURRENT_CHUNK'), 10) || 0)
-      : { path: '', label: '', title: '', storyStatus: '', chunks: [], error: `Can't read story file ${facts.slot}.md` }
-    return facts
+    if (await ownGateHolds(disk, root, cycleName, path ? fileName(path) : `${facts.slot}.md`)) {
+      const text = path ? await readOr(disk,path) : ''
+      if (text) {
+        const recorded = stateField(state, 'BUILD_STOPPED')
+        facts.stopped = recorded !== '' && recorded === facts.slot
+      }
+      facts.building = text
+        ? describeStory(path, text, parseInt(stateField(state, 'CURRENT_CHUNK'), 10) || 0)
+        : { path: '', label: '', title: '', storyStatus: '', chunks: [], error: `Can't read story file ${facts.slot}.md` }
+      return facts
+    }
   }
 
   facts.staged = await scanStaged(disk,`${cycle}/stories`, input.cache)
@@ -437,15 +495,6 @@ function clockSubject(snap: ProgressSnapshot | null): string | null {
   return snap.view === 'planning-many' ? 'many' : null
 }
 
-// The slot value the held ready row waits behind, or null once the row must go.
-// A row formed while a story was running keeps waiting behind that story; a free
-// slot frees it; any other story taking the slot means building began.
-function readyHold(facts: DiskFacts, held: ProgressSnapshot | null): string | null {
-  if (!facts.slot) return ''
-  if (held?.stage !== 'ready') return facts.slot
-  return held.holdSlot !== '' && held.holdSlot === facts.slot ? held.holdSlot : null
-}
-
 // The one place the view is chosen: from what the disk says and what the
 // session knows. Pure, so every precedence row is tested without an engine.
 export function compose(
@@ -458,7 +507,8 @@ export function compose(
 
   const common = {
     slotHolder: facts.slot,
-    validating: flags.validating,
+    validating: false,
+    stopped: false,
     waitingOnUser: flags.waiting > 0,
     motion: facts.motion,
     error: '',
@@ -484,7 +534,6 @@ export function compose(
         stage: only.stage,
         stages: [only.stage],
         owned,
-        holdSlot: '',
         ...clock(only.path),
       }
     }
@@ -499,11 +548,10 @@ export function compose(
       stage: '',
       stages: stories.map(story => story.stage),
       owned,
-      holdSlot: '',
       ...clock('many'),
     }
   }
-  const ready = (row: NonNullable<DiskFacts['heldReady']>, holdSlot: string): ProgressSnapshot => ({
+  const ready = (row: NonNullable<DiskFacts['heldReady']>): ProgressSnapshot => ({
     ...common,
     view: 'planning',
     path: row.path,
@@ -514,29 +562,34 @@ export function compose(
     stage: 'ready',
     stages: [],
     owned: true,
-    holdSlot,
     ...clock(row.path),
   })
-  const building = (shown: BuildingFacts): ProgressSnapshot => ({
+  // Validating is read from the story file: every chunk built and the story not
+  // complete. A stopped build is neither building nor validating.
+  const building = (shown: BuildingFacts, stopped: boolean): ProgressSnapshot => ({
     ...common,
     view: 'building',
     ...shown,
+    stopped: stopped && shown.storyStatus !== 'complete',
+    validating:
+      !stopped &&
+      shown.storyStatus !== 'complete' &&
+      shown.chunks.length > 0 &&
+      shown.chunks.every(c => c.state === 'done'),
     stage: '',
     stages: [],
     owned: false,
-    holdSlot: '',
     since: 0,
     minutes: 0,
   })
 
   if (facts.own.length > 0) return planning(facts.own, true)
 
-  const hold = facts.heldReady ? readyHold(facts, held) : null
-  // A row that formed while a story was running stays above that story's build.
-  if (facts.heldReady && facts.building && hold) return ready(facts.heldReady, hold)
-  if (facts.building) return building(facts.building)
+  // The terminal that is building shows its build; the ready row for the next
+  // story comes back once that build is finished.
+  if (facts.building) return building(facts.building, facts.stopped)
   if (facts.staged.length > 0) return planning(facts.staged, false)
-  if (facts.heldReady && hold !== null) return ready(facts.heldReady, hold)
-  if (facts.heldComplete) return building(facts.heldComplete)
+  if (facts.heldReady) return ready(facts.heldReady)
+  if (facts.heldComplete) return building(facts.heldComplete, false)
   return null
 }

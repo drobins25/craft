@@ -181,7 +181,11 @@ set +e
 assert_eq "after workflow start" "workflow $WF" "$(gate_of "$P" $SESSION_A)"
 assert_not_contains "allowed after workflow start" "deny" "$(hook_decision "$P" $SESSION_A)"
 assert_contains "another session denied after workflow start" "deny" "$(hook_decision "$P" $SESSION_B)"
+# start-story.sh takes the start snapshot with git; the finish below is the
+# plain-folder path this test is about, so the repository goes right after.
+git -C "$P" init -q
 (cd "$P" && as $SESSION_A bash "$START_STORY" "$STORY" >/dev/null 2>&1)
+rm -rf "$P/.git"
 assert_eq "after story start" "$STORY
 workflow $WF" "$(gate_of "$P" $SESSION_A)"
 assert_not_contains "allowed after story start" "deny" "$(hook_decision "$P" $SESSION_A)"

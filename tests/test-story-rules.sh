@@ -605,7 +605,7 @@ begin_test "the planner, the builder, the orchestrator and the build launch stil
 assert_file_contains "the planner names the script" 'hooks/scripts/story-rules.sh' "$PLUGIN_ROOT/agents/plan-chunks-agent.md"
 assert_file_contains "the builder names the script" 'hooks/scripts/story-rules.sh' "$PLUGIN_ROOT/agents/implementer.md"
 assert_file_contains "the plan-chunks skill runs the script as the orchestrator" 'hooks/scripts/story-rules.sh.* orchestrator' "$PLUGIN_ROOT/skills/plan-chunks/SKILL.md"
-assert_file_contains "the build launch still hands the builder the plugin root as a fallback" 'PLUGIN_ROOT:.*the implementer cannot resolve' "$PLUGIN_ROOT/commands/craft-story-implement.md"
+assert_file_contains "the build launch still hands the builder the plugin root as a fallback" 'PLUGIN_ROOT:.*the implementer cannot resolve' "$PLUGIN_ROOT/skills/story-build/SKILL.md"
 
 cleanup_test_dir
 finish_tests

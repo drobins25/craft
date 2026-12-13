@@ -1,17 +1,7 @@
 ---
 name: tester
 description: |
-  Use this agent after chunk implementation to create comprehensive test suites, or when the user requests test generation. Creates unit, integration, and edge case tests to ensure code works correctly and provide shipping confidence.
-
-  <example>
-  Context: All chunks are implemented, orchestrator invokes testing phase.
-  user: "All chunks are done, run tests"
-  assistant: "Let me create comprehensive test suites for the implemented chunks."
-  <commentary>
-  Primary trigger — orchestrator delegates test creation after chunk implementation completes.
-  </commentary>
-  assistant: "I'll use the tester agent to generate unit, integration, and edge case tests."
-  </example>
+  Use this agent when the user requests test generation. Creates unit, integration, and edge case tests to ensure code works correctly and provide shipping confidence. A story build never calls it: Story Final checks a story's work.
 
   <example>
   Context: User wants test coverage for a specific feature.

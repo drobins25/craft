@@ -82,7 +82,7 @@ set -e
 
 assert_eq "exits 0" "0" "$EXIT_CODE"
 assert_contains "warns about active story" "test-story" "$RESULT"
-assert_contains "mentions continue" "continue" "$RESULT"
+assert_contains "names the command that picks it back up" "/craft:story-implement" "$RESULT"
 
 cleanup_test_dir
 echo ""

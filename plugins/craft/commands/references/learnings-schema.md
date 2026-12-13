@@ -1,6 +1,6 @@
 # Learnings Schema Reference
 
-The `.craft/.learnings.yaml` file captures patterns, corrections, and conventions discovered during story implementation. Written as stories are built: the fix loop (`validate-fix-loop.md`) adds an entry when a validation run hits a CLI or infrastructure error. The file is global - a single project-level file that accumulates across cycles and is drained when reflection runs (offered at cycle-complete, or any time via `/craft:reflect`).
+The `.craft/.learnings.yaml` file captures patterns, corrections, and conventions discovered during story implementation. The file is global - a single project-level file that accumulates across cycles and is drained when reflection runs (offered at cycle-complete, or any time via `/craft:reflect`).
 
 ## Data Structure
 
@@ -99,4 +99,3 @@ workflows:
 | `user_request` | User asks for a specific automation |
 | `user_explanation` | User explains a pattern or process |
 | `repeated_pattern` | Agent observes a recurring pattern in code |
-| `cli_error` | Infrastructure error captured by validate-chunk Phase 4 |

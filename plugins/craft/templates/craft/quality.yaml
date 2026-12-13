@@ -38,7 +38,8 @@ standards:
     focus_indicators: visible
 
 # ─────────────────────────────────────────────────────────────
-# QUALITY GATES (all must pass before "complete")
+# QUALITY GATES (Story Final's full run uses lint, build, tests and any
+# gate with a verified command; a blocking one that fails stops "complete")
 # ─────────────────────────────────────────────────────────────
 gates:
   # Starting gate set, written at init. It is not static: as your project's
@@ -47,9 +48,6 @@ gates:
   # Built-in gates (typecheck, lint, tests, build) auto-detect their commands
   # from the package manager and scripts, so they carry no `command:` here.
   # A gate gains a `command:` only through the verified path:
-  #   - the gate reconcile offer: when a chunk passes validation while a
-  #     toolchain sits unmeasured, craft proposes a command, runs it once to
-  #     prove it starts, then writes it with a `verified: <date>` stamp; or
   #   - you hand-write the command and add your own `verified:` stamp.
   # A `command:` with no `verified:` stamp is never executed.
 

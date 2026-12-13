@@ -3,7 +3,8 @@
 # Usage: update-cycle-state.sh <cycle-dir> <key> <value>
 #
 # Valid keys: CYCLE_STATUS, CURRENT_STORY, CURRENT_CHUNK, TOTAL_CHUNKS,
-#             LAST_VALIDATION, LAST_CHECKPOINT
+#             LAST_VALIDATION, LAST_CHECKPOINT, BUILD_STOPPED
+#             (BUILD_STOPPED holds the story name a stopped build left, or empty)
 # Note: STORIES_TOTAL/COMPLETE removed - derived from directory scan
 
 set -e

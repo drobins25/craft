@@ -238,7 +238,7 @@ def deny():
                 "known root cause OR a small enhancement to something already built (different "
                 "icon, wording, spacing) - use Skill(craft:adhoc). "
                 "For new features or complex changes, use Skill(craft:craft-story-new) or "
-                "Skill(craft:craft-story-implement)."
+                "Skill(craft:story-implement)."
             ),
         }
     }

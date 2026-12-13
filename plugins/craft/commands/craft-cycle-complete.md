@@ -151,12 +151,11 @@ The following stories were returned to backlog:
 
 Before archiving, surface any unread implementer observations for this cycle - cycle-complete is a human-step-in moment. This must run BEFORE Step 4 (Archive), while `ACTIVE_CYCLE` is still set (complete-cycle.sh clears it).
 
-- **If `RUN_MODE == autonomous`:** skip - leave observations in their sidecars to accumulate; do not surface, route, or create a todo unattended.
-- **Otherwise:** recompute the count:
-  ```bash
-  bash ${CLAUDE_PLUGIN_ROOT}/hooks/scripts/observations-count.sh ".craft/cycles/$ACTIVE_CYCLE"
-  ```
-  If it prints a non-empty `N unread / M stories`, **Read `${CLAUDE_PLUGIN_ROOT}/commands/references/observations-surfacing.md` and run it inline** (cluster -> prose digest -> route each cluster to the user's choice -> mark surfaced LAST). If empty, say nothing and continue to Step 4.
+Recompute the count:
+```bash
+bash ${CLAUDE_PLUGIN_ROOT}/hooks/scripts/observations-count.sh ".craft/cycles/$ACTIVE_CYCLE"
+```
+If it prints a non-empty `N unread / M stories`, **Read `${CLAUDE_PLUGIN_ROOT}/commands/references/observations-surfacing.md` and run it inline** (cluster -> prose digest -> route each cluster to the user's choice -> mark surfaced LAST). If empty, say nothing and continue to Step 4.
 
 ---
 
@@ -175,12 +174,6 @@ This updates:
 ---
 
 ### Step 5: Cycle Complete Summary
-
-First, turn autonomous mode off. An unattended run ends with its cycle, and Step 3c was the last step that reads the mode. In an attended run it is already off and this changes nothing:
-
-```bash
-${CLAUDE_PLUGIN_ROOT}/hooks/scripts/update-global-state.sh RUN_MODE ""
-```
 
 > "**Cycle Complete: [Name]**
 >

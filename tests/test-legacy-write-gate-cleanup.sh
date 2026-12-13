@@ -20,11 +20,11 @@ begin_test "setting a key drops the old CRAFT_WRITE_ENABLED line and nothing els
 
 TEST_DIR=$(mktemp -d)
 mkdir -p "$TEST_DIR/.craft"
-printf 'ACTIVE_CYCLE="c"\nCRAFT_WRITE_ENABLED="true"\nCURRENT_STORY=""\nRUN_MODE=""\n' > "$TEST_DIR/.craft/.global-state"
+printf 'ACTIVE_CYCLE="c"\nCRAFT_WRITE_ENABLED="true"\nCURRENT_STORY=""\nDEFAULT_MODE=""\n' > "$TEST_DIR/.craft/.global-state"
 
-bash "$UPDATE_GLOBAL_STATE_SCRIPT" RUN_MODE "auto" "$TEST_DIR"
+bash "$UPDATE_GLOBAL_STATE_SCRIPT" DEFAULT_MODE "auto" "$TEST_DIR"
 
-WANT=$(printf 'ACTIVE_CYCLE="c"\nCURRENT_STORY=""\nRUN_MODE="auto"')
+WANT=$(printf 'ACTIVE_CYCLE="c"\nCURRENT_STORY=""\nDEFAULT_MODE="auto"')
 assert_eq "only the old line is gone and the key is set" "$WANT" "$(cat "$TEST_DIR/.craft/.global-state")"
 assert_file_not_exists "no backup file left" "$TEST_DIR/.craft/.global-state.bak"
 

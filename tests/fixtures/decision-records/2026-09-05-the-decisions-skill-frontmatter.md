@@ -48,7 +48,7 @@ commands/craft-decisions.md opens with exactly:
     .craft/decisions/, never from memory.
 
     Not for: facts, ideas, todos (notebook); code
-    patterns the validator enforces (lock-decision);
+    patterns a build follows (lock-decision);
     gate words on their own - "approve", "decline",
     "lock it" belong to whatever is on screen. Reactive
     only - never offers itself.

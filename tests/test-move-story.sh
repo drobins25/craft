@@ -339,5 +339,43 @@ cd "$SCRIPT_DIR"
 cleanup_test_dir
 echo ""
 
+# Tests 9-13: a planned story keeps ready when assigned to a cycle; anything else
+# becomes planning. Spec: a story with status ready and chunks_total of 1 or more
+# is still ready after the move; every other story becomes planning.
+move_status_case() { # <desc> <status> <chunks> <expected>
+  begin_test "$1"
+  TEST_DIR=$(create_craft_with_cycle "test-cycle" "Test Cycle" "1")
+  cat > "$TEST_DIR/.craft/backlog/probe.md" << EOF
+---
+name: probe
+title: "Probe"
+status: $2
+priority: medium
+created: 2026-02-14
+updated: 2026-02-14
+chunks_total: $3
+chunks_complete: 0
+---
+
+# Story: Probe
+
+status: ready
+chunks_total: 9
+EOF
+  cd "$TEST_DIR"
+  set +e
+  MOVED_FILE=$("$SCRIPTS_DIR/move-story.sh" "$TEST_DIR/.craft/backlog/probe.md" "test-cycle" 2>/dev/null | tail -1)
+  set -e
+  assert_eq "status in the cycle" "$4" "$(grep -m1 '^status:' "$MOVED_FILE" | sed 's/^status: *//')"
+  cd "$SCRIPT_DIR"
+  cleanup_test_dir
+  echo ""
+}
+
+move_status_case "a ready backlog story with chunks_total 2 is still ready in the cycle" ready 2 ready
+move_status_case "a ready backlog story with chunks_total 0 becomes planning" ready 0 planning
+move_status_case "a planning backlog story with chunks_total 2 becomes planning" planning 2 planning
+move_status_case "a status: backlog story with chunks_total 2 becomes planning in the cycle" backlog 2 planning
+
 # --- Summary ---
 finish_tests

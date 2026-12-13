@@ -1,0 +1,379 @@
+#!/bin/bash
+# test-story-readiness.sh - the coordinator's readiness script reads story files
+# and prints which stories can be resumed, built, or what each other one needs.
+
+set -e
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+source "$SCRIPT_DIR/test_helper.sh"
+
+READY="$PLUGIN_ROOT/skills/story-implement/scripts/story-readiness.sh"
+
+# The suite runs inside sessions that pin a project; every fixture must find its own.
+unset CRAFT_PROJECT_ROOT PROJECT_ROOT
+
+TMPS=()
+cleanup_all() { for d in "${TMPS[@]}"; do rm -rf "$d"; done; }
+trap cleanup_all EXIT
+
+# mkproj <active-cycle-folder or ""> - an initialized project with no stories
+mkproj() {
+  local d
+  d=$(mktemp -d)
+  TMPS+=("$d")
+  mkdir -p "$d/.craft/cycles" "$d/.craft/backlog"
+  printf 'ACTIVE_CYCLE="%s"\nCURRENT_STORY=""\n' "$1" > "$d/.craft/.global-state"
+  echo "$d"
+}
+
+# mkcycle <proj> <folder> <title> <status>
+mkcycle() {
+  mkdir -p "$1/.craft/cycles/$2/stories"
+  printf 'name: x\ntitle: "%s"\nstatus: %s\n' "$3" "$4" > "$1/.craft/cycles/$2/cycle.yaml"
+}
+
+# mkstory <file> <status> <chunks or ""> <title>
+mkstory() {
+  mkdir -p "$(dirname "$1")"
+  {
+    echo "---"
+    echo "name: s"
+    [ -n "$4" ] && echo "title: $4"
+    echo "status: $2"
+    [ -n "$3" ] && echo "chunks_total: $3"
+    echo "---"
+    echo ""
+    echo "# Story"
+  } > "$1"
+}
+
+# run <proj> - the script run from the project folder, stdout only
+run() { (cd "$1" && bash "$READY" 2>/dev/null); }
+
+check_exit() { # check_exit <desc> <proj>
+  local out err code
+  err=$(mktemp)
+  out=$(cd "$2" && bash "$READY" 2>"$err") && code=0 || code=$?
+  assert_eq "$1: exits 0" "0" "$code"
+  assert_eq "$1: nothing on stderr" "" "$(cat "$err")"
+  rm -f "$err"
+}
+
+echo "=== test-story-readiness.sh ==="
+echo ""
+
+# ---- first: assign then build (the Pitch's weakest condition) ----
+begin_test "assign then build: a planned backlog story moved by move-story.sh prints build at its new path"
+P=$(mkproj "1-a")
+mkcycle "$P" 1-a "Alpha" active
+mkstory "$P/.craft/backlog/login.md" ready 3 '"Login"'
+(cd "$P" && bash "$SCRIPTS_DIR/move-story.sh" "$P/.craft/backlog/login.md" 1-a >/dev/null 2>&1)
+assert_eq "output" "active cycle: 1-a | Alpha
+build .craft/cycles/1-a/stories/1-login.md | Login" "$(run "$P")"
+echo ""
+
+begin_test "an active story with 3 chunks prints resume"
+P=$(mkproj "1-a"); mkcycle "$P" 1-a "Alpha" active
+mkstory "$P/.craft/cycles/1-a/stories/2-x.md" active 3 '"X"'
+assert_eq "resume line" "active cycle: 1-a | Alpha
+resume .craft/cycles/1-a/stories/2-x.md | X" "$(run "$P")"
+check_exit "resume" "$P"
+echo ""
+
+begin_test "a ready story with chunks prints build"
+P=$(mkproj "1-a"); mkcycle "$P" 1-a "Alpha" active
+mkstory "$P/.craft/cycles/1-a/stories/1-y.md" ready 2 '"Y"'
+assert_eq "build line" "build .craft/cycles/1-a/stories/1-y.md | Y" "$(run "$P" | sed -n 2p)"
+echo ""
+
+begin_test "a ready story with chunks_total 0 prints not ready, needs its chunks planned"
+P=$(mkproj "1-a"); mkcycle "$P" 1-a "Alpha" active
+mkstory "$P/.craft/cycles/1-a/stories/1-y.md" ready 0 '"Y"'
+assert_eq "line" "not ready .craft/cycles/1-a/stories/1-y.md | Y | needs its chunks planned" "$(run "$P" | sed -n 2p)"
+echo ""
+
+begin_test "a ready story with no chunks_total line prints not ready, needs its chunks planned"
+P=$(mkproj "1-a"); mkcycle "$P" 1-a "Alpha" active
+mkstory "$P/.craft/cycles/1-a/stories/1-y.md" ready "" '"Y"'
+assert_eq "line" "not ready .craft/cycles/1-a/stories/1-y.md | Y | needs its chunks planned" "$(run "$P" | sed -n 2p)"
+echo ""
+
+begin_test "a planning story with chunks_total 3 prints not ready, needs its chunks planned"
+P=$(mkproj "1-a"); mkcycle "$P" 1-a "Alpha" active
+mkstory "$P/.craft/cycles/1-a/stories/1-y.md" planning 3 '"Y"'
+assert_eq "line" "not ready .craft/cycles/1-a/stories/1-y.md | Y | needs its chunks planned" "$(run "$P" | sed -n 2p)"
+echo ""
+
+begin_test "complete and superseded stories print nothing"
+P=$(mkproj "1-a"); mkcycle "$P" 1-a "Alpha" active
+mkstory "$P/.craft/cycles/1-a/stories/1-y.md" complete 3 '"Y"'
+mkstory "$P/.craft/cycles/1-a/stories/2-z.md" superseded 3 '"Z"'
+mkstory "$P/.craft/backlog/b.md" complete 3 '"B"'
+assert_eq "output" "active cycle: 1-a | Alpha
+nothing waiting" "$(run "$P")"
+echo ""
+
+begin_test "a planned backlog story prints needs a cycle; an unplanned one prints needs a cycle and its chunks planned"
+P=$(mkproj "");
+mkstory "$P/.craft/backlog/a.md" ready 2 '"A"'
+mkstory "$P/.craft/backlog/b.md" backlog 0 '"B"'
+assert_eq "lines" "active cycle: none
+not ready .craft/backlog/a.md | A | needs a cycle
+not ready .craft/backlog/b.md | B | needs a cycle and its chunks planned" "$(run "$P")"
+echo ""
+
+begin_test "a backlog story with status: backlog and chunks_total 2 prints needs a cycle and its chunks planned"
+P=$(mkproj "")
+mkstory "$P/.craft/backlog/a.md" backlog 2 '"A"'
+assert_eq "line" "not ready .craft/backlog/a.md | A | needs a cycle and its chunks planned" "$(run "$P" | sed -n 2p)"
+echo ""
+
+begin_test "a backlog file with no frontmatter prints nothing"
+P=$(mkproj "")
+printf '# just notes\nstatus: ready\nchunks_total: 4\n' > "$P/.craft/backlog/.alignment-transcript.md"
+printf '# notes\nstatus: ready\nchunks_total: 4\n' > "$P/.craft/backlog/notes.md"
+assert_eq "output" "active cycle: none
+nothing waiting" "$(run "$P")"
+echo ""
+
+begin_test "status: ready and chunks_total: 4 in the story body never count"
+P=$(mkproj "1-a"); mkcycle "$P" 1-a "Alpha" active
+mkstory "$P/.craft/cycles/1-a/stories/1-y.md" planning "" '"Y"'
+printf 'status: ready\nchunks_total: 4\n' >> "$P/.craft/cycles/1-a/stories/1-y.md"
+assert_eq "line" "not ready .craft/cycles/1-a/stories/1-y.md | Y | needs its chunks planned" "$(run "$P" | sed -n 2p)"
+mkstory "$P/.craft/cycles/1-a/stories/2-z.md" ready "" '"Z"'
+printf 'chunks_total: 4\ntitle: Body title\n' >> "$P/.craft/cycles/1-a/stories/2-z.md"
+assert_eq "ready with no chunks_total in frontmatter" "not ready .craft/cycles/1-a/stories/2-z.md | Z | needs its chunks planned" "$(run "$P" | sed -n 3p)"
+echo ""
+
+begin_test "a frontmatter block not closed within 200 lines prints nothing"
+P=$(mkproj "1-a"); mkcycle "$P" 1-a "Alpha" active
+{ echo "---"; echo "status: ready"; echo "chunks_total: 2"; for i in $(seq 1 210); do echo "k$i: v"; done; echo "---"; } > "$P/.craft/cycles/1-a/stories/1-y.md"
+assert_eq "output" "active cycle: 1-a | Alpha
+nothing waiting" "$(run "$P")"
+echo ""
+
+begin_test "the active cycle comes from .global-state, not cycle.yaml"
+P=$(mkproj "2-b")
+mkcycle "$P" 1-a "Alpha" active
+mkcycle "$P" 2-b "Beta" active
+mkstory "$P/.craft/cycles/1-a/stories/1-a1.md" ready 1 '"A1"'
+mkstory "$P/.craft/cycles/2-b/stories/1-b1.md" ready 1 '"B1"'
+assert_eq "output" "active cycle: 2-b | Beta
+build .craft/cycles/2-b/stories/1-b1.md | B1
+build .craft/cycles/1-a/stories/1-a1.md | A1" "$(run "$P")"
+echo ""
+
+begin_test "a complete cycle's ready story prints nothing; an open cycle's ready story prints build after the active cycle's"
+P=$(mkproj "2-b")
+mkcycle "$P" 1-a "Alpha" complete
+mkcycle "$P" 2-b "Beta" active
+mkcycle "$P" 3-c "Gamma" planning
+mkstory "$P/.craft/cycles/1-a/stories/1-a1.md" ready 1 '"A1"'
+mkstory "$P/.craft/cycles/2-b/stories/1-b1.md" ready 1 '"B1"'
+mkstory "$P/.craft/cycles/3-c/stories/1-c1.md" ready 1 '"C1"'
+assert_eq "output" "active cycle: 2-b | Beta
+build .craft/cycles/2-b/stories/1-b1.md | B1
+build .craft/cycles/3-c/stories/1-c1.md | C1" "$(run "$P")"
+echo ""
+
+begin_test "resume lines, then build, then not ready; story 2 before 3 before 13"
+P=$(mkproj "1-a"); mkcycle "$P" 1-a "Alpha" active
+S="$P/.craft/cycles/1-a/stories"
+mkstory "$S/13-m.md" ready 1 '"M"'
+mkstory "$S/3-l.md" ready 1 '"L"'
+mkstory "$S/2-k.md" ready 1 '"K"'
+mkstory "$S/4-n.md" planning 1 '"N"'
+mkstory "$S/5-o.md" active 2 '"O"'
+mkstory "$S/zeta.md" ready 1 '"Z"'
+assert_eq "order" "active cycle: 1-a | Alpha
+resume .craft/cycles/1-a/stories/5-o.md | O
+build .craft/cycles/1-a/stories/2-k.md | K
+build .craft/cycles/1-a/stories/3-l.md | L
+build .craft/cycles/1-a/stories/13-m.md | M
+build .craft/cycles/1-a/stories/zeta.md | Z
+not ready .craft/cycles/1-a/stories/4-n.md | N | needs its chunks planned" "$(run "$P")"
+echo ""
+
+begin_test "no ACTIVE_CYCLE prints active cycle: none; a missing folder prints active cycle: none (9-gone has no folder)"
+P=$(mkproj "")
+assert_eq "none" "active cycle: none" "$(run "$P" | sed -n 1p)"
+P=$(mkproj "9-gone")
+assert_eq "missing folder" "active cycle: none (9-gone has no folder)" "$(run "$P" | sed -n 1p)"
+echo ""
+
+begin_test "a cycle with no cycle.yaml title prints the folder name; a missing cycle.yaml counts as open"
+P=$(mkproj "1-a")
+mkdir -p "$P/.craft/cycles/1-a/stories" "$P/.craft/cycles/2-b/stories"
+mkstory "$P/.craft/cycles/2-b/stories/1-q.md" ready 1 '"Q"'
+assert_eq "output" "active cycle: 1-a | 1-a
+build .craft/cycles/2-b/stories/1-q.md | Q" "$(run "$P")"
+echo ""
+
+begin_test "outside any project prints only readiness: no Craft project found, and exits 0"
+OUT_DIR=$(mktemp -d); TMPS+=("$OUT_DIR")
+assert_eq "output" "readiness: no Craft project found" "$(cd "$OUT_DIR" && bash "$READY" 2>/dev/null)"
+check_exit "outside" "$OUT_DIR"
+echo ""
+
+begin_test "25 planned backlog stories print 20 not-ready lines and not ready: 5 more outside the active cycle"
+P=$(mkproj "")
+for i in $(seq 1 25); do mkstory "$P/.craft/backlog/s$(printf '%02d' "$i").md" ready 2 "\"S$i\""; done
+OUT=$(run "$P")
+assert_eq "not ready line count" "20" "$(printf '%s\n' "$OUT" | grep -c '^not ready \.craft')"
+assert_eq "last line" "not ready: 5 more outside the active cycle" "$(printf '%s\n' "$OUT" | tail -1)"
+echo ""
+
+begin_test "active-cycle not-ready lines are never cut"
+P=$(mkproj "1-a"); mkcycle "$P" 1-a "Alpha" active
+for i in $(seq 1 25); do mkstory "$P/.craft/cycles/1-a/stories/$i-s.md" planning 2 "\"S$i\""; done
+OUT=$(run "$P")
+assert_eq "all 25 shown" "25" "$(printf '%s\n' "$OUT" | grep -c '^not ready \.craft')"
+assert_eq "no more line" "0" "$(printf '%s\n' "$OUT" | grep -c '^not ready: ')"
+echo ""
+
+begin_test "a project with no waiting story ends with nothing waiting"
+P=$(mkproj "1-a"); mkcycle "$P" 1-a "Alpha" active
+assert_eq "last line" "nothing waiting" "$(run "$P" | tail -1)"
+echo ""
+
+begin_test "a story file name holding a newline prints ? on one line with needs its file renamed"
+P=$(mkproj "1-a"); mkcycle "$P" 1-a "Alpha" active
+BAD="$P/.craft/cycles/1-a/stories/$(printf '1-a\nbuild injected')x.md"
+mkstory "$BAD" ready 2 '"Bad"'
+OUT=$(run "$P")
+assert_eq "line count" "2" "$(printf '%s\n' "$OUT" | wc -l | tr -d ' ')"
+assert_eq "line" "not ready .craft/cycles/1-a/stories/1-a?build injectedx.md | Bad | needs its file renamed" "$(printf '%s\n' "$OUT" | sed -n 2p)"
+echo ""
+
+begin_test "title: 'It''s here' prints It's here; a missing title prints the file name"
+P=$(mkproj "1-a"); mkcycle "$P" 1-a "Alpha" active
+mkstory "$P/.craft/cycles/1-a/stories/1-a.md" ready 1 "'It''s here'"
+mkstory "$P/.craft/cycles/1-a/stories/2-b.md" ready 1 ""
+assert_eq "lines" "build .craft/cycles/1-a/stories/1-a.md | It's here
+build .craft/cycles/1-a/stories/2-b.md | 2-b" "$(run "$P" | tail -2)"
+echo ""
+
+begin_test "an unreadable story file is skipped and the script exits 0"
+if [ "$(id -u)" = "0" ]; then
+  echo "  SKIP: running as root"
+else
+  P=$(mkproj "1-a"); mkcycle "$P" 1-a "Alpha" active
+  mkstory "$P/.craft/cycles/1-a/stories/1-a.md" ready 1 '"A"'
+  mkstory "$P/.craft/cycles/1-a/stories/2-b.md" ready 1 '"B"'
+  chmod 000 "$P/.craft/cycles/1-a/stories/1-a.md"
+  assert_eq "readable one prints" "active cycle: 1-a | Alpha
+build .craft/cycles/1-a/stories/2-b.md | B" "$(run "$P")"
+  check_exit "unreadable" "$P"
+  chmod 644 "$P/.craft/cycles/1-a/stories/1-a.md"
+fi
+echo ""
+
+begin_test "run from a subfolder with CRAFT_PROJECT_ROOT unset, it finds the project"
+P=$(mkproj "1-a"); mkcycle "$P" 1-a "Alpha" active
+mkstory "$P/.craft/cycles/1-a/stories/1-a.md" ready 1 '"A"'
+mkdir -p "$P/src/deep"
+assert_eq "found" "active cycle: 1-a | Alpha
+build .craft/cycles/1-a/stories/1-a.md | A" "$(cd "$P/src/deep" && env -u CRAFT_PROJECT_ROOT -u PROJECT_ROOT bash "$READY" 2>/dev/null)"
+echo ""
+
+begin_test "an inherited PROJECT_ROOT is ignored"
+P=$(mkproj "1-a"); mkcycle "$P" 1-a "Alpha" active
+OTHER=$(mkproj "9-z")
+assert_eq "own project" "active cycle: 1-a | Alpha" "$(cd "$P" && PROJECT_ROOT="$OTHER/" bash "$READY" 2>/dev/null | head -1)"
+echo ""
+
+begin_test "a run writes nothing"
+P=$(mkproj "1-a"); mkcycle "$P" 1-a "Alpha" active
+mkstory "$P/.craft/cycles/1-a/stories/1-a.md" ready 1 '"A"'
+mkstory "$P/.craft/backlog/b.md" backlog 0 '"B"'
+before=$(cd "$P" && find . -type f -exec shasum {} + | sort; find . | sort)
+run "$P" >/dev/null
+after=$(cd "$P" && find . -type f -exec shasum {} + | sort; find . | sort)
+assert_eq "files and checksums identical" "$before" "$after"
+echo ""
+
+begin_test "every case exits 0 with nothing on stderr"
+P=$(mkproj "1-a"); mkcycle "$P" 1-a "Alpha" active
+mkstory "$P/.craft/cycles/1-a/stories/1-a.md" ready 1 '"A"'
+check_exit "project" "$P"
+P=$(mkproj "9-gone"); check_exit "missing cycle folder" "$P"
+echo ""
+
+begin_test "runs with no python3 on PATH"
+BIN=$(mktemp -d); TMPS+=("$BIN")
+for t in bash sh awk sed grep sort tr cat dirname basename head tail cut wc ls date git mkdir rm env uname readlink pwd cd; do
+  tp=$(command -v "$t" 2>/dev/null || true)
+  [ -n "$tp" ] && [ -x "$tp" ] && ln -sf "$tp" "$BIN/$t"
+done
+P=$(mkproj "1-a"); mkcycle "$P" 1-a "Alpha" active
+mkstory "$P/.craft/cycles/1-a/stories/1-a.md" ready 1 '"A"'
+assert_eq "python3 is absent" "no" "$(PATH="$BIN" command -v python3 >/dev/null 2>&1 && echo yes || echo no)"
+OUT=$(cd "$P" && PATH="$BIN" "$BIN/bash" "$READY" 2>/dev/null) && CODE=0 || CODE=$?
+assert_eq "exit" "0" "$CODE"
+assert_eq "output" "active cycle: 1-a | Alpha
+build .craft/cycles/1-a/stories/1-a.md | A" "$OUT"
+echo ""
+
+# ---- the coordinator's skill file runs the script at load ----
+SKILL_MD="$PLUGIN_ROOT/skills/story-implement/SKILL.md"
+SKILL_DIR_REAL="$PLUGIN_ROOT/skills/story-implement"
+EXPECT_CMD='bash "${CLAUDE_SKILL_DIR}/scripts/story-readiness.sh"'
+# The allowed-tools rule, from the frontmatter only, with its Bash( ) wrapper removed.
+RULE=$(awk 'NR==1 && /^---/ {fm=1; next} fm && /^---/ {exit} fm && /^allowed-tools: / {sub(/^allowed-tools: /, ""); print}' "$SKILL_MD" | sed -e 's/^Bash(//' -e 's/)$//')
+# The load-time line: a line of its own that is exactly !`...`.
+LOADLINE=$(grep -E '^!`.*`$' "$SKILL_MD" | head -1 | sed -e 's/^!`//' -e 's/`$//')
+
+begin_test "the load-time line and the allowed-tools rule hold the same command"
+assert_eq "rule equals load-time command" "$RULE" "$LOADLINE"
+case "$RULE" in *scripts/story-readiness.sh*) assert_eq "names the script" "yes" "yes";; *) assert_eq "names the script" "yes" "no";; esac
+assert_eq "exactly one allowed-tools line" "1" "$(awk 'NR==1 && /^---/ {fm=1; next} fm && /^---/ {exit} fm && /^allowed-tools:/' "$SKILL_MD" | wc -l | tr -d ' ')"
+echo ""
+
+begin_test "the two command texts are identical and quoted"
+assert_eq "rule text" "$EXPECT_CMD" "$RULE"
+assert_eq "load-time text" "$EXPECT_CMD" "$LOADLINE"
+echo ""
+
+begin_test "the load-time line runs: with CLAUDE_SKILL_DIR filled in, it exits 0 and its first line starts active cycle:"
+P=$(mkproj "1-a"); mkcycle "$P" 1-a "Alpha" active
+mkstory "$P/.craft/cycles/1-a/stories/1-a.md" ready 1 '"A"'
+CMD="${LOADLINE//\$\{CLAUDE_SKILL_DIR\}/$SKILL_DIR_REAL}"
+OUT=$(cd "$P" && eval "$CMD" 2>/dev/null) && CODE=0 || CODE=$?
+assert_eq "exit" "0" "$CODE"
+assert_eq "first line" "active cycle:" "$(printf '%s\n' "$OUT" | head -1 | cut -c1-13)"
+# A plugin folder with a space must still be one argument.
+SP=$(mktemp -d); TMPS+=("$SP"); mkdir -p "$SP/my plugin"
+cp -R "$PLUGIN_ROOT/skills" "$SP/my plugin/skills"; cp -R "$PLUGIN_ROOT/hooks" "$SP/my plugin/hooks"
+CMD2="${LOADLINE//\$\{CLAUDE_SKILL_DIR\}/$SP/my plugin/skills/story-implement}"
+OUT2=$(cd "$P" && eval "$CMD2" 2>/dev/null) && CODE=0 || CODE=$?
+assert_eq "space in path: exit" "0" "$CODE"
+assert_eq "space in path: first line" "active cycle: 1-a | Alpha" "$(printf '%s\n' "$OUT2" | head -1)"
+echo ""
+
+begin_test "the load-time line run outside any project prints readiness: no Craft project found and exits 0"
+NP=$(mktemp -d); TMPS+=("$NP")
+OUT=$(cd "$NP" && eval "$CMD" 2>/dev/null) && CODE=0 || CODE=$?
+assert_eq "exit" "0" "$CODE"
+assert_eq "output" "readiness: no Craft project found" "$OUT"
+echo ""
+
+begin_test "the coordinator names the script, launches craft:wright, re-invokes itself, and offers cycle-complete and plan-chunks after Next: lines"
+SCTXT="$(cat "$SKILL_MD")"
+hasn() { if printf '%s\n' "$2" | grep -qF -- "$3"; then assert_eq "$1" "y" "y"; else assert_eq "$1 ($3)" "y" "n"; fi; }
+hasn "names the script" "$SCTXT" 'scripts/story-readiness.sh'
+hasn "launches craft:wright" "$SCTXT" 'craft:wright'
+hasn "later launches invoke craft:story-implement again" "$SCTXT" 'invokes `craft:story-implement` again'
+hasn "names craft:craft-cycle-complete" "$SCTXT" 'craft:craft-cycle-complete'
+hasn "names craft:plan-chunks" "$SCTXT" 'craft:plan-chunks'
+hasn "launches only on resume or build lines" "$SCTXT" '`resume` or `build` line'
+hasn "not-ready line wording" "$SCTXT" 'is not ready to build: it [need].'
+hasn "unknown name wording" "$SCTXT" 'is not a story I can build: no planned story by that name is waiting in a cycle.'
+hasn "already building wording" "$SCTXT" 'is already being built.'
+hasn "fallback first Bash call" "$SCTXT" 'ordinary Bash call'
+NEXTPOS=$(grep -n 'Next:` lines lead' "$SKILL_MD" | head -1 | cut -d: -f1)
+CCPOS=$(grep -n 'craft:craft-cycle-complete' "$SKILL_MD" | head -1 | cut -d: -f1)
+assert_eq "Wright's Next: lines come before the cycle next step" "yes" "$([ -n "$NEXTPOS" ] && [ -n "$CCPOS" ] && [ "$NEXTPOS" -lt "$CCPOS" ] && echo yes || echo no)"
+echo ""
+
+finish_tests

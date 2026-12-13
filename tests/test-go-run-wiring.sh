@@ -113,8 +113,8 @@ else
   echo "  PASS: no em dash"; PASS=$((PASS + 1))
 fi
 assert_literal "ceiling invokes cycle-start" "$GORUN" 'craft:craft-cycle-start'
-NAMED="$(grep -o 'craft:[a-z-]*' "$GORUN" | sort -u | grep -vx -e craft:craft-cycle-start -e craft:craft-story-implement-auto -e craft:craft-cycle-complete -e craft:cycle-design || true)"
-assert_eq "only cycle-start, implement-auto, cycle-complete (never invoked) and the cycle-design command are named" "" "$NAMED"
+NAMED="$(grep -o 'craft:[a-z-]*' "$GORUN" | sort -u | grep -vx -e craft:craft-cycle-start -e craft:story-implement -e craft:craft-cycle-complete -e craft:cycle-design || true)"
+assert_eq "only cycle-start, story-implement, cycle-complete (never invoked) and the cycle-design command are named" "" "$NAMED"
 echo ""
 
 begin_test "questions to the issue: rule text pinned"

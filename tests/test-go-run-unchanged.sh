@@ -55,11 +55,9 @@ assert_span "Question Templates span" skills/plan-chunks/references/batch-triage
 begin_test "no-Go intake stage text unchanged"
 assert_span "Stage section" commands/references/tracker-intake.md tracker-intake-stage.txt
 
-begin_test "no-Go cycle-start and implement-auto text unchanged"
+begin_test "no-Go cycle-start text unchanged"
 assert_span "cycle-start Step 3 head" commands/craft-cycle-start.md cycle-start-step3-head.txt
 assert_span "cycle-start Step 3 tail" commands/craft-cycle-start.md cycle-start-step3-tail.txt
-assert_span "implement-auto Gate Pre-Flight" commands/craft-story-implement-auto.md implement-auto-gate-preflight.txt
-assert_span "implement-auto Story Selection Guards" commands/craft-story-implement-auto.md implement-auto-selection-guards.txt
 
 begin_test "no-issue spans at the tracker issue check sites unchanged"
 assert_span "default-mode Step 2 head" commands/references/cycle-design/default-mode.md default-mode-step2-head.txt
@@ -70,7 +68,6 @@ assert_one_go_paragraph "cycle-design" commands/craft-cycle-design.md
 assert_one_go_paragraph "plan-chunks SKILL" skills/plan-chunks/SKILL.md
 assert_one_go_paragraph "batch-triage" skills/plan-chunks/references/batch-triage.md
 assert_one_go_paragraph "cycle-start" commands/craft-cycle-start.md
-assert_go_paragraphs "implement-auto" commands/craft-story-implement-auto.md 2
 
 begin_test "fixtures are not vacuous"
 for f in "$FIXTURES"/*.txt; do

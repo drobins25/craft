@@ -249,7 +249,7 @@ if [ ! -f "${PROJECT_ROOT}/.craft/.learnings.yaml" ]; then
   cat > "${PROJECT_ROOT}/.craft/.learnings.yaml" << EOF
 # Project learnings - captured during implementation
 # Processed at cycle-complete into harness updates
-# Schema matches craft-story-implement.md canonical format
+# Schema matches commands/references/learnings-schema.md canonical format
 
 conventions: []
 enforcements: []

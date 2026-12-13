@@ -277,7 +277,19 @@ begin_test "Orchestration index — implement loop continuation rule"
 
 INDEX_FILE="$PLUGIN_ROOT/reference/orchestration-index.min"
 
-assert_file_contains "has continuation rule" "!stop after chunk/story completes" "$INDEX_FILE"
+assert_file_contains "has continuation rule" "!stop after a chunk completes—continue to the next chunk; after a story the coordinator offers one next step" "$INDEX_FILE"
+
+echo ""
+
+# Test 12: Orchestration index - Story Final reads story-final.md
+begin_test "Orchestration index - Story Final reads story-final.md"
+
+INDEX_FILE="$PLUGIN_ROOT/reference/orchestration-index.min"
+
+assert_file_contains "names story-final.md" "story-final.md" "$INDEX_FILE"
+assert_file_not_contains "names no chunk-validator" "chunk-validator" "$INDEX_FILE"
+assert_file_not_contains "names no claims-audit" "claims-audit" "$INDEX_FILE"
+assert_file_not_contains "names no validate-chunk" "validate-chunk" "$INDEX_FILE"
 
 echo ""
 

@@ -1,6 +1,6 @@
 # Agent Catalog
 
-> Reference for all 28 agents in the Craft plugin. Agents run in isolated context - they receive only what you pass in their prompt.
+> Reference for all 27 agents in the Craft plugin. Agents run in isolated context - they receive only what you pass in their prompt.
 
 *Last reviewed: 2026-06-08 - current as of plugin v1.89.x.*
 
@@ -10,19 +10,18 @@ Craft agents fall into four categories based on when you encounter them and what
 
 ## Core Workflow Agents
 
-These agents run inside the implementation pipeline. The orchestrator invokes them via the Task tool. You rarely interact with them directly - they're invoked by skills like `plan-chunks` and `validate-chunk`.
+These agents run inside the implementation pipeline. The orchestrator invokes them via the Task tool. You rarely interact with them directly - they're invoked by skills like `plan-chunks`.
 
 | Agent | Model | Purpose |
 |-------|-------|---------|
-| `implementer` | sonnet | Owns the implement-validate-refine loop per chunk. Full write access within the active story scope. The workhorse of the pipeline. |
-| `tester` | sonnet | Integration tests and E2E after all chunks complete. Runs the full test suite, fixes failures. |
+| `implementer` | sonnet | Builds one chunk. Full write access within the active story scope. The workhorse of the pipeline. |
+| `tester` | sonnet | Unit, integration and edge case tests, when the user asks. No build step calls it. |
 | `smith` | sonnet | Takes one adhoc fix end to end. Reads the callers and readers around the problem before editing, fixes it, checks the symptom is gone and writes the fix record. Started by `/craft:adhoc` for a fix; hands product decisions back to the orchestrator instead of asking. |
-| `chunk-validator` | haiku | Runs quality checks (TypeScript strict, lint, no-any, build, tests and coverage, design tokens, Visual Binding Assignment, Verified Command Gates, Citation Scan) and returns a structured validation report. Reports only - never fixes. Haiku keeps this fast and cheap. |
 | `plan-chunks-agent` | opus | Autonomous chunk planning for a single story - researches the codebase, writes the Pitch and chunk-by-chunk contracts and named tests into the story file. Used by `plan-chunks` for single and batch planning. |
 | `project-scanner` | opus | Full project analysis for documentation updates. Invoked by `/craft:update-docs`. |
-| `claims-auditor` | haiku | Verifies the orchestrator's completion claims against on-disk artifacts (git diff, validation receipt, story file) once per story at story-final, before complete-story.sh. Audits the narrator, not the code. |
+| `wright` | sonnet | Wright, the master builder: the one person on a small team who is architect, engineer and UX designer at once, and who carries a whole product end to end in any language or stack. |
 
-**Key constraint:** `implementer` and `tester` receive full write access. `smith` writes only while its caller's session holds the write gate, and never opens or closes it. `chunk-validator` and `claims-auditor` are read-only. `plan-chunks-agent` writes only the story file it plans (never source code). `project-scanner` writes only to `.craft/`.
+**Key constraint:** `implementer` and `tester` receive full write access. `smith` writes only while its caller's session holds the write gate, and never opens or closes it. `plan-chunks-agent` writes only the story file it plans (never source code). `project-scanner` writes only to `.craft/`.
 
 ---
 
@@ -126,7 +125,7 @@ Need expert judgment?            → /craft:ask (routes to crystallized experts)
 Need to build a new expert?      → /craft:become (become-researcher + crystallizer)
 ```
 
-`/craft:ask` scans agent descriptions and recommends the best match. It skips operational agents (implementer, tester, chunk-validator, etc.) and routes to consultable agents only.
+`/craft:ask` scans agent descriptions and recommends the best match. It skips operational agents (implementer, tester, etc.) and routes to consultable agents only.
 
 ---
 

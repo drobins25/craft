@@ -2,6 +2,44 @@
 
 Notable, user-facing changes per version. Internal changes (tests, refactors, contributor tooling) bump the version without an entry, so version numbers here may skip.
 
+## 3.0.0 - 2026-12-13
+
+Craft 3.0 gives every story a senior engineer who owns it. Wright is a crystallized agent, built with `/craft:become`: the master builder who is architect, engineer and UX designer at once. When you build a story, Wright owns it from the first chunk to the commit. It hands each chunk to a builder agent, reads what came back, finishes what the story still needs, and proves the story by running the product. It works in the background, so your conversation stays yours.
+
+Wright works from intent: the story's promises, a short definition of done, and room to decide how to get there. What must hold is held by scripts. The commands the story's plan named are run exactly as written, and a story is committed only when that run covers the files in the commit. Before the commit, the Claude in your conversation reads what Wright changed. Pushing stays yours. Judgment does the engineering. A fixed run does the proving.
+
+The first story built this way was part of Craft itself. Craft is prompts, and its tests could only check their wording. Wright's instructions say to prove the work by running it, so it started real sessions in a throwaway project, ran the new prompts, found three gaps those tests had passed, and caught a bug in the story's own work before the commit. We had never seen a story build do that.
+
+Every piece of the old build was cleaned up and rebuilt into this one: 15 prompt files and 2,522 lines became 5 files and 472. With the planning rebuild in 2.19.0, the path from plan to finished story is one design. That is why this is 3.0.
+
+### Wright builds your story
+
+- Added Wright, Craft's master builder: a senior engineer who finishes your story by instinct and proves it before calling it done. Wright runs the build from the first chunk to the commit: it hands each chunk to a builder, reads what came back, and finishes the story itself. You can also ask Wright to check finished work before you ship it.
+- Added memory to Wright. It now remembers what it learns about your project from one session to the next and brings that knowledge to its next job there. Its notes stay on your machine: Craft keeps them out of git on its own, so they never end up in a commit, even when you start Claude from a subfolder of your repo.
+- Changed `/craft:story-implement` to build in the background. You keep working in the same conversation while the story builds, and it reports back when the story is done. Name one story, several, or a cycle's ready stories. Wright runs the build, on Sonnet, and the conversation you are in stays free for you. It is now the one way to build a story.
+- Replaced `/craft:story-implement-auto` with building several stories in one ask. Name the stories you want, or ask for the cycle's ready stories, and `/craft:story-implement` builds them in the background one after another, in order. The story and the code answer most questions a build raises, what you have already said settles more, and only what nothing settles comes to you. When a story stops, the rest wait for your answer. A tracker Go that reaches a build stage builds through it too.
+- Changed how every build starts. `/craft`, finishing a plan, activating a cycle, assigning a story and picking up a tracker issue all hand the work to the background build. `/craft` goes straight to it, with no card to start or pick a story, and activating a cycle starts building with no banner and no "Ready to start?" question.
+- Changed what a build does with a story that is not ready. A story with no chunks planned, or one still in the backlog, gets one line saying what it needs, and nothing is built or planned in the background.
+- Changed the end of a build. What gets built is what you asked for, one story, several, or a cycle's ready stories, and nothing more. When it is done, Craft asks about any follow-up Wright suggested, offers one next step, and waits for your yes.
+- Changed the progress band. It reads "building" while chunks are being built and "validating" once every chunk is built, and shows "stopped" with a still sheen when a build stops. It shows a build only in the terminal that is building it, so other terminals on the project no longer read "building" after a build's session ends. A terminal that is not building no longer names another terminal's story on its ready row; the row reads "ready to implement", and pressing it while another story is building or stopped tells you which. The row no longer vanishes when another terminal starts a story, and it comes back after your own build finishes.
+- Fixed a planned backlog story losing its ready status when it was assigned to a cycle.
+
+### Done means done
+
+- Changed how a story is checked. As each chunk lands, Wright looks at what it changed, and the builder who wrote it fixes what the story still needs before the next chunk starts. Once every chunk is built, Wright reads the whole story as one change, proves each Acceptance item about what the product does by running it, and tries the feature once on a wrong input. What it finds, it finishes itself. Last comes the full run: the commands the plan named are run exactly as written and each result is recorded. Wright fixes what fails, and the full run goes once more. A command that cannot start counts as failed. An Acceptance item that cannot be proved stops the story and says what blocked it.
+- Changed how a story is committed. A story is committed only when its last full run of checks was taken after the last change to the files being committed, so a fix made after the checks ran sends them round once more before the commit. When Craft cannot tell, it stops and keeps the story open instead of committing. Files you staged yourself are no longer swept into a story's commit, and a story whose commit cannot be made stays open instead of being marked complete.
+- Changed the end report. It opens with Done or Stopped and the story's commit, then tells you what you can do now, what Wright fixed on the way, every call that was made without asking you, and what is left open. A stopped story always ends on a question, because the next move is yours.
+- Fixed a chunk closed a second time, as when a build retried a step or picked up again after a long conversation was shortened, counting the next chunk as built when it never was. Closing a chunk now names the story and the chunk, and closing the same chunk again changes nothing.
+- Fixed a story build carrying on when Craft could not record what your folder held before the story started. Files you had already changed were then counted as the story's and could go into its commit. The build now stops with the reason and keeps the story where it was.
+
+### Rebuilt
+
+- Replaced the `validate-chunk` skill and the `chunk-validator` and `claims-auditor` agents with the loop itself. The plan names the commands that prove each chunk that changes code, the builder runs them as it builds, and Wright checks each chunk as it lands and proves the whole story at the end. A story planned before plans named their own commands is still checked by your project's lint, build and tests and the checks in `.craft/quality.yaml`.
+- Replaced the `refine-chunk` and `test-fix` skills with Wright's own fixes. Wright fixes what fails, in the lines the problem lives in, and the full run decides whether it is fixed: a second failure stops the story and keeps the work.
+- Replaced `/craft:story-continue` with the build command itself. `/craft` hands the story in progress to the background build, and `/craft:story-implement` with no story named picks it back up. It continues from where it stopped, and nothing it built is rolled back or thrown away.
+- Replaced the questions about wiring up a check with the plan. The plan works out how your project checks its work and writes those commands into each chunk that changes code: that chunk's tests, the type check when your project has one that covers those files, and the full suite when it runs in a few minutes. A chunk that changes only docs or prompts carries none. No build asks you to set a check up or re-verify one.
+- Replaced the "What's the energy?" question in `/craft:init` with one standard. We don't offer "move fast, break things" anymore: every story is built and finished the same way, done when nothing is left to finish and a careful review would find nothing to fix.
+
 ## 2.22.0 - 2026-12-04
 
 - Rewrote the command that builds a story. `/craft:story-implement` runs on 333 lines where it ran on 1,191, and a build asks less of you and costs less. In our measurements a two-chunk build went from about $1.53 to about $1.20.

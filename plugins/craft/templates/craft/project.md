@@ -3,7 +3,6 @@ name: {{PROJECT_NAME}}
 type: {{PROJECT_TYPE}}
 package_manager: {{PACKAGE_MANAGER}}
 last_updated: {{DATE}}
-energy: {{ENERGY}}
 ---
 
 # Project DNA
