@@ -27,7 +27,6 @@ fi
 
 # Clean up stale breadcrumbs from crashed sessions
 rm -f "${PROJECT_ROOT}.craft/.continuation"
-rm -f "${PROJECT_ROOT}.craft/.commit-manifest"
 # Reap annotation listeners whose owning session has ended
 "$SCRIPT_DIR/annotate-run.sh" sweep 2>/dev/null || true
 

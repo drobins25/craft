@@ -1068,12 +1068,19 @@ EOF
 
 # run_flip — runs complete-story.sh against $STORY_FILE from $ROOT, leaving
 # FLIP_STDOUT, FLIP_STDERR and FLIP_RC set.
+# The commit list the build sends complete-story.sh on standard input: written
+# by a test to FLIP_LIST, used up by the next run_flip.
+FLIP_LIST_DIR="$(mktemp -d)"
+FLIP_LIST="$FLIP_LIST_DIR/list"
+trap 'rm -rf "$FLIP_LIST_DIR"' EXIT
 run_flip() { # [--no-commit]
-  local stderr_file="$ROOT/.flip-stderr"
+  local stderr_file="$ROOT/.flip-stderr" in=/dev/null
+  [ ! -f "$FLIP_LIST" ] || in="$FLIP_LIST"
   set +e
-  FLIP_STDOUT=$(cd "$ROOT" && bash "$COMPLETE_STORY" "$@" "$STORY_FILE" 2>"$stderr_file")
+  FLIP_STDOUT=$(cd "$ROOT" && bash "$COMPLETE_STORY" "$@" "$STORY_FILE" 2>"$stderr_file" < "$in")
   FLIP_RC=$?
   set -e
+  rm -f "$FLIP_LIST"
   FLIP_STDERR=$(cat "$stderr_file" 2>/dev/null || true)
 }
 
@@ -1144,7 +1151,7 @@ fresh_root
   && git commit -q -m init --no-verify --allow-empty)
 write_record "approved" "abort-record" "2026-01-01" "Abort record" "accepted" "tag-a"
 write_flip_story "2026-01-01-abort-record" 1
-printf 'story: some-other-story\n' > "$ROOT/.craft/.commit-manifest"
+printf 'story: some-other-story\n' > "$FLIP_LIST"
 run_flip
 [ "$FLIP_RC" -eq 5 ] && pass "refused commit: exits 5" || fail "refused commit: exits 5" "5" "$FLIP_RC"
 echo "$FLIP_STDOUT" | grep -q "^Crafted:" && fail "refused commit: no Crafted line" "(none)" "$FLIP_STDOUT" || pass "refused commit: no Crafted line"
@@ -1201,7 +1208,7 @@ fresh_root
 (cd "$ROOT" && git init -q && git config user.email "t@example.com" && git config user.name "t" \
   && git commit -q -m init --no-verify --allow-empty)
 write_flip_story "2026-01-01-does-not-exist" 1
-printf 'story: some-other-story\n' > "$ROOT/.craft/.commit-manifest"
+printf 'story: some-other-story\n' > "$FLIP_LIST"
 run_flip
 [ "$FLIP_RC" -eq 5 ] && pass "refused + failing slug: exits 5" || fail "refused + failing slug: exits 5" "5" "$FLIP_RC"
 echo "$FLIP_STDERR" | grep -q "decision record(s) could not be flipped" && fail "refused + failing slug: the flip never ran" "(no flip message)" "$FLIP_STDERR" || pass "refused + failing slug: the flip never ran"

@@ -1,26 +1,29 @@
 #!/bin/bash
 # complete-story.sh — Transition: Mark a story as complete
-# Usage: complete-story.sh [--no-commit] <story-file>
+# Usage: complete-story.sh [--no-commit] <story-file> [< commit list]
 #
 # Updates:
 # - Story: status = complete (via frontmatter)
 # - Cycle: CURRENT_STORY cleared, CURRENT_CHUNK cleared
 # - Global: CURRENT_STORY cleared
 #
-# In a git repository the story is committed first, from .craft/.commit-manifest,
-# and only a story whose commit is made (or has nothing left to commit) is marked
-# complete. Every refusal changes nothing: the story stays active, its gate stays
-# held and its manifest stays on disk, and the exit says why:
+# In a git repository the story is committed first, from the commit list on
+# standard input, and only a story whose commit is made (or has nothing left to
+# commit) is marked complete. The list comes in the same call, so no other
+# session can change it. Every refusal changes nothing: the story stays active
+# and its gate stays held, the same call with the same list is the retry, and
+# the exit says why:
 #   4  the files to commit changed after the last full run, or no run of this
 #      story is on record: run it again, then complete again
-#   5  anything else that keeps the commit from being made: no manifest, a
+#   5  anything else that keeps the commit from being made: no list, a
 #      malformed one or one for another story, a line that is not a plain
 #      project-relative path, a check that cannot be made, a path git cannot
 #      stage, a repository git cannot read, a signature that cannot be made, a
 #      failed commit, another session taking the story over, or HEAD moving
 #      to another branch
-# --no-commit completes the story with no commit and no manifest (the manual
-# path in CONTRIBUTING). Outside a git repository there is never a commit.
+# --no-commit completes the story with no commit and no list (the manual path
+# in CONTRIBUTING). Outside a git repository there is never a commit. Neither
+# reads standard input.
 # Exit 1 is a bad call, or the story is committed but a later step failed (a
 # decision record that could not be flipped, state that could not be written);
 # every later step still runs, and each failure is named.
@@ -35,6 +38,15 @@ if [ "${1:-}" = "--no-commit" ]; then
   shift
 fi
 STORY_FILE="$1"
+
+# The commit list. git and the scripts run below inherit fd 0, so the list moves
+# to fd 3 now and fd 0 reads nothing; it is read only when the story commits. A
+# terminal is never waited on: no list.
+LIST_FD=""
+if [ "$NO_COMMIT" = "0" ] && [ ! -t 0 ]; then
+  if { exec 3<&0; } 2>/dev/null; then LIST_FD=3; fi
+  exec </dev/null
+fi
 
 if [ -z "$STORY_FILE" ]; then
   echo "Usage: complete-story.sh [--no-commit] <story-file>"
@@ -71,10 +83,10 @@ fi
 # --- The commit comes first, and nothing changes unless it is made ---
 #
 # The commit is a receipt of validated work, not a working-tree snapshot.
-# Staging is driven entirely by .craft/.commit-manifest (written by the build's
-# Commit step): first line is a "story: <name>" identity header, then one
+# Staging is driven entirely by the commit list (sent by the build's Commit step
+# on standard input): first line is a "story: <name>" identity header, then one
 # project-relative path per line. It is built in a separate index that starts
-# from HEAD, so the commit holds the manifest's paths and nothing else: a file
+# from HEAD, so the commit holds the list's paths and nothing else: a file
 # someone else staged is neither committed nor unstaged. Every refusal below
 # exits before the story's status, the cycle, the global state or the gate is
 # touched.
@@ -163,7 +175,6 @@ if [ -n "$PROJECT_ROOT" ]; then
 fi
 
 COMMIT_PLAN=none
-MANIFEST=""
 if [ "$NO_COMMIT" = "1" ] || [ -z "$PROJECT_ROOT" ]; then
   :
 elif ! GIT_PROBE=$(git -C "$PROJECT_ROOT" rev-parse --is-inside-work-tree 2>&1 >/dev/null); then
@@ -177,11 +188,13 @@ elif ! GIT_PROBE=$(git -C "$PROJECT_ROOT" rev-parse --is-inside-work-tree 2>&1 >
   [ -z "$_dir" ] || refuse 5 "refused: git cannot read this repository: $(printf '%s' "$GIT_PROBE" | tail -1)"
   echo "not a git repository, no commit made"
 else
-  MANIFEST="${PROJECT_ROOT}.craft/.commit-manifest"
-  [ -f "$MANIFEST" ] || refuse 5 "refused: no commit manifest for this story (.craft/.commit-manifest)"
-  MANIFEST_HEADER=$(head -1 "$MANIFEST")
+  MANIFEST=""
+  [ -z "$LIST_FD" ] || MANIFEST=$(cat <&3)
+  [ -n "$(printf '%s' "$MANIFEST" | LC_ALL=C tr -d '[:space:]')" ] \
+    || refuse 5 "refused: no commit list was given for this story"
+  MANIFEST_HEADER=$(printf '%s\n' "$MANIFEST" | head -1)
   MANIFEST_STORY="${MANIFEST_HEADER#story: }"
-  MANIFEST_BODY=$(tail -n +2 "$MANIFEST")
+  MANIFEST_BODY=$(printf '%s\n' "$MANIFEST" | tail -n +2)
   [ "$MANIFEST_STORY" = "$STORY_NAME" ] \
     || refuse 5 "refused: the commit manifest is for story '$MANIFEST_STORY', not '$STORY_NAME'"
   # A comma means an unsplit comma-joined file list leaked in.
@@ -201,7 +214,9 @@ else
     case "/$entry/" in
       //*|*/../*|*/./*|*//*) refuse 5 "refused: the manifest line '$entry' is not a plain project-relative path" ;;
     esac
-    case "$entry" in .craft/.full-run|.craft/.full-run.*) continue ;; esac
+    # Never committed: the full-run record, and the build's old list files left
+    # by a version that wrote them.
+    case "$entry" in .craft/.full-run|.craft/.full-run.*|.craft/.commit-manifest|.craft/.chunk-not-done.txt) continue ;; esac
     if git -C "$PROJECT_ROOT" check-ignore -q -- "$entry" 2>/dev/null; then
       echo "Warning: skipping gitignored manifest entry: $entry" >&2
       continue
@@ -413,8 +428,6 @@ cp "$STORY_FILE" "$STORY_BACKUP"
 if [ "$COMMIT_PLAN" = "commit" ]; then
   if commit_story; then
     rm -f "$FRESH_LIST" 2>/dev/null || true
-    # The commit is made: a manifest that cannot be removed is only a leftover.
-    rm -f "$MANIFEST" 2>/dev/null || echo "Warning: committed, but $MANIFEST could not be removed" >&2
   else
     rm -f "$FRESH_LIST" 2>/dev/null || true
     # Put the story file back before anything else; a copy that fails is said out
