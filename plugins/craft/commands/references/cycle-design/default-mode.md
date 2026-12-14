@@ -536,20 +536,7 @@ This hands off to `design-vibe` which reviews visual direction across all storie
 
 Use **AskUserQuestion** (options vary based on story count):
 
-**If N > 1 (multiple stories):**
-```
-question: "What's next?"
-header: "Next step"
-options:
-  - label: "Plan all [N] stories"
-    description: "Reads dependency graph, plans chains sequentially, parallelizes independent stories"
-  - label: "Plan a specific story"
-    description: "Run plan-chunks on one story interactively"
-  - label: "Review visual cohesion"
-    description: "Run design-vibe to ensure consistent visual language"
-  - label: "Keep in planning"
-    description: "I'll come back to plan stories later"
-```
+**If N > 1 (multiple stories):** ask "What's next?" on one card. The usual next move is to plan one story, so each story that still needs a plan is its own choice, named by its number and title, and picking one starts planning it without asking which story. Keep "Plan all [N] stories" on the card, because a Go run picks it by that label. Offer the visual cohesion review and a way to leave the cycle for later when there is room; when there is not, drop those two before anything else.
 
 **If N = 1 (single story):**
 ```
