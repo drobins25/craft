@@ -41,7 +41,7 @@ CLOSE_CMD="$(awk '/Then this Bash call\./ { on = 1; next }
 begin_test "the build's three snapshot calls are found in the command file"
 assert_contains_literal "Start runs start-story.sh" 'start-story.sh' "$START_CMD"
 assert_contains_literal "the changed-files call compares with the snapshot" 'fix-checks.sh" changed' "$CHANGED_CMD"
-assert_contains_literal "the close is one call to complete-chunk.sh, which takes the chunk's snapshot" 'complete-chunk.sh" --not-done "<story file>" <N>' "$CLOSE_CMD"
+assert_contains_literal "the close is one call to complete-chunk.sh, which takes the chunk's snapshot" 'complete-chunk.sh" --not-done "<story file>" <N> <<'"'"'LIST'"'"'' "$CLOSE_CMD"
 assert_not_contains "the prompt takes no chunk snapshot of its own" 'story-snapshot.sh" take' "$CLOSE_CMD"
 assert_not_contains "and writes no continuation note" '.craft/.continuation' "$CLOSE_CMD"
 assert_contains_literal "the close's next step stands in as NEXT-LAUNCH" 'echo NEXT-LAUNCH' "$CLOSE_CMD"

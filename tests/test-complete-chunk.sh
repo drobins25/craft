@@ -17,11 +17,18 @@ eval "orig_$(declare -f create_craft_with_cycle)"
 create_craft_with_story() { local d; d=$(orig_create_craft_with_story "$@"); git -C "$d" init -q; echo "$d"; }
 create_craft_with_cycle() { local d; d=$(orig_create_craft_with_cycle "$@"); git -C "$d" init -q; echo "$d"; }
 
+# The open-box list the build sends on standard input. It lives outside every
+# project folder, so it is never one of a project's files.
+LIST_DIR=$(mktemp -d)
+ND="$LIST_DIR/list"
+# The list as the close's standard input; with none written, an empty input.
+list_in() { if [ -f "$ND" ]; then echo "$ND"; else echo /dev/null; fi; }
+
 # close <dir> <story file> <N> [flags...]: the close the build runs; sets RESULT and EXIT_CODE.
 close() {
   local dir="$1" story="$2" n="$3"; shift 3
   set +e
-  RESULT=$(cd "$dir" && bash "$COMPLETE_CHUNK_SCRIPT" "$@" "$story" "$n" 2>/dev/null)
+  RESULT=$(cd "$dir" && bash "$COMPLETE_CHUNK_SCRIPT" "$@" "$story" "$n" 2>/dev/null < "$(list_in)")
   EXIT_CODE=$?
   set -e
 }
@@ -35,7 +42,7 @@ echo ""
 begin_test "Happy path — chunk 1→2 of 3"
 
 TEST_DIR=$(create_craft_with_story "test-cycle" "test-story" "Test Story" "3" "active")
-trap cleanup_test_dir EXIT
+trap 'cleanup_test_dir; rm -rf "$LIST_DIR"' EXIT
 CYCLE_DIR="$TEST_DIR/.craft/cycles/1-test-cycle"
 STORY_FILE="$CYCLE_DIR/stories/1-test-story.md"
 
@@ -92,7 +99,7 @@ set -e
 assert_eq "exits 1" "1" "$EXIT_CODE"
 assert_contains "prints the usage" "Usage: complete-chunk.sh" "$RESULT"
 set +e
-RESULT=$(cd "$TEST_DIR" && bash "$COMPLETE_CHUNK_SCRIPT" --not-done "$TEST_DIR/.craft/cycles/1-x" 2>/dev/null)
+RESULT=$(cd "$TEST_DIR" && bash "$COMPLETE_CHUNK_SCRIPT" --not-done "$TEST_DIR/.craft/cycles/1-x" 2>/dev/null < /dev/null)
 EXIT_CODE=$?
 set -e
 assert_eq "the old cycle-folder call is refused: exit 1" "1" "$EXIT_CODE"
@@ -198,7 +205,7 @@ new_tick_fixture() {
   CYCLE_DIR="$TEST_DIR/.craft/cycles/1-test-cycle"
   rm -f "$CYCLE_DIR/stories/1-tick-story.md"
   STORY="$CYCLE_DIR/stories/tick-story.md"
-  ND="$TEST_DIR/.craft/.chunk-not-done.txt"
+  rm -f "$ND"
   default_body | put_story_body
   write_state "tick-story" 2 3
   cp "$STORY" "$TEST_DIR/before.md"
@@ -210,8 +217,9 @@ set_story() {
   cp "$STORY" "$TEST_DIR/before.md"
 }
 
-# write_nd <story> <chunk-number> [<box> <reason>]... - the open-box file, written
-# with printf so no value is ever read as shell syntax.
+# write_nd <story> <chunk-number> [<box> <reason>]... - the open-box list the next
+# close reads on standard input, written with printf so no value is ever read as
+# shell syntax.
 write_nd() {
   local story="$1" number="$2"
   shift 2
@@ -287,7 +295,7 @@ mkdir -p "$TEST_DIR/fakebin"
 printf '#!/bin/sh\nexit 2\n' > "$TEST_DIR/fakebin/python3"
 chmod +x "$TEST_DIR/fakebin/python3"
 set +e
-RESULT=$(cd "$TEST_DIR" && PATH="$TEST_DIR/fakebin:$PATH" bash "$COMPLETE_CHUNK_SCRIPT" --not-done "$STORY" 2 2>/dev/null)
+RESULT=$(cd "$TEST_DIR" && PATH="$TEST_DIR/fakebin:$PATH" bash "$COMPLETE_CHUNK_SCRIPT" --not-done "$STORY" 2 2>/dev/null < "$ND")
 EXIT_CODE=$?
 set -e
 assert_eq "exits 0" "0" "$EXIT_CODE"
@@ -344,14 +352,20 @@ cleanup_test_dir
 echo ""
 
 # Test: without the flag no box changes
-begin_test "without the flag no box changes and no Done When line prints"
+begin_test "without the flag no box changes, no Done When line prints and standard input is not read"
 new_tick_fixture
 write_nd "tick-story" 2
-run_cc
+# The close, then whatever of its standard input it left unread.
+set +e
+RESULT=$(cd "$TEST_DIR" && { bash "$COMPLETE_CHUNK_SCRIPT" "$STORY" 2 2>/dev/null; echo "--- unread:"; cat; } < "$ND")
+set -e
 same_body "$TEST_DIR/exp.body"
 assert_body "body byte-identical" "$TEST_DIR/exp.body"
 assert_not_contains "no Done When line" "Done When:" "$RESULT"
 assert_eq "chunks_complete moved" "2" "$(fm_value "$STORY" chunks_complete)"
+assert_contains_literal "the chunk completes" "Chunk 2 complete. Now on chunk 3 of 3." "$RESULT"
+assert_contains_literal "the list on standard input is left unread" "--- unread:
+story: tick-story" "$RESULT"
 cleanup_test_dir
 echo ""
 
@@ -532,29 +546,29 @@ cleanup_test_dir
 echo ""
 
 # Test: wrong chunk or story
-begin_test "a file for another chunk or another story changes no line"
+begin_test "a list for another chunk or another story changes no line"
 new_tick_fixture
 write_nd "tick-story" 1
 run_cc --not-done
 same_body "$TEST_DIR/exp.body"
-assert_body "file for the first chunk, second current" "$TEST_DIR/exp.body"
+assert_body "list for the first chunk, second current" "$TEST_DIR/exp.body"
 assert_contains_literal "refusal" "no boxes changed (" "$RESULT"
 cleanup_test_dir
 new_tick_fixture
 same_body "$TEST_DIR/exp.body"
 write_nd "other-story" 2
 run_cc --not-done
-assert_body "other story's file" "$TEST_DIR/exp.body"
+assert_body "other story's list" "$TEST_DIR/exp.body"
 assert_contains_literal "refusal" "no boxes changed (" "$RESULT"
 assert_eq "completes anyway" "0" "$EXIT_CODE"
 cleanup_test_dir
 echo ""
 
 # Test: malformed files
-begin_test "a malformed file changes no line"
+begin_test "a malformed list changes no line"
 new_tick_fixture
 same_body "$TEST_DIR/exp.body"
-check_malformed() { # <desc>; the file is already written
+check_malformed() { # <desc>; the list is already written
   cp "$TEST_DIR/before.md" "$STORY"
   write_state "tick-story" 2 3
   rm -f "$CYCLE_DIR/.events/tick-story.jsonl"
@@ -564,7 +578,7 @@ check_malformed() { # <desc>; the file is already written
   assert_eq "$1: exit 0" "0" "$EXIT_CODE"
 }
 : > "$ND"
-check_malformed "empty file"
+check_malformed "empty list"
 printf 'story: tick-story\nchunk: 2\nbox: Build passes\n' > "$ND"
 check_malformed "box with no reason"
 printf 'story: tick-story\nchunk: 2\nbox: Build passes\nreason:\n' > "$ND"
@@ -580,17 +594,58 @@ check_malformed "non-UTF-8 bytes"
 cleanup_test_dir
 echo ""
 
-# Test: flag with no file
-begin_test "the flag with no file changes no line and still completes"
+# Test: flag with no list
+begin_test "the flag with no list given changes no line and still completes"
 new_tick_fixture
 run_cc --not-done
 same_body "$TEST_DIR/exp.body"
 assert_body "no change" "$TEST_DIR/exp.body"
-assert_contains_literal "refusal" "no boxes changed (" "$RESULT"
+assert_contains_literal "says no list was given" "Done When: chunk 2 - no boxes changed (no open-box list was given)." "$RESULT"
 assert_eq "exit 0" "0" "$EXIT_CODE"
 assert_eq "counters moved" "2" "$(fm_value "$STORY" chunks_complete)"
 assert_eq "last line" "Chunk 2 complete. Now on chunk 3 of 3." "$(last_line "$RESULT")"
 cleanup_test_dir
+echo ""
+
+# Runs complete-chunk.sh --not-done <story> <N> with a terminal as its standard
+# input, and gives up after 60 seconds, so a close that waits on the terminal
+# fails here instead of hanging the suite.
+cat > "$LIST_DIR/on-a-terminal.py" << 'EOF'
+import os
+import subprocess
+import sys
+
+script, story, number, folder = sys.argv[1:5]
+master, slave = os.openpty()
+try:
+    done = subprocess.run(['bash', script, '--not-done', story, number], stdin=slave,
+                          stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, cwd=folder, timeout=60)
+except subprocess.TimeoutExpired:
+    print('waited on the terminal')
+    sys.exit(124)
+sys.stdout.write(done.stdout.decode('utf-8', 'replace'))
+sys.exit(done.returncode)
+EOF
+
+# Test: a terminal or an empty input is no list
+begin_test "with the flag, a terminal or an empty input completes the chunk and changes no box"
+for HOW in terminal empty-pipe blank-lines; do
+  new_tick_fixture
+  set +e
+  case "$HOW" in
+    terminal) RESULT=$(python3 "$LIST_DIR/on-a-terminal.py" "$COMPLETE_CHUNK_SCRIPT" "$STORY" 2 "$TEST_DIR") ;;
+    empty-pipe) RESULT=$(cd "$TEST_DIR" && printf '' | bash "$COMPLETE_CHUNK_SCRIPT" --not-done "$STORY" 2 2>/dev/null) ;;
+    blank-lines) RESULT=$(cd "$TEST_DIR" && printf '\n  \n' | bash "$COMPLETE_CHUNK_SCRIPT" --not-done "$STORY" 2 2>/dev/null) ;;
+  esac
+  EXIT_CODE=$?
+  set -e
+  assert_eq "[$HOW] exit 0" "0" "$EXIT_CODE"
+  same_body "$TEST_DIR/exp.body"
+  assert_body "[$HOW] no box changed" "$TEST_DIR/exp.body"
+  assert_contains_literal "[$HOW] says no list was given" "Done When: chunk 2 - no boxes changed (no open-box list was given)." "$RESULT"
+  assert_eq "[$HOW] the chunk completes" "Chunk 2 complete. Now on chunk 3 of 3." "$(last_line "$RESULT")"
+  cleanup_test_dir
+done
 echo ""
 
 # Test: a relative story path, from the project folder, the way the build loop calls it
@@ -598,13 +653,12 @@ begin_test "a story path relative to the project folder closes and ticks"
 new_tick_fixture
 write_nd "tick-story" 2
 set +e
-RESULT=$(cd "$TEST_DIR" && bash "$COMPLETE_CHUNK_SCRIPT" --not-done ".craft/cycles/1-test-cycle/stories/tick-story.md" 2 2>/dev/null)
+RESULT=$(cd "$TEST_DIR" && bash "$COMPLETE_CHUNK_SCRIPT" --not-done ".craft/cycles/1-test-cycle/stories/tick-story.md" 2 2>/dev/null < "$ND")
 EXIT_CODE=$?
 set -e
 assert_eq "exit 0" "0" "$EXIT_CODE"
 tick_second_expected "$TEST_DIR/exp.body"
 assert_body "boxes ticked" "$TEST_DIR/exp.body"
-assert_file_not_exists "file removed" "$ND"
 assert_eq "counters moved" "2" "$(fm_value "$STORY" chunks_complete)"
 cleanup_test_dir
 echo ""
@@ -644,11 +698,20 @@ echo ""
 begin_test "a reason holding command substitution, backticks and quotes is written verbatim and nothing runs"
 new_tick_fixture
 HOSTILE='$(touch pwned) `touch pwned2` "dq" '"'"'sq'"'"' \n $HOME'
-write_nd "tick-story" 2 "Docs written" "$HOSTILE"
-run_cc --not-done
+# The call as the build writes it: the list in a quoted here-document.
+CALL="bash \"\$0\" --not-done \"\$1\" 2 <<'LIST' && echo NEXT-STEP
+story: tick-story
+chunk: 2
+box: Docs written
+reason: $HOSTILE
+LIST"
+set +e
+RESULT=$(cd "$TEST_DIR" && bash -c "$CALL" "$COMPLETE_CHUNK_SCRIPT" "$STORY" 2>/dev/null)
+set -e
 assert_file_not_exists "no pwned" "$TEST_DIR/pwned"
 assert_file_not_exists "no pwned2" "$TEST_DIR/pwned2"
 assert_contains_literal "verbatim" "(not done: $HOSTILE)" "$(cat "$STORY")"
+assert_contains_literal "the chained next step runs" "NEXT-STEP" "$RESULT"
 cleanup_test_dir
 echo ""
 
@@ -668,27 +731,6 @@ run_cc --not-done
 assert_eq "both annotated" "2" "$(grep -c '^- \[ \] Same text (not done: reason)$' "$STORY" || true)"
 assert_contains_literal "other ticked" "- [x] Other" "$(cat "$STORY")"
 assert_contains_literal "counts" "1 ticked, 2 left open." "$RESULT"
-cleanup_test_dir
-echo ""
-
-# Test: file removed on every path
-begin_test "the open-box file is used up by a close (even when its list is refused) and kept by a refused close"
-new_tick_fixture
-write_nd "tick-story" 2
-run_cc --not-done
-assert_file_not_exists "after success" "$ND"
-cleanup_test_dir
-new_tick_fixture
-write_nd "other-story" 2
-run_cc --not-done
-assert_file_not_exists "after refusal" "$ND"
-cleanup_test_dir
-new_tick_fixture
-sed -i.bak 's/^status:.*/status: complete/' "$STORY"; rm -f "$STORY.bak"
-write_nd "tick-story" 2
-run_cc --not-done
-assert_eq "a refused close exits 1" "1" "$EXIT_CODE"
-assert_file_exists "a refused close keeps the builder's report for the retry" "$ND"
 cleanup_test_dir
 echo ""
 
@@ -720,7 +762,6 @@ for FLAG in "" "--not-done"; do
     printf -- '---\nname: auth\nstatus: active\nchunks_total: 3\nchunks_complete: 0\ncurrent_chunk: 1\nupdated: 2026-01-01\n---\n\n### Chunk 1: First\n**Done When:**\n- [ ] Auth box\n' > "$CYCLE_DIR/stories/$NAME.md"
   done
   write_state "1-auth" 1 3
-  ND="$TEST_DIR/.craft/.chunk-not-done.txt"
   printf 'story: 1-auth\nchunk: 1\n' > "$ND"
   cp "$CYCLE_DIR/stories/11-auth.md" "$TEST_DIR/other.before"
   STORY="$CYCLE_DIR/stories/1-auth.md"
@@ -769,7 +810,7 @@ new_build() {
   TEST_DIR=$(mktemp -d); TEST_DIR=$(cd "$TEST_DIR" && pwd -P)
   CYCLE_DIR="$TEST_DIR/.craft/cycles/1-c"
   STORY="$CYCLE_DIR/stories/1-s.md"
-  ND="$TEST_DIR/.craft/.chunk-not-done.txt"
+  rm -f "$ND"
   LOG="$CYCLE_DIR/.events/1-s.jsonl"
   mkdir -p "$CYCLE_DIR/stories" "$TEST_DIR/src"
   printf 'ACTIVE_CYCLE="1-c"\n' > "$TEST_DIR/.craft/.global-state"
@@ -783,7 +824,7 @@ new_build() {
 close_as() {
   local who="$1" n="$2"; shift 2
   set +e
-  RESULT=$(cd "$TEST_DIR" && CLAUDE_CODE_SESSION_ID="$who" bash "$COMPLETE_CHUNK_SCRIPT" "$@" "$STORY" "$n" 2>/dev/null)
+  RESULT=$(cd "$TEST_DIR" && CLAUDE_CODE_SESSION_ID="$who" bash "$COMPLETE_CHUNK_SCRIPT" "$@" "$STORY" "$n" 2>/dev/null < "$(list_in)")
   EXIT_CODE=$?
   set -e
 }
@@ -796,7 +837,6 @@ echo c1 > "$TEST_DIR/src/c1.txt"
 printf 'story: 1-s\nchunk: 1\n' > "$ND"
 close_as sessA 1 --not-done
 assert_eq "chunk 1 closes" "Chunk 1 complete. Now on chunk 2 of 3." "$(last_line "$RESULT")"
-assert_file_not_exists "the builder's report is used up" "$ND"
 echo c2 > "$TEST_DIR/src/c2.txt"
 printf 'story: 1-s\nchunk: 2\nbox: two works\nreason: Safari not run\n' > "$ND"
 close_as sessA 2 --not-done
@@ -853,11 +893,11 @@ assert_eq "the event is written once" "1" "$(count_in_log '"type":"chunk_complet
 cleanup_test_dir
 echo ""
 
-begin_test "a retried close finishes the bookkeeping of a normal close: both timestamps and the used-up report"
+begin_test "a retried close finishes the bookkeeping of a normal close: both timestamps"
 new_build
 echo c1 > "$TEST_DIR/src/c1.txt"
 close_as sessA 1
-# As if the close stopped after the story's count: CURRENT_CHUNK, both timestamps and the event never written, the report still there.
+# As if the close stopped after the story's count: CURRENT_CHUNK, both timestamps and the event never written.
 bash "$SCRIPTS_DIR/update-cycle-state.sh" "$CYCLE_DIR" CURRENT_CHUNK 1 >/dev/null
 bash "$SCRIPTS_DIR/update-cycle-state.sh" "$CYCLE_DIR" LAST_VALIDATION "" >/dev/null
 bash "$SCRIPTS_DIR/update-global-state.sh" LAST_ACTIVITY "" "$TEST_DIR" >/dev/null
@@ -867,7 +907,6 @@ assert_eq "exit 0" "0" "$EXIT_CODE"
 assert_contains "says it finished what was left undone" "finished what an earlier attempt left undone" "$RESULT"
 assert_contains "the cycle's LAST_VALIDATION is set" 'LAST_VALIDATION="20' "$(cat "$CYCLE_DIR/.state")"
 assert_contains "the global LAST_ACTIVITY is set" 'LAST_ACTIVITY="20' "$(cat "$TEST_DIR/.craft/.global-state")"
-assert_file_not_exists "the used-up report is removed" "$ND"
 cleanup_test_dir
 echo ""
 
@@ -886,7 +925,7 @@ assert_eq "no chunk-1 snapshot was made" "0" "$(count_in_log '"name":"chunk-1"')
 cleanup_test_dir
 echo ""
 
-begin_test "a snapshot that cannot be taken moves nothing and keeps the report; the retry applies it"
+begin_test "a snapshot that cannot be taken moves nothing; the same call with the same list run again applies it"
 if [ "$(id -u)" = "0" ]; then
   echo "  SKIP: running as root, which reads any file"
 else
@@ -899,13 +938,11 @@ else
   assert_eq "exit 1" "1" "$EXIT_CODE"
   assert_contains "says the snapshot could not be taken" "refused: chunk 1's snapshot could not be taken" "$RESULT"
   assert_eq "story, state and log unchanged" "$BEFORE" "$(fingerprint)"
-  assert_file_exists "the builder's report is kept" "$ND"
   chmod 644 "$TEST_DIR/src/locked.txt"
   close_as sessA 1 --not-done
   assert_eq "the same call run again closes" "Chunk 1 complete. Now on chunk 2 of 3." "$(last_line "$RESULT")"
-  assert_contains_literal "and applies the kept report" "- [ ] one documented (not done: docs later)" "$(cat "$STORY")"
+  assert_contains_literal "and applies the list" "- [ ] one documented (not done: docs later)" "$(cat "$STORY")"
   assert_contains_literal "the other box is ticked" "- [x] one works" "$(cat "$STORY")"
-  assert_file_not_exists "then the report is used up" "$ND"
   cleanup_test_dir
 fi
 echo ""
@@ -1021,17 +1058,6 @@ assert_not_contains "and names no chunk past the last" "chunk 4" "$RESULT"
 cleanup_test_dir
 echo ""
 
-begin_test "a close without the flag also uses up a report left behind"
-new_build
-echo c1 > "$TEST_DIR/src/c1.txt"
-printf 'story: 1-s\nchunk: 1\n' > "$ND"
-close_as sessA 1
-assert_eq "closes" "0" "$EXIT_CODE"
-assert_contains_literal "no box changed" "- [ ] one works" "$(cat "$STORY")"
-assert_file_not_exists "the old report is gone" "$ND"
-cleanup_test_dir
-echo ""
-
 begin_test "two stories started in one cycle by two sessions: each closes its own chunks"
 new_build
 T="$CYCLE_DIR/stories/2-t.md"
@@ -1059,6 +1085,49 @@ assert_eq "B is at chunk 2 of its own" "2" "$(fm_value "$T" chunks_complete)"
 cleanup_test_dir
 echo ""
 
+begin_test "two stories built at once by two sessions: each close's list ticks and annotates only its own story"
+new_build
+T="$CYCLE_DIR/stories/2-t.md"
+printf -- '---\ntitle: T\nstatus: ready\ncycle: 1-c\nstory_number: 2\ncurrent_chunk: 0\nchunks_total: 2\nchunks_complete: 0\n---\n# T\n### Chunk 1: one\n**Done When:**\n- [ ] t works\n- [ ] t documented\n### Chunk 2: two\n**Done When:**\n- [ ] t two works\n- [ ] t two documented\n' > "$T"
+(cd "$TEST_DIR" && CLAUDE_CODE_SESSION_ID=sessB bash "$SCRIPTS_DIR/start-story.sh" "$T" >/dev/null)
+# close_with <session> <story file> <N>: the close with the list on stdin, as one call.
+close_with() {
+  set +e
+  RESULT=$(cd "$TEST_DIR" && CLAUDE_CODE_SESSION_ID="$1" bash "$COMPLETE_CHUNK_SCRIPT" --not-done "$2" "$3" 2>/dev/null < "$ND")
+  EXIT_CODE=$?
+  set -e
+}
+echo a1 > "$TEST_DIR/src/a1.txt"
+printf 'story: 1-s\nchunk: 1\nbox: one documented\nreason: A has no docs yet\n' > "$ND"
+close_with sessA "$STORY" 1
+assert_contains_literal "A's chunk 1 counts" "Done When: chunk 1 - 1 ticked, 1 left open." "$RESULT"
+echo b1 > "$TEST_DIR/src/b1.txt"
+printf 'story: 2-t\nchunk: 1\nbox: t works\nreason: B not run on Safari\n' > "$ND"
+close_with sessB "$T" 1
+assert_contains_literal "B's chunk 1 counts" "Done When: chunk 1 - 1 ticked, 1 left open." "$RESULT"
+echo a2 > "$TEST_DIR/src/a2.txt"
+printf 'story: 1-s\nchunk: 2\n' > "$ND"
+close_with sessA "$STORY" 2
+assert_contains_literal "A's chunk 2 counts" "Done When: chunk 2 - 1 ticked, 0 left open." "$RESULT"
+echo b2 > "$TEST_DIR/src/b2.txt"
+printf 'story: 2-t\nchunk: 2\nbox: t two documented\nreason: B docs later\n' > "$ND"
+close_with sessB "$T" 2
+assert_contains_literal "B's chunk 2 counts" "Done When: chunk 2 - 1 ticked, 1 left open." "$RESULT"
+A_TEXT=$(cat "$STORY"); B_TEXT=$(cat "$T")
+assert_contains_literal "A: chunk 1's other box ticked" "- [x] one works" "$A_TEXT"
+assert_contains_literal "A: its own reason" "- [ ] one documented (not done: A has no docs yet)" "$A_TEXT"
+assert_contains_literal "A: chunk 2 ticked" "- [x] two works" "$A_TEXT"
+assert_not_contains "A: none of B's reasons" "B " "$(grep 'not done' "$STORY" || true)"
+assert_contains_literal "B: its own reason on chunk 1" "- [ ] t works (not done: B not run on Safari)" "$B_TEXT"
+assert_contains_literal "B: chunk 1's other box ticked" "- [x] t documented" "$B_TEXT"
+assert_contains_literal "B: chunk 2's box ticked" "- [x] t two works" "$B_TEXT"
+assert_contains_literal "B: its own reason on chunk 2" "- [ ] t two documented (not done: B docs later)" "$B_TEXT"
+assert_not_contains "B: none of A's reasons" "A has" "$B_TEXT"
+assert_eq "A is at chunk 2 of 3" "2" "$(fm_value "$STORY" chunks_complete)"
+assert_eq "B is at chunk 2 of 2" "2" "$(fm_value "$T" chunks_complete)"
+cleanup_test_dir
+echo ""
+
 begin_test "the background build's last close hands Story Final a story with every chunk's work since its start"
 new_build
 for n in 1 2 3; do
@@ -1077,7 +1146,7 @@ echo ""
 # Test: build loop wiring
 begin_test "the build loop's passed-chunk call passes the flag"
 IMPL_CMD="$SCRIPT_DIR/../plugins/craft/skills/story-build/SKILL.md"
-assert_contains_literal "build loop uses the flag" 'complete-chunk.sh" --not-done "<story file>" <N>' "$(cat "$IMPL_CMD")"
+assert_contains_literal "build loop uses the flag and sends the list in the call" 'complete-chunk.sh" --not-done "<story file>" <N> <<'"'"'LIST'"'"'' "$(cat "$IMPL_CMD")"
 LOOP_CALLS=$(grep -c 'bash .*complete-chunk\.sh' "$IMPL_CMD" || true)
 LOOP_FLAGGED=$(grep 'bash .*complete-chunk\.sh' "$IMPL_CMD" | grep -c -- '--not-done' || true)
 assert_eq "every build loop call carries the flag" "$LOOP_CALLS" "$LOOP_FLAGGED"

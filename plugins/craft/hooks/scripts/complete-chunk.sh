@@ -1,7 +1,7 @@
 #!/bin/bash
 # complete-chunk.sh - Close one chunk of one story: its snapshot, its Done When
 # boxes, its counters and its event, in one step.
-# Usage: complete-chunk.sh [--not-done] <story-file> <chunk-number>
+# Usage: complete-chunk.sh [--not-done] <story-file> <chunk-number> [< open-box list]
 #
 # The build closes chunk N of the story it is building with this one call. The
 # story and the chunk are named by the caller. The cycle's current-story line
@@ -23,14 +23,15 @@
 #      from later work.
 # Then, the checks passed:
 #   5. With --not-done (the caller holds the builder's report): the chunk's open
-#      Done When boxes are ticked, except the ones listed in
-#      .craft/.chunk-not-done.txt, which stay open with the builder's reason.
-#      Without the flag no box changes.
+#      Done When boxes are ticked, except the ones in the open-box list on
+#      standard input, which stay open with the builder's reason. The list
+#      comes in the same call, so it names one story and one chunk and no other
+#      close can change it. A terminal or an empty input is no list: no box
+#      changes. Without the flag no box changes and standard input is not read.
 #   6. The story's chunks_complete becomes N and current_chunk N+1, the cycle's
 #      CURRENT_CHUNK N+1 (fixed values, so running the close again writes the
 #      same), LAST_VALIDATION and LAST_ACTIVITY, one chunk_completed event.
-#   7. .craft/.chunk-not-done.txt is removed. A refusal keeps it, so the same
-#      call run again still has the builder's report.
+#   A refusal changes nothing, so the same call run again applies the same list.
 # The checks read the log with awk and git, so a close needs no python3; only
 # the box step uses it, and without it no box changes and the close goes on.
 #
@@ -49,6 +50,15 @@ NOT_DONE=0
 if [ "${1:-}" = "--not-done" ]; then
   NOT_DONE=1
   shift
+fi
+
+# The open-box list. The python heredoc below takes fd 0 with its own program,
+# and the scripts and git run before it inherit fd 0, so the list moves to fd 3
+# now and fd 0 reads nothing. A terminal is never waited on: no list.
+LIST_FD=""
+if [ "$NOT_DONE" -eq 1 ] && [ ! -t 0 ]; then
+  if { exec 3<&0; } 2>/dev/null; then LIST_FD=3; fi
+  exec </dev/null
 fi
 
 STORY_FILE="${1:-}"
@@ -127,12 +137,11 @@ next_line() { # <lead>
   fi
 }
 
-# What a close that got as far as its count still owes: the two timestamps, and
-# the builder's report used up. A close and a retry of one share these lines.
+# What a close that got as far as its count still owes: the two timestamps. A
+# close and a retry of one share these lines.
 finish_close() {
   "$SCRIPT_DIR/update-cycle-state.sh" "$CYCLE_DIR" LAST_VALIDATION "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
   "$SCRIPT_DIR/update-global-state.sh" LAST_ACTIVITY "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$PROJECT_ROOT"
-  rm -f "${PROJECT_ROOT}.craft/.chunk-not-done.txt" 2>/dev/null || true
 }
 
 # --- 3. Where the story stands ---
@@ -174,7 +183,7 @@ fi
 
 # --- 4. The chunk-N snapshot, before any counter moves ---
 if ! TAKE_OUT=$(bash "$SCRIPT_DIR/story-snapshot.sh" take "$STORY_FILE" "$ROOT" "chunk-$N" 2>&1); then
-  refuse "chunk $N's snapshot could not be taken: $(printf '%s' "$TAKE_OUT" | tail -1). Nothing was changed and .craft/.chunk-not-done.txt is kept: run the same call again once that is fixed"
+  refuse "chunk $N's snapshot could not be taken: $(printf '%s' "$TAKE_OUT" | tail -1). Nothing was changed: run the same call again, with the same list, once that is fixed"
 fi
 if [ "$TAKE_OUT" = "kept: chunk-$N" ]; then
   # An earlier attempt at this close took it and then stopped. It still marks
@@ -199,12 +208,12 @@ fi
 if [ "$NOT_DONE" -eq 1 ]; then
   tick_rc=0
   python3 - "$STORY_FILE" "$N" "$STORY_NAME" \
-    "${PROJECT_ROOT}.craft/.chunk-not-done.txt" "$SCRIPT_DIR" 2>/dev/null <<'PYEOF' || tick_rc=$?
+    "$LIST_FD" "$SCRIPT_DIR" 2>/dev/null <<'PYEOF' || tick_rc=$?
 import os
 import re
 import sys
 
-story_path, chunk, story_name, list_path, script_dir = sys.argv[1:6]
+story_path, chunk, story_name, list_fd, script_dir = sys.argv[1:6]
 
 
 class Refuse(Exception):
@@ -215,12 +224,16 @@ def collapse(text):
     return re.sub(r'\s+', ' ', text).strip()
 
 
-def parse_list(one_line, path):
-    try:
-        with open(path, 'rb') as handle:
-            raw = handle.read()
-    except OSError:
-        raise Refuse('no open-box list was written')
+def parse_list(one_line, fd):
+    raw = b''
+    if fd:
+        try:
+            with os.fdopen(int(fd), 'rb') as handle:
+                raw = handle.read()
+        except (OSError, ValueError):
+            raw = b''
+    if not raw.strip():
+        raise Refuse('no open-box list was given')
     try:
         text = raw.decode('utf-8')
     except UnicodeDecodeError:
@@ -264,7 +277,7 @@ def main():
     from annotate_write import write_atomic
     from tracker_comments import split_lines
 
-    listed_story, listed_chunk, entries = parse_list(one_line, list_path)
+    listed_story, listed_chunk, entries = parse_list(one_line, list_fd)
     if listed_story != story_name or listed_chunk != chunk:
         raise Refuse('the open-box list was written for another chunk or story')
     if not os.path.isfile(story_path):
@@ -356,7 +369,7 @@ rm -f "$STORY_FILE.bak"
 [ -n "$(chunk_event)" ] \
   || "$SCRIPT_DIR/append-event.sh" "$CYCLE_DIR/.events" "chunk_completed" "$STORY_NAME" chunk="$N" total="$TOTAL_CHUNKS" || true
 
-# --- 7. The timestamps, and the builder's report is used up (by any close that got this far) ---
+# --- The timestamps (by any close that got this far) ---
 finish_close
 
 # Refresh the dashboard graph data. Silenced so callers still read this
