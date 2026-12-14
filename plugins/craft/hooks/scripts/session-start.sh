@@ -27,6 +27,29 @@ fi
 
 # Clean up stale breadcrumbs from crashed sessions
 rm -f "${PROJECT_ROOT}.craft/.continuation"
+
+# TEMPORARY - REMOVE ON 2027-03-14 (delete this whole block, and delete
+# tests/test-legacy-build-stopped-carry.sh with it; nothing else depends on either).
+# Craft 3.0.0 and earlier kept a stopped build's record as a BUILD_STOPPED line in
+# the cycle's .state, one per cycle. It now lives on the story as build_stopped,
+# which is all the progress band reads. Carry an old record onto the story it
+# names, then drop the line. A resume left an empty one, and a story deleted or
+# finished with --no-commit after its stop leaves one that names no build: those
+# lines just go.
+for _state in "${PROJECT_ROOT}".craft/cycles/*/.state; do
+  [ -f "$_state" ] && grep -q '^BUILD_STOPPED=' "$_state" 2>/dev/null || continue
+  _stopped=$(sed -n 's/^BUILD_STOPPED="\{0,1\}\([^"]*\)"\{0,1\}[[:space:]]*$/\1/p' "$_state" | tail -1)
+  _story="$(dirname "$_state")/stories/${_stopped}.md"
+  if [ -n "$_stopped" ] && [ -f "$_story" ] \
+     && [ "$(grep -m1 '^status:' "$_story" | sed 's/^status: *//' | tr -d '\r"')" != "complete" ]; then
+    "$SCRIPT_DIR/build-stopped.sh" "$_story" set >/dev/null 2>&1 || true
+  fi
+  _rc=0; grep -v '^BUILD_STOPPED=' "$_state" > "$_state.carry" 2>/dev/null || _rc=$?
+  if [ "$_rc" -le 1 ]; then mv -f "$_state.carry" "$_state" 2>/dev/null || true; fi
+  rm -f "$_state.carry"
+done
+# END TEMPORARY legacy build stopped carry
+
 # Reap annotation listeners whose owning session has ended
 "$SCRIPT_DIR/annotate-run.sh" sweep 2>/dev/null || true
 

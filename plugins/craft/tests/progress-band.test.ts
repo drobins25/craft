@@ -891,11 +891,14 @@ test('any other agent leaves the band on building', async ($, on) => {
   expect((await draw($))[STATE]?.text).toBe('building')
 })
 
-// The cycle's state file, and the stop record story implement leaves there.
-const CYCLE_STATE = `${ROOT}/.craft/cycles/c/.state`
-const setStopRecord = (files: Files, story: string) => {
-  const kept = (files.get(CYCLE_STATE) ?? '').split('\n').filter(l => l !== '' && !l.startsWith('BUILD_STOPPED='))
-  files.set(CYCLE_STATE, [...kept, `BUILD_STOPPED="${story}"`, ''].join('\n'))
+// The stop record story implement leaves on a story: build_stopped: true under
+// its status line, as build-stopped.sh writes it; false takes it off again.
+const setStopped = (files: Files, story: string, stopped = true) => {
+  const path = `${CYCLE}/stories/${story}.md`
+  const kept = (files.get(path) ?? '').split('\n').filter(l => !l.startsWith('build_stopped:'))
+  const at = kept.findIndex(l => l.startsWith('status:')) + 1
+  if (stopped) kept.splice(at, 0, 'build_stopped: true')
+  files.set(path, kept.join('\n'))
 }
 const stateWord = async ($: Engine) => (await draw($))[STATE]
 
@@ -903,7 +906,7 @@ for (const complete of [1, 3]) {
   test(`a stopped build reads stopped and holds still (${complete} of 3 built)`, async ($, on) => {
     const files: Files = new Map()
     buildingWorld(files, { story: { complete }, chunk: complete + 1 })
-    setStopRecord(files, 's')
+    setStopped(files, 's')
     const world = await open($, on, files)
 
     const word = await stateWord($)
@@ -919,11 +922,11 @@ for (const [complete, word] of [[1, 'building'], [3, 'validating']] as const) {
   test(`clearing the stop record brings the state back (${complete} of 3 built)`, async ($, on) => {
     const files: Files = new Map()
     buildingWorld(files, { story: { complete }, chunk: complete + 1 })
-    setStopRecord(files, 's')
+    setStopped(files, 's')
     const world = await open($, on, files)
     expect((await stateWord($))?.text).toBe('stopped')
 
-    setStopRecord(files, '')
+    setStopped(files, 's', false)
     await world.clock.advance(3000)
 
     expect((await stateWord($))?.text).toBe(word)
@@ -933,21 +936,57 @@ for (const [complete, word] of [[1, 'building'], [3, 'validating']] as const) {
 test('a stopped build still reads stopped after another story starts in the cycle', async ($, on) => {
   const files: Files = new Map()
   buildingWorld(files)
-  setStopRecord(files, 's')
+  setStopped(files, 's')
   // The other terminal starts story 7: the cycle names it, this session's gate still names story s.
   files.set(`${CYCLE}/stories/7-next.md`, storyFile({ number: '7' }))
   setCycleState(files, ROOT, { story: '7-next' })
   files.set(GATE, gateFor('s'))
-  setStopRecord(files, 's')
   await open($, on, files)
 
   expect((await stateWord($))?.text).toBe('stopped')
 })
 
-test('a stop record for another story is ignored', async ($, on) => {
+test("another story's stop record is ignored", async ($, on) => {
   const files: Files = new Map()
   buildingWorld(files)
-  setStopRecord(files, 'other')
+  files.set(`${CYCLE}/stories/other.md`, storyFile({ number: '7' }))
+  setStopped(files, 'other')
+  await open($, on, files)
+
+  expect((await stateWord($))?.text).toBe('building')
+})
+
+test('two stories stopped in one cycle: each terminal shows its own story stopped, and resuming one leaves the other', async ($, on) => {
+  const files: Files = new Map()
+  buildingWorld(files)
+  files.set(`${CYCLE}/stories/t.md`, storyFile({ number: '7', title: 'Second story' }))
+  setStopped(files, 's')
+  setStopped(files, 't')
+  const world = await open($, on, files)
+  expect((await stateWord($))?.text).toBe('stopped')
+
+  // This terminal now holds story t, whose build stopped too.
+  files.set(GATE, gateFor('t'))
+  await world.clock.advance(3000)
+  expect(texts(await draw($)).join('')).toContain('Second story')
+  expect((await stateWord($))?.text).toBe('stopped')
+
+  // Story s resumes in its own terminal: story t stays stopped here.
+  setStopped(files, 's', false)
+  await world.clock.advance(3000)
+  expect((await stateWord($))?.text).toBe('stopped')
+
+  // And story t resumes: building again.
+  setStopped(files, 't', false)
+  await world.clock.advance(3000)
+  expect((await stateWord($))?.text).toBe('building')
+})
+
+test("a BUILD_STOPPED line in the cycle's state is not a stop record", async ($, on) => {
+  const files: Files = new Map()
+  buildingWorld(files)
+  const state = `${CYCLE}/.state`
+  files.set(state, `${files.get(state) ?? ''}BUILD_STOPPED="s"\n`)
   await open($, on, files)
 
   expect((await stateWord($))?.text).toBe('building')
@@ -956,7 +995,7 @@ test('a stop record for another story is ignored', async ($, on) => {
 test('a complete story reads complete even with a stop record', async ($, on) => {
   const files: Files = new Map()
   buildingWorld(files, { story: { status: 'complete', complete: 3 }, chunk: 4 })
-  setStopRecord(files, 's')
+  setStopped(files, 's')
   await open($, on, files)
 
   expect((await stateWord($))?.text).toBe('complete')
@@ -1003,7 +1042,7 @@ test('this session\'s gate file naming the story on line 2 keeps building', asyn
 test('the stop record shows stopped in the terminal that holds the build', async ($, on) => {
   const files: Files = new Map()
   buildingWorld(files)
-  setStopRecord(files, 's')
+  setStopped(files, 's')
   await open($, on, files)
 
   expect((await stateWord($))?.text).toBe('stopped')
@@ -1090,7 +1129,7 @@ test('a stop that clears the slot shows no build', async ($, on) => {
   const files: Files = new Map()
   buildingWorld(files)
   setCycleState(files, ROOT, { story: '' })
-  setStopRecord(files, 's')
+  setStopped(files, 's')
   await open($, on, files)
 
   const drawn = texts(await draw($))
@@ -2193,7 +2232,7 @@ test('pressing the ready row while another story is building starts the story', 
 test('the chooser opens plain while another story is current or stopped', async ($, on) => {
   const files: Files = new Map()
   await chooserRow($, on, files, { slot: '29-build-progress-band' })
-  setStopRecord(files, '29-build-progress-band')
+  setStopped(files, '29-build-progress-band')
   const ui = await mountBand($)
   await pressInto($, ui, READY)
   const text = await lineOne(ui)

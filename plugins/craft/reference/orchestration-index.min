@@ -54,7 +54,7 @@ create-checkpoint.sh [story] [chunk]|YAML state snapshot,no commit(commit at com
 update-global-state.sh KEY VAL|safe .global-state update
 =STATE
 .craft/.global-state|ACTIVE_CYCLE,CURRENT_STORY,PLANNING_CYCLE
-.craft/cycles/{c}/.state|CURRENT_CHUNK,TOTAL_CHUNKS,CURRENT_STORY,BUILD_STOPPED
+.craft/cycles/{c}/.state|CURRENT_CHUNK,TOTAL_CHUNKS,CURRENT_STORY
 .craft/cycles/{c}/cycle.yaml|title,goal,status(planning|ready|active|complete)
 Story frontmatter:status|planning→ready→active→complete
 .craft/.continuation|breadcrumb for nested skills(30min TTL,one-shot)

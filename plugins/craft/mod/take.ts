@@ -46,7 +46,7 @@ export type DiskFacts = {
   heldReady: { path: string; label: string; title: string } | null
   // The cycle's raw current-story value; '' when no story holds the slot.
   slot: string
-  // Story implement stopped the slot's build: the cycle's stop record names it.
+  // Story implement stopped this session's build: the story carries build_stopped: true.
   stopped: boolean
   motion: boolean
 }
@@ -446,9 +446,7 @@ export async function take(
     const path = `${cycle}/stories/${ownFile}`
     const text = await readOr(disk, path)
     const name = ownFile.replace(/\.md$/, '')
-    if (text) {
-      facts.stopped = stateField(state, 'BUILD_STOPPED') === name
-    }
+    facts.stopped = field(frontmatter(text), 'build_stopped') === 'true'
     // The cycle's chunk number belongs to the story the line names; another story's own count says where it is.
     const chunk = facts.slot !== '' && (name === facts.slot || name.includes(facts.slot))
       ? parseInt(stateField(state, 'CURRENT_CHUNK'), 10) || 0
