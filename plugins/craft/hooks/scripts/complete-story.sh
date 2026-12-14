@@ -196,9 +196,9 @@ else
   MANIFEST_STORY="${MANIFEST_HEADER#story: }"
   MANIFEST_BODY=$(printf '%s\n' "$MANIFEST" | tail -n +2)
   [ "$MANIFEST_STORY" = "$STORY_NAME" ] \
-    || refuse 5 "refused: the commit manifest is for story '$MANIFEST_STORY', not '$STORY_NAME'"
+    || refuse 5 "refused: the commit list is for story '$MANIFEST_STORY', not '$STORY_NAME'"
   # A comma means an unsplit comma-joined file list leaked in.
-  ! grep -q ',' <<< "$MANIFEST_BODY" || refuse 5 "refused: malformed commit manifest (a line holds a comma)"
+  ! grep -q ',' <<< "$MANIFEST_BODY" || refuse 5 "refused: malformed commit list (a line holds a comma)"
 
   # The exact paths the commit will take: the manifest's lines minus gitignored
   # ones, plus the old name of a rename staged in the shared index whose new name
@@ -212,13 +212,13 @@ else
     # is a.txt. Anything else that is not a plain project-relative path is refused.
     while [ "${entry#./}" != "$entry" ]; do entry="${entry#./}"; done
     case "/$entry/" in
-      //*|*/../*|*/./*|*//*) refuse 5 "refused: the manifest line '$entry' is not a plain project-relative path" ;;
+      //*|*/../*|*/./*|*//*) refuse 5 "refused: the commit list line '$entry' is not a plain project-relative path" ;;
     esac
     # Never committed: the full-run record, and the build's old list files left
     # by a version that wrote them.
     case "$entry" in .craft/.full-run|.craft/.full-run.*|.craft/.commit-manifest|.craft/.chunk-not-done.txt) continue ;; esac
     if git -C "$PROJECT_ROOT" check-ignore -q -- "$entry" 2>/dev/null; then
-      echo "Warning: skipping gitignored manifest entry: $entry" >&2
+      echo "Warning: skipping gitignored commit list entry: $entry" >&2
       continue
     fi
     COMMIT_PATHS="${COMMIT_PATHS}${entry}"$'\n'
@@ -276,7 +276,7 @@ commit_attempt() { # <scratch-dir>: one try at the story's commit on top of HEAD
       continue
     fi
     if ! env "$lit" GIT_INDEX_FILE="$index" git add -A -- "$entry" >/dev/null 2>&1; then
-      COMMIT_ERROR="refused: failed to stage manifest entry '$entry'"
+      COMMIT_ERROR="refused: failed to stage commit list entry '$entry'"
       return 1
     fi
   done <<< "$COMMIT_PATHS"

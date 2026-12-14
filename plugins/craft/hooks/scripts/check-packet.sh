@@ -1302,7 +1302,7 @@ with open(manifest, 'rb') as handle:
             continue
         wrapped = b'/' + p + b'/'
         if wrapped.startswith(b'//') or b'/../' in wrapped or b'/./' in wrapped or b'//' in wrapped:
-            print("cannot verify: the manifest line '%s' is not a plain project-relative path"
+            print("cannot verify: the commit list line '%s' is not a plain project-relative path"
                   % p.decode('utf-8', 'replace'))
             sys.exit(5)
         if not p.startswith(b'.craft/'):

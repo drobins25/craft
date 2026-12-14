@@ -235,7 +235,7 @@ EXIT_CODE=$?
 set -e
 
 assert_eq "exits 0" "0" "$EXIT_CODE"
-assert_contains "warns about gitignored entry" "skipping gitignored manifest entry" "$STDERR_OUT"
+assert_contains "warns about gitignored entry" "skipping gitignored commit list entry" "$STDERR_OUT"
 COMMIT_COUNT=$(cd "$TEST_DIR" && git log --oneline | wc -l | tr -d ' ')
 assert_eq "commit still created" "2" "$COMMIT_COUNT"
 COMMITTED=$(cd "$TEST_DIR" && git show --name-only --format= HEAD)
@@ -261,7 +261,7 @@ EXIT_CODE=$?
 set -e
 
 assert_eq "exits 5" "5" "$EXIT_CODE"
-assert_contains "names the failing entry" "failed to stage manifest entry 'does-not-exist.txt'" "$OUT"
+assert_contains "names the failing entry" "failed to stage commit list entry 'does-not-exist.txt'" "$OUT"
 assert_still_active "bad line" "$TEST_DIR" "$STORY_FILE" "1"
 
 cleanup_test_dir
@@ -286,7 +286,7 @@ EXIT_CODE=$?
 set -e
 
 assert_eq "exits 0 - a staged-rename source is not a bad manifest line" "0" "$EXIT_CODE"
-if echo "$STDERR_OUT" | grep -q "failed to stage manifest entry"; then
+if echo "$STDERR_OUT" | grep -q "failed to stage commit list entry"; then
   echo "  FAIL: stderr reports a staging failure for the renamed-away path"
   FAIL=$((FAIL + 1))
 else
@@ -325,7 +325,7 @@ EXIT_CODE=$?
 set -e
 
 assert_eq "exits 0 - a staged deletion is not a bad manifest line" "0" "$EXIT_CODE"
-if echo "$STDERR_OUT" | grep -q "failed to stage manifest entry"; then
+if echo "$STDERR_OUT" | grep -q "failed to stage commit list entry"; then
   echo "  FAIL: stderr reports a staging failure for the git-rm'd path"
   FAIL=$((FAIL + 1))
 else
@@ -357,7 +357,7 @@ EXIT_CODE=$?
 set -e
 
 assert_eq "exits 5" "5" "$EXIT_CODE"
-assert_contains "says the manifest is malformed" "refused: malformed commit manifest" "$OUT"
+assert_contains "says the list is malformed" "refused: malformed commit list" "$OUT"
 assert_still_active "malformed" "$TEST_DIR" "$STORY_FILE" "1"
 
 cleanup_test_dir

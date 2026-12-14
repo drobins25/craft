@@ -50,6 +50,14 @@ for _state in "${PROJECT_ROOT}".craft/cycles/*/.state; do
 done
 # END TEMPORARY legacy build stopped carry
 
+# TEMPORARY - REMOVE ON 2027-03-14 (delete this whole block, and delete
+# tests/test-legacy-list-files-cleanup.sh with it; nothing else depends on either).
+# Craft 3.0.0 and earlier wrote a chunk's open-box list and a story's commit list
+# as files. A build that was mid-chunk or mid-commit when Craft was updated leaves
+# one behind; nothing reads either now, so remove them.
+rm -f "${PROJECT_ROOT}.craft/.commit-manifest" "${PROJECT_ROOT}.craft/.chunk-not-done.txt"
+# END TEMPORARY legacy list files cleanup
+
 # Reap annotation listeners whose owning session has ended
 "$SCRIPT_DIR/annotate-run.sh" sweep 2>/dev/null || true
 
