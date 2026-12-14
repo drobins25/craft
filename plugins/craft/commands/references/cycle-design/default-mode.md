@@ -527,6 +527,10 @@ This hands off to `design-vibe` which reviews visual direction across all storie
 
 ### Step 8: Confirm Cycle
 
+[N] is the number of stories that still need a plan (`status: planning`), and they are the only stories this step offers.
+
+Coming from Step 7, the cycle was just finalized:
+
 > "**Cycle: [Name]** created!
 >
 > - [N] stories captured (all `status: planning`)
@@ -534,9 +538,14 @@ This hands off to `design-vibe` which reviews visual direction across all storie
 >
 > What's next?"
 
+Sent here by the cycle-design dispatch, the cycle was finalized earlier and some of its stories may already be planned, so open with this line instead: "**[Cycle name]**: [N] stories still need a plan." (with N = 1: "1 story still needs a plan.").
+
 Use **AskUserQuestion** (options vary based on story count):
 
-**If N > 1 (multiple stories):** ask "What's next?" on one card. The usual next move is to plan one story, so each story that still needs a plan is its own choice, named by its number and title, and picking one starts planning it without asking which story. Keep "Plan all [N] stories" on the card, because a Go run picks it by that label. Offer the visual cohesion review and a way to leave the cycle for later when there is room; when there is not, drop those two before anything else.
+**If N > 1 (multiple stories):** one card, question "What's next?", header "Next step", at most four options in this order:
+1. "Plan all [N] stories", always, because a Go run picks it by that label.
+2. Each story that still needs a plan, as its own choice named by its number and title, in story order, as many as fit. Picking one starts planning it without asking which story.
+3. With room left: "Keep in planning", then "Review visual cohesion".
 
 **If N = 1 (single story):**
 ```
@@ -555,9 +564,9 @@ options:
 
 Leave "Explore a story creatively" off that card when the story's look is already settled: its header has a non-empty `mockup:`, `annotate:` or `dial:` line, its `## Visual Direction` has a filled-in binding table, or its own text names the look to copy. The other three options stand.
 
-**If user selects "Other" or provides custom text:** Ask a clarifying AskUserQuestion to understand their intent before proceeding.
+**If user selects "Other" or provides custom text:** When it names a story that still needs a plan, such as one left off the card for room, plan that story as if it were picked on the card. Otherwise ask a clarifying AskUserQuestion to understand their intent before proceeding.
 
-**Note:** Cycle stays in `planning` status until stories are planned and you're ready to implement.
+**Note:** This step leaves the cycle's status as it is; stories still need planning before the cycle can be implemented.
 
 **If user wants to explore a story creatively:**
 
@@ -642,7 +651,7 @@ ${CLAUDE_PLUGIN_ROOT}/hooks/scripts/update-global-state.sh PLANNING_CYCLE ""
 ```bash
 ${CLAUDE_PLUGIN_ROOT}/hooks/scripts/update-global-state.sh PLANNING_CYCLE ""
 ```
-- Cycle stays `status: planning` until activated
+- The cycle's status stays as it is until activated
 
 ---
 

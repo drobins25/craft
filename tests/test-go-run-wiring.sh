@@ -54,4 +54,22 @@ NAMED="$(grep -o 'craft:[a-z-]*' "$GORUN" | sort -u | grep -vx -e craft:craft-cy
 assert_eq "only cycle-start, story-implement, cycle-complete (never invoked) and the cycle-design command are named" "" "$NAMED"
 echo ""
 
+begin_test "the cycle-design Step 8 card holds the header and labels go-run.md answers by"
+DEFAULT_MODE="$PLUGIN_ROOT/commands/references/cycle-design/default-mode.md"
+STEP8="$(sed -n '/^### Step 8: /,/^### /p' "$DEFAULT_MODE")"
+ROW="$(grep -F '| Step 8 |' "$GORUN" || true)"
+MANY="$(printf '%s\n' "$STEP8" | sed -n '/^\*\*If N > 1/,/^\*\*If N = 1/p')"
+ONE="$(printf '%s\n' "$STEP8" | sed -n '/^\*\*If N = 1/,$p')"
+for NAME in 'Next step' 'Plan all [N] stories'; do
+  assert_contains_literal "go-run.md's Step 8 row names $NAME" "$NAME" "$ROW"
+  assert_contains_literal "and the card for several stories holds it" "\"$NAME\"" "$MANY"
+done
+for NAME in 'Next step' 'Plan a story now'; do
+  assert_contains_literal "go-run.md's Step 8 row names $NAME" "$NAME" "$ROW"
+  assert_contains_literal "and the card for one story holds it" "\"$NAME\"" "$ONE"
+done
+assert_contains_literal "the cycle-design dispatch to default-mode.md names Step 8" 'Step 8' "$(grep -F 'cycle-design/default-mode.md' "$PLUGIN_ROOT/commands/craft-cycle-design.md" || true)"
+assert_contains_literal "and default-mode.md has that step" '### Step 8: ' "$STEP8"
+echo ""
+
 finish_tests

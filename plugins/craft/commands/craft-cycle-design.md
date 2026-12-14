@@ -15,7 +15,7 @@ Create a new cycle or detail an existing one — this IS the planning phase. Sto
 
 **If args are provided AND `.craft/cycles/[arg]/cycle.yaml` exists with `status: ready` AND at least one file in `.craft/cycles/[arg]/stories/` has `status: planning`** (the story list was finalized but the stories are not yet planned):
 
-→ Read `${CLAUDE_PLUGIN_ROOT}/commands/references/cycle-design/default-mode.md` and go to its Step 8 "What's next?" card, with [N] the count of stories still `status: planning`. Do NOT continue to Philosophy or Step 1.
+→ Read `${CLAUDE_PLUGIN_ROOT}/commands/references/cycle-design/default-mode.md` and go to its Step 8, as a cycle the dispatch sent there. Do NOT continue to Philosophy or Step 1.
 
 **If args are provided AND `.craft/cycles/[arg]/cycle.yaml` exists but status is NOT `planning`** (i.e., cycle is `ready` with every story planned, `active`, or `complete`):
 
