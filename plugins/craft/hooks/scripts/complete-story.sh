@@ -41,7 +41,9 @@ STORY_FILE="$1"
 
 # The commit list. git and the scripts run below inherit fd 0, so the list moves
 # to fd 3 now and fd 0 reads nothing; it is read only when the story commits. A
-# terminal is never waited on: no list.
+# terminal is never waited on: no list. Run by hand (CONTRIBUTING's manual path)
+# with standard input closed, the copy fails quietly and there is no list, so the
+# script's own refusal is what prints, not "Bad file descriptor".
 LIST_FD=""
 if [ "$NO_COMMIT" = "0" ] && [ ! -t 0 ]; then
   if { exec 3<&0; } 2>/dev/null; then LIST_FD=3; fi
@@ -214,9 +216,16 @@ else
     case "/$entry/" in
       //*|*/../*|*/./*|*//*) refuse 5 "refused: the commit list line '$entry' is not a plain project-relative path" ;;
     esac
-    # Never committed: the full-run record, and the build's old list files left
-    # by a version that wrote them.
-    case "$entry" in .craft/.full-run|.craft/.full-run.*|.craft/.commit-manifest|.craft/.chunk-not-done.txt) continue ;; esac
+    # Never committed: the full-run record.
+    case "$entry" in .craft/.full-run|.craft/.full-run.*) continue ;; esac
+    # TEMPORARY - REMOVE ON 2027-03-14 (delete these lines; the test "A leftover
+    # commit-manifest or chunk-not-done file named in the list is not committed"
+    # in tests/test-complete-story.sh goes with them).
+    # Craft 3.0.0 and earlier wrote these two list files. /reload-plugins moves a
+    # running session to this version with no session start, so a leftover can
+    # still sit in .craft/ and reach the commit list through the changed-files call.
+    case "$entry" in .craft/.commit-manifest|.craft/.chunk-not-done.txt) continue ;; esac
+    # END TEMPORARY legacy list files skip
     if git -C "$PROJECT_ROOT" check-ignore -q -- "$entry" 2>/dev/null; then
       echo "Warning: skipping gitignored commit list entry: $entry" >&2
       continue

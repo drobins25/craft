@@ -54,7 +54,9 @@ fi
 
 # The open-box list. The python heredoc below takes fd 0 with its own program,
 # and the scripts and git run before it inherit fd 0, so the list moves to fd 3
-# now and fd 0 reads nothing. A terminal is never waited on: no list.
+# now and fd 0 reads nothing. A terminal is never waited on: no list. Run by hand
+# (CONTRIBUTING's manual path) with standard input closed, the copy fails quietly
+# and there is no list, instead of a "Bad file descriptor" error.
 LIST_FD=""
 if [ "$NOT_DONE" -eq 1 ] && [ ! -t 0 ]; then
   if { exec 3<&0; } 2>/dev/null; then LIST_FD=3; fi

@@ -72,11 +72,20 @@ bash plugins/craft/hooks/scripts/complete-story.sh --no-commit <story-file-path>
 
 This sets the story status to `complete` and clears `CURRENT_STORY`. In a build, the story commit is made first, from the commit list the build sends on standard input (a `story:` identity line, then one path per line), in its own index: never from a working-tree sweep, and never with anything else that is already staged. If that commit cannot be made, nothing is marked complete.
 
-**Self-hosting note:** the manifest-write sub-step lives in `plugins/craft/skills/story-build/SKILL.md` (Finish, step 4: Commit), which does not run on the manual path. The manual procedure has no manifest-write step, so it runs the script with `--no-commit`: the story is completed and NO commit is made. Without that flag, a missing manifest is refused with exit 5 and nothing changes. Commit your story changes manually per the conventions below (or write a manifest yourself and leave out `--no-commit` if you want the script to create the commit; it then also needs a full run of the story taken after your last change, `check-packet.sh build`, or it refuses with exit 4 and changes nothing).
+**Self-hosting note:** in a build, the commit list comes from `plugins/craft/skills/story-build/SKILL.md` (Finish, step 4: Commit), which does not run on the manual path. The manual procedure sends no list, so it runs the script with `--no-commit`: the story is completed and NO commit is made. Without that flag and with no list on standard input, the script refuses with exit 5 and nothing changes. Commit your story changes manually per the conventions below, or send the list yourself and leave out `--no-commit` if you want the script to create the commit:
+
+```
+bash plugins/craft/hooks/scripts/complete-story.sh <story-file-path> <<'LIST'
+story: <story name>
+<one project-relative path per line>
+LIST
+```
+
+It then also needs a full run of the story taken after your last change, `check-packet.sh build`, or it refuses with exit 4 and changes nothing.
 
 ### 7. Commit
 
-`complete-story.sh` commits only what the manifest lists - in this repo, with no manifest, you commit manually. Manual commits (stories, fixes, docs) follow the commit conventions below; stage the files your change touched explicitly rather than `git add -A`.
+`complete-story.sh` commits only what the commit list names - in this repo, with no list, you commit manually. Manual commits (stories, fixes, docs) follow the commit conventions below; stage the files your change touched explicitly rather than `git add -A`.
 
 ## Commit conventions
 

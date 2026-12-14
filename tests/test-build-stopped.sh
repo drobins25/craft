@@ -89,7 +89,7 @@ assert_eq "exit 0" "0" "$RC"
 assert_eq "one field, now true" "build_stopped: true" "$(grep '^build_stopped:' "$STORY")"
 assert_eq "the other four lines keep CRLF" "4" "$(grep -c $'\r$' "$STORY")"
 assert_eq "mode kept" "640" "$(stat -c '%a' "$STORY" 2>/dev/null || stat -f '%Lp' "$STORY")"
-assert_eq "no temp files left" "0" "$(find "$ROOT" -name '.build-stopped.*' | wc -l | tr -d ' ')"
+assert_eq "no temp files left" "0" "$(find "$ROOT" -name '.story-field.*' | wc -l | tr -d ' ')"
 echo ""
 
 begin_test "a path relative to the folder it runs in"
@@ -99,11 +99,19 @@ assert_eq "exit 0" "0" "$RC"
 assert_eq "names the absolute path" "Build stopped set: $ROOT/s.md" "$(printf '%s\n' "$OUT" | tail -1)"
 echo ""
 
-begin_test "a missing file and a bad argument (a call filled in by hand) exit 1 and change nothing"
+begin_test "a missing file, a file with no closed frontmatter block and a bad argument exit 1 and change nothing"
 run "$ROOT/missing.md" set
 assert_eq "missing file: exit 1" "1" "$RC"
 assert_contains "missing file: says so" "Story file not found" "$OUT"
 assert_file_not_exists "missing file: nothing created" "$ROOT/missing.md"
+for BODY in 'no frontmatter\n' '---\nstatus: active\nno closing rule\n'; do
+  printf -- "$BODY" > "$ROOT/bad.md"
+  cp "$ROOT/bad.md" "$ROOT/bad.before"
+  run "$ROOT/bad.md" set
+  assert_eq "no closed block: exit 1" "1" "$RC"
+  assert_eq "no closed block: refused, never set" "Error: Story file has no frontmatter block: $ROOT/bad.md" "$OUT"
+  assert_eq "no closed block: unchanged" "same" "$(cmp -s "$ROOT/bad.md" "$ROOT/bad.before" && echo same || echo differs)"
+done
 write_story
 cp "$STORY" "$ROOT/before.md"
 run "$STORY" stopped

@@ -52,21 +52,21 @@
 #       aside, or a record that cannot be written, is exit 2. A build under
 #       CHECK_PACKET_REUSE never writes it.
 #
-#   check-packet.sh fresh <story-file> <project-dir> <manifest> [<index-file>]
-#       Checks that the last full run covers the files a commit manifest lists.
+#   check-packet.sh fresh <story-file> <project-dir> <commit-list> [<index-file>]
+#       Checks that the last full run covers the files a commit list names.
 #       Exit 0 when .craft/.full-run.<story name> names this story, its exit is 0 or 3, and
-#       for every manifest path outside .craft/ that git does not ignore, what
+#       for every listed path outside .craft/ that git does not ignore, what
 #       `git add` would stage now (a file's content, a link's target, a
 #       submodule's commit, each file in a folder) is what it would have staged
 #       at the run. Exit 4, with a "refused:"
 #       line, when there is no run of this story on record, the run failed, or
 #       a path changed (each listed), or the run did not finish, or the run
-#       changed a path the manifest lists (each listed). A change to any other
+#       changed a path the commit list names (each listed). A change to any other
 #       path does not count: the commit is judged on its own files. Exit 5, with a "cannot verify:" line, when the run took
 #       no fingerprint or a path cannot be read now. With <index-file>, the
 #       paths are compared as that index holds them (the index a commit is about
 #       to publish) instead of as git would stage them now. A leading "./" on a
-#       manifest line is dropped.
+#       commit list line is dropped.
 #
 #   OLD=<text> NEW=<text> check-packet.sh break <work-dir> <out-dir> <file> <proof-command>
 #       Replaces the first <text> of OLD in <file> (relative to <work-dir>)
@@ -1191,7 +1191,7 @@ case "$mode" in
     { [ "$#" -eq 4 ] || [ "$#" -eq 5 ]; } || { usage; exit 2; }
     [ -f "$2" ] || { echo "STOP: no such story file: $2"; exit 2; }
     [ -d "$3" ] || { echo "STOP: no such project folder: $3"; exit 2; }
-    [ -f "$4" ] || { echo "STOP: no such manifest: $4"; exit 2; }
+    [ -f "$4" ] || { echo "STOP: no such commit list: $4"; exit 2; }
     [ "$#" -eq 4 ] || [ -f "$5" ] || { echo "STOP: no such index: $5"; exit 2; }
     work="$(cd "$3" && pwd)"
     python3 - "$(basename "$2" .md)" "$work" "$4" "${5:-}" <<'PYEOF'
@@ -1202,7 +1202,7 @@ import subprocess
 import sys
 import tempfile
 
-name, work, manifest, given_index = sys.argv[1:5]
+name, work, commit_list, given_index = sys.argv[1:5]
 record = os.path.join(work, '.craft', '.full-run.' + name)
 env = dict(os.environ, GIT_LITERAL_PATHSPECS='1')
 
@@ -1293,7 +1293,7 @@ elif head.get('changed') == 'yes':
     sys.exit(4)
 recorded = entries(b'\0'.join(body))
 
-with open(manifest, 'rb') as handle:
+with open(commit_list, 'rb') as handle:
     listed = []
     for p in handle.read().split(b'\n')[1:]:
         while p.startswith(b'./'):

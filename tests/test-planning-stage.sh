@@ -134,7 +134,13 @@ BEFORE="$(sum "$ROOT/bare.md")"
 set +e; bash "$STAGE" "$ROOT/bare.md" planner >/dev/null 2>&1; RC=$?; set -e
 check_eq "no frontmatter exits 1" "1" "$RC"
 check_eq "no-frontmatter file unchanged" "$BEFORE" "$(sum "$ROOT/bare.md")"
-check_eq "no temp files left behind" "0" "$(find "$ROOT" -name '.planning-stage.*' | wc -l | tr -d ' ')"
+printf -- '---\nstatus: planning\nbody with no closing rule\n' > "$ROOT/open.md"
+BEFORE="$(sum "$ROOT/open.md")"
+set +e; OUT="$(bash "$STAGE" "$ROOT/open.md" planner 2>&1)"; RC=$?; set -e
+check_eq "a block with no closing rule exits 1" "1" "$RC"
+check_eq "and says so, never that the stage was set" "Error: Story file has no frontmatter block: $ROOT/open.md" "$OUT"
+check_eq "and the file is unchanged" "$BEFORE" "$(sum "$ROOT/open.md")"
+check_eq "no temp files left behind" "0" "$(find "$ROOT" -name '.story-field.*' | wc -l | tr -d ' ')"
 
 echo "Test: relative path resolves from PWD"
 OUT="$(cd "$STORIES" && bash "$STAGE" 1-t.md planner)"
