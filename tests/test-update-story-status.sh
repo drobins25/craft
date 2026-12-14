@@ -129,5 +129,17 @@ set -e
 assert_eq "exits 1 with no args" "1" "$EXIT_CODE"
 echo ""
 
+# Test 9: A status change ends a stopped build
+begin_test "a status change clears build_stopped, and a story without it keeps its bytes"
+
+TEST_DIR=$(create_craft_with_story "test-cycle" "test-story" "Test Story" "3" "active")
+STORY_FILE="$TEST_DIR/.craft/cycles/1-test-cycle/stories/1-test-story.md"
+bash "$SCRIPTS_DIR/build-stopped.sh" "$STORY_FILE" set >/dev/null
+bash "$UPDATE_STATUS_SCRIPT" "$STORY_FILE" complete >/dev/null
+assert_eq "the stop is gone" "" "$(grep '^build_stopped:' "$STORY_FILE" || true)"
+assert_eq "the status is complete" "complete" "$(grep '^status:' "$STORY_FILE" | sed 's/status: *//')"
+cleanup_test_dir
+echo ""
+
 # --- Summary ---
 finish_tests

@@ -48,6 +48,9 @@ case "$NEW_STATUS" in
     "$SCRIPT_DIR/planning-stage.sh" "$STORY_FILE" clear >/dev/null 2>&1 || true
     ;;
 esac
+# Any status change ends a stopped build: finished with --no-commit, moved, or
+# started over, the story no longer carries a stop for the band or the commit.
+"$SCRIPT_DIR/build-stopped.sh" "$STORY_FILE" clear >/dev/null 2>&1 || true
 
 DATE=$(date +%Y-%m-%d)
 
