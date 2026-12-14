@@ -135,9 +135,9 @@ assert_eq "no file promises wire up on request" "" "$WIRE"
 has "the README points to quality.yaml" "$(cat "$SCRIPT_DIR/../README.md")" 'To measure it later, add a gate for it by hand in `.craft/quality.yaml`.'
 echo ""
 
-begin_test "start and resume clear the stop record"
+begin_test "resume clears the stop record, and a start leaves another story's alone"
 CLEAR='BUILD_STOPPED ""'
-has "the Start call clears it" "$(grep -F '**Start** a ready story' "$IMPL")" "$CLEAR"
+lacks "the Start call leaves another story's stop record alone" "$(grep -F '**Start** a ready story' "$IMPL")" "$CLEAR"
 has "Resume step b clears it" "$(grep -F '   b. The chunk to build, N' "$IMPL")" "$CLEAR"
 echo ""
 

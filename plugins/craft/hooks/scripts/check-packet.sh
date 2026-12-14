@@ -45,6 +45,8 @@
 #       the commands changed what git would stage, "changed: unknown" when that
 #       could not be read before them (else "changed: no"), then what
 #       `git add -A` would stage after them, as `git ls-files -s -z` prints it,
+#       then, after the line "changed paths" and only when "changed: yes", the
+#       paths whose entry the commands changed (NUL-separated),
 #       and last the line "end of record". Before its commands start, an earlier record is overwritten
 #       with "exit: running", so it never outlives a run; one that cannot be set
 #       aside, or a record that cannot be written, is exit 2. A build under
@@ -58,8 +60,9 @@
 #       submodule's commit, each file in a folder) is what it would have staged
 #       at the run. Exit 4, with a "refused:"
 #       line, when there is no run of this story on record, the run failed, or
-#       a path changed (each listed), or the run did not finish or changed the
-#       files it checks. Exit 5, with a "cannot verify:" line, when the run took
+#       a path changed (each listed), or the run did not finish, or the run
+#       changed a path the manifest lists (each listed). A change to any other
+#       path does not count: the commit is judged on its own files. Exit 5, with a "cannot verify:" line, when the run took
 #       no fingerprint or a path cannot be read now. With <index-file>, the
 #       paths are compared as that index holds them (the index a commit is about
 #       to publish) instead of as git would stage them now. A leading "./" on a
@@ -181,6 +184,24 @@ staged_view() { # <work-dir> <file>: what `git add -A` would stage under <work-d
   fi
   rm -rf "$(dirname "$index")"
   return "$rc"
+}
+
+changed_paths() { # <before> <after>: the paths whose entry differs between two staged views, NUL-separated
+  python3 - "$1" "$2" <<'PYEOF'
+import sys
+
+def read(path):
+    found = {}
+    for item in open(path, 'rb').read().split(b'\0'):
+        if item:
+            info, _, name = item.partition(b'\t')
+            found[name] = info
+    return found
+
+before, after = read(sys.argv[1]), read(sys.argv[2])
+for name in sorted(n for n in set(before) | set(after) if before.get(n) != after.get(n)):
+    sys.stdout.buffer.write(name + b'\0')
+PYEOF
 }
 
 planner() { # plan|list|render ... : reads the story and the project, writes the page. Runs no command.
@@ -1140,21 +1161,23 @@ case "$mode" in
         3) taken_line="fingerprint: none (not a git repository)" ;;
         *) taken_line="fingerprint: none (git could not read every file)" ;;
       esac
+      record_unwritable() { # a tool error, never a failed command
+        echo "STOP: could not write the full-run record ($record)"
+        exit 2
+      }
       changed_line="changed: no"
       if [ "$viewed" = "0" ] && [ "$before_viewed" != "0" ]; then
         changed_line="changed: unknown"
         echo "changed: unknown, git could not read every file before the commands ran; the commit needs a run that can tell"
       elif [ "$viewed" = "0" ] && ! cmp -s "$out/staged.before" "$out/staged.view"; then
         changed_line="changed: yes"
-        echo "changed: the commands changed files they check; the commit needs a run that changes nothing"
+        changed_paths "$out/staged.before" "$out/staged.view" > "$out/changed.paths" || record_unwritable
       fi
-      record_unwritable() { # a tool error, never a failed command
-        echo "STOP: could not write the full-run record ($record)"
-        exit 2
-      }
       # The end line comes last, so a record cut off anywhere is never read as whole.
       { printf 'story: %s\nexit: %s\n%s\n%s\n' "$(basename "$story" .md)" "$status" "$taken_line" "$changed_line"
         [ "$viewed" != "0" ] || cat "$out/staged.view"
+        # Which paths the commands changed, for the commit to judge by its own list.
+        [ "$changed_line" != "changed: yes" ] || { printf 'changed paths\n\0'; cat "$out/changed.paths"; }
         printf 'end of record\n'; } > "$out/record.new" || record_unwritable
       # Atomic when .craft/ can be written to, in place when only the record can be.
       if ! { cp "$out/record.new" "$record.partial" 2>/dev/null && mv "$record.partial" "$record" 2>/dev/null; }; then
@@ -1246,20 +1269,29 @@ if head.get('fingerprint') != 'taken':
     reason = head.get('fingerprint', 'none').partition(' ')[2] or '(no reason recorded)'
     print('cannot verify: the full run took no fingerprint %s' % reason)
     sys.exit(5)
-if head.get('changed') == 'yes':
-    print('refused: the last full run changed the files it checks; run it again, so the run checks '
-          'the files as they are')
-    sys.exit(4)
-if head.get('changed') != 'no':
+if head.get('changed') not in ('no', 'yes'):
     print('refused: the last full run could not tell whether it changed the files it checks; run it again')
     sys.exit(4)
+CHANGED_REFUSAL = ('refused: the last full run changed the files it checks; run it again, so the run checks '
+                   'the files as they are')
 # What git would stage is NUL-separated, so the end line is the last NUL-separated
 # piece of a whole record. A record without it was cut off.
 pieces = rest.split(b'\0')
 if pieces[-1] != b'end of record\n':
     print('refused: the full run record is incomplete; run it again')
     sys.exit(4)
-recorded = entries(b'\0'.join(pieces[:-1]))
+# A run that changed something lists the paths it changed after the staged view.
+# A record that says so without the list is from an earlier Craft: judged as it was, refused.
+body = pieces[:-1]
+changed_paths = []
+if b'changed paths\n' in body:
+    cut = body.index(b'changed paths\n')
+    changed_paths = [p for p in body[cut + 1:] if p]
+    body = body[:cut]
+elif head.get('changed') == 'yes':
+    print(CHANGED_REFUSAL)
+    sys.exit(4)
+recorded = entries(b'\0'.join(body))
 
 with open(manifest, 'rb') as handle:
     listed = []
@@ -1280,6 +1312,15 @@ plain.pop('GIT_LITERAL_PATHSPECS', None)  # check-ignore refuses literal pathspe
 paths = [p for p in listed
          if subprocess.run(['git', '-C', work, 'check-ignore', '-q', '--', p], env=plain,
                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode != 0]
+
+# Only a file this commit holds counts: the run's other changes do not.
+hits = sorted(c for c in changed_paths
+              if any(c == q or c.startswith(q.rstrip(b'/') + b'/') for q in paths))
+if hits:
+    print(CHANGED_REFUSAL)
+    for path in hits:
+        print('  ' + path.decode('utf-8', 'replace'))
+    sys.exit(4)
 
 real = git('rev-parse', '--git-path', 'index').stdout.strip()
 real = real if os.path.isabs(real) else os.path.join(work.encode(), real)

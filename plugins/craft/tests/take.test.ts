@@ -12,7 +12,6 @@ import {
   stageOf,
   stateField,
   take,
-  whoHolds,
 } from '../mod/take'
 import type { BuildingFacts, DiskFacts, SessionFlags, StagedStory } from '../mod/take'
 import type { Choice, ProgressSnapshot } from '../types'
@@ -454,37 +453,23 @@ test('describeChoice falls back to the file name as label', () => {
 
 const CYCLE = '/work/p/.craft/cycles/c/stories'
 
-test('blockReason: a held slot wins over every other reason', () => {
-  const c = choice('2-a.md', '2')
-  expect(blockReason(c, '', '/other', '', '7-next')).toBe('Story 7 is building')
-})
-
-test('blockReason: a held slot whose stop note names it reads stopped', () => {
-  const c = choice('2-a.md', '2')
-  expect(blockReason(c, '', '/other', '', '7-next', true)).toBe('Story 7 is stopped')
-})
-
 test('blockReason: a cycle story outside the active cycle or unreadable is out of the cycle', () => {
   const moved = choice('2-a.md', '2', '/work/p/.craft/cycles/d/stories')
-  expect(blockReason(moved, story('ready'), '/other', CYCLE, '')).toBe('Story 2 isn\'t in the active cycle anymore')
+  expect(blockReason(moved, story('ready'), '/other', CYCLE)).toBe('Story 2 isn\'t in the active cycle anymore')
   const gone = choice('2-a.md', '2')
-  expect(blockReason(gone, '', '/other', CYCLE, '')).toBe('Story 2 isn\'t in the active cycle anymore')
-  expect(blockReason(gone, story('ready'), '/other', '', '')).toBe('Story 2 isn\'t in the active cycle anymore')
+  expect(blockReason(gone, '', '/other', CYCLE)).toBe('Story 2 isn\'t in the active cycle anymore')
+  expect(blockReason(gone, story('ready'), '/other', '')).toBe('Story 2 isn\'t in the active cycle anymore')
 })
 
 test('blockReason: the row\'s own story is exempt from the cycle check', () => {
   const own = choice('x.md', '', '/work/p/.craft/backlog')
-  expect(blockReason(own, story('ready'), own.path, '', '')).toBe('')
-  expect(blockReason(own, story('ready'), own.path, CYCLE, '')).toBe('')
+  expect(blockReason(own, story('ready'), own.path, '')).toBe('')
+  expect(blockReason(own, story('ready'), own.path, CYCLE)).toBe('')
 })
 
 test('blockReason: not ready', () => {
   const c = choice('2-a.md', '2')
-  expect(blockReason(c, story('active'), '/other', CYCLE, '')).toBe('Story 2 isn\'t ready anymore')
-  expect(blockReason(c, story('ready'), '/other', CYCLE, '')).toBe('')
+  expect(blockReason(c, story('active'), '/other', CYCLE)).toBe('Story 2 isn\'t ready anymore')
+  expect(blockReason(c, story('ready'), '/other', CYCLE)).toBe('')
 })
 
-test('whoHolds still renders `Story 29` for `29-build-progress-band` and the raw name otherwise', () => {
-  expect(whoHolds('29-build-progress-band')).toBe('Story 29')
-  expect(whoHolds('build-it')).toBe('build-it')
-})

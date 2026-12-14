@@ -1351,5 +1351,40 @@ assert_not_contains "and not a.txt" "a.txt" "$(cd "$TEST_DIR" && git show --name
 cleanup_test_dir
 echo ""
 
+# A full run judged on the story's own files
+begin_test "A full run that changed a file outside the commit list still commits; one that rewrote a listed file is refused"
+
+TEST_DIR=$(create_craft_with_story "test-cycle" "login-form" "Login Form" "3" "active")
+STORY_FILE="$TEST_DIR/.craft/cycles/1-test-cycle/stories/1-login-form.md"
+git_init_repo "$TEST_DIR"
+echo "feature" > "$TEST_DIR/f1.txt"; echo "other" > "$TEST_DIR/other.txt"
+printf 'story: 1-login-form\nf1.txt\n' > "$TEST_DIR/.craft/.commit-manifest"
+printf '\n**Run:**\n- `echo changed > other.txt`\n' >> "$STORY_FILE"
+record_full_run "$TEST_DIR" "$STORY_FILE"
+set +e
+(cd "$TEST_DIR" && bash "$COMPLETE_STORY_SCRIPT" "$STORY_FILE" >/dev/null 2>&1)
+EXIT_CODE=$?
+set -e
+assert_eq "a run that changed a file outside the list: commits on the first try" "0" "$EXIT_CODE"
+assert_not_contains "and the commit does not hold it" "other.txt" "$(cd "$TEST_DIR" && git show --name-only --format= HEAD)"
+cleanup_test_dir
+
+TEST_DIR=$(create_craft_with_story "test-cycle" "login-form" "Login Form" "3" "active")
+STORY_FILE="$TEST_DIR/.craft/cycles/1-test-cycle/stories/1-login-form.md"
+git_init_repo "$TEST_DIR"
+echo "feature" > "$TEST_DIR/f1.txt"
+printf 'story: 1-login-form\nf1.txt\n' > "$TEST_DIR/.craft/.commit-manifest"
+printf '\n**Run:**\n- `echo rewritten > f1.txt`\n' >> "$STORY_FILE"
+record_full_run "$TEST_DIR" "$STORY_FILE"
+set +e
+OUT=$(cd "$TEST_DIR" && bash "$COMPLETE_STORY_SCRIPT" "$STORY_FILE" 2>&1)
+EXIT_CODE=$?
+set -e
+assert_eq "a run that rewrote a listed file: exit 4" "4" "$EXIT_CODE"
+assert_contains "and the file is named" "f1.txt" "$OUT"
+assert_eq "no story commit" "1" "$(cd "$TEST_DIR" && git log --oneline | wc -l | tr -d ' ')"
+cleanup_test_dir
+echo ""
+
 # --- Summary ---
 finish_tests

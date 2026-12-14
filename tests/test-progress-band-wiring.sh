@@ -162,7 +162,7 @@ if ! grep -nE '\b(autoFocus|action|variant)=|<(Input|Select)\b|ui\.focus' $BAND_
 HOTKEYS=$(cat $BAND_FILES | grep -oE 'hotkey=[^ ]+' | sort | tr '\n' ' ')
 if [ "$HOTKEYS" = 'hotkey="n" hotkey="x" ' ]; then pass "the chooser's only hotkeys are x (cancel) and n (back), one each"; else fail "the chooser's only hotkeys are x (cancel) and n (back), one each" 'hotkey="n" hotkey="x"' "$HOTKEYS"; fi
 if grep -q "<Button label={READY} plain onPress={onPress}>" "$DRAW"; then pass "the ready control is a plain Button with its label"; else fail "the ready control is a plain Button with its label"; fi
-if grep -q "starting" "$MODULE" && grep -q "whyNotStart" "$MODULE" && grep -q 'prompt\.read()' "$MODULE" && sed -n '/^export async function whyNotStart/,/^}/p' "$TAKE" | grep -q "readSlot"; then pass "start is guarded while it checks, re-reads the story slot, and reads the prompt box before filling it"; else fail "start is guarded while it checks, re-reads the story slot, and reads the prompt box before filling it"; fi
+if grep -q "starting" "$MODULE" && grep -q "whyNotStart" "$MODULE" && grep -q 'prompt\.read()' "$MODULE"; then pass "start is guarded while it checks, checks the chosen story again, and reads the prompt box before filling it"; else fail "start is guarded while it checks, checks the chosen story again, and reads the prompt box before filling it"; fi
 
 echo "=== the band watches no agent by name ==="
 if ! grep -nE "chunk-validator|claims-auditor|agent\.list" "$MODULE" >/dev/null; then pass "register.tsx names no agent type"; else fail "register.tsx names no agent type" "none" "$(grep -nE "chunk-validator|claims-auditor|agent\.list" "$MODULE" | head -3)"; fi

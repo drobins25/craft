@@ -930,6 +930,20 @@ for (const [complete, word] of [[1, 'building'], [3, 'validating']] as const) {
   })
 }
 
+test('a stopped build still reads stopped after another story starts in the cycle', async ($, on) => {
+  const files: Files = new Map()
+  buildingWorld(files)
+  setStopRecord(files, 's')
+  // The other terminal starts story 7: the cycle names it, this session's gate still names story s.
+  files.set(`${CYCLE}/stories/7-next.md`, storyFile({ number: '7' }))
+  setCycleState(files, ROOT, { story: '7-next' })
+  files.set(GATE, gateFor('s'))
+  setStopRecord(files, 's')
+  await open($, on, files)
+
+  expect((await stateWord($))?.text).toBe('stopped')
+})
+
 test('a stop record for another story is ignored', async ($, on) => {
   const files: Files = new Map()
   buildingWorld(files)
@@ -1004,13 +1018,25 @@ test('a symlinked project root still matches the gate file by the story path suf
   expect((await stateWord($))?.text).toBe('building')
 })
 
-test('a gate file for another story draws no build', async ($, on) => {
+test('a gate file for a story outside the cycle draws no build', async ($, on) => {
   const files: Files = new Map()
   buildingWorld(files)
-  files.set(GATE, `${CYCLE}/stories/other.md\n`)
+  files.set(GATE, `${ROOT}/.craft/cycles/other-cycle/stories/other.md\n`)
   await open($, on, files)
 
   expect(texts(await draw($))).toEqual(ENGINE)
+})
+
+test('a gate file for another story of the cycle draws that story, whichever story the cycle names', async ($, on) => {
+  const files: Files = new Map()
+  buildingWorld(files)
+  files.set(`${CYCLE}/stories/mine.md`, storyFile({ number: '8', title: 'Second title', complete: 1 }))
+  files.set(GATE, `${CYCLE}/stories/mine.md\n`)
+  await open($, on, files)
+
+  const drawn = texts(await draw($))
+  expect(drawn.join('|')).toContain('Story 8')
+  expect(drawn.join('|')).not.toContain('Story 5')
 })
 
 test('a gate file that cannot be read draws no build and the rest of the band keeps drawing', async ($, on) => {
@@ -2153,61 +2179,29 @@ test('the row reads plain ready and stays a button while another story is curren
   expect(names.slice(1, 9)).toEqual(PLAN_WORD)
 })
 
-test('pressing the ready row while another story is building says so on line 1 and starts nothing', async ($, on) => {
+test('pressing the ready row while another story is building starts the story', async ($, on) => {
   const files: Files = new Map()
   const { runs, box } = await chooserRow($, on, files, { slot: '29-build-progress-band' })
   const ui = await mountBand($)
-  await pressInto($, ui, READY)
-  const text = await lineOne(ui)
+  await pressInto($, ui, READY, 'story-1', 'start')
   await ui.unmount()
 
-  expect(text).toContain('Story 29 is building')
-  expect(runs).toEqual([])
-  expect(box.text).toBe('')
+  expect(runs).toHaveLength(1)
+  expect(box.text).toContain('/craft:story-implement')
 })
 
-test('pressing the ready row while the current story is stopped says it is stopped', async ($, on) => {
+test('the chooser opens plain while another story is current or stopped', async ($, on) => {
   const files: Files = new Map()
-  const { runs } = await chooserRow($, on, files, { slot: '29-build-progress-band' })
+  await chooserRow($, on, files, { slot: '29-build-progress-band' })
   setStopRecord(files, '29-build-progress-band')
   const ui = await mountBand($)
   await pressInto($, ui, READY)
   const text = await lineOne(ui)
   await ui.unmount()
 
-  expect(text).toContain('Story 29 is stopped')
+  expect(text).toContain('Implement')
   expect(text).not.toContain('is building')
-  expect(runs).toEqual([])
-})
-
-test('a stop note naming another story still reads building', async ($, on) => {
-  const files: Files = new Map()
-  await chooserRow($, on, files, { slot: '29-build-progress-band' })
-  setStopRecord(files, '5-other')
-  const ui = await mountBand($)
-  await pressInto($, ui, READY)
-  const text = await lineOne(ui)
-  await ui.unmount()
-
-  expect(text).toContain('Story 29 is building')
-})
-
-test('starting while the current story is stopped: line 1 says Story 7 is stopped', async ($, on) => {
-  const files: Files = new Map()
-  const { world, runs } = await chooserRow($, on, files)
-  const ui = await mountBand($)
-  await pressInto($, ui, READY, 'story-1')
-
-  files.set(`${CYCLE}/stories/7-next.md`, storyFile({ number: '7' }))
-  setCycleState(files, ROOT, { story: '7-next' })
-  setStopRecord(files, '7-next')
-  await ui.press({ key: 'start' })
-  await world.clock.settle()
-  const text = await lineOne(ui)
-  await ui.unmount()
-
-  expect(runs).toEqual([])
-  expect(text).toContain('Story 7 is stopped')
+  expect(text).not.toContain('is stopped')
 })
 
 test('the row is the same button before and after the slot frees', async ($, on) => {
@@ -2685,7 +2679,7 @@ test('start works again in a fresh session after a start', async ($, on) => {
   expect(runs).toHaveLength(2)
 })
 
-test('start with the slot set runs nothing and can start again once it frees', async ($, on) => {
+test('start with another story current still starts the chosen story', async ($, on) => {
   const files: Files = new Map()
   const { world, runs } = await chooserRow($, on, files)
   const ui = await mountBand($)
@@ -2694,11 +2688,6 @@ test('start with the slot set runs nothing and can start again once it frees', a
   files.set(`${CYCLE}/stories/7-next.md`, storyFile({ number: '7' }))
   setCycleState(files, ROOT, { story: '7-next' })
   await ui.press({ key: 'start' })
-  await world.clock.settle()
-  expect(runs).toEqual([])
-
-  setCycleState(files, ROOT, { story: '' })
-  await pressInto($, ui, 'story-1', 'start')
   await world.clock.settle()
   await ui.unmount()
 
@@ -3043,24 +3032,6 @@ test("a story moved out of the active cycle: line 1 says it isn't in the active 
 
   expect(runs).toEqual([])
   expect(text).toContain("Story 2 isn't in the active cycle anymore")
-})
-
-test('another story took the slot: line 1 says Story 7 is building', async ($, on) => {
-  const files: Files = new Map()
-  const { world, runs } = await chooserRow($, on, files)
-  const ui = await mountBand($)
-  await pressInto($, ui, READY, 'story-1')
-
-  files.set(`${CYCLE}/stories/7-next.md`, storyFile({ number: '7' }))
-  setCycleState(files, ROOT, { story: '7-next' })
-  await ui.press({ key: 'start' })
-  await world.clock.settle()
-  const text = await lineOne(ui)
-  await ui.unmount()
-
-  expect(runs).toEqual([])
-  expect(text).toContain('Story 7 is building')
-  expect(text).toContain(' · 3 ready')
 })
 
 test('the own story no longer ready drops from the refreshed list', async ($, on) => {

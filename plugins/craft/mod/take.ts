@@ -295,47 +295,29 @@ async function holdFinished(
   return describeStory(held.path, text, 0)
 }
 
-// Whether this session's own write gate holds the story's build: its gate file,
-// named by the session id, has the story file's absolute path on its first or
-// second line. A suffix match, so a project reached through a symlinked folder
-// still matches. A missing id or file, or one that cannot be read, is not holding.
-async function ownGateHolds(disk: Disk, root: string, cycle: string, storyFile: string): Promise<boolean> {
-  const suffix = `/.craft/cycles/${cycle}/stories/${storyFile}`
+// The story this session's own write gate holds: its gate file, named by the
+// session id, has the story file's absolute path on its first or second line.
+// A suffix match under the cycle's stories folder, so a project reached through
+// a symlinked folder still matches. Returns the story file's name, or '' when
+// there is no session id or gate file, it cannot be read, or it names no story
+// of this cycle.
+async function ownGateStory(disk: Disk, root: string, cycle: string): Promise<string> {
+  const marker = `/.craft/cycles/${cycle}/stories/`
   try {
     const id = await disk.session.id()
-    if (!id || id.includes('/')) return false
-    const [first = '', second = ''] = (await disk.fs.text(`${root}/.craft/.gate/${id}`)).split('\n')
-    return first.trimEnd().endsWith(suffix) || second.trimEnd().endsWith(suffix)
+    if (!id || id.includes('/')) return ''
+    const lines = (await disk.fs.text(`${root}/.craft/.gate/${id}`)).split('\n').slice(0, 2)
+    for (const line of lines) {
+      const at = line.trimEnd().lastIndexOf(marker)
+      if (at >= 0 && line.trimEnd().endsWith('.md')) {
+        const name = line.trimEnd().slice(at + marker.length)
+        if (name && !name.includes('/')) return name
+      }
+    }
   } catch {
-    return false
+    // An unreadable gate file is no gate.
   }
-}
-
-// The cycle's raw current-story value, read fresh; '' when free or unreadable.
-export async function readSlot(disk: Disk, known?: string): Promise<string> {
-  const root = known || (await findRoot(disk))
-  if (!root) return ''
-  const cycleName = stateField(await readOr(disk,`${root}/.craft/.global-state`), 'ACTIVE_CYCLE')
-  if (!cycleName) return ''
-  return stateField(await readOr(disk,`${root}/.craft/cycles/${cycleName}/.state`), 'CURRENT_STORY')
-}
-
-// Whether the cycle's stop note names the story in the slot; false when the slot
-// is free, the note is empty or it names another story.
-export async function readStopped(disk: Disk, known: string | undefined, slot: string): Promise<boolean> {
-  const root = known || (await findRoot(disk))
-  if (!root || !slot) return false
-  const cycleName = stateField(await readOr(disk,`${root}/.craft/.global-state`), 'ACTIVE_CYCLE')
-  if (!cycleName) return false
-  const recorded = stateField(await readOr(disk,`${root}/.craft/cycles/${cycleName}/.state`), 'BUILD_STOPPED')
-  return recorded !== '' && recorded === slot
-}
-
-// The story a held slot names: its leading digits as `Story <n>`, else the
-// slot's own name.
-export function whoHolds(slotHolder: string): string {
-  const number = slotHolder.match(/^\d+/)?.[0]
-  return number ? `Story ${number}` : slotHolder
+  return ''
 }
 
 // Ready means the triage flip has happened: status `ready` and no planning stage.
@@ -397,22 +379,15 @@ export async function readChoices(disk: Disk, root: string, ownPath: string): Pr
   return orderChoices(own, others)
 }
 
-// Line 1 of a refused start while another story is the cycle's current one.
-export function slotReason(slot: string, stopped: boolean): string {
-  return `${whoHolds(slot)} is ${stopped ? 'stopped' : 'building'}`
-}
-
-// Why a chosen story cannot start now; '' when it can. A held slot wins, then
-// the cycle (the row's own story may live outside it), then readiness.
+// Why a chosen story cannot start now; '' when it can: first the cycle (the
+// row's own story may live outside it), then readiness. Another story being
+// built is never a reason.
 export function blockReason(
   choice: Choice,
   text: string,
   ownPath: string,
   cycleStories: string,
-  slot: string,
-  stopped = false,
 ): string {
-  if (slot) return slotReason(slot, stopped)
   if (choice.path !== ownPath && (!cycleStories || !choice.path.startsWith(`${cycleStories}/`) || !text)) {
     return `${choice.label} isn't in the active cycle anymore`
   }
@@ -421,11 +396,9 @@ export function blockReason(
 }
 
 export async function whyNotStart(disk: Disk, root: string, ownPath: string, choice: Choice): Promise<string> {
-  const slot = await readSlot(disk,root)
-  const stopped = await readStopped(disk, root, slot)
   const cycleStories = await cycleStoriesDir(disk,root)
   const text = await readOr(disk,choice.path)
-  return blockReason(choice, text, ownPath, cycleStories, slot, stopped)
+  return blockReason(choice, text, ownPath, cycleStories)
 }
 
 // What the project's files say, read lazily in precedence order: this session's
@@ -465,21 +438,25 @@ export async function take(
   const state = await readOr(disk,`${cycle}/.state`)
   facts.slot = stateField(state, 'CURRENT_STORY')
 
-  // The build draws only in the session whose own gate file names its story;
-  // any other terminal shows what it would with no build running.
-  if (facts.slot) {
-    const path = await findStoryFile(disk,`${cycle}/stories`, facts.slot)
-    if (await ownGateHolds(disk, root, cycleName, path ? fileName(path) : `${facts.slot}.md`)) {
-      const text = path ? await readOr(disk,path) : ''
-      if (text) {
-        const recorded = stateField(state, 'BUILD_STOPPED')
-        facts.stopped = recorded !== '' && recorded === facts.slot
-      }
-      facts.building = text
-        ? describeStory(path, text, parseInt(stateField(state, 'CURRENT_CHUNK'), 10) || 0)
-        : { path: '', label: '', title: '', storyStatus: '', chunks: [], error: `Can't read story file ${facts.slot}.md` }
-      return facts
+  // The build draws the story this session's own gate file names, whichever
+  // story the cycle's current-story line names; a session whose gate names no
+  // story shows what it would with no build running.
+  const ownFile = await ownGateStory(disk, root, cycleName)
+  if (ownFile) {
+    const path = `${cycle}/stories/${ownFile}`
+    const text = await readOr(disk, path)
+    const name = ownFile.replace(/\.md$/, '')
+    if (text) {
+      facts.stopped = stateField(state, 'BUILD_STOPPED') === name
     }
+    // The cycle's chunk number belongs to the story the line names; another story's own count says where it is.
+    const chunk = facts.slot !== '' && (name === facts.slot || name.includes(facts.slot))
+      ? parseInt(stateField(state, 'CURRENT_CHUNK'), 10) || 0
+      : (parseInt(field(frontmatter(text), 'chunks_complete'), 10) || 0) + 1
+    facts.building = text
+      ? describeStory(path, text, chunk)
+      : { path: '', label: '', title: '', storyStatus: '', chunks: [], error: `Can't read story file ${ownFile}` }
+    return facts
   }
 
   facts.staged = await scanStaged(disk,`${cycle}/stories`, input.cache)

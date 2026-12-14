@@ -1415,7 +1415,7 @@ EOF
 printf 'story: rewrites\ngen.txt\n' > "$P/.craft/.commit-manifest"
 build "$S" "$P" "$ROOT/rewrites-out"
 assert_eq "every command passed" "0" "$RC"
-assert_has_line "build says the commands changed files" "changed: the commands changed files they check; the commit needs a run that changes nothing" "$OUT"
+assert_contains_literal "the record lists the path the run changed" "gen.txt" "$(tr '\0' '\n' < "$(record_of "$S")" | sed -n '/^changed paths$/,$p')"
 assert_has_line "the record says so" "changed: yes" "$(head -4 "$(record_of "$S")")"
 run bash "$CHECK_PACKET" fresh "$S" "$P" "$P/.craft/.commit-manifest"
 assert_eq "fresh refuses a run that changed what it checked" "4" "$RC"
@@ -1430,6 +1430,50 @@ build "$S" "$P" "$ROOT/rewrites-out"
 assert_has_line "a run that writes what is already there changes nothing" "changed: no" "$(head -4 "$(record_of "$S")")"
 run bash "$CHECK_PACKET" fresh "$S" "$P" "$P/.craft/.commit-manifest"
 assert_eq "and covers the files" "0" "$RC"
+echo ""
+
+begin_test "a commit is judged on its own files: only a change to a listed path refuses it"
+
+P="$(new_project ownfiles)"
+mkdir -p "$P/.craft" "$P/dir"
+echo one > "$P/mine.txt"; echo two > "$P/other.txt"; echo three > "$P/dir/inner.txt"
+S="$P/.craft/ownfiles.md"
+write_own_story() { # <command>: a story whose only Run command is the given one
+  printf -- '---\nname: ownfiles\ntitle: "Own files"\nstatus: active\n---\n\n# Story: Own files\n\n## Acceptance\n- [ ] ok\n\n## Chunks\n\n### Chunk 1: Ok\n\n**Run:**\n- `%s`\n' "$1" > "$S"
+}
+M="$P/.craft/.commit-manifest"
+printf 'story: ownfiles\nmine.txt\ndir\n' > "$M"
+
+write_own_story 'echo changed > other.txt'
+build "$S" "$P" "$ROOT/own-out"
+assert_has_line "the record says the run changed something" "changed: yes" "$(head -4 "$(record_of "$S")")"
+fresh "$S" "$P" "$M"
+assert_eq "a run that changed a file the commit does not list does not refuse it" "0" "$RC"
+echo two > "$P/other.txt"
+
+write_own_story 'echo rewritten > mine.txt'
+build "$S" "$P" "$ROOT/own-out"
+fresh "$S" "$P" "$M"
+assert_eq "a run that rewrote a listed file is refused" "4" "$RC"
+assert_contains_literal "with the old first sentence" "refused: the last full run changed the files it checks; run it again" "$OUT"
+assert_has_line "and names the file" "  mine.txt" "$OUT"
+echo one > "$P/mine.txt"
+
+write_own_story 'echo new > dir/added.txt'
+build "$S" "$P" "$ROOT/own-out"
+fresh "$S" "$P" "$M"
+assert_eq "a file the run added inside a listed folder is refused" "4" "$RC"
+assert_has_line "and named" "  dir/added.txt" "$OUT"
+rm -f "$P/dir/added.txt"
+
+write_own_story 'true'
+build "$S" "$P" "$ROOT/own-out"
+fresh "$S" "$P" "$M"
+assert_eq "a run that changed nothing still covers the files" "0" "$RC"
+printf 'story: ownfiles\nexit: 0\nfingerprint: taken\nchanged: yes\nend of record\n' > "$(record_of "$S")"
+fresh "$S" "$P" "$M"
+assert_eq "a record that says changed with no list of paths is refused" "4" "$RC"
+assert_contains_literal "and says to run it again" "refused: the last full run changed the files it checks; run it again" "$OUT"
 echo ""
 
 begin_test "an earlier pass never outlives a run that starts"
