@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Update-progress: Track file changes during story implementation.
 
-Async PostToolUse hook — updates timestamps and touched files in .craft/ state.
+Async PostToolUse hook — updates activity and checkpoint timestamps in .craft/ state.
 Follows hookify canonical pattern: json.load(sys.stdin), sys.exit(0) always.
 """
 import json
@@ -103,7 +103,7 @@ def main():
     state["LAST_ACTIVITY"] = now
     write_state_file(global_state_path, state)
 
-    # Track touched files in cycle state
+    # Stamp the checkpoint time in cycle state
     cycle_state_path = os.path.join(
         project_root, ".craft", "cycles", active_cycle, ".state"
     )
@@ -112,14 +112,8 @@ def main():
 
     cycle_state = parse_state_file(cycle_state_path)
 
-    # Add file to touched files list if not already present
-    touched = cycle_state.get("TOUCHED_FILES", "")
-    if file_path and file_path not in touched:
-        if touched:
-            touched = touched + " " + file_path
-        else:
-            touched = file_path
-        cycle_state["TOUCHED_FILES"] = touched
+    # Older versions recorded every edited path here; nothing read it, so drop it
+    cycle_state.pop("TOUCHED_FILES", None)
 
     # Update last checkpoint timestamp
     cycle_state["LAST_CHECKPOINT"] = now

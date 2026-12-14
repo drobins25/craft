@@ -22,8 +22,8 @@ run_update_progress() {
 echo "=== test-update-progress.sh ==="
 echo ""
 
-# Test 1: Tracks Write tool file in TOUCHED_FILES
-begin_test "Tracks Write tool file in TOUCHED_FILES"
+# Test 1: Write tool call stamps LAST_CHECKPOINT and records no file list
+begin_test "Write stamps LAST_CHECKPOINT and records no file list"
 
 TEST_DIR=$(create_craft_with_story "test-cycle" "test-story" "Test Story" "3" "active")
 trap cleanup_test_dir EXIT
@@ -38,10 +38,11 @@ EOF
 JSON="{\"tool_name\":\"Write\",\"tool_input\":{\"file_path\":\"$TEST_DIR/src/app.ts\"}}"
 (cd "$TEST_DIR" && unset CRAFT_PROJECT_ROOT && run_update_progress "$JSON")
 
-# Check that TOUCHED_FILES in cycle state contains the file
 CYCLE_STATE="$TEST_DIR/.craft/cycles/1-test-cycle/.state"
-source "$CYCLE_STATE"
-assert_contains "TOUCHED_FILES has app.ts" "app.ts" "$TOUCHED_FILES"
+CHECKPOINT=$(grep "^LAST_CHECKPOINT=" "$CYCLE_STATE" | sed 's/LAST_CHECKPOINT=//' | tr -d '"')
+assert_not_eq "LAST_CHECKPOINT is set" "" "$CHECKPOINT"
+assert_not_contains "cycle state has no TOUCHED_FILES line" "TOUCHED_FILES" "$(cat "$CYCLE_STATE")"
+assert_not_contains "cycle state does not list the edited path" "app.ts" "$(cat "$CYCLE_STATE")"
 
 cleanup_test_dir
 echo ""
@@ -67,8 +68,8 @@ assert_not_eq "LAST_ACTIVITY is set" "" "$LAST"
 cleanup_test_dir
 echo ""
 
-# Test 3: Skips .craft/ files — not tracked as touched
-begin_test "Skips .craft/ files — not tracked as touched"
+# Test 3: Skips .craft/ files — no checkpoint stamped
+begin_test "Skips .craft/ files — no checkpoint stamped"
 
 TEST_DIR=$(create_craft_with_story "test-cycle" "test-story" "Test Story" "3" "active")
 cat > "$TEST_DIR/.craft/.global-state" << 'EOF'
@@ -80,10 +81,10 @@ EOF
 JSON="{\"tool_name\":\"Write\",\"tool_input\":{\"file_path\":\"$TEST_DIR/.craft/design/tokens.yaml\"}}"
 (cd "$TEST_DIR" && unset CRAFT_PROJECT_ROOT && run_update_progress "$JSON")
 
-# TOUCHED_FILES should be empty (or not contain .craft/)
+# LAST_CHECKPOINT stays empty: the hook returned before touching cycle state
 CYCLE_STATE="$TEST_DIR/.craft/cycles/1-test-cycle/.state"
-source "$CYCLE_STATE"
-assert_not_contains "TOUCHED_FILES does not have .craft file" ".craft/" "${TOUCHED_FILES:-}"
+CHECKPOINT=$(grep "^LAST_CHECKPOINT=" "$CYCLE_STATE" | sed 's/LAST_CHECKPOINT=//' | tr -d '"')
+assert_eq "LAST_CHECKPOINT unchanged for .craft file" "" "$CHECKPOINT"
 
 cleanup_test_dir
 echo ""
@@ -138,8 +139,8 @@ set -e
 assert_eq "exits 0 on malformed JSON" "0" "$EXIT_CODE"
 echo ""
 
-# Test 7: Multiple file touches — accumulates in TOUCHED_FILES
-begin_test "Multiple file touches — accumulates"
+# Test 7: A TOUCHED_FILES line left by an older version is dropped on the next run
+begin_test "Leftover TOUCHED_FILES line is dropped"
 
 TEST_DIR=$(create_craft_with_story "test-cycle" "test-story" "Test Story" "3" "active")
 cat > "$TEST_DIR/.craft/.global-state" << 'EOF'
@@ -148,16 +149,14 @@ CURRENT_STORY="test-story"
 LAST_ACTIVITY=""
 EOF
 
-JSON1="{\"tool_name\":\"Write\",\"tool_input\":{\"file_path\":\"$TEST_DIR/src/app.ts\"}}"
-JSON2="{\"tool_name\":\"Write\",\"tool_input\":{\"file_path\":\"$TEST_DIR/src/utils.ts\"}}"
-
-(cd "$TEST_DIR" && unset CRAFT_PROJECT_ROOT && run_update_progress "$JSON1")
-(cd "$TEST_DIR" && unset CRAFT_PROJECT_ROOT && run_update_progress "$JSON2")
-
 CYCLE_STATE="$TEST_DIR/.craft/cycles/1-test-cycle/.state"
-source "$CYCLE_STATE"
-assert_contains "TOUCHED_FILES has app.ts" "app.ts" "$TOUCHED_FILES"
-assert_contains "TOUCHED_FILES has utils.ts" "utils.ts" "$TOUCHED_FILES"
+echo 'TOUCHED_FILES="/tmp/patch_watch.py /private/tmp/scratch.md"' >> "$CYCLE_STATE"
+
+JSON="{\"tool_name\":\"Write\",\"tool_input\":{\"file_path\":\"$TEST_DIR/src/app.ts\"}}"
+(cd "$TEST_DIR" && unset CRAFT_PROJECT_ROOT && run_update_progress "$JSON")
+
+assert_not_contains "TOUCHED_FILES line is gone" "TOUCHED_FILES" "$(cat "$CYCLE_STATE")"
+assert_not_contains "outside path is gone" "patch_watch" "$(cat "$CYCLE_STATE")"
 
 cleanup_test_dir
 echo ""
