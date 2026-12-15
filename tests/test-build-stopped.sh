@@ -132,8 +132,10 @@ P=$(mktemp -d); P=$(cd "$P" && pwd -P)
 mkdir -p "$P/.craft/cycles/c/stories"
 printf -- '---\nstatus: active\n---\nbody\n' > "$P/.craft/cycles/c/stories/k.md"
 cp "$P/.craft/cycles/c/stories/k.md" "$P/k.before"
-# The writer is killed where its rename would run.
-( source "$SCRIPTS_DIR/story-field.sh"; mv() { kill -9 "$BASHPID"; }; story_field "$P/.craft/cycles/c/stories/k.md" build_stopped true ) >/dev/null 2>&1 || true
+# The writer is killed where its rename would run: its own shell, so $$ is that shell.
+bash -c 'source "$1"; mv() { kill -9 $$; }; story_field "$2" build_stopped true' _ \
+  "$SCRIPTS_DIR/story-field.sh" "$P/.craft/cycles/c/stories/k.md" >/dev/null 2>&1 && KILL_RC=0 || KILL_RC=$?
+assert_eq "the writer was killed" "137" "$KILL_RC"
 assert_eq "the story is unchanged" "same" "$(cmp -s "$P/.craft/cycles/c/stories/k.md" "$P/k.before" && echo same || echo differs)"
 assert_eq "the stories folder holds only the story" "k.md" "$(ls -A "$P/.craft/cycles/c/stories")"
 assert_eq "git lists only the story as new under .craft" ".craft/cycles/c/stories/k.md" "$(cd "$P" && git ls-files --others --exclude-standard -- .craft)"
