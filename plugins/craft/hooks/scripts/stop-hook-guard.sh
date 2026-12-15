@@ -91,28 +91,10 @@ crafting_prefix() {
 # pattern match on the raw text could pick up a quoted id.
 CC_SESSION_ID=$(printf '%s' "$INPUT" | python3 "$SCRIPT_DIR/read-valid-session-id.py" 2>/dev/null) || CC_SESSION_ID=""
 
-# The gate file lives under the root the opener resolved, which may differ from
-# this hook's root in a monorepo: try this root, the git top level, then each
-# sub-project the top level registers.
+# This session's gate and the story it names, through the one lookup.
+source "$SCRIPT_DIR/session-story.sh"
 GATE_FILE=""
-if [ -n "$CC_SESSION_ID" ]; then
-  _gate_roots=("${PROJECT_ROOT%/}")
-  _top=$(git rev-parse --show-toplevel 2>/dev/null) || _top=""
-  if [ -n "$_top" ]; then
-    _gate_roots+=("$_top")
-    for _reg in "$_top"/.craft/projects/*.md; do
-      [ -f "$_reg" ] || continue
-      _sub=$(sed -n '/^---$/,/^---$/{s/^path:[[:space:]]*//p;}' "$_reg" | head -1 | tr -d "\"'\r")
-      [ -n "$_sub" ] && _gate_roots+=("$_top/$_sub")
-    done
-  fi
-  for _r in "${_gate_roots[@]}"; do
-    if [ -f "$_r/.craft/.gate/$CC_SESSION_ID" ]; then
-      GATE_FILE="$_r/.craft/.gate/$CC_SESSION_ID"
-      break
-    fi
-  done
-fi
+session_gate "$CC_SESSION_ID" && GATE_FILE="$SS_GATE_FILE"
 gate_open() { [ -n "$GATE_FILE" ]; }
 
 # Set-down lines carry the forgotten-gate warning only while this session holds

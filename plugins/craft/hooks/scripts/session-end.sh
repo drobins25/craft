@@ -27,29 +27,17 @@ if [ -n "$SESSION_CWD" ] && [ -d "$SESSION_CWD" ]; then
   cd "$SESSION_CWD" 2>/dev/null || true
 fi
 
-# Every place the status line looks for the gate: the root the hooks resolve,
+# Every place a gate can sit, from the one lookup: the root the hooks resolve,
 # the git top level, and each sub-project the top level registers.
-ROOTS=()
-RESOLVED=$(unset PROJECT_ROOT; . "$SCRIPT_DIR/find-workshop.sh" >/dev/null 2>&1; printf '%s' "${PROJECT_ROOT:-}")
-RESOLVED="${RESOLVED%/}"
-[ -n "$RESOLVED" ] && ROOTS+=("$RESOLVED")
-
-TOP=$(git rev-parse --show-toplevel 2>/dev/null) || TOP=""
-if [ -n "$TOP" ]; then
-  ROOTS+=("$TOP")
-  for REG in "$TOP"/.craft/projects/*.md; do
-    [ -f "$REG" ] || continue
-    SUB=$(sed -n '/^---$/,/^---$/{s/^path:[[:space:]]*//p;}' "$REG" | head -1 | tr -d "\"'\r")
-    [ -n "$SUB" ] && ROOTS+=("$TOP/$SUB")
-  done
-fi
-
-for R in "${ROOTS[@]}"; do
+PROJECT_ROOT=$(unset PROJECT_ROOT; . "$SCRIPT_DIR/find-workshop.sh" >/dev/null 2>&1; printf '%s' "${PROJECT_ROOT:-}")
+# shellcheck source=session-story.sh
+source "$SCRIPT_DIR/session-story.sh"
+while IFS= read -r R; do
   GATE_FILE="$R/.craft/.gate/$SID"
   # Only a plain gate file goes; a folder or anything else of that name stays.
   if [ -f "$GATE_FILE" ] && [ ! -d "$GATE_FILE" ]; then
     rm -f "$GATE_FILE" 2>/dev/null || true
   fi
-done
+done < <(session_gate_roots)
 
 exit 0

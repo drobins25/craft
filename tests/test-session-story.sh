@@ -1,0 +1,97 @@
+#!/bin/bash
+# test-session-story.sh - session-story.sh, the one shell lookup of this session's
+# story: the story file line 1 of this session's write gate names, with its own
+# cycle (from its path) and its own chunk numbers (from its file).
+
+set -e
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+source "$SCRIPT_DIR/test_helper.sh"
+
+LOOKUP="$SCRIPTS_DIR/session-story.sh"
+GATE="$SCRIPTS_DIR/write-gate.sh"
+
+echo "=== test-session-story.sh ==="
+echo ""
+
+# A project with cycle 2-c ("Cee") holding stories 3-s (4 chunks, 1 done) and 4-t.
+new_project() {
+  TEST_DIR=$(mktemp -d)
+  TEST_DIR=$(cd "$TEST_DIR" && pwd -P)
+  mkdir -p "$TEST_DIR/.craft/cycles/2-c/stories"
+  printf 'ACTIVE_CYCLE="other"\n' > "$TEST_DIR/.craft/.global-state"
+  printf 'title: "Cee"\n' > "$TEST_DIR/.craft/cycles/2-c/cycle.yaml"
+  S="$TEST_DIR/.craft/cycles/2-c/stories/3-s.md"
+  printf -- '---\ntitle: S\nstatus: active\nchunks_total: 4\nchunks_complete: 1\n---\n' > "$S"
+  printf -- '---\ntitle: T\nstatus: active\nchunks_total: 2\nchunks_complete: 0\n---\n' > "$TEST_DIR/.craft/cycles/2-c/stories/4-t.md"
+}
+# as <session> <args...>: run the lookup in the project as that session.
+as() {
+  local who="$1"; shift
+  (cd "$TEST_DIR" && unset CRAFT_PROJECT_ROOT && CLAUDE_CODE_SESSION_ID="$who" bash "$LOOKUP" "$@")
+}
+open_story() { # <session> <story file>
+  (cd "$TEST_DIR" && unset CRAFT_PROJECT_ROOT && CLAUDE_CODE_SESSION_ID="$1" bash "$GATE" open story "$2" >/dev/null)
+}
+
+begin_test "the session whose gate names a story gets that story, with its own cycle and numbers"
+new_project
+open_story sessA "$S"
+assert_eq "the path" "$S" "$(as sessA)"
+assert_eq "the description" "file=$S
+name=3-s
+cycle=2-c
+cycle_dir=$TEST_DIR/.craft/cycles/2-c
+cycle_title=Cee
+done=1
+total=4" "$(as sessA --describe)"
+echo ""
+
+begin_test "two sessions each get their own story; a session with no gate gets nothing"
+open_story sessB "$TEST_DIR/.craft/cycles/2-c/stories/4-t.md"
+assert_eq "A still gets 3-s" "$S" "$(as sessA)"
+assert_eq "B gets 4-t" "$TEST_DIR/.craft/cycles/2-c/stories/4-t.md" "$(as sessB)"
+assert_eq "C gets nothing" "" "$(as sessC)"
+assert_eq "no session id gets nothing" "" "$(cd "$TEST_DIR" && env -u CLAUDE_CODE_SESSION_ID -u CRAFT_PROJECT_ROOT bash "$LOOKUP")"
+echo ""
+
+begin_test "a gate that holds something other than a story, or a story deleted since, is no story"
+(cd "$TEST_DIR" && unset CRAFT_PROJECT_ROOT && CLAUDE_CODE_SESSION_ID=sessD bash "$GATE" open docs >/dev/null)
+assert_eq "a docs gate: nothing" "" "$(as sessD)"
+rm -f "$TEST_DIR/.craft/cycles/2-c/stories/4-t.md"
+assert_eq "B's story deleted: nothing" "" "$(as sessB)"
+rm -rf "$TEST_DIR"
+echo ""
+
+begin_test "the position: the chunk in progress, then every chunk built at Story Final"
+new_project
+open_story sessA "$S"
+POS() { (cd "$TEST_DIR" && bash -c 'PROJECT_ROOT="$1/"; source "$2"; session_story "$3" && ss_position' _ "$TEST_DIR" "$LOOKUP" sessA); }
+assert_eq "1 of 4 done" "chunk 2 of 4" "$(POS)"
+sed -i.bak 's/^chunks_complete: 1$/chunks_complete: 4/' "$S"; rm -f "$S.bak"
+assert_eq "4 of 4 done" "all 4 chunks built" "$(POS)"
+assert_eq "sourcing leaves the caller running" "after" "$(bash -c 'PROJECT_ROOT="$1/"; source "$2"; echo after' _ "$TEST_DIR" "$LOOKUP")"
+rm -rf "$TEST_DIR"
+echo ""
+
+begin_test "monorepo: a story gate opened under a sub-project is found from the top level"
+TOP=$(mktemp -d)
+TOP=$(cd "$TOP" && pwd -P)
+(
+  cd "$TOP"
+  git init -q
+  git config user.name "Test"
+  git config user.email "test@example.com"
+  mkdir -p .craft/projects A/.craft/cycles/1-c/stories
+  printf 'ACTIVE_CYCLE=""\n' > .craft/.global-state
+  printf 'ACTIVE_CYCLE="1-c"\n' > A/.craft/.global-state
+  printf -- '---\nname: a\npath: A\n---\n' > .craft/projects/a.md
+  printf -- '---\nstatus: active\nchunks_total: 2\nchunks_complete: 0\n---\n' > A/.craft/cycles/1-c/stories/1-x.md
+)
+(unset CRAFT_PROJECT_ROOT; CLAUDE_CODE_SESSION_ID=sessM "$GATE" --root "$TOP/A" open story "$TOP/A/.craft/cycles/1-c/stories/1-x.md" >/dev/null)
+FOUND=$(cd "$TOP" && bash -c 'PROJECT_ROOT="$1/"; source "$2"; session_story sessM && printf "%s|%s" "$SS_NAME" "$(ss_position)"' _ "$TOP" "$LOOKUP")
+assert_eq "found from the top level" "1-x|chunk 1 of 2" "$FOUND"
+rm -rf "$TOP"
+echo ""
+
+finish_tests
