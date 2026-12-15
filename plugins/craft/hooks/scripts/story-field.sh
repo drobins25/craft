@@ -38,8 +38,10 @@ story_field() {
     echo "Error: Story file has no frontmatter block: $file"
     return 1
   fi
-  # The story's own .craft folder, the nearest one above it.
-  craft="$(cd "$(dirname "$file")" && pwd -P)"
+  # The story's own .craft folder, the nearest one above it on the path as given,
+  # so a .craft linked in from a folder with another name still counts, and the
+  # temp file reaches the story's own filesystem through the same link.
+  craft="$(cd "$(dirname "$file")" && pwd)"
   while [ "${craft##*/}" != ".craft" ] && [ "$craft" != "/" ]; do craft="$(dirname "$craft")"; done
   if [ "${craft##*/}" != ".craft" ]; then
     echo "Error: Story file is not under a .craft folder: $file"

@@ -162,4 +162,20 @@ assert_eq "exit 0" "0" "$RC"
 assert_file_not_exists "no ignore file is seeded again" "$BASE/.craft/.gate/.gitignore"
 echo ""
 
+begin_test "a .craft linked in from a folder with another name: set and clear go through the link"
+LINKED=$(mktemp -d); LINKED=$(cd "$LINKED" && pwd -P)
+mkdir -p "$LINKED/store/cycles/c/stories" "$LINKED/proj"
+ln -s ../store "$LINKED/proj/.craft"
+printf -- '---\nstatus: active\n---\nbody\n' > "$LINKED/store/cycles/c/stories/l.md"
+run "$LINKED/proj/.craft/cycles/c/stories/l.md" set
+assert_eq "set: exit 0" "0" "$RC"
+assert_eq "set: written to the story" "build_stopped: true" "$(grep '^build_stopped:' "$LINKED/store/cycles/c/stories/l.md")"
+run "$LINKED/proj/.craft/cycles/c/stories/l.md" clear
+assert_eq "clear: exit 0" "0" "$RC"
+assert_eq "clear: the field is gone" "" "$(grep '^build_stopped:' "$LINKED/store/cycles/c/stories/l.md" || true)"
+assert_eq "the link is still a link" "link" "$([ -L "$LINKED/proj/.craft" ] && echo link)"
+assert_eq "no temp files left" "0" "$(find "$LINKED/store" -name '.story-field.*' | wc -l | tr -d ' ')"
+rm -rf "$LINKED"
+echo ""
+
 finish_tests
