@@ -1052,9 +1052,10 @@ close_b() { set +e; RESULT=$(cd "$TEST_DIR" && CLAUDE_CODE_SESSION_ID=sessB bash
 echo c1 > "$TEST_DIR/src/c1.txt"
 T_BEFORE=$(cksum < "$T")
 close_as sessA 1
-assert_eq "A closes its chunk although the cycle now names B's story" "0" "$EXIT_CODE"
+assert_eq "A closes its chunk while B's story is being built" "0" "$EXIT_CODE"
 assert_eq "A's count moved" "1" "$(fm_value "$STORY" chunks_complete)"
 assert_eq "B's story is untouched by A's close" "$T_BEFORE" "$(cksum < "$T")"
+assert_eq "and the cycle's state names no story or chunk for B to lose" "" "$(grep -E '^(CURRENT_STORY|CURRENT_CHUNK|TOTAL_CHUNKS)=' "$CYCLE_DIR/.state" || true)"
 echo t1 > "$TEST_DIR/src/t1.txt"
 close_b 1
 assert_eq "B closes its own chunk" "0" "$EXIT_CODE"
