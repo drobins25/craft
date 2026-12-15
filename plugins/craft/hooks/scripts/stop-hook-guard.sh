@@ -14,15 +14,6 @@ if [ -n "$STOP_HOOK_ACTIVE" ]; then
   exit 0
 fi
 
-# Use working directory hash as session identifier.
-# Linux-tool-first with an empty-check fallback: a piped fallback after || can
-# never fire (a pipeline's exit status is its last command's), so md5-less
-# machines would silently get an empty SESSION_ID.
-SESSION_ID=$(echo "$(pwd)" | md5sum 2>/dev/null | cut -c1-8)
-if [ -z "$SESSION_ID" ]; then
-  SESSION_ID=$(echo "$(pwd)" | md5 2>/dev/null | cut -c1-8)
-fi
-
 # File mtime, portable. Linux-tool-first with an empty-check fallback: GNU's
 # `stat -f %m FILE` is NOT a clean failure - it dumps a filesystem report to
 # stdout before the || fallback fires, so a mac-first || chain captures garbage
@@ -167,9 +158,10 @@ fi
 
 # --- Layer 1: this session's story is being built ---
 # Every chunk until the story is committed, Story Final included: the first stop
-# stamps the status line; a second stop within 2 minutes is the set-down.
+# stamps the status line; a second stop within 2 minutes is the set-down. The
+# marker is this session's own, so another terminal's stop never counts here.
 if [ -n "$STORY" ]; then
-  CHUNK_MARKER="/tmp/craft-chunk-continue-${SESSION_ID}"
+  CHUNK_MARKER="/tmp/craft-chunk-continue-${CC_SESSION_ID}"
   if [ -f "$CHUNK_MARKER" ]; then
     MARKER_AGE=$(($(date +%s) - $(mtime_of "$CHUNK_MARKER")))
     if [ "$MARKER_AGE" -lt 120 ]; then

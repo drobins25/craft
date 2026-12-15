@@ -54,17 +54,26 @@ if [ ! -t 0 ]; then
 fi
 source "$SCRIPT_DIR/session-story.sh"
 story_tag=""
+story_root=""
 if session_story "$SESSION_ID"; then
   story_tag=", Story '$SS_NAME', $(ss_position 'Chunk %s/%s' "$SS_DONE" "$SS_TOTAL")"
+  story_root="$SS_ROOT"
 fi
 
 # Build context string
 context=""
 
-# Project name prefix for monorepo mode
+# Project name prefix for monorepo mode; a line naming this session's story
+# carries the story's own project. In a monorepo its gate can sit under another
+# root than this hook's: that root's registry name, or none at the top level.
 project_tag=""
 if [ -n "$CRAFT_PROJECT_NAME" ]; then
   project_tag="${CRAFT_PROJECT_NAME} "
+fi
+story_project_tag="$project_tag"
+if [ -n "$story_root" ] && [ "$story_root" != "${PROJECT_ROOT%/}" ]; then
+  story_project_tag=$(ss_project_name "$story_root")
+  story_project_tag="${story_project_tag:+$story_project_tag }"
 fi
 
 if [ -f "${PROJECT_ROOT}.craft/.global-state" ]; then
@@ -81,7 +90,7 @@ if [ -f "${PROJECT_ROOT}.craft/.global-state" ]; then
     # A story this session builds meanwhile gets its own line, in its own cycle.
     if [ -n "$story_tag" ]; then
       context="$context
-[Craft:${project_tag}Cycle '$SS_CYCLE_TITLE'${story_tag}]"
+[Craft:${story_project_tag}Cycle '$SS_CYCLE_TITLE'${story_tag}]"
     fi
 
   elif [ -n "$ACTIVE_CYCLE" ] || [ -n "$story_tag" ]; then
@@ -98,7 +107,8 @@ if [ -f "${PROJECT_ROOT}.craft/.global-state" ]; then
 
     pm_tag=""
     [ -n "$PM" ] && pm_tag=" ($PM)"
-    context="[Craft:${project_tag}Cycle '$cycle_display'${pm_tag}${story_tag}]"
+    if [ -n "$story_tag" ]; then line_tag="$story_project_tag"; else line_tag="$project_tag"; fi
+    context="[Craft:${line_tag}Cycle '$cycle_display'${pm_tag}${story_tag}]"
 
     # Unread implementer observations for the active cycle (only when count > 0),
     # never for planning or backlog contexts. The count helper is pure bash/grep

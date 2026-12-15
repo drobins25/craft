@@ -14,8 +14,12 @@
 #
 # Source it (with PROJECT_ROOT already resolved by find-workshop.sh):
 #   session_gate_roots            the roots a gate file can sit under, one a line
-#   session_gate <sid>            sets SS_GATE_FILE and SS_GATE_LINE (line 1),
+#   session_gate <sid>            sets SS_GATE_FILE, SS_GATE_LINE (line 1) and
+#                                 SS_ROOT (the project root the gate sits under),
 #                                 or returns 1 when this session holds no gate
+#   ss_registry <top>             the top level's .craft/projects registry, one
+#                                 "<root><tab><name>" line per sub-project
+#   ss_project_name <root>        the registry's name for that root, or nothing
 #   session_story <sid>           sets SS_FILE, SS_NAME, SS_CYCLE, SS_CYCLE_DIR,
 #                                 SS_CYCLE_TITLE, SS_DONE and SS_TOTAL, or returns 1
 #                                 when the gate names no story file
@@ -36,22 +40,35 @@ source "$SS_DIR/read-key.sh"
 # differ from the caller's: this root, the git top level, then each sub-project
 # the top level registers.
 session_gate_roots() {
-  local top reg sub
+  local top
   [ -n "${PROJECT_ROOT:-}" ] && printf '%s\n' "${PROJECT_ROOT%/}"
   top=$(git rev-parse --show-toplevel 2>/dev/null) || top=""
   [ -n "$top" ] || return 0
   printf '%s\n' "$top"
-  for reg in "$top"/.craft/projects/*.md; do
+  ss_registry "$top" | cut -f1
+}
+
+ss_registry() { # <top>
+  local reg sub name
+  for reg in "$1"/.craft/projects/*.md; do
     [ -f "$reg" ] || continue
     sub=$(sed -n '/^---$/,/^---$/{s/^path:[[:space:]]*//p;}' "$reg" | head -1 | tr -d "\"'\r")
-    [ -n "$sub" ] && printf '%s\n' "$top/$sub"
+    name=$(sed -n '/^---$/,/^---$/{s/^name:[[:space:]]*//p;}' "$reg" | head -1 | tr -d "\"'\r")
+    [ -n "$sub" ] && printf '%s\t%s\n' "$1/$sub" "$name"
   done
+}
+
+ss_project_name() { # <root>
+  local top
+  top=$(git rev-parse --show-toplevel 2>/dev/null) || return 0
+  ss_registry "$top" | awk -F '\t' -v r="$1" '$1 == r { print $2; exit }'
 }
 
 session_gate() { # <sid>
   local sid="$1" root
   SS_GATE_FILE=""
   SS_GATE_LINE=""
+  SS_ROOT=""
   # The id names a file, so it is held to write-gate.sh's rule before any path.
   case "$sid" in ''|*[!A-Za-z0-9_-]*) return 1 ;; esac
   [ "${#sid}" -le 128 ] || return 1
@@ -66,6 +83,7 @@ session_gate() { # <sid>
     done < <(session_gate_roots)
     [ -n "$root" ] || return 1
   fi
+  SS_ROOT="$root"
   SS_GATE_FILE="$root/.craft/.gate/$sid"
   # Line 1, as write-gate.sh holder reads it: nothing when blank or unreadable.
   { IFS= read -r SS_GATE_LINE < "$SS_GATE_FILE"; } 2>/dev/null || [ -n "$SS_GATE_LINE" ] || SS_GATE_LINE=""

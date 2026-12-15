@@ -108,14 +108,6 @@ run_readers 'Self-Improvement' 'Self-Improvement'
 run_readers '"Cycle 01: Login fails: "Remember me" box"' 'Cycle 01: Login fails: "Remember me" box'
 echo ""
 
-# stop_json <project> <stdin-json>: run the stop hook from the project dir
-stop_marker_for() {
-  local id
-  id=$(echo "$1" | md5sum 2>/dev/null | cut -c1-8)
-  [ -n "$id" ] || id=$(echo "$1" | md5 2>/dev/null | cut -c1-8)
-  printf '%s' "$id"
-}
-
 json_message() { # json_message <json text>: the systemMessage, or fails
   printf '%s' "$1" | python3 -c 'import json,sys; sys.stdout.write(json.load(sys.stdin)["systemMessage"])'
 }
@@ -142,7 +134,7 @@ for v in "${AWKWARD[@]}"; do
   # This session builds story s of the cycle: the first stop stamps, the second sets down
   printf -- '---\nstatus: active\nchunks_total: 3\nchunks_complete: 0\n---\n' > "$p/.craft/cycles/1-c/stories/s.md"
   (cd "$p" && unset CRAFT_PROJECT_ROOT PROJECT_ROOT && CLAUDE_CODE_SESSION_ID=sessT bash "$SCRIPTS_DIR/write-gate.sh" open story .craft/cycles/1-c/stories/s.md >/dev/null)
-  mark="/tmp/craft-chunk-continue-$(stop_marker_for "$(cd "$p" && pwd -P)")"
+  mark="/tmp/craft-chunk-continue-sessT"
   rm -f "$mark"
   out=$(cd "$p" && unset CRAFT_PROJECT_ROOT PROJECT_ROOT && echo '{"stop_hook_active": false,"session_id":"sessT"}' | bash "$SCRIPTS_DIR/stop-hook-guard.sh" 2>/dev/null) || true
   check_stop_json "first stop message" "$out" "$t"

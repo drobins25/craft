@@ -718,4 +718,23 @@ assert_eq "another session: each story in work, in file order" "Stories in progr
 cleanup_test_dir
 echo ""
 
+begin_test "this session's story in another cycle is named with its own cycle, and shows when no cycle is active"
+TEST_DIR=$(create_craft_with_story "test-cycle" "alpha" "Alpha" "3" "active")
+mkdir -p "$TEST_DIR/.craft/cycles/2-b/stories"
+printf 'title: "Cycle B"\n' > "$TEST_DIR/.craft/cycles/2-b/cycle.yaml"
+ALPHA="$TEST_DIR/.craft/cycles/1-test-cycle/stories/1-alpha.md"
+chunks_done "$ALPHA" 1
+hold_story "$TEST_DIR" sessA "$ALPHA"
+printf 'ACTIVE_CYCLE="2-b"\nPLANNING_CYCLE=""\n' > "$TEST_DIR/.craft/.global-state"
+assert_eq "named with its own cycle, under another active cycle" "Story in progress: 1-alpha (chunk 2/3) in Test Cycle" "$(start_line "$(session_input sessA)")"
+printf 'ACTIVE_CYCLE=""\nPLANNING_CYCLE=""\n' > "$TEST_DIR/.craft/.global-state"
+assert_eq "shown with no active cycle" "Story in progress: 1-alpha (chunk 2/3) in Test Cycle" "$(start_line "$(session_input sessA)")"
+printf 'ACTIVE_CYCLE="1-test-cycle"\nPLANNING_CYCLE=""\n' > "$TEST_DIR/.craft/.global-state"
+assert_eq "in the active cycle, no cycle is added" "Story in progress: 1-alpha (chunk 2/3)" "$(start_line "$(session_input sessA)")"
+printf 'ACTIVE_CYCLE="2-b"\nPLANNING_CYCLE=""\n' > "$TEST_DIR/.craft/.global-state"
+printf 'title: "Fix, polish"\n' > "$TEST_DIR/.craft/cycles/1-test-cycle/cycle.yaml"
+assert_eq "one story stays singular whatever its cycle title holds" "Story in progress: 1-alpha (chunk 2/3) in Fix, polish" "$(start_line "$(session_input sessA)")"
+cleanup_test_dir
+echo ""
+
 finish_tests

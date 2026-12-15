@@ -28,8 +28,9 @@ fi
 # Clean up stale breadcrumbs from crashed sessions
 rm -f "${PROJECT_ROOT}.craft/.continuation"
 
-# TEMPORARY - REMOVE ON 2027-03-14 (delete this whole block, and delete
-# tests/test-legacy-build-stopped-carry.sh with it; nothing else depends on either).
+# TEMPORARY - REMOVE ON 2027-03-14 (delete this whole block, the "TEMPORARY legacy
+# build stopped line" block in build-stopped.sh, and
+# tests/test-legacy-build-stopped-carry.sh with them; nothing else depends on them).
 # Craft 3.0.0 and earlier kept a stopped build's record as a BUILD_STOPPED line in
 # the cycle's .state, one per cycle. It now lives on the story as build_stopped,
 # which is all the progress band reads. Carry an old record onto the story it
@@ -133,6 +134,17 @@ if [ -n "$CRAFT_PROJECT_NAME" ]; then
   project_prefix="[$CRAFT_PROJECT_NAME] "
 fi
 
+# This session's own story, in whatever cycle it is (a resume or a compaction
+# keeps its gate), with its own numbers; its cycle is named when it is not the
+# active one.
+own_file=""
+own_entry=""
+if session_story "$SESSION_ID"; then
+  own_file="$SS_FILE"
+  own_entry="$SS_NAME ($(ss_position 'chunk %s/%s' "$SS_DONE" "$SS_TOTAL"))"
+  [ "$SS_CYCLE" = "$ACTIVE_CYCLE" ] || own_entry="$own_entry in $SS_CYCLE_TITLE"
+fi
+
 # Active cycle info
 if [ -n "$ACTIVE_CYCLE" ]; then
   cycle_title=""
@@ -142,18 +154,15 @@ if [ -n "$ACTIVE_CYCLE" ]; then
   cycle_display="${cycle_title:-$ACTIVE_CYCLE}"
   context="${project_prefix}Active cycle: $cycle_display"
 
-  # Stories in work, each with its own numbers: this session's own first (a
-  # resume or a compaction keeps its gate), then every other story the active
-  # cycle has at status: active.
-  in_work=""
+  # Stories in work, each with its own numbers: this session's own first, then
+  # every other story the active cycle has at status: active.
+  in_work="$own_entry"
+  in_work_count=0
+  [ -z "$own_entry" ] || in_work_count=1
   add_in_work() { # <name> <done> <total>
     in_work="${in_work:+$in_work, }$1 ($(ss_position 'chunk %s/%s' "$2" "$3"))"
+    in_work_count=$((in_work_count + 1))
   }
-  own_file=""
-  if session_story "$SESSION_ID"; then
-    own_file="$SS_FILE"
-    add_in_work "$SS_NAME" "$SS_DONE" "$SS_TOTAL"
-  fi
   # The stories folder once, resolved the way a gate line names it.
   stories_dir=$(cd "${PROJECT_ROOT}.craft/cycles/$ACTIVE_CYCLE/stories" 2>/dev/null && pwd -P) || stories_dir=""
   for story_file in "$stories_dir"/*.md; do
@@ -163,11 +172,10 @@ if [ -n "$ACTIVE_CYCLE" ]; then
     story_counts "$story_file"
     add_in_work "$(basename "$story_file" .md)" "$SC_DONE" "$SC_TOTAL"
   done
-  if [ -n "$in_work" ]; then
-    case "$in_work" in
-      *", "*) context="$context | Stories in progress: $in_work" ;;
-      *) context="$context | Story in progress: $in_work" ;;
-    esac
+  if [ "$in_work_count" -gt 1 ]; then
+    context="$context | Stories in progress: $in_work"
+  elif [ "$in_work_count" -eq 1 ]; then
+    context="$context | Story in progress: $in_work"
   else
     # Count stories in cycle by status
     story_count=$(ls -1 "${PROJECT_ROOT}.craft/cycles/$ACTIVE_CYCLE/stories/"*.md 2>/dev/null | wc -l | tr -d ' ')
@@ -185,6 +193,7 @@ else
     context="${project_prefix}No active cycle"
     [ "$backlog_count" -gt 0 ] && context="$context | Backlog: $backlog_count stories"
     [ "$cycle_count" -gt 0 ] && context="$context | Cycles: $cycle_count"
+    [ -n "$own_entry" ] && context="$context | Story in progress: $own_entry"
   else
     context="${project_prefix}Craft initialized but empty. Run /craft to get started."
   fi

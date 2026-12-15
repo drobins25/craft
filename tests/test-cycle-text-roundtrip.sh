@@ -79,12 +79,6 @@ sys.stdout.write(fields[sys.argv[3]])
 ' "$DASH_ROOT" "$1" "$2"
 }
 json_message() { printf '%s' "$1" | python3 -c 'import json,sys; sys.stdout.write(json.load(sys.stdin)["systemMessage"])'; }
-stop_marker_for() {
-  local id
-  id=$(echo "$1" | md5sum 2>/dev/null | cut -c1-8)
-  [ -n "$id" ] || id=$(echo "$1" | md5 2>/dev/null | cut -c1-8)
-  printf '%s' "$id"
-}
 
 has_line() { printf '%s\n' "$1" | grep -Fxq -- "$2"; }
 check_line() { # check_line <desc> <output> <line>
@@ -132,9 +126,9 @@ readers() {
   mkdir -p "$p/.craft/cycles/$c/stories"
   printf -- '---\nstatus: active\nchunks_total: 3\nchunks_complete: 0\n---\n' > "$p/.craft/cycles/$c/stories/s.md"
   (cd "$p" && unset CRAFT_PROJECT_ROOT PROJECT_ROOT && CLAUDE_CODE_SESSION_ID=sessT bash "$SCRIPTS_DIR/write-gate.sh" open story ".craft/cycles/$c/stories/s.md" >/dev/null)
-  rm -f "/tmp/craft-chunk-continue-$(stop_marker_for "$(cd "$p" && pwd -P)")"
+  rm -f "/tmp/craft-chunk-continue-sessT"
   out=$(cd "$p" && unset CRAFT_PROJECT_ROOT PROJECT_ROOT && echo '{"stop_hook_active": false,"session_id":"sessT"}' | bash "$SCRIPTS_DIR/stop-hook-guard.sh" 2>/dev/null) || true
-  rm -f "/tmp/craft-chunk-continue-$(stop_marker_for "$(cd "$p" && pwd -P)")"
+  rm -f "/tmp/craft-chunk-continue-sessT"
   set +e
   msg=$(json_message "$out" 2>/dev/null)
   local rc=$?

@@ -325,4 +325,47 @@ assert_eq "line 2 names this session's story in its own cycle" "[Craft:Cycle 'Te
 cleanup_test_dir
 echo ""
 
+# A monorepo whose top level registers sub-projects a and b. Session sessB builds
+# story 1-bee of b's cycle 1-d; the hook runs with project a as its own.
+make_mono() {
+  TOP=$(mktemp -d); TOP=$(cd "$TOP" && pwd -P)
+  (
+    cd "$TOP" && git init -q && git config user.name t && git config user.email t@example.com
+    mkdir -p .craft/projects A/.craft/cycles/1-c/stories B/.craft/cycles/1-d/stories
+    printf 'ACTIVE_CYCLE=""\n' > .craft/.global-state
+    printf -- '---\nname: a\npath: A\n---\n' > .craft/projects/a.md
+    printf -- '---\nname: b\npath: B\n---\n' > .craft/projects/b.md
+    printf 'ACTIVE_CYCLE="1-c"\n' > A/.craft/.global-state
+    printf 'title: "C"\n' > A/.craft/cycles/1-c/cycle.yaml
+    printf 'ACTIVE_CYCLE="1-d"\n' > B/.craft/.global-state
+    printf 'title: "D"\n' > B/.craft/cycles/1-d/cycle.yaml
+    printf -- '---\nstatus: active\nchunks_total: 2\nchunks_complete: 0\n---\n' > B/.craft/cycles/1-d/stories/1-bee.md
+  )
+  (unset CRAFT_PROJECT_ROOT; CLAUDE_CODE_SESSION_ID=sessB bash "$SCRIPTS_DIR/write-gate.sh" --root "$TOP/B" open story "$TOP/B/.craft/cycles/1-d/stories/1-bee.md" >/dev/null)
+}
+
+begin_test "monorepo: the line tags this session's story with the sub-project that holds it"
+make_mono
+LINE=$(cd "$TOP/A" && CRAFT_PROJECT_ROOT="$TOP/A" CRAFT_PROJECT_NAME=a bash "$INJECT_CONTEXT_SCRIPT" <<< '{"session_id":"sessB"}' 2>/dev/null | head -1)
+assert_eq "b's story carries b's name" "[Craft:b Cycle 'D', Story '1-bee', Chunk 1/2]" "$LINE"
+LINE=$(cd "$TOP/A" && CRAFT_PROJECT_ROOT="$TOP/A" CRAFT_PROJECT_NAME=a bash "$INJECT_CONTEXT_SCRIPT" <<< '{"session_id":"sessNone"}' 2>/dev/null | head -1)
+assert_eq "a session with no story keeps a's tag" "[Craft:a Cycle 'C']" "$LINE"
+rm -rf "$TOP"
+echo ""
+
+begin_test "monorepo: a story under a's own root keeps a's tag; one at the unregistered top level carries none"
+make_mono
+mkdir -p "$TOP/A/.craft/cycles/1-c/stories" "$TOP/.craft/cycles/1-t/stories"
+printf -- '---\nstatus: active\nchunks_total: 3\nchunks_complete: 1\n---\n' > "$TOP/A/.craft/cycles/1-c/stories/1-ay.md"
+(unset CRAFT_PROJECT_ROOT; CLAUDE_CODE_SESSION_ID=sessA bash "$SCRIPTS_DIR/write-gate.sh" --root "$TOP/A" open story "$TOP/A/.craft/cycles/1-c/stories/1-ay.md" >/dev/null)
+LINE=$(cd "$TOP/A" && CRAFT_PROJECT_ROOT="$TOP/A" CRAFT_PROJECT_NAME=a bash "$INJECT_CONTEXT_SCRIPT" <<< '{"session_id":"sessA"}' 2>/dev/null | head -1)
+assert_eq "a's own story keeps a's tag" "[Craft:a Cycle 'C', Story '1-ay', Chunk 2/3]" "$LINE"
+printf 'title: "T"\n' > "$TOP/.craft/cycles/1-t/cycle.yaml"
+printf -- '---\nstatus: active\nchunks_total: 2\nchunks_complete: 0\n---\n' > "$TOP/.craft/cycles/1-t/stories/1-top.md"
+(unset CRAFT_PROJECT_ROOT; CLAUDE_CODE_SESSION_ID=sessT bash "$SCRIPTS_DIR/write-gate.sh" --root "$TOP" open story "$TOP/.craft/cycles/1-t/stories/1-top.md" >/dev/null)
+LINE=$(cd "$TOP/A" && CRAFT_PROJECT_ROOT="$TOP/A" CRAFT_PROJECT_NAME=a bash "$INJECT_CONTEXT_SCRIPT" <<< '{"session_id":"sessT"}' 2>/dev/null | head -1)
+assert_eq "the top level's story is never tagged a" "[Craft:Cycle 'T', Story '1-top', Chunk 1/2]" "$LINE"
+rm -rf "$TOP"
+echo ""
+
 finish_tests

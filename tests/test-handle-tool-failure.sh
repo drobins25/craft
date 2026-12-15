@@ -444,4 +444,31 @@ assert_eq "no session-C entry anywhere" "" "$(grep -rl 'command not found: c' "$
 cleanup_test_dir
 echo ""
 
+# A monorepo whose top level registers sub-projects a and b. Session sessB builds
+# story 1-bee of b's cycle 1-d; the hook runs with project a as its own.
+make_mono() {
+  TOP=$(mktemp -d); TOP=$(cd "$TOP" && pwd -P)
+  (
+    cd "$TOP" && git init -q && git config user.name t && git config user.email t@example.com
+    mkdir -p .craft/projects A/.craft/cycles/1-c/stories B/.craft/cycles/1-d/stories
+    printf 'ACTIVE_CYCLE=""\n' > .craft/.global-state
+    printf -- '---\nname: a\npath: A\n---\n' > .craft/projects/a.md
+    printf -- '---\nname: b\npath: B\n---\n' > .craft/projects/b.md
+    printf 'ACTIVE_CYCLE="1-c"\n' > A/.craft/.global-state
+    printf 'title: "C"\n' > A/.craft/cycles/1-c/cycle.yaml
+    printf 'ACTIVE_CYCLE="1-d"\n' > B/.craft/.global-state
+    printf 'title: "D"\n' > B/.craft/cycles/1-d/cycle.yaml
+    printf -- '---\nstatus: active\nchunks_total: 2\nchunks_complete: 0\n---\n' > B/.craft/cycles/1-d/stories/1-bee.md
+  )
+  (unset CRAFT_PROJECT_ROOT; CLAUDE_CODE_SESSION_ID=sessB bash "$SCRIPTS_DIR/write-gate.sh" --root "$TOP/B" open story "$TOP/B/.craft/cycles/1-d/stories/1-bee.md" >/dev/null)
+}
+
+begin_test "monorepo: a failure is logged under the sub-project whose gate names the story"
+make_mono
+(cd "$TOP/A" && CRAFT_PROJECT_ROOT="$TOP/A" run_handle_failure '{"session_id":"sessB","tool_name":"Bash","error":"foo: command not found"}')
+assert_file_contains "b's cycle has the failure" 'story: "1-bee"' "$TOP/B/.craft/cycles/1-d/.failures"
+assert_file_not_exists "a's cycle has none" "$TOP/A/.craft/cycles/1-c/.failures"
+rm -rf "$TOP"
+echo ""
+
 finish_tests

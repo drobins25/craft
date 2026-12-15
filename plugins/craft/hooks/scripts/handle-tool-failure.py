@@ -90,9 +90,8 @@ def main():
     session_id = input_data.get("session_id", "")
     if not isinstance(session_id, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,128}", session_id):
         return
-    # Most sessions build nothing: with no gate file here, no shell is started.
-    if not os.path.isfile(os.path.join(project_root, ".craft", ".gate", session_id)):
-        return
+    # The lookup searches every root a gate can sit under (in a monorepo, another
+    # sub-project than this hook's), so no single-root check comes first.
     script_dir = os.path.dirname(os.path.abspath(__file__))
     env = dict(os.environ, CLAUDE_CODE_SESSION_ID=session_id)
     described = subprocess.run(

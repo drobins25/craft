@@ -176,5 +176,25 @@ set -e
 assert_eq "exits 0 on empty stdin" "0" "$EXIT_CODE"
 echo ""
 
+begin_test "monorepo: an edit stamps the checkpoint in the cycle of the sub-project whose gate names the story"
+TOP=$(mktemp -d); TOP=$(cd "$TOP" && pwd -P)
+(
+  cd "$TOP" && git init -q && git config user.name t && git config user.email t@example.com
+  mkdir -p .craft/projects A/.craft/cycles/1-c B/.craft/cycles/1-d/stories
+  printf -- '---\nname: a\npath: A\n---\n' > .craft/projects/a.md
+  printf -- '---\nname: b\npath: B\n---\n' > .craft/projects/b.md
+  printf 'ACTIVE_CYCLE="1-c"\n' > A/.craft/.global-state
+  printf 'ACTIVE_CYCLE="1-d"\n' > B/.craft/.global-state
+  printf 'CYCLE_STATUS="active"\n' > A/.craft/cycles/1-c/.state
+  printf 'CYCLE_STATUS="active"\n' > B/.craft/cycles/1-d/.state
+  printf -- '---\nstatus: active\nchunks_total: 2\nchunks_complete: 0\n---\n' > B/.craft/cycles/1-d/stories/1-bee.md
+)
+(unset CRAFT_PROJECT_ROOT; CLAUDE_CODE_SESSION_ID=sessB bash "$SCRIPTS_DIR/write-gate.sh" --root "$TOP/B" open story "$TOP/B/.craft/cycles/1-d/stories/1-bee.md" >/dev/null)
+(cd "$TOP/A" && run_update_progress '{"session_id":"sessB","tool_name":"Write","tool_input":{"file_path":"x"}}' CRAFT_PROJECT_ROOT="$TOP/A")
+assert_contains "b's cycle has the checkpoint" "LAST_CHECKPOINT=" "$(cat "$TOP/B/.craft/cycles/1-d/.state")"
+assert_eq "a's cycle is untouched" 'CYCLE_STATUS="active"' "$(cat "$TOP/A/.craft/cycles/1-c/.state")"
+rm -rf "$TOP"
+echo ""
+
 # --- Summary ---
 finish_tests
