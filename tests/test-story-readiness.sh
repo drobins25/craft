@@ -304,6 +304,28 @@ assert_eq "all 25 shown" "25" "$(printf '%s\n' "$OUT" | grep -c '^not ready \.cr
 assert_eq "no more line" "0" "$(printf '%s\n' "$OUT" | grep -c '^not ready: ')"
 echo ""
 
+begin_test "past the cap, the active cycle comes first, then the newest open cycle; the oldest and the backlog are cut"
+P=$(mkproj "2-b")
+mkcycle "$P" 2-b "Beta" active
+mkcycle "$P" 1-a "Alpha" planning
+mkcycle "$P" 10-j "Juliet" planning
+mkcycle "$P" 3-c "Gamma" planning
+mkcycle "$P" notes "Notes" planning
+mkstory "$P/.craft/cycles/2-b/stories/1-b.md" planning 1 '"B"'
+for i in $(seq 1 12); do mkstory "$P/.craft/cycles/10-j/stories/$i-j.md" planning 1 "\"J$i\""; done
+for i in $(seq 1 6); do mkstory "$P/.craft/cycles/3-c/stories/$i-c.md" planning 1 "\"C$i\""; done
+mkstory "$P/.craft/cycles/notes/stories/1-n.md" planning 1 '"N"'
+for i in $(seq 1 4); do mkstory "$P/.craft/cycles/1-a/stories/$i-a.md" planning 1 "\"A$i\""; done
+mkstory "$P/.craft/backlog/x.md" planning 1 '"X"'
+OUT=$(run "$P")
+assert_eq "the cycles in order" "2-b
+10-j
+3-c
+1-a" "$(printf '%s\n' "$OUT" | sed -n 's|^not ready \.craft/cycles/\([^/]*\)/.*|\1|p' | uniq)"
+assert_eq "two of Alpha's four are shown" "2" "$(printf '%s\n' "$OUT" | grep -c '^not ready \.craft/cycles/1-a/')"
+assert_eq "the rest are counted" "not ready: 4 more outside the active cycle" "$(printf '%s\n' "$OUT" | tail -1)"
+echo ""
+
 begin_test "a project with no waiting story ends with nothing waiting"
 P=$(mkproj "1-a"); mkcycle "$P" 1-a "Alpha" active
 assert_eq "last line" "nothing waiting" "$(run "$P" | tail -1)"

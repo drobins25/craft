@@ -30,19 +30,21 @@ Callers may pass labeled fields; use them to skip rediscovery, and work without 
 
 ## Which story
 
-Claude Code ran the readiness script, the one `craft:story-implement` reads, as this skill loaded. Its lines follow, and they count only when the call names no story (no story path, no `STORY:`, no `MODE: batch`):
+Claude Code ran the readiness script, the one `craft:story-implement` reads, as this skill loaded. Its lines follow, and they count unless the call gives a story path, `STORY:` or `MODE: batch`:
 
 !`bash "${CLAUDE_PLUGIN_ROOT}/skills/story-implement/scripts/story-readiness.sh"`
 
 When no line starting `active cycle:` or `readiness:` sits right above, the line did not run: run that same command as an ordinary Bash call first, and use its output.
 
-**Nothing named:** the stories to plan are the active cycle's `not ready` lines whose need is `needs its chunks planned`.
+**Named stories** match a line by its path, its file name with or without `.md` and its number prefix, or its title, the way `craft:story-implement` matches them. A match is the story to plan. A name that matches two or more lines is the one question, offering only those. A name with no line at all gets `"[name]" is not a story I can plan: no story by that name is waiting in a cycle or the backlog.`, except when the list ends with a `not ready: [N] more` line: the story may be one it cut, so first look for its file under `.craft/cycles/` and `.craft/backlog/`, and a file found there is the story to plan.
+
+**Nothing named:** the stories to plan are the `not ready` lines whose need is `needs its chunks planned`, in every open cycle the list shows. A line's cycle is the folder after `.craft/cycles/` in its path.
 
 - One such line is the one answer: plan that story.
-- Two or more: ask the one question below.
-- None: say `Nothing in [cycle title] needs planning.`, or `No cycle is active, so there is nothing to plan.` when line 1 says `none`, and stop.
+- Two or more: ask the one question below. Recommend a story from the cycle this conversation designed or is talking about, else from the active cycle, else from the one cycle all the lines sit in. With none of these, you cannot tell which cycle.
+- None: say `Nothing in an open cycle needs its chunks planned.` and stop.
 
-**The one question** is this AskUserQuestion. Each story's label is `Story [N]`, the number its file name starts with, and its description is `Title: ` followed by the story's title; a story whose file name has no number uses its title as the label. End the label of your pick with "(Recommended)". Add no reasoning and no "do something else" option. With four choices or fewer, offer each one. With more, offer the story you recommend and `Plan all [N] stories`, which runs Batch Planning for the active cycle.
+**The one question** is this AskUserQuestion. Each story's label is `Story [N]`, the number its file name starts with, and its description is `Title: ` followed by the story's title; a story whose file name has no number uses its title as the label. When the choices come from more than one cycle, each description ends ` (in [cycle title])`, the title in that cycle's `cycle.yaml`, and two labels that would read the same each add their cycle's number. End the label of your pick with "(Recommended)"; when you cannot tell which cycle, no label says it. Add no reasoning and no "do something else" option. With four choices or fewer, offer each one. With more, offer the story you recommend and `Plan all [N] stories` for its cycle; when you cannot tell which cycle, offer one `Plan all [N] stories` per cycle instead, at most four, in the list's order. A `Plan all [N] stories` choice's description is its cycle's title, and it runs Batch Planning with `MODE: batch`, `CYCLE: <that cycle's folder>` and `CYCLE_GOAL: <the goal in its cycle.yaml>`.
 
 ```json
 {"questions": [{"header": "Plan", "multiSelect": false,

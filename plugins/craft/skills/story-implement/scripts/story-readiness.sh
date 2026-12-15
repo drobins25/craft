@@ -15,7 +15,9 @@
 # ones no session holds, then the ones another session's gate holds (marked, never
 # hidden: that gate may be live or left by a crash). write-gate.sh check answers
 # mine, other or free; with no session id it fails, and that counts as free.
-# Within that, by cycle, then by each story's last event in its own log, newest
+# Within that, by cycle: the active cycle, then the other open cycles newest
+# (highest number) first, so the cycles being worked in are never the ones the
+# not-ready cap cuts; then by each story's last event in its own log, newest
 # first, so the story worked on most recently comes first; stories with no log
 # follow, by number.
 # Arguments are ignored: user text never reaches a pre-approved shell command.
@@ -216,15 +218,17 @@ for d in "$CYCLES"/*/; do
   [ "$ACTIVE_OK" = 1 ] && [ "$folder" = "$ACTIVE" ] && continue
   cstatus=$(read_field "$d/cycle.yaml" status)
   [ "$cstatus" = "complete" ] && continue
+  # Newest first: ranks 1 to BIG + 1 by falling number, then BIG + 2 for a
+  # cycle with no number; the backlog is BIG + 3.
   rank=$(lead_num "$folder")
-  [ "$rank" = "$BIG" ] || rank=$((rank + 1))
+  if [ "$rank" = "$BIG" ]; then rank=$((BIG + 2)); else rank=$((BIG - rank + 1)); fi
   for f in "$d"stories/*.md; do
     add_story "$f" cycle "$rank" 0
   done
 done
 
 for f in "$ROOT"/.craft/backlog/*.md; do
-  add_story "$f" backlog "$BIG" 0
+  add_story "$f" backlog "$((BIG + 3))" 0
 done
 
 if [ -z "$RECORDS" ]; then
@@ -233,8 +237,8 @@ if [ -z "$RECORDS" ]; then
 fi
 
 # Resume lines (this session's first, another session's last), then build, then
-# not ready; within that the active cycle, the other open cycles by number, then
-# the backlog; then a resume line's last event, newest first; stories by number,
+# not ready; within that the active cycle, the other open cycles newest first,
+# then the backlog; then a resume line's last event, newest first; stories by number,
 # then name.
 printf '%s' "$RECORDS" | LC_ALL=C sort -t "$TAB" -k1,1n -k2,2n -k3,3n -k4,4r -k5,5n -k6,6 | LC_ALL=C awk -F "\t" '
   $1 == 2 && $7 == 0 { if (shown >= 20) { more++; next } shown++ }
