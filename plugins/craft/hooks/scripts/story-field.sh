@@ -41,17 +41,10 @@ story_field() {
   fi
 
   tmp="$(mktemp "$(dirname "$file")/.story-field.XXXXXX")" || return 1
-  # Two sweeps over the file: the first notes whether the block holds the field,
-  # the second rewrites.
-  if ! awk -v name="$name" -v value="$value" -v action="$action" '
+  # One sweep: a set replaces the field's line, else goes under status:, else
+  # just before the closing ---; a clear drops the line. Only the first block.
+  if ! awk -v name="$name" -v value="$value" -v action="$action" -v hasfield="${current:+1}" '
     function own(line) { return index(line, name ":") == 1 }
-    BEGIN { hasfield = 0 }
-    NR == FNR {
-      if (FNR == 1) { inblock = 1; next }
-      if (inblock && /^---[[:space:]]*$/) { inblock = 0; next }
-      if (inblock && own($0)) hasfield = 1
-      next
-    }
     FNR == 1 { inblock = 1; print; next }
     inblock && /^---[[:space:]]*$/ {
       if (action == "set" && !done) { print name ": " value; done = 1 }
@@ -63,16 +56,13 @@ story_field() {
     }
     { print }
     inblock && /^status:/ && !hasfield && action == "set" && !done { print name ": " value; done = 1 }
-  ' "$file" "$file" > "$tmp"; then
+  ' "$file" > "$tmp"; then
     rm -f "$tmp"
     echo "Error: Story file could not be rewritten: $file"
     return 1
   fi
 
-  if cmp -s "$tmp" "$file"; then
-    rm -f "$tmp"
-    return 0
-  fi
+  # Past the no-op check above, the rewrite always changes the file.
   chmod --reference="$file" "$tmp" 2>/dev/null \
     || chmod "$(stat -c '%a' "$file" 2>/dev/null || stat -f '%Lp' "$file")" "$tmp"
   mv "$tmp" "$file"

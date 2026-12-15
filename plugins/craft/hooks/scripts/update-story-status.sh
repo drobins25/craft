@@ -40,17 +40,19 @@ case "$NEW_STATUS" in
     ;;
 esac
 
-# Leaving planning for ready, active or complete removes the progress band's stage
-# marker first, so a death between the two edits never leaves a stage beside the new
-# status. Silenced so callers still read this script's own final line.
+# Both clears go first, so a death between the edits never leaves a marker beside
+# the new status. Silenced so callers still read this script's own final line.
+# shellcheck source=story-field.sh
+source "$SCRIPT_DIR/story-field.sh"
+# Leaving planning for ready, active or complete removes the progress band's stage marker.
 case "$NEW_STATUS" in
   ready|active|complete)
-    "$SCRIPT_DIR/planning-stage.sh" "$STORY_FILE" clear >/dev/null 2>&1 || true
+    story_field "$STORY_FILE" planning_stage >/dev/null 2>&1 || true
     ;;
 esac
 # Any status change ends a stopped build: finished with --no-commit, moved, or
 # started over, the story no longer carries a stop for the band or the commit.
-"$SCRIPT_DIR/build-stopped.sh" "$STORY_FILE" clear >/dev/null 2>&1 || true
+story_field "$STORY_FILE" build_stopped >/dev/null 2>&1 || true
 
 DATE=$(date +%Y-%m-%d)
 

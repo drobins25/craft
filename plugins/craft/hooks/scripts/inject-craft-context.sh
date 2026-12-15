@@ -55,11 +55,7 @@ fi
 source "$SCRIPT_DIR/session-story.sh"
 story_tag=""
 if session_story "$SESSION_ID"; then
-  if [ "$SS_TOTAL" -gt 0 ] && [ "$SS_DONE" -ge "$SS_TOTAL" ]; then
-    story_tag=", Story '$SS_NAME', all $SS_TOTAL chunks built"
-  else
-    story_tag=", Story '$SS_NAME', Chunk $((SS_DONE + 1))/$SS_TOTAL"
-  fi
+  story_tag=", Story '$SS_NAME', $(ss_position 'Chunk %s/%s' "$SS_DONE" "$SS_TOTAL")"
 fi
 
 # Build context string

@@ -54,12 +54,12 @@ OUT=$(bash "$GLOBAL" CURRENT_STORY "s" "$TEST_DIR" 2>&1); RC=$?
 set -e
 assert_eq "global CURRENT_STORY: exit 1" "1" "$RC"
 assert_contains "and says it is no longer a key" "CURRENT_STORY is no longer a state key" "$OUT"
-for KEY in CURRENT_STORY CURRENT_CHUNK TOTAL_CHUNKS; do
+for KEY in CURRENT_STORY CURRENT_CHUNK TOTAL_CHUNKS BUILD_STOPPED; do
   set +e
   OUT=$(bash "$CYCLE" "$TEST_DIR/.craft/cycles/1-c" "$KEY" "1" 2>&1); RC=$?
   set -e
   assert_eq "cycle $KEY: exit 1" "1" "$RC"
-  assert_contains "cycle $KEY: says it is no longer a key" "$KEY is no longer a state key" "$OUT"
+  assert_contains "cycle $KEY: says it is not a cycle key" "$KEY is not a cycle state key" "$OUT"
 done
 assert_eq "global file unchanged" 'ACTIVE_CYCLE="c"' "$(cat "$TEST_DIR/.craft/.global-state")"
 assert_eq "cycle file unchanged" 'CYCLE_STATUS="active"' "$(cat "$TEST_DIR/.craft/cycles/1-c/.state")"

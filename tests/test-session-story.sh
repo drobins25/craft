@@ -63,10 +63,24 @@ assert_eq "B's story deleted: nothing" "" "$(as sessB)"
 rm -rf "$TEST_DIR"
 echo ""
 
+begin_test "line 1 is read as write-gate.sh holder reads it, and an id that is not a session id reaches no path"
+new_project
+mkdir -p "$TEST_DIR/.craft/.gate"
+printf '   \n%s\n' "$S" > "$TEST_DIR/.craft/.gate/sessBlank"
+LINE=$(cd "$TEST_DIR" && bash -c 'PROJECT_ROOT="$1/"; source "$2"; session_gate sessBlank && printf "[%s]" "$SS_GATE_LINE"' _ "$TEST_DIR" "$LOOKUP")
+HOLDER=$(cd "$TEST_DIR" && CLAUDE_CODE_SESSION_ID=sessBlank bash "$GATE" --root "$TEST_DIR" holder)
+assert_eq "a blank line 1 is nothing, as holder prints nothing" "[]|" "$LINE|$HOLDER"
+assert_eq "and names no story" "" "$(as sessBlank)"
+open_story sessA "$S"
+assert_eq "an id with a slash finds nothing" "" "$(as '../.gate/sessA')"
+assert_eq "--root finds the story without looking the project up" "$S" "$(cd / && CLAUDE_CODE_SESSION_ID=sessA bash "$LOOKUP" --root "$TEST_DIR")"
+rm -rf "$TEST_DIR"
+echo ""
+
 begin_test "the position: the chunk in progress, then every chunk built at Story Final"
 new_project
 open_story sessA "$S"
-POS() { (cd "$TEST_DIR" && bash -c 'PROJECT_ROOT="$1/"; source "$2"; session_story "$3" && ss_position' _ "$TEST_DIR" "$LOOKUP" sessA); }
+POS() { (cd "$TEST_DIR" && bash -c 'PROJECT_ROOT="$1/"; source "$2"; session_story "$3" && ss_position "chunk %s of %s" "$SS_DONE" "$SS_TOTAL"' _ "$TEST_DIR" "$LOOKUP" sessA); }
 assert_eq "1 of 4 done" "chunk 2 of 4" "$(POS)"
 sed -i.bak 's/^chunks_complete: 1$/chunks_complete: 4/' "$S"; rm -f "$S.bak"
 assert_eq "4 of 4 done" "all 4 chunks built" "$(POS)"
@@ -89,7 +103,7 @@ TOP=$(cd "$TOP" && pwd -P)
   printf -- '---\nstatus: active\nchunks_total: 2\nchunks_complete: 0\n---\n' > A/.craft/cycles/1-c/stories/1-x.md
 )
 (unset CRAFT_PROJECT_ROOT; CLAUDE_CODE_SESSION_ID=sessM "$GATE" --root "$TOP/A" open story "$TOP/A/.craft/cycles/1-c/stories/1-x.md" >/dev/null)
-FOUND=$(cd "$TOP" && bash -c 'PROJECT_ROOT="$1/"; source "$2"; session_story sessM && printf "%s|%s" "$SS_NAME" "$(ss_position)"' _ "$TOP" "$LOOKUP")
+FOUND=$(cd "$TOP" && bash -c 'PROJECT_ROOT="$1/"; source "$2"; session_story sessM && printf "%s|%s" "$SS_NAME" "$(ss_position "chunk %s of %s" "$SS_DONE" "$SS_TOTAL")"' _ "$TOP" "$LOOKUP")
 assert_eq "found from the top level" "1-x|chunk 1 of 2" "$FOUND"
 rm -rf "$TOP"
 echo ""

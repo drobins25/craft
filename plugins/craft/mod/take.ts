@@ -165,18 +165,18 @@ export async function findRoot(disk: Disk): Promise<string> {
 
 // Chunk n is done once its story is complete or craft has moved past it, building
 // while it is the active story's current chunk, and waiting otherwise.
-function chunkStates(storyStatus: string, count: number, chunksComplete: number, currentChunk: number): ProgressChunk[] {
+function chunkStates(storyStatus: string, count: number, chunksComplete: number): ProgressChunk[] {
   return Array.from({ length: count }, (_, i) => {
     const n = i + 1
     let state: ProgressChunk['state'] = 'waiting'
-    if (storyStatus === 'complete' || n <= chunksComplete || (currentChunk > 0 && n < currentChunk)) state = 'done'
-    else if (storyStatus === 'active' && n === currentChunk) state = 'building'
+    if (storyStatus === 'complete' || n <= chunksComplete) state = 'done'
+    else if (storyStatus === 'active' && n === chunksComplete + 1) state = 'building'
     return { n, state }
   })
 }
 
-function describeStory(path: string, text: string, currentChunk: number): BuildingFacts {
-  const meta = frontmatter(text)
+// `meta` is the story's frontmatter, parsed once by the caller.
+function describeStory(path: string, text: string, meta: string): BuildingFacts {
   const storyStatus = field(meta, 'status')
   const number = field(meta, 'story_number')
   const headings = (text.match(/^### Chunk \d+:/gm) ?? []).length
@@ -191,7 +191,7 @@ function describeStory(path: string, text: string, currentChunk: number): Buildi
     label: number ? `Story ${number}` : basename,
     title: field(meta, 'title'),
     storyStatus,
-    chunks: chunkStates(storyStatus, total, chunksComplete, currentChunk),
+    chunks: chunkStates(storyStatus, total, chunksComplete),
     error: '',
   }
 }
@@ -280,8 +280,9 @@ async function holdFinished(
 ): Promise<BuildingFacts | null> {
   if (!held || held.view !== 'building' || !held.path.startsWith(`${root}/`)) return null
   const text = await readOr(disk,held.path)
-  if (field(frontmatter(text), 'status') !== 'complete') return null
-  return describeStory(held.path, text, 0)
+  const meta = frontmatter(text)
+  if (field(meta, 'status') !== 'complete') return null
+  return describeStory(held.path, text, meta)
 }
 
 // The story this session's own write gate holds: its gate file, named by the
@@ -431,7 +432,7 @@ export async function take(
     const meta = frontmatter(text)
     facts.stopped = field(meta, 'build_stopped') === 'true'
     facts.building = text
-      ? describeStory(path, text, (parseInt(field(meta, 'chunks_complete'), 10) || 0) + 1)
+      ? describeStory(path, text, meta)
       : { path: '', label: '', title: '', storyStatus: '', chunks: [], error: `Can't read story file ${own.file}` }
     return facts
   }

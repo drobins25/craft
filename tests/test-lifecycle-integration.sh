@@ -73,7 +73,7 @@ git -C "$TEST_DIR" init -q
 # Verify state after start: this session's own lookup finds the story (its
 # basename includes the number prefix from the move) at chunk 1 of 2
 assert_eq "this session builds 1-loginform, chunk 1 of 2" "1-loginform|chunk 1 of 2" \
-  "$(cd "$TEST_DIR" && unset CRAFT_PROJECT_ROOT && bash -c 'source "$1"; PROJECT_ROOT="$2/"; session_story "$CLAUDE_CODE_SESSION_ID" && printf "%s|%s" "$SS_NAME" "$(ss_position)"' _ "$SCRIPTS_DIR/session-story.sh" "$TEST_DIR")"
+  "$(cd "$TEST_DIR" && unset CRAFT_PROJECT_ROOT && bash -c 'source "$1"; PROJECT_ROOT="$2/"; session_story "$CLAUDE_CODE_SESSION_ID" && printf "%s|%s" "$SS_NAME" "$(ss_position "chunk %s of %s" "$SS_DONE" "$SS_TOTAL")"' _ "$SCRIPTS_DIR/session-story.sh" "$TEST_DIR")"
 
 # Step 5: Complete chunk 1
 (cd "$TEST_DIR" && unset CRAFT_PROJECT_ROOT && bash "$SCRIPTS_DIR/complete-chunk.sh" "$STORY_FILE" 1 >/dev/null 2>&1)

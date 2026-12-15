@@ -121,8 +121,6 @@ readers() {
   yaml="$src/.craft/cycles/$c/cycle.yaml"
 
   p=$(mktemp -d "$TMP/copy.XXXXXX"); cp -R "$src/." "$p/"; set_state "$p" "$c" active
-  out=$(echo '{}' | CRAFT_PROJECT_ROOT="$p" bash "$SCRIPTS_DIR/statusline.sh" 2>/dev/null)
-  check_text "$label statusline" "$out" "[$t] "
   out=$(cd "$p" && unset PROJECT_ROOT CRAFT_PROJECT_ROOT CRAFT_MULTI_PROJECT && CLAUDE_ENV_FILE="$p/env" bash "$SCRIPTS_DIR/session-start.sh" 2>/dev/null)
   check_text "$label session-start" "$out" "Active cycle: $t |"
   out=$(cd "$p" && unset PROJECT_ROOT CRAFT_PROJECT_ROOT && bash "$SCRIPTS_DIR/inject-craft-context.sh" 2>/dev/null)

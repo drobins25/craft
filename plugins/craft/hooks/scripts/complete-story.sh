@@ -190,19 +190,19 @@ elif ! GIT_PROBE=$(git -C "$PROJECT_ROOT" rev-parse --is-inside-work-tree 2>&1 >
   [ -z "$_dir" ] || refuse 5 "refused: git cannot read this repository: $(printf '%s' "$GIT_PROBE" | tail -1)"
   echo "not a git repository, no commit made"
 else
-  MANIFEST=""
-  [ -z "$LIST_FD" ] || MANIFEST=$(cat <&3)
-  [ -n "$(printf '%s' "$MANIFEST" | LC_ALL=C tr -d '[:space:]')" ] \
+  COMMIT_LIST=""
+  [ -z "$LIST_FD" ] || COMMIT_LIST=$(cat <&3)
+  [ -n "$(printf '%s' "$COMMIT_LIST" | LC_ALL=C tr -d '[:space:]')" ] \
     || refuse 5 "refused: no commit list was given for this story"
-  MANIFEST_HEADER=$(printf '%s\n' "$MANIFEST" | head -1)
-  MANIFEST_STORY="${MANIFEST_HEADER#story: }"
-  MANIFEST_BODY=$(printf '%s\n' "$MANIFEST" | tail -n +2)
-  [ "$MANIFEST_STORY" = "$STORY_NAME" ] \
-    || refuse 5 "refused: the commit list is for story '$MANIFEST_STORY', not '$STORY_NAME'"
+  LIST_HEADER=$(printf '%s\n' "$COMMIT_LIST" | head -1)
+  LIST_STORY="${LIST_HEADER#story: }"
+  LIST_BODY=$(printf '%s\n' "$COMMIT_LIST" | tail -n +2)
+  [ "$LIST_STORY" = "$STORY_NAME" ] \
+    || refuse 5 "refused: the commit list is for story '$LIST_STORY', not '$STORY_NAME'"
   # A comma means an unsplit comma-joined file list leaked in.
-  ! grep -q ',' <<< "$MANIFEST_BODY" || refuse 5 "refused: malformed commit list (a line holds a comma)"
+  ! grep -q ',' <<< "$LIST_BODY" || refuse 5 "refused: malformed commit list (a line holds a comma)"
 
-  # The exact paths the commit will take: the manifest's lines minus gitignored
+  # The exact paths the commit will take: the commit list's lines minus gitignored
   # ones, plus the old name of a rename staged in the shared index whose new name
   # is listed, so the commit carries the rename and not a copy.
   COMMIT_PATHS=""
@@ -234,7 +234,7 @@ else
     while IFS=$'\t' read -r old new; do
       [ -n "$new" ] && [ "$new" = "$entry" ] && COMMIT_PATHS="${COMMIT_PATHS}${old}"$'\n'
     done <<< "$RENAMES"
-  done <<< "$MANIFEST_BODY"
+  done <<< "$LIST_BODY"
 
   # The full run must cover every one of those paths: check-packet.sh fresh
   # compares the record the last full run left with them now.
@@ -272,7 +272,7 @@ commit_attempt() { # <scratch-dir>: one try at the story's commit on top of HEAD
   fi || { COMMIT_ERROR="refused: could not read HEAD into a fresh index"; return 1; }
 
   # Each path takes its working-tree state: new, changed, deleted or renamed.
-  # A path git has no record of anywhere is a bad manifest line.
+  # A path git has no record of anywhere is a bad commit list line.
   while IFS= read -r entry; do
     [ -z "$entry" ] && continue
     case "$seen" in *$'\n'"$entry"$'\n'*) continue ;; esac
@@ -460,8 +460,15 @@ finalize() { # <command...>: run one finalization step, warn when it fails
   "$@" || { echo "Warning: committed, but this step failed: ${*##*/}" >&2; FINALIZE_FAILED=1; }
 }
 
-# Aggregate knowledge-gap failures for reflect pipeline
-python3 "$SCRIPT_DIR/aggregate-failures.py" "$(dirname "$(dirname "$STORY_FILE")")" 2>/dev/null || true
+# The story's own cycle: the folder its stories folder sits in. A backlog story
+# has none.
+cycle_dir=""
+if [ "$(basename "$(dirname "$STORY_FILE")")" = "stories" ]; then
+  cycle_dir=$(dirname "$(dirname "$STORY_FILE")")
+fi
+
+# Aggregate knowledge-gap failures for reflect pipeline, from the story's cycle
+[ -z "$cycle_dir" ] || python3 "$SCRIPT_DIR/aggregate-failures.py" "$cycle_dir" 2>/dev/null || true
 
 # --- The flip: mark every decision record this story carries as crafted ---
 #
@@ -506,12 +513,6 @@ if [ -n "$DECISIONS_RAW" ]; then
   done
 fi
 
-# The story's own cycle: the folder its stories folder sits in.
-cycle_dir=""
-if [ "$(basename "$(dirname "$STORY_FILE")")" = "stories" ]; then
-  cycle_dir=$(dirname "$(dirname "$STORY_FILE")")
-fi
-
 finalize "$SCRIPT_DIR/update-global-state.sh" LAST_ACTIVITY "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$PROJECT_ROOT"
 # Give up only this session's hold on the story; a holder it replaced gets the
 # gate back. A close never fails a story end.
@@ -519,7 +520,6 @@ finalize "$SCRIPT_DIR/update-global-state.sh" LAST_ACTIVITY "$(date -u +%Y-%m-%d
 
 # Emit event
 if [ -n "$cycle_dir" ]; then
-  STORY_NAME=$(basename "$STORY_FILE" .md)
   chunks_complete=$(grep "^chunks_complete:" "$STORY_FILE" 2>/dev/null | sed 's/chunks_complete: *//' || echo "0")
   EVENTS_DIR="$cycle_dir/.events"
   "$SCRIPT_DIR/append-event.sh" "$EVENTS_DIR" "story_completed" "$STORY_NAME" chunks_complete="$chunks_complete" || true

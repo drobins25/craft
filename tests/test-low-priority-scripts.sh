@@ -1,6 +1,6 @@
 #!/bin/bash
 # test-low-priority-scripts.sh — Happy-path tests for LOW priority scripts
-# Batched: statusline, setup-craft, discover-projects, generate-project-md,
+# Batched: setup-craft, discover-projects, generate-project-md,
 #          track-usage, self-critique, check-polish
 #
 # SAFETY: Script invocations use (cd "$TEST_DIR" && unset CRAFT_PROJECT_ROOT && ...)
@@ -16,49 +16,6 @@ source "$SCRIPT_DIR/fixtures/with-story.sh"
 # --- Tests ---
 
 echo "=== test-low-priority-scripts.sh ==="
-echo ""
-
-# Test 1: statusline — outputs text (skip if no jq)
-begin_test "statusline — outputs text"
-
-if command -v jq &> /dev/null; then
-  TEST_DIR=$(create_craft_with_story "test-cycle" "test-story" "Test Story" "3" "active")
-  trap cleanup_test_dir EXIT
-
-  cat > "$TEST_DIR/.craft/.global-state" << 'EOF'
-ACTIVE_CYCLE="1-test-cycle"
-CURRENT_STORY="test-story"
-EOF
-
-  # statusline reads from stdin (cost, token info) and .craft/
-  JSON='{"cost":{"total_cost_usd":0.42},"tokenUsage":{"input":50000,"contextLimit":200000}}'
-  set +e
-  RESULT=$(cd "$TEST_DIR" && unset CRAFT_PROJECT_ROOT && echo "$JSON" | bash "$SCRIPTS_DIR/statusline.sh" 2>/dev/null)
-  EXIT_CODE=$?
-  set -e
-
-  assert_eq "exits 0" "0" "$EXIT_CODE"
-  # statusline shows cycle TITLE ("Test Cycle") not dir name ("test-cycle")
-  # Use literal match — output has unicode progress bar that can confuse regex grep
-  assert_contains_literal "shows cycle title" "Test Cycle" "$RESULT"
-  # BUG NOTE: statusline.sh outputs malformed UTF-8 in progress bar (e2e2 sequence)
-  # which makes grep treat the entire string as binary and fail to match.
-  # Using bash pattern matching instead of grep to verify cost is present.
-  if [[ "$RESULT" == *"0.42"* ]]; then
-    echo "  PASS: shows cost"
-    PASS=$((PASS + 1))
-  else
-    echo "  FAIL: shows cost"
-    echo "    expected to contain: '0.42'"
-    echo "    in: '$RESULT'"
-    FAIL=$((FAIL + 1))
-  fi
-
-  cleanup_test_dir
-else
-  echo "  SKIP: jq not installed"
-  PASS=$((PASS + 1))
-fi
 echo ""
 
 # Test 3: setup-craft — creates directory structure

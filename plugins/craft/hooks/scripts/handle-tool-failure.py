@@ -6,6 +6,7 @@ helpful hints. Follows hookify canonical pattern: json.load(sys.stdin), sys.exit
 """
 import json
 import os
+import re
 import subprocess
 import sys
 from datetime import datetime, timezone
@@ -18,7 +19,6 @@ def classify_failure(tool_name: str, error: str) -> tuple:
     Conservative default: unrecognized failures → iteration_noise to avoid
     false positives in the learnings pipeline.
     """
-    import re
 
     error_lower = error.lower()
 
@@ -88,12 +88,15 @@ def main():
     # input field (https://code.claude.com/docs/en/hooks, "Common input fields"),
     # the same for a subagent's tool calls.
     session_id = input_data.get("session_id", "")
-    if not isinstance(session_id, str) or not session_id:
+    if not isinstance(session_id, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,128}", session_id):
+        return
+    # Most sessions build nothing: with no gate file here, no shell is started.
+    if not os.path.isfile(os.path.join(project_root, ".craft", ".gate", session_id)):
         return
     script_dir = os.path.dirname(os.path.abspath(__file__))
-    env = dict(os.environ, CLAUDE_CODE_SESSION_ID=session_id, CRAFT_PROJECT_ROOT=project_root)
+    env = dict(os.environ, CLAUDE_CODE_SESSION_ID=session_id)
     described = subprocess.run(
-        ["bash", os.path.join(script_dir, "session-story.sh"), "--describe"],
+        ["bash", os.path.join(script_dir, "session-story.sh"), "--root", project_root.rstrip("/"), "--describe"],
         capture_output=True, text=True, env=env, cwd=project_root, timeout=10
     ).stdout
     story = dict(line.split("=", 1) for line in described.splitlines() if "=" in line)

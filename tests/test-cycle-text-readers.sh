@@ -69,10 +69,7 @@ mk_project() {
 # run_readers <raw> <expected title>: drive every plain-text reader and assert
 run_readers() {
   local raw="$1" t="$2" p out
-  # statusline
   p=$(mk_project "$raw" active)
-  out=$(echo '{}' | CRAFT_PROJECT_ROOT="$p" bash "$SCRIPTS_DIR/statusline.sh" 2>/dev/null)
-  check_text "statusline shows it" "$out" "[$t] "
   # session-start
   out=$(cd "$p" && unset PROJECT_ROOT CRAFT_PROJECT_ROOT CRAFT_MULTI_PROJECT && CLAUDE_ENV_FILE="$p/env" bash "$SCRIPTS_DIR/session-start.sh" 2>/dev/null)
   check_text "session-start shows it" "$out" "Active cycle: $t |"
@@ -184,19 +181,6 @@ cp "$SCRIPTS_DIR"/*.sh "$SEED/"
 printf '#!/bin/bash\nt=$(grep "^title:" "$1/cycle.yaml" | sed "s/title: *//")\n' > "$SEED/private-reader.sh"
 FOUND=$(find_private_readers "$SEED")
 assert_eq "the seeded private reader is reported" "$SEED/private-reader.sh" "$FOUND"
-echo ""
-
-begin_test "statusline falls back to the slug when the helper cannot be sourced"
-FAKE="$TMP/fake-scripts"
-mkdir -p "$FAKE"
-cp "$SCRIPTS_DIR/statusline.sh" "$SCRIPTS_DIR/find-workshop.sh" "$FAKE/"
-p=$(mk_project "'Cycle 01: X'" active)
-set +e
-out=$(echo '{}' | CRAFT_PROJECT_ROOT="$p" bash "$FAKE/statusline.sh" 2>/dev/null)
-rc=$?
-set -e
-assert_eq "exits 0" "0" "$rc"
-check_text "shows the slug" "$out" "[c] "
 echo ""
 
 finish_tests

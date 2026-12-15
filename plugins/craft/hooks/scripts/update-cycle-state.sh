@@ -19,11 +19,12 @@ if [ -z "$CYCLE_DIR" ] || [ -z "$STATE_NAME" ]; then
   exit 1
 fi
 
-# Which story a session builds is its own write gate's, and a story's chunks are
-# its own file's, so no shared key names either.
+# Only the cycle's own keys. Which story a session builds is its own write gate's,
+# and a story's chunks and stop are its own file's, so no key here names either.
 case "$STATE_NAME" in
-  CURRENT_STORY|CURRENT_CHUNK|TOTAL_CHUNKS)
-    echo "Error: $STATE_NAME is no longer a state key - each session's story is the one its write gate names, and its chunks are in the story file"
+  CYCLE_STATUS|LAST_VALIDATION|LAST_CHECKPOINT) ;;
+  *)
+    echo "Error: $STATE_NAME is not a cycle state key (CYCLE_STATUS, LAST_VALIDATION, LAST_CHECKPOINT) - each session's story is the one its write gate names, and a story's chunks and stop are in its own file"
     exit 1
     ;;
 esac

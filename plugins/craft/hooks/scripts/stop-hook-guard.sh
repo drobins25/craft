@@ -84,9 +84,13 @@ CC_SESSION_ID=$(printf '%s' "$INPUT" | python3 "$SCRIPT_DIR/read-valid-session-i
 source "$SCRIPT_DIR/session-story.sh"
 STORY=""; CYCLE_TITLE=""; POSITION=""
 if session_story "$CC_SESSION_ID"; then
-  STORY=$(printf '%s' "$SS_NAME" | json_text)
-  CYCLE_TITLE=$(printf '%s' "$SS_CYCLE_TITLE" | json_text)
-  POSITION=$(ss_position)
+  # Both escaped for the JSON in one python3 call; an escaped value holds no
+  # raw line break, so one line each.
+  { IFS= read -r STORY; IFS= read -r CYCLE_TITLE; } < <(python3 -c '
+import json, sys
+for value in sys.argv[1:]:
+    print(json.dumps(value, ensure_ascii=False)[1:-1])' "$SS_NAME" "$SS_CYCLE_TITLE")
+  POSITION=$(ss_position 'chunk %s of %s' "$SS_DONE" "$SS_TOTAL")
 fi
 GATE_FILE="$SS_GATE_FILE"
 gate_open() { [ -n "$GATE_FILE" ]; }

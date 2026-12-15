@@ -19,7 +19,7 @@ export type ProgressSnapshot = {
   // True only for a planning view built from this session's own stories.
   owned: boolean
   validating: boolean
-  // Story implement stopped this build, or no session's write gate holds it; the band holds still.
+  // The story carries build_stopped: true (a build that stopped); the band holds still.
   stopped: boolean
   waitingOnUser: boolean
   motion: boolean

@@ -3,9 +3,10 @@
 # line 1 of this session's write gate names, read through write-gate.sh.
 #
 # Run it:
-#   session-story.sh              prints the story file's path, or nothing
-#   session-story.sh --describe   prints file=, name=, cycle=, cycle_dir=,
+#   session-story.sh [--root <dir>]              the story file's path, or nothing
+#   session-story.sh [--root <dir>] --describe   file=, name=, cycle=, cycle_dir=,
 #                                 cycle_title=, done=, total= lines, or nothing
+# --root names the project when the caller already found it.
 # The session id is CLAUDE_CODE_SESSION_ID, which Claude Code sets for a Bash call
 # and for a skill's or command's load-time ! line. A hook gets the id on stdin
 # instead (https://code.claude.com/docs/en/hooks, "Common input fields":
@@ -18,8 +19,11 @@
 #   session_story <sid>           sets SS_FILE, SS_NAME, SS_CYCLE, SS_CYCLE_DIR,
 #                                 SS_CYCLE_TITLE, SS_DONE and SS_TOTAL, or returns 1
 #                                 when the gate names no story file
-#   ss_position                   "chunk N of M", or "all M chunks built" once
-#                                 every chunk is closed (Story Final)
+#   story_counts <story file>     sets SC_DONE and SC_TOTAL from any story file
+#   ss_position <format> <done> <total>
+#                                 the chunk in progress through the caller's
+#                                 format ("chunk %s of %s"), or "all M chunks
+#                                 built" once every chunk is closed (Story Final)
 #
 # The story's numbers come from its own file (chunks_complete, chunks_total) and
 # its cycle from its own path, so every terminal reads its own story.
@@ -48,7 +52,9 @@ session_gate() { # <sid>
   local sid="$1" root
   SS_GATE_FILE=""
   SS_GATE_LINE=""
-  [ -n "$sid" ] || return 1
+  # The id names a file, so it is held to write-gate.sh's rule before any path.
+  case "$sid" in ''|*[!A-Za-z0-9_-]*) return 1 ;; esac
+  [ "${#sid}" -le 128 ] || return 1
   # This project's own gate first: the usual case, with no git call. The wider
   # monorepo search runs only when it is not there.
   if [ -n "${PROJECT_ROOT:-}" ] && [ -f "${PROJECT_ROOT%/}/.craft/.gate/$sid" ]; then
@@ -61,8 +67,30 @@ session_gate() { # <sid>
     [ -n "$root" ] || return 1
   fi
   SS_GATE_FILE="$root/.craft/.gate/$sid"
-  SS_GATE_LINE=$(CLAUDE_CODE_SESSION_ID="$sid" "$SS_DIR/write-gate.sh" --root "$root" holder 2>/dev/null) || SS_GATE_LINE=""
+  # Line 1, as write-gate.sh holder reads it: nothing when blank or unreadable.
+  { IFS= read -r SS_GATE_LINE < "$SS_GATE_FILE"; } 2>/dev/null || [ -n "$SS_GATE_LINE" ] || SS_GATE_LINE=""
+  case "$SS_GATE_LINE" in *[![:space:]]*) ;; *) SS_GATE_LINE="" ;; esac
   return 0
+}
+
+# A story's own counts, the first chunks_complete and chunks_total lines as
+# read_field finds them, in one pass; 0 when missing or not a number.
+story_counts() { # <story file>
+  local out
+  out=$(awk -v q="'" '
+    function val(l) {
+      sub(/^[^:]*:[[:space:]]*/, "", l); sub(/[[:space:]]+$/, "", l)
+      if (length(l) >= 2 && (substr(l, 1, 1) == "\"" || substr(l, 1, 1) == q)) l = substr(l, 2, length(l) - 2)
+      return l
+    }
+    !d && /^chunks_complete:/ { done = val($0); d = 1 }
+    !t && /^chunks_total:/ { total = val($0); t = 1 }
+    d && t { exit }
+    END { print done "|" total }' "$1" 2>/dev/null)
+  SC_DONE="${out%%|*}"
+  SC_TOTAL="${out#*|}"
+  [[ "$SC_DONE" =~ ^[0-9]+$ ]] || SC_DONE=0
+  [[ "$SC_TOTAL" =~ ^[0-9]+$ ]] || SC_TOTAL=0
 }
 
 session_story() { # <sid>
@@ -80,26 +108,31 @@ session_story() { # <sid>
   SS_CYCLE=$(basename "$SS_CYCLE_DIR")
   SS_CYCLE_TITLE=$(read_field "$SS_CYCLE_DIR/cycle.yaml" title)
   [ -n "$SS_CYCLE_TITLE" ] || SS_CYCLE_TITLE="$SS_CYCLE"
-  SS_DONE=$(read_field "$SS_FILE" chunks_complete)
-  SS_TOTAL=$(read_field "$SS_FILE" chunks_total)
-  [[ "$SS_DONE" =~ ^[0-9]+$ ]] || SS_DONE=0
-  [[ "$SS_TOTAL" =~ ^[0-9]+$ ]] || SS_TOTAL=0
+  story_counts "$SS_FILE"
+  SS_DONE="$SC_DONE"
+  SS_TOTAL="$SC_TOTAL"
   return 0
 }
 
-ss_position() {
-  if [ "$SS_TOTAL" -gt 0 ] && [ "$SS_DONE" -ge "$SS_TOTAL" ]; then
-    printf 'all %s chunks built' "$SS_TOTAL"
+ss_position() { # <format with the chunk, then the total> <done> <total>
+  if [ "$3" -gt 0 ] && [ "$2" -ge "$3" ]; then
+    printf 'all %s chunks built' "$3"
   else
-    printf 'chunk %s of %s' "$((SS_DONE + 1))" "$SS_TOTAL"
+    # shellcheck disable=SC2059
+    printf "$1" "$(($2 + 1))" "$3"
   fi
 }
 
 # Run, not sourced: this session's story, from CLAUDE_CODE_SESSION_ID.
 if [ "${BASH_SOURCE[0]}" = "$0" ]; then
   unset PROJECT_ROOT
-  # shellcheck source=find-workshop.sh
-  source "$SS_DIR/find-workshop.sh" >/dev/null 2>&1 || exit 0
+  if [ "${1:-}" = "--root" ] && [ -n "${2:-}" ]; then
+    PROJECT_ROOT="${2%/}/"
+    shift 2
+  else
+    # shellcheck source=find-workshop.sh
+    source "$SS_DIR/find-workshop.sh" >/dev/null 2>&1 || exit 0
+  fi
   session_story "${CLAUDE_CODE_SESSION_ID:-}" || exit 0
   if [ "${1:-}" = "--describe" ]; then
     printf 'file=%s\nname=%s\ncycle=%s\ncycle_dir=%s\ncycle_title=%s\ndone=%s\ntotal=%s\n' \

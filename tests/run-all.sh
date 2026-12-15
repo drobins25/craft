@@ -121,7 +121,7 @@ echo "    - Templates quoted, create-story escapes special chars, backlog has cu
 echo "    - move-story.sh awk insertion fixed with fallback + post-insertion validation"
 echo ""
 echo "  Story 9 (scripts using relative .craft paths): ALL FIXED"
-echo "    - handle-tool-failure.py, create-story.sh, statusline.sh"
+echo "    - handle-tool-failure.py, create-story.sh"
 echo "    - All use CRAFT_PROJECT_ROOT with find-workshop.sh fallback"
 echo ""
 echo "  Other known bugs (not yet in a story):"
@@ -132,7 +132,6 @@ echo "    - complete-chunk.sh: env contamination (CRAFT_PROJECT_ROOT inheritance
 echo "    - update-cycle-state.sh: name-based fallback with wildcard matches real cycles"
 echo "    - handle-tool-failure.py: relative .craft path (FIXED in story 9)"
 echo "    - start-cycle.sh: empty PROJECT_ROOT in name-based lookup"
-echo "    - statusline.sh: malformed UTF-8 in progress bar (e2e2 byte sequence)"
 echo ""
 
 # Timing check. Budget is process-spawn headroom, not a hang detector: the suite is
