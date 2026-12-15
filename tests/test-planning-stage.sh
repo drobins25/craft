@@ -83,38 +83,38 @@ BEFORE="$(sum "$S")"
 bash "$STAGE" "$S" clear >/dev/null; RC=$?
 check_eq "exits 0" "0" "$RC"
 check_eq "bytes unchanged" "$BEFORE" "$(sum "$S")"
-printf -- '---\nname: n\nstatus: planning\n---\nbody no newline' > "$ROOT/nonl.md"
-BEFORE="$(sum "$ROOT/nonl.md")"
-OUT="$(bash "$STAGE" "$ROOT/nonl.md" clear)"
-check_eq "no final newline: cleared line printed" "Planning stage cleared: $ROOT/nonl.md" "$(printf '%s\n' "$OUT" | tail -1)"
-check_eq "no final newline: bytes unchanged" "$BEFORE" "$(sum "$ROOT/nonl.md")"
+printf -- '---\nname: n\nstatus: planning\n---\nbody no newline' > "$STORIES/nonl.md"
+BEFORE="$(sum "$STORIES/nonl.md")"
+OUT="$(bash "$STAGE" "$STORIES/nonl.md" clear)"
+check_eq "no final newline: cleared line printed" "Planning stage cleared: $STORIES/nonl.md" "$(printf '%s\n' "$OUT" | tail -1)"
+check_eq "no final newline: bytes unchanged" "$BEFORE" "$(sum "$STORIES/nonl.md")"
 
 echo "Test: write then clear restores the file byte for byte"
-make_story "$ROOT/orig.md"; make_story "$ROOT/ref.md"
-bash "$STAGE" "$ROOT/orig.md" triage >/dev/null
-bash "$STAGE" "$ROOT/orig.md" clear >/dev/null
-check_eq "round trip is identical" "$(sum "$ROOT/ref.md")" "$(sum "$ROOT/orig.md")"
+make_story "$STORIES/orig.md"; make_story "$STORIES/ref.md"
+bash "$STAGE" "$STORIES/orig.md" triage >/dev/null
+bash "$STAGE" "$STORIES/orig.md" clear >/dev/null
+check_eq "round trip is identical" "$(sum "$STORIES/ref.md")" "$(sum "$STORIES/orig.md")"
 
 echo "Test: inserts before the closing rule when there is no status line"
-printf -- '---\nname: n\n---\n\nbody\n---\n' > "$ROOT/nostatus.md"
-bash "$STAGE" "$ROOT/nostatus.md" direction >/dev/null
+printf -- '---\nname: n\n---\n\nbody\n---\n' > "$STORIES/nostatus.md"
+bash "$STAGE" "$STORIES/nostatus.md" direction >/dev/null
 check_eq "stage sits inside the first block, before its closing rule" "---
 name: n
 planning_stage: direction
 ---
 
 body
----" "$(cat "$ROOT/nostatus.md")"
+---" "$(cat "$STORIES/nostatus.md")"
 
 echo "Test: a story with CRLF line endings is set and cleared"
-printf -- '---\r\nname: w\r\nstatus: planning\r\n---\r\nbody\r\n' > "$ROOT/crlf.md"
-cp "$ROOT/crlf.md" "$ROOT/crlf-ref.md"
-set +e; OUT="$(bash "$STAGE" "$ROOT/crlf.md" planner 2>&1)"; RC=$?; set -e
+printf -- '---\r\nname: w\r\nstatus: planning\r\n---\r\nbody\r\n' > "$STORIES/crlf.md"
+cp "$STORIES/crlf.md" "$STORIES/crlf-ref.md"
+set +e; OUT="$(bash "$STAGE" "$STORIES/crlf.md" planner 2>&1)"; RC=$?; set -e
 check_eq "CRLF set exits 0" "0" "$RC"
-check_eq "CRLF stage line written" "1" "$(grep -c '^planning_stage: planner' "$ROOT/crlf.md" || true)"
-set +e; bash "$STAGE" "$ROOT/crlf.md" clear >/dev/null 2>&1; RC=$?; set -e
+check_eq "CRLF stage line written" "1" "$(grep -c '^planning_stage: planner' "$STORIES/crlf.md" || true)"
+set +e; bash "$STAGE" "$STORIES/crlf.md" clear >/dev/null 2>&1; RC=$?; set -e
 check_eq "CRLF clear exits 0" "0" "$RC"
-check_eq "CRLF round trip is identical" "$(sum "$ROOT/crlf-ref.md")" "$(sum "$ROOT/crlf.md")"
+check_eq "CRLF round trip is identical" "$(sum "$STORIES/crlf-ref.md")" "$(sum "$STORIES/crlf.md")"
 
 echo "Test: rejects an unknown stage"
 BEFORE="$(sum "$S")"
@@ -126,20 +126,20 @@ done
 check_eq "file unchanged after rejects" "$BEFORE" "$(sum "$S")"
 
 echo "Test: rejects a missing file and a file with no frontmatter"
-set +e; bash "$STAGE" "$ROOT/nope.md" planner >/dev/null 2>&1; RC=$?; set -e
+set +e; bash "$STAGE" "$STORIES/nope.md" planner >/dev/null 2>&1; RC=$?; set -e
 check_eq "missing file exits 1" "1" "$RC"
-[ ! -e "$ROOT/nope.md" ] && pass "no file created" || fail "no file created"
-printf '# no frontmatter\n\nbody\n' > "$ROOT/bare.md"
-BEFORE="$(sum "$ROOT/bare.md")"
-set +e; bash "$STAGE" "$ROOT/bare.md" planner >/dev/null 2>&1; RC=$?; set -e
+[ ! -e "$STORIES/nope.md" ] && pass "no file created" || fail "no file created"
+printf '# no frontmatter\n\nbody\n' > "$STORIES/bare.md"
+BEFORE="$(sum "$STORIES/bare.md")"
+set +e; bash "$STAGE" "$STORIES/bare.md" planner >/dev/null 2>&1; RC=$?; set -e
 check_eq "no frontmatter exits 1" "1" "$RC"
-check_eq "no-frontmatter file unchanged" "$BEFORE" "$(sum "$ROOT/bare.md")"
-printf -- '---\nstatus: planning\nbody with no closing rule\n' > "$ROOT/open.md"
-BEFORE="$(sum "$ROOT/open.md")"
-set +e; OUT="$(bash "$STAGE" "$ROOT/open.md" planner 2>&1)"; RC=$?; set -e
+check_eq "no-frontmatter file unchanged" "$BEFORE" "$(sum "$STORIES/bare.md")"
+printf -- '---\nstatus: planning\nbody with no closing rule\n' > "$STORIES/open.md"
+BEFORE="$(sum "$STORIES/open.md")"
+set +e; OUT="$(bash "$STAGE" "$STORIES/open.md" planner 2>&1)"; RC=$?; set -e
 check_eq "a block with no closing rule exits 1" "1" "$RC"
-check_eq "and says so, never that the stage was set" "Error: Story file has no frontmatter block: $ROOT/open.md" "$OUT"
-check_eq "and the file is unchanged" "$BEFORE" "$(sum "$ROOT/open.md")"
+check_eq "and says so, never that the stage was set" "Error: Story file has no frontmatter block: $STORIES/open.md" "$OUT"
+check_eq "and the file is unchanged" "$BEFORE" "$(sum "$STORIES/open.md")"
 check_eq "no temp files left behind" "0" "$(find "$ROOT" -name '.story-field.*' | wc -l | tr -d ' ')"
 
 echo "Test: relative path resolves from PWD"
@@ -154,7 +154,7 @@ check_eq "cycle .state unchanged" "$ST_BEFORE" "$(sum "$ROOT/.craft/cycles/1-c/.
 echo "Test: the real output matches the shared fixture"
 SET_LITERAL="$(sed -n "s/^export const SET_LINE = '\(.*\)'$/\1/p" "$STDOUT_FIXTURE")"
 CLEARED_LITERAL="$(sed -n "s/^export const CLEARED_LINE = '\(.*\)'$/\1/p" "$STDOUT_FIXTURE")"
-FIX="$ROOT/fix.md"; make_story "$FIX"
+FIX="$STORIES/fix.md"; make_story "$FIX"
 REAL_SET="$(bash "$STAGE" "$FIX" planner | tail -1)"
 REAL_CLEARED="$(bash "$STAGE" "$FIX" clear | tail -1)"
 check_eq "set line" "$SET_LITERAL" "$(printf '%s\n' "$REAL_SET" | sed "s|: $FIX\$|: /work/p/.craft/cycles/c/stories/t.md|")"
@@ -162,7 +162,7 @@ check_eq "cleared line" "$CLEARED_LITERAL" "$(printf '%s\n' "$REAL_CLEARED" | se
 
 echo "Test: status flip clears first"
 for st in ready active complete; do
-  F="$ROOT/flip-$st.md"; make_story "$F"; bash "$STAGE" "$F" triage >/dev/null
+  F="$STORIES/flip-$st.md"; make_story "$F"; bash "$STAGE" "$F" triage >/dev/null
   OUT="$(bash "$UPDATE" "$F" "$st")"
   check_eq "$st: no stage field" "0" "$(front "$F" | grep -c '^planning_stage:' || true)"
   check_eq "$st: status set" "status: $st" "$(grep '^status:' "$F")"
@@ -172,7 +172,7 @@ done
 
 echo "Test: other statuses keep the stage"
 for st in backlog planning; do
-  F="$ROOT/keep-$st.md"; make_story "$F"; bash "$STAGE" "$F" triage >/dev/null
+  F="$STORIES/keep-$st.md"; make_story "$F"; bash "$STAGE" "$F" triage >/dev/null
   bash "$UPDATE" "$F" "$st" >/dev/null
   check_eq "$st: stage kept" "planning_stage: triage" "$(front "$F" | grep '^planning_stage:')"
 done

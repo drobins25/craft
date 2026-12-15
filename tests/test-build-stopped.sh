@@ -12,8 +12,11 @@ STOPPED="$SCRIPTS_DIR/build-stopped.sh"
 echo "=== test-build-stopped.sh ==="
 echo ""
 
-ROOT=$(mktemp -d)
-trap 'rm -rf "$ROOT"' EXIT
+# Stories live in a cycle's stories folder under .craft, as Craft's do.
+BASE=$(mktemp -d)
+trap 'rm -rf "$BASE"' EXIT
+ROOT="$BASE/.craft/cycles/c/stories"
+mkdir -p "$ROOT"
 STORY="$ROOT/s.md"
 
 # A story whose body holds a build_stopped: line and a --- rule, which never change.
@@ -89,7 +92,7 @@ assert_eq "exit 0" "0" "$RC"
 assert_eq "one field, now true" "build_stopped: true" "$(grep '^build_stopped:' "$STORY")"
 assert_eq "the other four lines keep CRLF" "4" "$(grep -c $'\r$' "$STORY")"
 assert_eq "mode kept" "640" "$(stat -c '%a' "$STORY" 2>/dev/null || stat -f '%Lp' "$STORY")"
-assert_eq "no temp files left" "0" "$(find "$ROOT" -name '.story-field.*' | wc -l | tr -d ' ')"
+assert_eq "no temp files left" "0" "$(find "$BASE" -name '.story-field.*' | wc -l | tr -d ' ')"
 echo ""
 
 begin_test "a path relative to the folder it runs in"
@@ -121,6 +124,40 @@ run "$STORY"
 assert_eq "no action: exit 1" "1" "$RC"
 assert_contains "no action: prints the usage" "Usage: build-stopped.sh <story-file> <set|clear>" "$OUT"
 assert_eq "the story is unchanged" "same" "$(cmp -s "$STORY" "$ROOT/before.md" && echo same || echo differs)"
+echo ""
+
+begin_test "a write killed before its rename leaves nothing a commit can pick up"
+P=$(mktemp -d); P=$(cd "$P" && pwd -P)
+(cd "$P" && git init -q && git config user.name t && git config user.email t@example.com)
+mkdir -p "$P/.craft/cycles/c/stories"
+printf -- '---\nstatus: active\n---\nbody\n' > "$P/.craft/cycles/c/stories/k.md"
+cp "$P/.craft/cycles/c/stories/k.md" "$P/k.before"
+# The writer is killed where its rename would run.
+( source "$SCRIPTS_DIR/story-field.sh"; mv() { kill -9 "$BASHPID"; }; story_field "$P/.craft/cycles/c/stories/k.md" build_stopped true ) >/dev/null 2>&1 || true
+assert_eq "the story is unchanged" "same" "$(cmp -s "$P/.craft/cycles/c/stories/k.md" "$P/k.before" && echo same || echo differs)"
+assert_eq "the stories folder holds only the story" "k.md" "$(ls -A "$P/.craft/cycles/c/stories")"
+assert_eq "git lists only the story as new under .craft" ".craft/cycles/c/stories/k.md" "$(cd "$P" && git ls-files --others --exclude-standard -- .craft)"
+assert_eq "the gate folder made for it ignores everything" "*" "$(cat "$P/.craft/.gate/.gitignore")"
+rm -rf "$P"
+echo ""
+
+begin_test "a story file under no .craft folder is refused, unchanged"
+P=$(mktemp -d)
+printf -- '---\nstatus: active\n---\nbody\n' > "$P/loose.md"
+cp "$P/loose.md" "$P/loose.before"
+run "$P/loose.md" set
+assert_eq "exit 1" "1" "$RC"
+assert_eq "names why" "Error: Story file is not under a .craft folder: $P/loose.md" "$OUT"
+assert_eq "unchanged" "same" "$(cmp -s "$P/loose.md" "$P/loose.before" && echo same || echo differs)"
+rm -rf "$P"
+echo ""
+
+begin_test "a gate folder whose ignore file the user deleted is left that way"
+rm -f "$BASE/.craft/.gate/.gitignore"
+write_story
+run "$STORY" set
+assert_eq "exit 0" "0" "$RC"
+assert_file_not_exists "no ignore file is seeded again" "$BASE/.craft/.gate/.gitignore"
 echo ""
 
 finish_tests
