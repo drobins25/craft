@@ -94,4 +94,11 @@ assert_eq "found from the top level" "1-x|chunk 1 of 2" "$FOUND"
 rm -rf "$TOP"
 echo ""
 
+begin_test "the prompts that ask for this session's story name the lookup that exists"
+for F in skills/adhoc/SKILL.md commands/references/mockup-inline.md commands/references/mockup-into-story.md commands/references/dial-inline.md commands/craft-ask.md; do
+  assert_contains_literal "$F names it" 'hooks/scripts/session-story.sh' "$(cat "$PLUGIN_ROOT/$F")"
+done
+assert_file_exists "and it exists" "$PLUGIN_ROOT/hooks/scripts/session-story.sh"
+echo ""
+
 finish_tests

@@ -44,8 +44,8 @@ Store the full question as `{QUESTION}`.
 Read project context to enrich the agent prompt. Do this silently - no user interaction.
 
 - Read `$PROJECT/.craft/project.md` (first 30 lines - stack, conventions)
-- Read `$PROJECT/.craft/.global-state` (active cycle, current story)
-- If CURRENT_STORY is set, read the story file frontmatter
+- Read `$PROJECT/.craft/.global-state` (active cycle)
+- If this session is building a story (`bash "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/session-story.sh"` prints its file), read that file's frontmatter
 
 Store as `{CONTEXT}`.
 

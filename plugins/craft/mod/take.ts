@@ -163,15 +163,6 @@ export async function findRoot(disk: Disk): Promise<string> {
   return active.length === 1 ? (active[0] ?? top) : top
 }
 
-// The story's file: named exactly by the cycle's current story, else the first
-// story file whose name contains it (the way craft's own scripts find it).
-async function findStoryFile(disk: Disk, storiesDir: string, current: string): Promise<string> {
-  const exact = `${storiesDir}/${current}.md`
-  if (await readOr(disk,exact)) return exact
-  const match = (await listOr(disk,storiesDir)).sort().find(name => name.endsWith('.md') && name.includes(current))
-  return match ? `${storiesDir}/${match}` : ''
-}
-
 // Chunk n is done once its story is complete or craft has moved past it, building
 // while it is the active story's current chunk, and waiting otherwise.
 function chunkStates(storyStatus: string, count: number, chunksComplete: number, currentChunk: number): ProgressChunk[] {
@@ -280,8 +271,8 @@ async function scanStaged(disk: Disk, dir: string, cache: Map<string, ScanEntry>
   return staged.sort(byFileName)
 }
 
-// When craft has cleared its current story, a story that was finished keeps its
-// complete row; anything else, or a file that cannot be read, draws nothing.
+// Once this session builds nothing, a story that was finished keeps its complete
+// row; anything else, or a file that cannot be read, draws nothing.
 async function holdFinished(
   disk: Disk,
   root: string,
@@ -401,11 +392,11 @@ export async function whyNotStart(disk: Disk, root: string, ownPath: string, cho
 }
 
 // What the project's files say, read lazily in precedence order: this session's
-// own planning stories, then the cycle's current story, then every staged story,
-// then the held rows. A tier is not read once a higher one is found. Own stories
-// and the held ready row are read before the cycle is looked up, so a story
-// planned from the backlog still draws. Only a named current story whose file
-// cannot be read draws an error.
+// own planning stories, then the story this session's gate builds, then every
+// staged story, then the held rows. A tier is not read once a higher one is
+// found. Own stories, the held ready row and the gate's story are read before
+// the cycle is looked up, so a story planned from the backlog or built in another
+// cycle still draws. Only a gate's story whose file cannot be read draws an error.
 export async function take(
   disk: Disk,
   input: { held: ProgressSnapshot | null; own: readonly string[]; cache: Map<string, ScanEntry> },

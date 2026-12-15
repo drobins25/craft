@@ -150,10 +150,10 @@ If a bare `.craft/` exists (cold captures or mockups), count what's in `.craft/n
 
 Otherwise (initialized project):
 
-Use **Read** to read `$PROJECT/.craft/.global-state`. Parse key=value pairs to extract `ACTIVE_CYCLE`, `CURRENT_STORY`, etc.
+Use **Read** to read `$PROJECT/.craft/.global-state`. Parse key=value pairs to extract `ACTIVE_CYCLE`, etc.
 
 Use **Glob** with pattern `$PROJECT/.craft/cycles/*/cycle.yaml` to find all cycles.
-For each cycle, use **Read** to read `cycle.yaml` for status and **Read** to read `.state` for progress.
+For each cycle, use **Read** to read `cycle.yaml` for status. Each story's progress is its own frontmatter: a story with `status: active` is in work, shown `◐` with `chunk [chunks_complete + 1]/[chunks_total]`, or `all [chunks_total] chunks built` once every chunk is closed. Several stories can be in work at once; show each.
 Use **Glob** with pattern `$PROJECT/.craft/cycles/[cycle-name]/stories/*.md` to list stories per cycle.
 
 Use **Glob** with pattern `$PROJECT/.craft/backlog/*.md` → count results → `backlog_count`.
@@ -163,12 +163,12 @@ Use **Glob** with pattern `$PROJECT/.craft/backlog/*.md` → count results → `
 - `/craft status` — Full dashboard (default)
 - `/craft status --cycle` — Current cycle only
 - `/craft status --backlog` — Backlog list only
-- `/craft status --story` — Current story details
+- `/craft status --story` — Details of the stories in work
 
 ## Quick Aliases
 
 For convenience, these shortcuts should also work:
-- `/s` — Current story details
+- `/s` — Details of the stories in work
 - `/c` — Current cycle overview
 - `/b` — Backlog list
 
