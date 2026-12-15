@@ -1049,7 +1049,6 @@ write_flip_story() {
 
   cat > "$ROOT/.craft/.global-state" <<EOF
 ACTIVE_CYCLE="1-flip-cycle"
-CURRENT_STORY="$name"
 PLANNING_CYCLE=""
 LAST_ACTIVITY=""
 EOF
@@ -1058,9 +1057,6 @@ EOF
   cat > "$ROOT/.craft/cycles/1-flip-cycle/.state" <<EOF
 CYCLE_NAME="flip-cycle"
 CYCLE_STATUS="active"
-CURRENT_STORY="$name"
-CURRENT_CHUNK="1"
-TOTAL_CHUNKS="1"
 LAST_VALIDATION=""
 LAST_CHECKPOINT=""
 EOF
@@ -1182,16 +1178,14 @@ echo "$FLIP_STDERR" | grep -q -- "- continuing$" && pass "unresolvable slug: war
 echo "$FLIP_STDOUT" | grep -q "^Crafted: Resolvable$" && pass "unresolvable slug: the resolvable record still flips" || fail "unresolvable slug: the resolvable record still flips" "Crafted: Resolvable" "$FLIP_STDOUT"
 rm -rf "$ROOT"
 
-echo "-- Test: after an unresolvable slug the cycle state, global state and event log are still written --"
+echo "-- Test: after an unresolvable slug the global state and event log are still written --"
 fresh_root
 write_flip_story "2026-01-01-does-not-exist" 1
 run_flip
 [ "$FLIP_RC" -eq 1 ] && pass "unresolvable slug (non-stranding): exits 1" || fail "unresolvable slug (non-stranding): exits 1" "1" "$FLIP_RC"
+LAST_ACTIVITY=""
 source "$ROOT/.craft/.global-state"
-[ -z "$CURRENT_STORY" ] && pass "unresolvable slug: global CURRENT_STORY cleared" || fail "unresolvable slug: global CURRENT_STORY cleared" "" "$CURRENT_STORY"
-unset CURRENT_STORY
-source "$ROOT/.craft/cycles/1-flip-cycle/.state"
-[ -z "$CURRENT_STORY" ] && pass "unresolvable slug: cycle CURRENT_STORY cleared" || fail "unresolvable slug: cycle CURRENT_STORY cleared" "" "$CURRENT_STORY"
+[ -n "$LAST_ACTIVITY" ] && pass "unresolvable slug: global LAST_ACTIVITY written" || fail "unresolvable slug: global LAST_ACTIVITY written" "a time" "empty"
 [ -f "$ROOT/.craft/cycles/1-flip-cycle/.events/1-flip-story.jsonl" ] && pass "unresolvable slug: event log written" || fail "unresolvable slug: event log written" "present" "missing"
 rm -rf "$ROOT"
 
