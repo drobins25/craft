@@ -94,8 +94,6 @@ assert_file_exists ".state exists" "$STATE_FILE"
 source "$STATE_FILE"
 assert_eq "CYCLE_NAME is auth" "auth" "$CYCLE_NAME"
 assert_eq "CYCLE_STATUS is planning" "planning" "$CYCLE_STATUS"
-assert_eq "CURRENT_STORY is empty" "" "$CURRENT_STORY"
-assert_eq "CURRENT_CHUNK is 0" "0" "$CURRENT_CHUNK"
 
 cleanup_test_dir
 echo ""

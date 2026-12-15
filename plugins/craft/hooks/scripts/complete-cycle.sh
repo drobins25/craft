@@ -6,7 +6,7 @@
 #
 # Updates:
 # - Cycle: CYCLE_STATUS = complete
-# - Global: ACTIVE_CYCLE cleared, CURRENT_STORY cleared
+# - Global: ACTIVE_CYCLE cleared
 
 set -e
 
@@ -62,8 +62,6 @@ fi
 
 # Update cycle state
 "$SCRIPT_DIR/update-cycle-state.sh" "$CYCLE_DIR" CYCLE_STATUS "complete"
-"$SCRIPT_DIR/update-cycle-state.sh" "$CYCLE_DIR" CURRENT_STORY ""
-"$SCRIPT_DIR/update-cycle-state.sh" "$CYCLE_DIR" CURRENT_CHUNK "0"
 
 # Update cycle.yaml
 if [ -f "$CYCLE_DIR/cycle.yaml" ]; then
@@ -74,7 +72,6 @@ fi
 
 # Clear global state
 "$SCRIPT_DIR/update-global-state.sh" ACTIVE_CYCLE "" "$PROJECT_ROOT"
-"$SCRIPT_DIR/update-global-state.sh" CURRENT_STORY "" "$PROJECT_ROOT"
 "$SCRIPT_DIR/update-global-state.sh" LAST_ACTIVITY "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$PROJECT_ROOT"
 
 # Emit event

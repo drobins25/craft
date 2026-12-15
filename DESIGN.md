@@ -467,7 +467,6 @@ When the mockup builder needs material it can't fake (a real typeface, a specifi
 ```
 LAST_ACTIVITY="2026-04-14T00:11:52Z"
 ACTIVE_CYCLE="8-token-lifecycle-v3"
-CURRENT_STORY=""
 DEFAULT_MODE="creative"
 BACKLOG_COUNT="10"
 PLANNING_CYCLE=""
@@ -477,6 +476,7 @@ CURRENT_WORKFLOW_SESSION=""
 
 Key fields:
 - The write gate is not a `.global-state` field: each session holds its own file, `.craft/.gate/<session id>`, written only through `write-gate.sh`. No file means closed.
+- Neither is the story being built: each session's story is the one line 1 of its own gate file names (`session-story.sh`), and a story's progress is its own `chunks_complete` and `chunks_total`.
 - `CURRENT_WORKFLOW_SESSION` - active workflow session path (set when a workflow session is running).
 - `CYCLE_STATUS` - current state of the active cycle.
 

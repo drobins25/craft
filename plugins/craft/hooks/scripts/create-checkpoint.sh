@@ -75,17 +75,11 @@ STATE_FILE="$CYCLE_DIR/.state"
 
 # Initialize state vars with defaults
 state_CYCLE_STATUS=""
-state_CURRENT_STORY=""
-state_CURRENT_CHUNK=""
-state_TOTAL_CHUNKS=""
 state_LAST_VALIDATION=""
 
 if [ -f "$STATE_FILE" ]; then
   # Source the state file to get values (use eval to avoid polluting our vars)
   state_CYCLE_STATUS=$(grep '^CYCLE_STATUS=' "$STATE_FILE" 2>/dev/null | sed 's/^CYCLE_STATUS=//' | tr -d '"' || echo "")
-  state_CURRENT_STORY=$(grep '^CURRENT_STORY=' "$STATE_FILE" 2>/dev/null | sed 's/^CURRENT_STORY=//' | tr -d '"' || echo "")
-  state_CURRENT_CHUNK=$(grep '^CURRENT_CHUNK=' "$STATE_FILE" 2>/dev/null | sed 's/^CURRENT_CHUNK=//' | tr -d '"' || echo "")
-  state_TOTAL_CHUNKS=$(grep '^TOTAL_CHUNKS=' "$STATE_FILE" 2>/dev/null | sed 's/^TOTAL_CHUNKS=//' | tr -d '"' || echo "")
   state_LAST_VALIDATION=$(grep '^LAST_VALIDATION=' "$STATE_FILE" 2>/dev/null | sed 's/^LAST_VALIDATION=//' | tr -d '"' || echo "")
 fi
 
@@ -120,15 +114,12 @@ CHECKPOINT_FILE="${CHECKPOINT_DIR}/${STORY_NAME}-chunk-${CHUNK_NUMBER}.yaml"
 cat > "$CHECKPOINT_FILE" << EOF
 story: "${STORY_NAME}"
 chunk: ${CHUNK_NUMBER}
-total_chunks: ${state_TOTAL_CHUNKS:-${story_chunks_total:-0}}
+total_chunks: ${story_chunks_total:-0}
 cycle: "${CYCLE_DIR_NAME}"
 timestamp: "${TIMESTAMP}"
 git_ref: "${GIT_REF}"
 git_branch: "${GIT_BRANCH}"
 state_CYCLE_STATUS: "${state_CYCLE_STATUS}"
-state_CURRENT_STORY: "${state_CURRENT_STORY}"
-state_CURRENT_CHUNK: "${state_CURRENT_CHUNK}"
-state_TOTAL_CHUNKS: "${state_TOTAL_CHUNKS}"
 state_LAST_VALIDATION: "${state_LAST_VALIDATION}"
 story_status: "${story_status}"
 story_chunks_total: "${story_chunks_total}"

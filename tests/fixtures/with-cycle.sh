@@ -24,7 +24,6 @@ create_craft_with_cycle() {
 
   cat > "$dir/.craft/.global-state" << EOF
 ACTIVE_CYCLE="${cycle_num}-${cycle_name}"
-CURRENT_STORY=""
 PLANNING_CYCLE=""
 LAST_ACTIVITY=""
 EOF
@@ -41,9 +40,6 @@ EOF
   cat > "$cycle_dir/.state" << EOF
 CYCLE_NAME="${cycle_name}"
 CYCLE_STATUS="active"
-CURRENT_STORY=""
-CURRENT_CHUNK="0"
-TOTAL_CHUNKS="0"
 LAST_VALIDATION=""
 LAST_CHECKPOINT=""
 EOF

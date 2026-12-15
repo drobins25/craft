@@ -151,7 +151,6 @@ EOF
   # Update global state to point to this cycle
   cat > "$dir/.craft/.global-state" << EOF
 ACTIVE_CYCLE="1-test-cycle"
-CURRENT_STORY=""
 PLANNING_CYCLE=""
 LAST_ACTIVITY=""
 EOF

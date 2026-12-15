@@ -4,8 +4,8 @@
 #
 # Updates:
 # - Story: status = complete (via frontmatter)
-# - Cycle: CURRENT_STORY cleared, CURRENT_CHUNK cleared
-# - Global: CURRENT_STORY cleared
+# - Global: LAST_ACTIVITY
+# - This session's write gate gives the story up; no other story's state moves
 #
 # In a git repository the story is committed first, from the commit list on
 # standard input, and only a story whose commit is made (or has nothing left to
@@ -506,29 +506,19 @@ if [ -n "$DECISIONS_RAW" ]; then
   done
 fi
 
-# Get cycle from story frontmatter
-cycle_name=$(grep "^cycle:" "$STORY_FILE" 2>/dev/null | sed 's/cycle: *//' | tr -d '\r')
-
-if [ -n "$cycle_name" ]; then
-  cycle_dir=$(find "${PROJECT_ROOT}.craft/cycles" -maxdepth 1 -type d -name "*${cycle_name}*" 2>/dev/null | head -1)
-
-  if [ -n "$cycle_dir" ] && [ -d "$cycle_dir" ]; then
-    # Clear current story/chunk in cycle state
-    finalize "$SCRIPT_DIR/update-cycle-state.sh" "$cycle_dir" CURRENT_STORY ""
-    finalize "$SCRIPT_DIR/update-cycle-state.sh" "$cycle_dir" CURRENT_CHUNK "0"
-    finalize "$SCRIPT_DIR/update-cycle-state.sh" "$cycle_dir" TOTAL_CHUNKS "0"
-  fi
+# The story's own cycle: the folder its stories folder sits in.
+cycle_dir=""
+if [ "$(basename "$(dirname "$STORY_FILE")")" = "stories" ]; then
+  cycle_dir=$(dirname "$(dirname "$STORY_FILE")")
 fi
 
-# Clear current story in global state
-finalize "$SCRIPT_DIR/update-global-state.sh" CURRENT_STORY "" "$PROJECT_ROOT"
 finalize "$SCRIPT_DIR/update-global-state.sh" LAST_ACTIVITY "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$PROJECT_ROOT"
 # Give up only this session's hold on the story; a holder it replaced gets the
 # gate back. A close never fails a story end.
 "$SCRIPT_DIR/write-gate.sh" --root "${PROJECT_ROOT:-.}" close story "$STORY_FILE" >/dev/null || true
 
 # Emit event
-if [ -n "$cycle_name" ] && [ -n "$cycle_dir" ]; then
+if [ -n "$cycle_dir" ]; then
   STORY_NAME=$(basename "$STORY_FILE" .md)
   chunks_complete=$(grep "^chunks_complete:" "$STORY_FILE" 2>/dev/null | sed 's/chunks_complete: *//' || echo "0")
   EVENTS_DIR="$cycle_dir/.events"

@@ -102,7 +102,6 @@ fi
 if [ ! -f "${PROJECT_ROOT}.craft/.global-state" ]; then
   cat > "${PROJECT_ROOT}.craft/.global-state" << 'EOF'
 ACTIVE_CYCLE=""
-CURRENT_STORY=""
 PLANNING_CYCLE=""
 HARNESS_CHECKED="true"
 LAST_ACTIVITY=""

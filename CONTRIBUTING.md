@@ -58,7 +58,7 @@ For each chunk:
 bash plugins/craft/hooks/scripts/complete-chunk.sh <story-file-path> <chunk-number>
 ```
 
-This takes the chunk's snapshot, then marks that chunk complete: the story's `chunks_complete` becomes the chunk number and `CURRENT_CHUNK` the next one. It refuses a chunk that is not the next one, and running it again for the same chunk changes nothing.
+This takes the chunk's snapshot, then marks that chunk complete: the story's `chunks_complete` becomes the chunk number and its `current_chunk` the next one. It refuses a chunk that is not the next one, and running it again for the same chunk changes nothing.
 
 ### 5. Finish the story
 
@@ -70,7 +70,7 @@ After the final chunk, read `plugins/craft/skills/story-build/references/story-f
 bash plugins/craft/hooks/scripts/complete-story.sh --no-commit <story-file-path>
 ```
 
-This sets the story status to `complete` and clears `CURRENT_STORY`. In a build, the story commit is made first, from the commit list the build sends on standard input (a `story:` identity line, then one path per line), in its own index: never from a working-tree sweep, and never with anything else that is already staged. If that commit cannot be made, nothing is marked complete.
+This sets the story status to `complete` and gives up this session's write gate on it. In a build, the story commit is made first, from the commit list the build sends on standard input (a `story:` identity line, then one path per line), in its own index: never from a working-tree sweep, and never with anything else that is already staged. If that commit cannot be made, nothing is marked complete.
 
 **Self-hosting note:** in a build, the commit list comes from `plugins/craft/skills/story-build/SKILL.md` (Finish, step 4: Commit), which does not run on the manual path. The manual procedure sends no list, so it runs the script with `--no-commit`: the story is completed and NO commit is made. Without that flag and with no list on standard input, the script refuses with exit 5 and nothing changes. Commit your story changes manually per the conventions below, or send the list yourself and leave out `--no-commit` if you want the script to create the commit:
 

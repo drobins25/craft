@@ -3,9 +3,10 @@
 # Usage: start-story.sh <story-file>
 #
 # Updates:
-# - Global: CURRENT_STORY set
-# - Cycle: CURRENT_STORY, CURRENT_CHUNK=1, TOTAL_CHUNKS from story
-# - Story: status = active
+# - Story: status = active (its own chunks_complete says where the build is)
+# - Global: LAST_ACTIVITY
+# - This session's write gate names the story: that is how this session, and
+#   only this one, knows which story it builds
 # - Event log: the start snapshot (a story_snapshot event), then story_started
 #
 # In this order, and any failure exits 1 before the status moves, with nothing
@@ -72,8 +73,8 @@ if [ -z "$CYCLE_DIR" ] || [ ! -d "$CYCLE_DIR" ]; then
 fi
 
 # Get chunks_total from story frontmatter
-TOTAL_CHUNKS=$(grep "^chunks_total:" "$STORY_FILE" 2>/dev/null | sed 's/chunks_total: *//' | tr -d '\r')
-TOTAL_CHUNKS="${TOTAL_CHUNKS:-0}"
+CHUNKS_TOTAL=$(grep "^chunks_total:" "$STORY_FILE" 2>/dev/null | sed 's/chunks_total: *//' | tr -d '\r')
+CHUNKS_TOTAL="${CHUNKS_TOTAL:-0}"
 
 # Validate required frontmatter fields before starting
 # Stories in cycles must have cycle:, story_number:, and current_chunk:
@@ -131,24 +132,17 @@ fi
 # Update story status to active
 "$SCRIPT_DIR/update-story-status.sh" "$STORY_FILE" active
 
-# Update global state
-"$SCRIPT_DIR/update-global-state.sh" CURRENT_STORY "$STORY_NAME" "$PROJECT_ROOT"
 "$SCRIPT_DIR/update-global-state.sh" LAST_ACTIVITY "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$PROJECT_ROOT"
-
-# Update cycle state
-"$SCRIPT_DIR/update-cycle-state.sh" "$CYCLE_DIR" CURRENT_STORY "$STORY_NAME"
-"$SCRIPT_DIR/update-cycle-state.sh" "$CYCLE_DIR" CURRENT_CHUNK "1"
-"$SCRIPT_DIR/update-cycle-state.sh" "$CYCLE_DIR" TOTAL_CHUNKS "$TOTAL_CHUNKS"
 
 # Last state change: an earlier failure exits under set -e before this, so a
 # failed start leaves no gate file and a gate the session held stays as it was.
 "$SCRIPT_DIR/write-gate.sh" --root "${PROJECT_ROOT:-.}" open story "$STORY_FILE" >/dev/null
 
 # Emit event
-"$SCRIPT_DIR/append-event.sh" "$EVENTS_DIR" "story_started" "$STORY_NAME" chunk_total="$TOTAL_CHUNKS" || true
+"$SCRIPT_DIR/append-event.sh" "$EVENTS_DIR" "story_started" "$STORY_NAME" chunk_total="$CHUNKS_TOTAL" || true
 
 # Refresh the dashboard graph data. Silenced so callers still read this
 # script's own final line; guarded so a missing wrapper never fails a flow.
 bash "${SCRIPT_DIR%/hooks/scripts}/scripts/dashboard/dashboard-run.sh" --root "$PROJECT_ROOT" >/dev/null 2>&1 || true
 
-echo "Story started: $STORY_NAME (chunks: $TOTAL_CHUNKS)"
+echo "Story started: $STORY_NAME (chunks: $CHUNKS_TOTAL)"

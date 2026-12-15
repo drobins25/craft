@@ -2,7 +2,7 @@
 # update-global-state.sh — Low-level global state setter
 # Usage: update-global-state.sh <key> <value> [project-root]
 #
-# Valid keys: ACTIVE_CYCLE, CURRENT_STORY, PLANNING_CYCLE,
+# Valid keys: ACTIVE_CYCLE, PLANNING_CYCLE,
 #             BACKLOG_COUNT, DEFAULT_MODE, LAST_ACTIVITY, VOCAB_GATE
 
 set -e
@@ -31,6 +31,12 @@ if [ "$STATE_NAME" = "CRAFT_WRITE_ENABLED" ]; then
   echo "Error: CRAFT_WRITE_ENABLED is no longer a state key - open or close this session's write gate with write-gate.sh"
   exit 1
 fi
+# Which story a session builds is its own write gate's, and a story's chunks are
+# its own file's, so no shared key names either.
+if [ "$STATE_NAME" = "CURRENT_STORY" ]; then
+  echo "Error: CURRENT_STORY is no longer a state key - each session's story is the one its write gate names (session-story.sh)"
+  exit 1
+fi
 
 # Ensure .craft exists
 if [ ! -d "${PROJECT_ROOT}/.craft" ]; then
@@ -44,7 +50,6 @@ if [ ! -f "$STATE_FILE" ]; then
   cat > "$STATE_FILE" << 'EOF'
 # Craft Global State
 ACTIVE_CYCLE=""
-CURRENT_STORY=""
 PLANNING_CYCLE=""
 DEFAULT_MODE="creative"
 BACKLOG_COUNT=0
@@ -73,6 +78,17 @@ if grep -q '^RUN_MODE=' "$STATE_FILE"; then
   rm -f "$STATE_FILE.bak"
 fi
 # END TEMPORARY legacy run mode cleanup
+
+# TEMPORARY - REMOVE ON 2027-03-14 (delete this whole block, and delete
+# tests/test-legacy-current-story-cleanup.sh with it; nothing else depends on either).
+# Craft 3.0.0 and earlier kept the story being built as a CURRENT_STORY line in
+# .global-state. Nothing reads it now, so drop that one line from an older
+# project the next time any state key is set.
+if grep -q '^CURRENT_STORY=' "$STATE_FILE"; then
+  sed -i.bak '/^CURRENT_STORY=/d' "$STATE_FILE"
+  rm -f "$STATE_FILE.bak"
+fi
+# END TEMPORARY legacy current story cleanup
 
 # Resolve NOW keyword to current UTC timestamp
 if [ "$VALUE" = "NOW" ]; then

@@ -40,7 +40,6 @@ assert_eq "craft.md never names the builder by its skill name" "0" "$(bare_build
 assert_contains_literal "fast path 1 invokes the coordinator" 'craft:story-implement' "$FAST1"
 assert_not_contains "fast path 1 asks no question" 'question:' "$FAST1"
 assert_not_contains "fast path 1 shows no Continue card" 'Continue (Recommended)' "$FAST1"
-assert_contains_literal "fast path 1 keeps clearing an orphaned story" 'update-global-state.sh CURRENT_STORY ""' "$FAST1"
 assert_contains_literal "step 4's ready branch invokes the coordinator" 'craft:story-implement' "$STEP4_READY"
 assert_not_contains "step 4's ready branch asks no question" 'question:' "$STEP4_READY"
 assert_contains_literal "step 5 has one build row" \

@@ -70,20 +70,15 @@ assert_file_exists "story moved to cycle" "$STORY_FILE"
 git -C "$TEST_DIR" init -q
 (cd "$TEST_DIR" && unset CRAFT_PROJECT_ROOT && bash "$SCRIPTS_DIR/start-story.sh" "$STORY_FILE" >/dev/null 2>&1)
 
-# Verify state after start
-source "$TEST_DIR/.craft/.global-state"
-# start-story.sh uses basename (includes number prefix from move)
-assert_eq "CURRENT_STORY is 1-loginform" "1-loginform" "$CURRENT_STORY"
-
-source "$CYCLE_DIR/.state"
-assert_eq "CURRENT_CHUNK is 1" "1" "$CURRENT_CHUNK"
-assert_eq "TOTAL_CHUNKS is 2" "2" "$TOTAL_CHUNKS"
+# Verify state after start: this session's own lookup finds the story (its
+# basename includes the number prefix from the move) at chunk 1 of 2
+assert_eq "this session builds 1-loginform, chunk 1 of 2" "1-loginform|chunk 1 of 2" \
+  "$(cd "$TEST_DIR" && unset CRAFT_PROJECT_ROOT && bash -c 'source "$1"; PROJECT_ROOT="$2/"; session_story "$CLAUDE_CODE_SESSION_ID" && printf "%s|%s" "$SS_NAME" "$(ss_position)"' _ "$SCRIPTS_DIR/session-story.sh" "$TEST_DIR")"
 
 # Step 5: Complete chunk 1
 (cd "$TEST_DIR" && unset CRAFT_PROJECT_ROOT && bash "$SCRIPTS_DIR/complete-chunk.sh" "$STORY_FILE" 1 >/dev/null 2>&1)
 
-source "$CYCLE_DIR/.state"
-assert_eq "CURRENT_CHUNK is 2 after chunk 1" "2" "$CURRENT_CHUNK"
+assert_yaml_field "chunks_complete is 1 after chunk 1" "chunks_complete" "1" "$STORY_FILE"
 
 # Step 6: Complete chunk 2 (last chunk)
 RESULT=$(cd "$TEST_DIR" && unset CRAFT_PROJECT_ROOT && bash "$SCRIPTS_DIR/complete-chunk.sh" "$STORY_FILE" 2 2>/dev/null)
@@ -98,11 +93,7 @@ rm -rf "$TEST_DIR/.git"
 # Verify final state
 assert_yaml_field "story status is complete" "status" "complete" "$STORY_FILE"
 
-source "$TEST_DIR/.craft/.global-state"
-assert_eq "CURRENT_STORY cleared after story complete" "" "$CURRENT_STORY"
-
-source "$CYCLE_DIR/.state"
-assert_eq "CURRENT_CHUNK reset to 0" "0" "$CURRENT_CHUNK"
+assert_file_not_exists "this session's gate gave the story up" "$TEST_DIR/.craft/.gate/$CLAUDE_CODE_SESSION_ID"
 
 cleanup_test_dir
 echo ""

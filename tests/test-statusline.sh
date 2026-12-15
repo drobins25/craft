@@ -33,12 +33,20 @@ echo ""
 # ---- REGRESSION TEST (Story 9): Relative .craft path ----
 # statusline.sh checks `if [ ! -f ".craft/.global-state" ]` (line 37) and
 # sources `.craft/.global-state` (line 42) — all relative to CWD.
+# statusline.sh is wired to nothing and still reads the shared current-story
+# keys Craft no longer writes; its tests seed them themselves.
+seed_statusline_story() { # <project dir>
+  printf 'CURRENT_STORY="test-story"\n' >> "$1/.craft/.global-state"
+  printf 'CURRENT_STORY="test-story"\nCURRENT_CHUNK="1"\nTOTAL_CHUNKS="3"\n' >> "$1/.craft/cycles/1-test-cycle/.state"
+}
+
 # When CWD is a subdirectory and CRAFT_PROJECT_ROOT is set, the script
 # should use CRAFT_PROJECT_ROOT to find .craft/, not CWD.
 begin_test "REGRESSION: statusline uses CRAFT_PROJECT_ROOT, not relative .craft"
 
 TEST_DIR=$(create_craft_with_story "test-cycle" "test-story" "Test Story" "3" "active")
 trap cleanup_test_dir EXIT
+seed_statusline_story "$TEST_DIR"
 
 # Create subdirectory WITHOUT .craft/
 mkdir -p "$TEST_DIR/src/components"
@@ -121,6 +129,7 @@ echo ""
 begin_test "Happy path — from project root shows cycle and story"
 
 TEST_DIR=$(create_craft_with_story "test-cycle" "test-story" "Test Story" "3" "active")
+seed_statusline_story "$TEST_DIR"
 
 set +e
 RESULT=$(cd "$TEST_DIR" && unset CRAFT_PROJECT_ROOT && echo "$MOCK_INPUT" | bash "$STATUSLINE_SCRIPT" 2>/dev/null)

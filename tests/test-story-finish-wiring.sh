@@ -143,7 +143,7 @@ echo ""
 
 begin_test "the index names no stop key in the cycle's state"
 lacks "the .state line has no BUILD_STOPPED" "$(grep -F '.craft/cycles/{c}/.state|' "$INDEX")" 'BUILD_STOPPED'
-has "the .state line keeps its keys" "$(grep -F '.craft/cycles/{c}/.state|' "$INDEX")" 'CURRENT_CHUNK,TOTAL_CHUNKS,CURRENT_STORY'
+lacks "the .state line names no current story or chunk" "$(grep -F '.craft/cycles/{c}/.state|' "$INDEX")" 'CURRENT_'
 echo ""
 
 # =====================================================================

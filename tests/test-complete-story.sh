@@ -31,15 +31,12 @@ record_full_run() { # <project-dir> <story-file>
   rm -rf "$out"
 }
 
-# A refused completion changes nothing: the story stays active and current, and
-# no commit is made.
+# A refused completion changes nothing: the story stays active, and no commit
+# is made.
 assert_still_active() { # <label> <test-dir> <story-file> <commits expected>
   local status
   status=$(grep "^status:" "$3" | sed 's/status: *//')
   assert_eq "$1: story is still active" "active" "$status"
-  ( source "$2/.craft/.global-state"; [ "$CURRENT_STORY" = "login-form" ] ) \
-    && { echo "  PASS: $1: global CURRENT_STORY still set"; PASS=$((PASS + 1)); } \
-    || { echo "  FAIL: $1: global CURRENT_STORY was cleared"; FAIL=$((FAIL + 1)); }
   assert_eq "$1: no story commit" "$4" "$(cd "$2" && git log --oneline | wc -l | tr -d ' ')"
 }
 
@@ -66,41 +63,6 @@ assert_eq "exits 0" "0" "$EXIT_CODE"
 # Story status should be complete
 STATUS=$(grep "^status:" "$STORY_FILE" | sed 's/status: *//')
 assert_eq "story status is complete" "complete" "$STATUS"
-
-cleanup_test_dir
-echo ""
-
-# Test 2: Clears CURRENT_STORY from global state
-begin_test "Clears CURRENT_STORY from global state"
-
-TEST_DIR=$(create_craft_with_story "test-cycle" "login-form" "Login Form" "3" "active")
-STORY_FILE="$TEST_DIR/.craft/cycles/1-test-cycle/stories/1-login-form.md"
-
-set +e
-(cd "$TEST_DIR" && complete_story "$STORY_FILE" 2>/dev/null)
-set -e
-
-source "$TEST_DIR/.craft/.global-state"
-assert_eq "global CURRENT_STORY cleared" "" "$CURRENT_STORY"
-
-cleanup_test_dir
-echo ""
-
-# Test 3: Clears cycle state — CURRENT_STORY, CURRENT_CHUNK, TOTAL_CHUNKS
-begin_test "Clears cycle state — story, chunk, total"
-
-TEST_DIR=$(create_craft_with_story "test-cycle" "login-form" "Login Form" "3" "active")
-STORY_FILE="$TEST_DIR/.craft/cycles/1-test-cycle/stories/1-login-form.md"
-CYCLE_DIR="$TEST_DIR/.craft/cycles/1-test-cycle"
-
-set +e
-(cd "$TEST_DIR" && complete_story "$STORY_FILE" 2>/dev/null)
-set -e
-
-source "$CYCLE_DIR/.state"
-assert_eq "cycle CURRENT_STORY cleared" "" "$CURRENT_STORY"
-assert_eq "cycle CURRENT_CHUNK reset to 0" "0" "$CURRENT_CHUNK"
-assert_eq "cycle TOTAL_CHUNKS reset to 0" "0" "$TOTAL_CHUNKS"
 
 cleanup_test_dir
 echo ""
@@ -382,8 +344,6 @@ set -e
 assert_eq "exits 5" "5" "$EXIT_CODE"
 assert_contains "names both stories" "is for story 'other-story', not '1-login-form'" "$OUT"
 assert_still_active "other story" "$TEST_DIR" "$STORY_FILE" "1"
-source "$CYCLE_DIR/.state"
-assert_eq "cycle CURRENT_STORY still set" "login-form" "$CURRENT_STORY"
 
 cleanup_test_dir
 echo ""
@@ -415,8 +375,6 @@ COMMIT_COUNT=$(cd "$TEST_DIR" && git log --oneline | wc -l | tr -d ' ')
 assert_eq "--no-commit: no commit created" "1" "$COMMIT_COUNT"
 UNTRACKED=$(cd "$TEST_DIR" && git status --porcelain secret.env)
 assert_contains "--no-commit: untracked secret never swept" "?? secret.env" "$UNTRACKED"
-source "$TEST_DIR/.craft/.global-state"
-assert_eq "--no-commit: global CURRENT_STORY cleared" "" "$CURRENT_STORY"
 
 cleanup_test_dir
 echo ""
@@ -583,8 +541,6 @@ assert_contains "names the changed file" "f1.txt" "$OUT"
 assert_contains "says nothing was marked or committed" "Nothing was marked complete or committed." "$OUT"
 STATUS=$(grep "^status:" "$STORY_FILE" | sed 's/status: *//')
 assert_eq "story is still active" "active" "$STATUS"
-source "$TEST_DIR/.craft/.global-state"
-assert_eq "global CURRENT_STORY still set" "login-form" "$CURRENT_STORY"
 COMMIT_COUNT=$(cd "$TEST_DIR" && git log --oneline | wc -l | tr -d ' ')
 assert_eq "no story commit" "1" "$COMMIT_COUNT"
 
@@ -732,8 +688,6 @@ LOG=$(cd "$TEST_DIR" && git log --format=%s)
 assert_eq "only the other session's commits are on the branch" "other session 2|other session 1|init" "$(echo "$LOG" | tr '\n' '|' | sed 's/|$//')"
 STATUS=$(grep "^status:" "$STORY_FILE" | sed 's/status: *//')
 assert_eq "story is still active" "active" "$STATUS"
-source "$TEST_DIR/.craft/.global-state"
-assert_eq "global CURRENT_STORY still set" "login-form" "$CURRENT_STORY"
 
 rm -rf "$RACE_BIN"
 cleanup_test_dir
@@ -1157,8 +1111,6 @@ assert_eq "exits 1" "1" "$EXIT_CODE"
 assert_contains "warns the full-run record could not be removed" ".full-run.1-login-form could not be removed" "$OUT"
 assert_contains "says the story is committed" "the story is committed, but some of its state could not be updated" "$OUT"
 assert_eq "the story commit was made" "2" "$(cd "$TEST_DIR" && git log --oneline | wc -l | tr -d ' ')"
-source "$TEST_DIR/.craft/cycles/1-test-cycle/.state"
-assert_eq "the cycle's current story was still cleared" "" "$CURRENT_STORY"
 assert_file_not_exists "the gate was still closed" "$TEST_DIR/.craft/.gate/craft-test-session"
 rm -rf "$SHIM"; cleanup_test_dir
 echo ""
@@ -1304,8 +1256,6 @@ set -e
 assert_eq "exits 5" "5" "$EXIT_CODE"
 assert_contains "says the story file could not be put back" "the story file could not be put back" "$OUT"
 assert_eq "nothing was committed" "1" "$(cd "$TEST_DIR" && git log --oneline | wc -l | tr -d ' ')"
-source "$TEST_DIR/.craft/.global-state"
-assert_eq "global CURRENT_STORY still set" "login-form" "$CURRENT_STORY"
 rm -rf "$CPBIN"; cleanup_test_dir
 echo ""
 
@@ -1328,11 +1278,14 @@ assert_file_exists "each story has its own record: A" "$TEST_DIR/.craft/.full-ru
 assert_file_exists "each story has its own record: B" "$TEST_DIR/.craft/.full-run.2-signup"
 
 printf 'story: 1-login-form\na.txt\n' > "$(list_file)"
+STATE_BEFORE=$(cksum < "$CYCLE_DIR/.state")
 set +e
 (cd "$TEST_DIR" && complete_story "$STORY_A" >/dev/null 2>&1)
 EXIT_CODE=$?
 set -e
 assert_eq "the first story commits on the first try" "0" "$EXIT_CODE"
+assert_eq "finishing A leaves the cycle's state as it was, so B's terminal loses nothing" "$STATE_BEFORE" "$(cksum < "$CYCLE_DIR/.state")"
+assert_eq "B is still active" "status: active" "$(grep -m1 '^status:' "$STORY_B")"
 assert_file_not_exists "A's checkpoint is cleaned up" "$TEST_DIR/.craft/checkpoints/1-login-form-chunk-1.yaml"
 assert_file_not_exists "A's record is cleaned up" "$TEST_DIR/.craft/.full-run.1-login-form"
 assert_file_exists "B's checkpoint is left" "$TEST_DIR/.craft/checkpoints/2-signup-chunk-1.yaml"

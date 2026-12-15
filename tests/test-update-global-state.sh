@@ -102,12 +102,12 @@ begin_test "Multiple keys — each independent"
 
 TEST_DIR=$(create_minimal_craft)
 bash "$UPDATE_GLOBAL_STATE_SCRIPT" ACTIVE_CYCLE "1-auth" "$TEST_DIR"
-bash "$UPDATE_GLOBAL_STATE_SCRIPT" CURRENT_STORY "login-form" "$TEST_DIR"
+bash "$UPDATE_GLOBAL_STATE_SCRIPT" PLANNING_CYCLE "2-next" "$TEST_DIR"
 bash "$UPDATE_GLOBAL_STATE_SCRIPT" DEFAULT_MODE "autonomous" "$TEST_DIR"
 
 source "$TEST_DIR/.craft/.global-state"
 assert_eq "ACTIVE_CYCLE is 1-auth" "1-auth" "$ACTIVE_CYCLE"
-assert_eq "CURRENT_STORY is login-form" "login-form" "$CURRENT_STORY"
+assert_eq "PLANNING_CYCLE is 2-next" "2-next" "$PLANNING_CYCLE"
 assert_eq "DEFAULT_MODE is autonomous" "autonomous" "$DEFAULT_MODE"
 
 cleanup_test_dir
@@ -161,7 +161,7 @@ begin_test "CRAFT_WRITE_ENABLED leaves an existing .global-state byte-identical"
 
 TEST_DIR=$(mktemp -d)
 mkdir -p "$TEST_DIR/.craft"
-printf 'ACTIVE_CYCLE="c"\nCURRENT_STORY=""\n' > "$TEST_DIR/.craft/.global-state"
+printf 'ACTIVE_CYCLE="c"\nPLANNING_CYCLE=""\n' > "$TEST_DIR/.craft/.global-state"
 BEFORE=$(cat "$TEST_DIR/.craft/.global-state")
 
 set +e

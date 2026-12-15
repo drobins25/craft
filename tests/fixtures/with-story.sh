@@ -7,8 +7,8 @@
 #
 # Creates everything from with-cycle.sh PLUS:
 #   .craft/cycles/1-test-cycle/stories/1-my-story.md (with full frontmatter)
-#   .global-state with CURRENT_STORY set
-#   .state with CURRENT_STORY, CURRENT_CHUNK, TOTAL_CHUNKS set
+#   .global-state naming the cycle active
+#   .state for the cycle
 
 # Depends on with-cycle.sh
 FIXTURES_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -59,10 +59,9 @@ Test story for automated testing.
 **Goal:** Do the third thing.
 EOF
 
-  # Update state to point to this story
+  # The cycle is active; no shared state names the story
   cat > "$dir/.craft/.global-state" << EOF
 ACTIVE_CYCLE="1-${cycle_name}"
-CURRENT_STORY="${story_name}"
 PLANNING_CYCLE=""
 LAST_ACTIVITY=""
 EOF
@@ -70,9 +69,6 @@ EOF
   cat > "$cycle_dir/.state" << EOF
 CYCLE_NAME="${cycle_name}"
 CYCLE_STATUS="active"
-CURRENT_STORY="${story_name}"
-CURRENT_CHUNK="1"
-TOTAL_CHUNKS="${total_chunks}"
 LAST_VALIDATION=""
 LAST_CHECKPOINT=""
 EOF

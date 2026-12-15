@@ -23,9 +23,6 @@ setup_test_project() {
   cat > .craft/cycles/10-test-cycle/.state << 'EOF'
 CYCLE_NAME="test-cycle"
 CYCLE_STATUS="active"
-CURRENT_STORY="login-form"
-CURRENT_CHUNK="2"
-TOTAL_CHUNKS="4"
 LAST_VALIDATION="2026-02-09T15:28:00Z"
 LAST_CHECKPOINT=""
 EOF
@@ -46,7 +43,6 @@ EOF
   # Create global state
   cat > .craft/.global-state << 'EOF'
 ACTIVE_CYCLE="10-test-cycle"
-CURRENT_STORY="login-form"
 LAST_ACTIVITY=""
 EOF
 
@@ -147,11 +143,8 @@ CHECKPOINT_FILE=$("$SCRIPTS_DIR/create-checkpoint.sh" "login-form" 2 ".craft/cyc
 ACTUAL_CYCLE_STATUS=$(grep "^state_CYCLE_STATUS:" "$CHECKPOINT_FILE" | sed 's/state_CYCLE_STATUS: *//' | tr -d '"')
 assert_eq "state_CYCLE_STATUS captured" "active" "$ACTUAL_CYCLE_STATUS"
 
-ACTUAL_CURRENT_STORY=$(grep "^state_CURRENT_STORY:" "$CHECKPOINT_FILE" | sed 's/state_CURRENT_STORY: *//' | tr -d '"')
-assert_eq "state_CURRENT_STORY captured" "login-form" "$ACTUAL_CURRENT_STORY"
-
-ACTUAL_TOTAL_CHUNKS=$(grep "^state_TOTAL_CHUNKS:" "$CHECKPOINT_FILE" | sed 's/state_TOTAL_CHUNKS: *//' | tr -d '"')
-assert_eq "state_TOTAL_CHUNKS captured" "4" "$ACTUAL_TOTAL_CHUNKS"
+ACTUAL_TOTAL=$(grep "^total_chunks:" "$CHECKPOINT_FILE" | sed 's/total_chunks: *//')
+assert_eq "total_chunks comes from the story" "4" "$ACTUAL_TOTAL"
 
 ACTUAL_STORY_STATUS=$(grep "^story_status:" "$CHECKPOINT_FILE" | sed 's/story_status: *//' | tr -d '"')
 assert_eq "story_status captured" "active" "$ACTUAL_STORY_STATUS"

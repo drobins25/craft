@@ -6,7 +6,7 @@ pending requests|AskUser: Review? → /craft Step 5b
 status:planning (no chunks)|plan-chunks first
 status:ready (with chunks)|craft:story-implement
 in backlog|cycle-assign first
-mid-chunk (CHUNK>0)|Continue implement loop
+story active, chunks_complete<chunks_total|Continue implement loop
 all stories complete|cycle-complete
 post-cycle|analyze (QA,UX,Creative,Style)
 known bug or small tweak to shipped work (no active story)|craft:adhoc (no story needed)
@@ -47,14 +47,15 @@ adhoc→classify|bug:investigate→confidence→edit→validate|tweak:fit-check�
 =SCRIPTS
 start-cycle.sh [cycle]|activate,set ACTIVE_CYCLE
 complete-cycle.sh|archive,clear ACTIVE_CYCLE
-start-story.sh [file]|set CURRENT_STORY,CHUNK=1,status=active
-complete-story.sh [file]|clear CURRENT_STORY,status=complete
-complete-chunk.sh [story] [N]|close chunk N: snapshot, boxes, chunks_complete=N, CURRENT_CHUNK=N+1
+start-story.sh [file]|status=active, this session's gate names the story
+complete-story.sh [file]|commit, status=complete, this session's gate gives it up
+complete-chunk.sh [story] [N]|close chunk N: snapshot, boxes, chunks_complete=N
 create-checkpoint.sh [story] [chunk]|YAML state snapshot,no commit(commit at complete-story.sh)
 update-global-state.sh KEY VAL|safe .global-state update
 =STATE
-.craft/.global-state|ACTIVE_CYCLE,CURRENT_STORY,PLANNING_CYCLE
-.craft/cycles/{c}/.state|CURRENT_CHUNK,TOTAL_CHUNKS,CURRENT_STORY
+.craft/.global-state|ACTIVE_CYCLE,PLANNING_CYCLE
+.craft/.gate/{session}|line 1: the story this session builds (session-story.sh); its chunks are its own chunks_complete/chunks_total
+.craft/cycles/{c}/.state|CYCLE_STATUS,LAST_VALIDATION,LAST_CHECKPOINT
 .craft/cycles/{c}/cycle.yaml|title,goal,status(planning|ready|active|complete)
 Story frontmatter:status|planning→ready→active→complete
 .craft/.continuation|breadcrumb for nested skills(30min TTL,one-shot)

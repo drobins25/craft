@@ -58,14 +58,7 @@ If `CURRENT_STORY` and `ACTIVE_CYCLE` are set:
 
   **If found:** ask nothing. Print the Also waiting line (above), then invoke `craft:story-implement` with no args: its readiness script finds the active story and the coordinator builds it in the background. **Done. No further scanning.**
 
-  **If not found** - story file gone, clear orphaned state:
-    ```bash
-    ${CLAUDE_PLUGIN_ROOT}/hooks/scripts/update-global-state.sh CURRENT_STORY ""
-    ${CLAUDE_PLUGIN_ROOT}/hooks/scripts/update-cycle-state.sh "$PROJECT/.craft/cycles/$ACTIVE_CYCLE" CURRENT_STORY ""
-    ${CLAUDE_PLUGIN_ROOT}/hooks/scripts/update-cycle-state.sh "$PROJECT/.craft/cycles/$ACTIVE_CYCLE" CURRENT_CHUNK "0"
-    ${CLAUDE_PLUGIN_ROOT}/hooks/scripts/update-cycle-state.sh "$PROJECT/.craft/cycles/$ACTIVE_CYCLE" TOTAL_CHUNKS "0"
-    ```
-    Then fall through to Step 2.5 (request gate).
+  **If not found:** fall through to Step 2.5 (request gate).
 
 ### Step 2.5: Request Priority Gate
 

@@ -93,9 +93,8 @@ def main():
 
     state = parse_state_file(global_state_path)
     active_cycle = state.get("ACTIVE_CYCLE", "")
-    current_story = state.get("CURRENT_STORY", "")
 
-    if not active_cycle or not current_story:
+    if not active_cycle:
         return
 
     # Update last activity timestamp in .global-state

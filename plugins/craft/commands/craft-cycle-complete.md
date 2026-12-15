@@ -167,9 +167,9 @@ ${CLAUDE_PLUGIN_ROOT}/hooks/scripts/complete-cycle.sh
 ```
 
 This updates:
-- Cycle: `CYCLE_STATUS = complete`, `CURRENT_STORY` cleared
+- Cycle: `CYCLE_STATUS = complete`
 - cycle.yaml: `status: complete`, `updated: [date]`
-- Global: `ACTIVE_CYCLE` cleared, `CURRENT_STORY` cleared
+- Global: `ACTIVE_CYCLE` cleared
 
 ---
 

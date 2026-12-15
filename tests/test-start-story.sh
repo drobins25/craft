@@ -31,16 +31,12 @@ CYCLE_DIR="$TEST_DIR/.craft/cycles/1-test-cycle"
 # Reset state so start-story sets it fresh
 cat > "$TEST_DIR/.craft/.global-state" << 'EOF'
 ACTIVE_CYCLE="1-test-cycle"
-CURRENT_STORY=""
 PLANNING_CYCLE=""
 LAST_ACTIVITY=""
 EOF
 cat > "$CYCLE_DIR/.state" << 'EOF'
 CYCLE_NAME="test-cycle"
 CYCLE_STATUS="active"
-CURRENT_STORY=""
-CURRENT_CHUNK="0"
-TOTAL_CHUNKS="0"
 LAST_VALIDATION=""
 LAST_CHECKPOINT=""
 EOF
@@ -56,15 +52,12 @@ assert_eq "exits 0" "0" "$EXIT_CODE"
 STATUS=$(grep "^status:" "$STORY_FILE" | sed 's/status: *//')
 assert_eq "story status is active" "active" "$STATUS"
 
-# Global state should have CURRENT_STORY set
-source "$TEST_DIR/.craft/.global-state"
-assert_eq "global CURRENT_STORY set" "1-login-form" "$CURRENT_STORY"
-
-# Cycle state should have CURRENT_STORY, CURRENT_CHUNK=1, TOTAL_CHUNKS=3
-source "$CYCLE_DIR/.state"
-assert_eq "cycle CURRENT_STORY set" "1-login-form" "$CURRENT_STORY"
-assert_eq "cycle CURRENT_CHUNK is 1" "1" "$CURRENT_CHUNK"
-assert_eq "cycle TOTAL_CHUNKS is 3" "3" "$TOTAL_CHUNKS"
+# This session's gate names the story; no shared state does
+assert_eq "this session's gate names the story" "$(cd "$(dirname "$STORY_FILE")" && pwd -P)/1-login-form.md" "$(head -1 "$TEST_DIR/.craft/.gate/craft-test-session")"
+assert_eq "the cycle's state is as it was" 'CYCLE_NAME="test-cycle"
+CYCLE_STATUS="active"
+LAST_VALIDATION=""
+LAST_CHECKPOINT=""' "$(cat "$CYCLE_DIR/.state")"
 
 cleanup_test_dir
 echo ""
@@ -114,26 +107,35 @@ echo ""
 # Test 2c: A failure after the id check leaves no gate file and keeps a held gate
 begin_test "Later failure leaves no gate file and a held gate as it was"
 
+if [ "$(id -u)" = "0" ]; then
+  echo "  SKIP: running as root, which writes any folder"
+else
 TEST_DIR=$(create_story_repo "test-cycle" "signup" "Signup" "2" "ready")
 STORY_FILE="$TEST_DIR/.craft/cycles/1-test-cycle/stories/1-signup.md"
 CYCLE_DIR="$TEST_DIR/.craft/cycles/1-test-cycle"
-rm -f "$CYCLE_DIR/.state"
-mkdir "$CYCLE_DIR/.state"
+# The global state cannot be rewritten: its folder takes no new file. The gate
+# folder already exists, so only the step after the status change fails.
+mkdir -p "$TEST_DIR/.craft/.gate"
+chmod 555 "$TEST_DIR/.craft"
 
 set +e
 (cd "$TEST_DIR" && bash "$START_SCRIPT" "$STORY_FILE" >/dev/null 2>&1)
 EXIT_CODE=$?
 set -e
-assert_not_eq "start fails when the cycle state cannot be written" "0" "$EXIT_CODE"
+chmod 755 "$TEST_DIR/.craft"
+assert_not_eq "start fails when the global state cannot be written" "0" "$EXIT_CODE"
 assert_file_not_exists "no gate file" "$TEST_DIR/.craft/.gate/craft-test-session"
 
-mkdir -p "$TEST_DIR/.craft/.gate"
+sed -i.bak 's/^status:.*/status: ready/' "$STORY_FILE"; rm -f "$STORY_FILE.bak"
 printf 'workflow /some/session\n' > "$TEST_DIR/.craft/.gate/craft-test-session"
 HELD_BEFORE=$(cat "$TEST_DIR/.craft/.gate/craft-test-session")
+chmod 555 "$TEST_DIR/.craft"
 set +e
 (cd "$TEST_DIR" && bash "$START_SCRIPT" "$STORY_FILE" >/dev/null 2>&1)
 set -e
+chmod 755 "$TEST_DIR/.craft"
 assert_eq "held gate is byte-identical" "$HELD_BEFORE" "$(cat "$TEST_DIR/.craft/.gate/craft-test-session")"
+fi
 
 cleanup_test_dir
 echo ""
@@ -216,8 +218,7 @@ set +e
 (cd "$TEST_DIR" && bash "$START_SCRIPT" "$STORY_FILE" 2>/dev/null)
 set -e
 
-source "$CYCLE_DIR/.state"
-assert_eq "TOTAL_CHUNKS is 0" "0" "$TOTAL_CHUNKS"
+assert_eq "the story is active" "active" "$(grep '^status:' "$STORY_FILE" | sed 's/status: *//')"
 
 cleanup_test_dir
 echo ""

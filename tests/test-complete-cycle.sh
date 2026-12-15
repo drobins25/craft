@@ -53,22 +53,6 @@ assert_eq "ACTIVE_CYCLE cleared" "" "$ACTIVE_CYCLE"
 cleanup_test_dir
 echo ""
 
-# Test 3: Clears CURRENT_STORY
-begin_test "Clears CURRENT_STORY"
-
-TEST_DIR=$(create_craft_with_cycle "test-cycle" "Test Cycle" "1")
-CYCLE_DIR="$TEST_DIR/.craft/cycles/1-test-cycle"
-
-bash "$SCRIPTS_DIR/start-cycle.sh" "$CYCLE_DIR" >/dev/null 2>&1
-bash "$SCRIPTS_DIR/update-global-state.sh" CURRENT_STORY "some-story" "$TEST_DIR"
-bash "$COMPLETE_CYCLE_SCRIPT" "$CYCLE_DIR" >/dev/null 2>&1
-
-source "$TEST_DIR/.craft/.global-state"
-assert_eq "CURRENT_STORY cleared" "" "$CURRENT_STORY"
-
-cleanup_test_dir
-echo ""
-
 # Test 4: Updates cycle.yaml status
 begin_test "Updates cycle.yaml status to complete"
 
@@ -79,25 +63,6 @@ bash "$SCRIPTS_DIR/start-cycle.sh" "$CYCLE_DIR" >/dev/null 2>&1
 bash "$COMPLETE_CYCLE_SCRIPT" "$CYCLE_DIR" >/dev/null 2>&1
 
 assert_file_contains "cycle.yaml has complete" "status: complete" "$CYCLE_DIR/cycle.yaml"
-
-cleanup_test_dir
-echo ""
-
-# Test 5: Clears cycle .state CURRENT_STORY and CURRENT_CHUNK
-begin_test "Clears cycle CURRENT_STORY and CURRENT_CHUNK"
-
-TEST_DIR=$(create_craft_with_cycle "test-cycle" "Test Cycle" "1")
-CYCLE_DIR="$TEST_DIR/.craft/cycles/1-test-cycle"
-
-bash "$SCRIPTS_DIR/start-cycle.sh" "$CYCLE_DIR" >/dev/null 2>&1
-bash "$SCRIPTS_DIR/update-cycle-state.sh" "$CYCLE_DIR" CURRENT_STORY "some-story"
-bash "$SCRIPTS_DIR/update-cycle-state.sh" "$CYCLE_DIR" CURRENT_CHUNK "3"
-
-bash "$COMPLETE_CYCLE_SCRIPT" "$CYCLE_DIR" >/dev/null 2>&1
-
-source "$CYCLE_DIR/.state"
-assert_eq "CURRENT_STORY cleared in cycle" "" "$CURRENT_STORY"
-assert_eq "CURRENT_CHUNK reset to 0" "0" "$CURRENT_CHUNK"
 
 cleanup_test_dir
 echo ""
@@ -123,7 +88,6 @@ TEST_DIR=$(mktemp -d)
 mkdir -p "$TEST_DIR/.craft"
 cat > "$TEST_DIR/.craft/.global-state" << 'EOF'
 ACTIVE_CYCLE=""
-CURRENT_STORY=""
 EOF
 
 set +e

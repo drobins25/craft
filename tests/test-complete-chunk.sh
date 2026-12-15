@@ -48,8 +48,6 @@ STORY_FILE="$CYCLE_DIR/stories/1-test-story.md"
 
 close "$TEST_DIR" "$STORY_FILE" 1
 assert_eq "exits 0" "0" "$EXIT_CODE"
-source "$CYCLE_DIR/.state"
-assert_eq "CURRENT_CHUNK is 2" "2" "$CURRENT_CHUNK"
 assert_eq "chunks_complete is 1" "1" "$(grep "^chunks_complete:" "$STORY_FILE" | sed 's/chunks_complete: *//')"
 assert_eq "current_chunk is 2" "2" "$(grep "^current_chunk:" "$STORY_FILE" | sed 's/current_chunk: *//')"
 assert_contains "output shows chunk progress" "chunk 2" "$RESULT"
@@ -68,8 +66,7 @@ sed -i.bak 's/^chunks_complete:.*/chunks_complete: 1/' "$STORY_FILE"; rm -f "$ST
 
 close "$TEST_DIR" "$STORY_FILE" 2
 assert_contains "signals ALL CHUNKS COMPLETE" "ALL CHUNKS COMPLETE" "$RESULT"
-source "$CYCLE_DIR/.state"
-assert_eq "CURRENT_CHUNK is 3 (past total)" "3" "$CURRENT_CHUNK"
+assert_eq "chunks_complete is 2" "2" "$(grep "^chunks_complete:" "$STORY_FILE" | sed 's/chunks_complete: *//')"
 
 cleanup_test_dir
 echo ""
@@ -113,7 +110,7 @@ begin_test "The cycle names no story: the close goes through, only the named sto
 TEST_DIR=$(create_craft_with_story "test-cycle" "test-story" "Test Story" "3" "active")
 CYCLE_DIR="$TEST_DIR/.craft/cycles/1-test-cycle"
 STORY_FILE="$CYCLE_DIR/stories/1-test-story.md"
-printf 'CYCLE_NAME="test-cycle"\nCURRENT_STORY=""\nCURRENT_CHUNK="0"\n' > "$CYCLE_DIR/.state"
+printf 'CYCLE_NAME="test-cycle"\n' > "$CYCLE_DIR/.state"
 close "$TEST_DIR" "$STORY_FILE" 1
 assert_eq "exits 0" "0" "$EXIT_CODE"
 assert_eq "chunks_complete is 1" "1" "$(grep "^chunks_complete:" "$STORY_FILE" | sed 's/chunks_complete: *//')"
@@ -127,7 +124,7 @@ echo ""
 # Story bodies below write their level-three headings as "@@@ " so a heredoc line
 # never reads as a shell comment; put_story_body turns them into "### ".
 
-# A story file named exactly <CURRENT_STORY>.md with the frontmatter these tests
+# A story file named exactly tick-story.md with the frontmatter these tests
 # expect; the body comes from stdin.
 put_story_body() {
   {
@@ -187,13 +184,10 @@ default_body() {
 EOF
 }
 
-write_state() { # story current-chunk total
+write_state() { # the cycle's state file as a build leaves it
   cat > "$CYCLE_DIR/.state" << EOF
 CYCLE_NAME="test-cycle"
 CYCLE_STATUS="active"
-CURRENT_STORY="$1"
-CURRENT_CHUNK="$2"
-TOTAL_CHUNKS="$3"
 LAST_VALIDATION=""
 LAST_CHECKPOINT=""
 EOF
@@ -207,7 +201,7 @@ new_tick_fixture() {
   STORY="$CYCLE_DIR/stories/tick-story.md"
   rm -f "$ND"
   default_body | put_story_body
-  write_state "tick-story" 2 3
+  write_state
   cp "$STORY" "$TEST_DIR/before.md"
 }
 
@@ -263,10 +257,6 @@ fm_value() { # <file> <key>
   grep "^$2:" "$1" | sed "s/$2: *//"
 }
 
-state_chunk() {
-  grep '^CURRENT_CHUNK=' "$CYCLE_DIR/.state" | tr -d '"' | cut -d= -f2
-}
-
 last_line() {
   printf '%s\n' "$1" | tail -1
 }
@@ -299,7 +289,6 @@ RESULT=$(cd "$TEST_DIR" && PATH="$TEST_DIR/fakebin:$PATH" bash "$COMPLETE_CHUNK_
 EXIT_CODE=$?
 set -e
 assert_eq "exits 0" "0" "$EXIT_CODE"
-assert_eq "CURRENT_CHUNK moved" "3" "$(state_chunk)"
 assert_eq "chunks_complete moved" "2" "$(fm_value "$STORY" chunks_complete)"
 assert_eq "event appended" "1" "$( (cat "$CYCLE_DIR"/.events/* 2>/dev/null || true) | grep -c chunk_completed || true)"
 assert_contains_literal "reports no boxes changed" "Done When: chunk 2 - no boxes changed (" "$RESULT"
@@ -342,9 +331,8 @@ write_nd "tick-story" 2
 run_cc --not-done
 assert_eq "chunks_complete" "2" "$(fm_value "$STORY" chunks_complete)"
 assert_eq "current_chunk" "3" "$(fm_value "$STORY" current_chunk)"
-assert_eq ".state CURRENT_CHUNK" "3" "$(state_chunk)"
 assert_eq "last line mid-story" "Chunk 2 complete. Now on chunk 3 of 3." "$(last_line "$RESULT")"
-write_state "tick-story" 3 3
+write_state
 write_nd "tick-story" 3
 run_cc --not-done
 assert_eq "last line on the last chunk" "ALL CHUNKS COMPLETE (3/3). Story Final comes next." "$(last_line "$RESULT")"
@@ -477,7 +465,7 @@ set_story << 'EOF'
 **Done When:**
 - [ ] Ten A
 EOF
-write_state "tick-story" 1 3
+write_state
 sed -i.bak 's/^chunks_complete:.*/chunks_complete: 0/' "$STORY"; rm -f "$STORY.bak"
 write_nd "tick-story" 1
 run_cc --not-done
@@ -570,7 +558,7 @@ new_tick_fixture
 same_body "$TEST_DIR/exp.body"
 check_malformed() { # <desc>; the list is already written
   cp "$TEST_DIR/before.md" "$STORY"
-  write_state "tick-story" 2 3
+  write_state
   rm -f "$CYCLE_DIR/.events/tick-story.jsonl"
   run_cc --not-done
   assert_body "$1: no change" "$TEST_DIR/exp.body"
@@ -761,7 +749,7 @@ for FLAG in "" "--not-done"; do
   for NAME in 11-auth 1-auth; do
     printf -- '---\nname: auth\nstatus: active\nchunks_total: 3\nchunks_complete: 0\ncurrent_chunk: 1\nupdated: 2026-01-01\n---\n\n### Chunk 1: First\n**Done When:**\n- [ ] Auth box\n' > "$CYCLE_DIR/stories/$NAME.md"
   done
-  write_state "1-auth" 1 3
+  write_state
   printf 'story: 1-auth\nchunk: 1\n' > "$ND"
   cp "$CYCLE_DIR/stories/11-auth.md" "$TEST_DIR/other.before"
   STORY="$CYCLE_DIR/stories/1-auth.md"
@@ -790,14 +778,13 @@ rm -f "$CYCLE_DIR/stories/1-auth-x.md"
 for NAME in 1-auth 2-auth; do
   printf -- '---\nname: auth\nstatus: active\nchunks_total: 3\nchunks_complete: 0\ncurrent_chunk: 1\nupdated: 2026-01-01\n---\nbody\n' > "$CYCLE_DIR/stories/$NAME.md"
 done
-write_state "auth" 1 3
+write_state
 cp "$CYCLE_DIR/stories/2-auth.md" "$TEST_DIR/b.before"
 STORY="$CYCLE_DIR/stories/1-auth.md"
 run_cc
 assert_eq "exit 0" "0" "$EXIT_CODE"
 assert_eq "1-auth moved" "1" "$(fm_value "$STORY" chunks_complete)"
 assert_eq "2-auth untouched" "same" "$(cmp -s "$TEST_DIR/b.before" "$CYCLE_DIR/stories/2-auth.md" && echo same || echo differs)"
-assert_eq "state moved" "2" "$(state_chunk)"
 assert_eq "last line" "Chunk 1 complete. Now on chunk 2 of 3." "$(last_line "$RESULT")"
 cleanup_test_dir
 echo ""
@@ -814,7 +801,7 @@ new_build() {
   LOG="$CYCLE_DIR/.events/1-s.jsonl"
   mkdir -p "$CYCLE_DIR/stories" "$TEST_DIR/src"
   printf 'ACTIVE_CYCLE="1-c"\n' > "$TEST_DIR/.craft/.global-state"
-  printf 'CURRENT_STORY=""\n' > "$CYCLE_DIR/.state"
+  printf 'CYCLE_STATUS="active"\n' > "$CYCLE_DIR/.state"
   printf -- '---\ntitle: S\nstatus: ready\ncycle: 1-c\nstory_number: 1\ncurrent_chunk: 0\nchunks_total: 3\nchunks_complete: 0\nupdated: 2026-01-01\n---\n# S\n### Chunk 1: one\n**Done When:**\n- [ ] one works\n- [ ] one documented\n### Chunk 2: two\n**Done When:**\n- [ ] two works\n### Chunk 3: three\n**Done When:**\n- [ ] three works\n' > "$STORY"
   ( cd "$TEST_DIR" && git init -q && git config user.name t && git config user.email t@example.com \
     && echo base > src/base.txt && git add -A && git commit -q -m init )
@@ -844,7 +831,6 @@ echo c3 > "$TEST_DIR/src/c3.txt"
 close_as sessA 3
 assert_eq "the last close hands over to Story Final" "ALL CHUNKS COMPLETE (3/3). Story Final comes next." "$(last_line "$RESULT")"
 assert_eq "chunks_complete is 3" "3" "$(fm_value "$STORY" chunks_complete)"
-assert_eq "CURRENT_CHUNK is 4" "4" "$(state_chunk)"
 for n in 1 2 3; do
   assert_eq "one chunk-$n snapshot" "1" "$(count_in_log "\"name\":\"chunk-$n\"")"
   assert_eq "one chunk_completed for chunk $n" "1" "$(grep '"type":"chunk_completed"' "$LOG" | grep -c "\"chunk\":\"$n\"" || true)"
@@ -882,13 +868,13 @@ begin_test "a close whose later steps were lost is finished by running it again"
 new_build
 echo c1 > "$TEST_DIR/src/c1.txt"
 close_as sessA 1
-# As if the close stopped after the story's count: the cycle's CURRENT_CHUNK and the event never written.
-bash "$SCRIPTS_DIR/update-cycle-state.sh" "$CYCLE_DIR" CURRENT_CHUNK 1 >/dev/null
+# As if the close stopped after the story's count: its current_chunk and the event never written.
+sed -i.bak 's/^current_chunk:.*/current_chunk: 1/' "$STORY"; rm -f "$STORY.bak"
 grep -v '"type":"chunk_completed"' "$LOG" > "$LOG.tmp"; mv "$LOG.tmp" "$LOG"
 close_as sessA 1
 assert_eq "exit 0" "0" "$EXIT_CODE"
 assert_contains "says it finished what was left undone" "Chunk 1 already closed; finished what an earlier attempt left undone." "$RESULT"
-assert_eq "the cycle's CURRENT_CHUNK is put right" "2" "$(state_chunk)"
+assert_eq "the story's current_chunk is put right" "2" "$(fm_value "$STORY" current_chunk)"
 assert_eq "the event is written once" "1" "$(count_in_log '"type":"chunk_completed"')"
 cleanup_test_dir
 echo ""
@@ -897,8 +883,8 @@ begin_test "a retried close finishes the bookkeeping of a normal close: both tim
 new_build
 echo c1 > "$TEST_DIR/src/c1.txt"
 close_as sessA 1
-# As if the close stopped after the story's count: CURRENT_CHUNK, both timestamps and the event never written.
-bash "$SCRIPTS_DIR/update-cycle-state.sh" "$CYCLE_DIR" CURRENT_CHUNK 1 >/dev/null
+# As if the close stopped after the story's count: its current_chunk, both timestamps and the event never written.
+sed -i.bak 's/^current_chunk:.*/current_chunk: 1/' "$STORY"; rm -f "$STORY.bak"
 bash "$SCRIPTS_DIR/update-cycle-state.sh" "$CYCLE_DIR" LAST_VALIDATION "" >/dev/null
 bash "$SCRIPTS_DIR/update-global-state.sh" LAST_ACTIVITY "" "$TEST_DIR" >/dev/null
 printf 'story: 1-s\nchunk: 1\n' > "$ND"
@@ -1038,7 +1024,6 @@ echo ""
 begin_test "an older build with no chunk snapshots closes its next chunk normally"
 new_build
 sed -i.bak -e 's/^chunks_complete:.*/chunks_complete: 1/' -e 's/^current_chunk:.*/current_chunk: 2/' "$STORY"; rm -f "$STORY.bak"
-bash "$SCRIPTS_DIR/update-cycle-state.sh" "$CYCLE_DIR" CURRENT_CHUNK 2 >/dev/null
 echo "chunk 1 of the older build" > "$TEST_DIR/src/c1.txt"
 echo "chunk 2" > "$TEST_DIR/src/c2.txt"
 close_as sessA 2

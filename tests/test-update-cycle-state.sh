@@ -22,24 +22,24 @@ TEST_DIR=$(create_craft_with_cycle "test-cycle" "Test Cycle" "1")
 trap cleanup_test_dir EXIT
 CYCLE_DIR="$TEST_DIR/.craft/cycles/1-test-cycle"
 
-bash "$UPDATE_CYCLE_STATE_SCRIPT" "$CYCLE_DIR" CURRENT_STORY "login-form"
+bash "$UPDATE_CYCLE_STATE_SCRIPT" "$CYCLE_DIR" CYCLE_STATUS "active"
 
 source "$CYCLE_DIR/.state"
-assert_eq "CURRENT_STORY is login-form" "login-form" "$CURRENT_STORY"
+assert_eq "CYCLE_STATUS is active" "active" "$CYCLE_STATUS"
 
 cleanup_test_dir
 echo ""
 
-# Test 2: Updates CURRENT_CHUNK (numeric value)
-begin_test "Updates CURRENT_CHUNK"
+# Test 2: Updates a key that holds a number
+begin_test "Updates a key that holds a number"
 
 TEST_DIR=$(create_craft_with_cycle "test-cycle" "Test Cycle" "1")
 CYCLE_DIR="$TEST_DIR/.craft/cycles/1-test-cycle"
 
-bash "$UPDATE_CYCLE_STATE_SCRIPT" "$CYCLE_DIR" CURRENT_CHUNK "3"
+bash "$UPDATE_CYCLE_STATE_SCRIPT" "$CYCLE_DIR" LAST_CHECKPOINT "3"
 
 source "$CYCLE_DIR/.state"
-assert_eq "CURRENT_CHUNK is 3" "3" "$CURRENT_CHUNK"
+assert_eq "LAST_CHECKPOINT is 3" "3" "$LAST_CHECKPOINT"
 
 cleanup_test_dir
 echo ""
@@ -50,11 +50,11 @@ begin_test "Clears a key"
 TEST_DIR=$(create_craft_with_cycle "test-cycle" "Test Cycle" "1")
 CYCLE_DIR="$TEST_DIR/.craft/cycles/1-test-cycle"
 
-bash "$UPDATE_CYCLE_STATE_SCRIPT" "$CYCLE_DIR" CURRENT_STORY "some-story"
-bash "$UPDATE_CYCLE_STATE_SCRIPT" "$CYCLE_DIR" CURRENT_STORY ""
+bash "$UPDATE_CYCLE_STATE_SCRIPT" "$CYCLE_DIR" LAST_VALIDATION "some-time"
+bash "$UPDATE_CYCLE_STATE_SCRIPT" "$CYCLE_DIR" LAST_VALIDATION ""
 
 source "$CYCLE_DIR/.state"
-assert_eq "CURRENT_STORY cleared" "" "$CURRENT_STORY"
+assert_eq "LAST_VALIDATION cleared" "" "$LAST_VALIDATION"
 
 cleanup_test_dir
 echo ""
@@ -67,11 +67,11 @@ CYCLE_DIR="$TEST_DIR/.craft/cycles/1-test-cycle"
 mkdir -p "$CYCLE_DIR"
 # No .state file
 
-bash "$UPDATE_CYCLE_STATE_SCRIPT" "$CYCLE_DIR" CURRENT_STORY "test"
+bash "$UPDATE_CYCLE_STATE_SCRIPT" "$CYCLE_DIR" CYCLE_STATUS "active"
 
 assert_file_exists ".state created" "$CYCLE_DIR/.state"
 source "$CYCLE_DIR/.state"
-assert_eq "CURRENT_STORY is test" "test" "$CURRENT_STORY"
+assert_eq "CYCLE_STATUS is active" "active" "$CYCLE_STATUS"
 
 rm -rf "$TEST_DIR"
 echo ""
@@ -99,7 +99,7 @@ TEST_DIR=$(mktemp -d)
 mkdir -p "$TEST_DIR/.craft"
 
 set +e
-RESULT=$(cd "$TEST_DIR" && unset CRAFT_PROJECT_ROOT && unset PROJECT_ROOT && bash "$UPDATE_CYCLE_STATE_SCRIPT" "/nonexistent/cycle" CURRENT_STORY "test" 2>/dev/null)
+RESULT=$(cd "$TEST_DIR" && unset CRAFT_PROJECT_ROOT && unset PROJECT_ROOT && bash "$UPDATE_CYCLE_STATE_SCRIPT" "/nonexistent/cycle" CYCLE_STATUS "test" 2>/dev/null)
 EXIT_CODE=$?
 set -e
 
@@ -114,14 +114,14 @@ begin_test "Multiple sequential updates — all preserved"
 TEST_DIR=$(create_craft_with_cycle "test-cycle" "Test Cycle" "1")
 CYCLE_DIR="$TEST_DIR/.craft/cycles/1-test-cycle"
 
-bash "$UPDATE_CYCLE_STATE_SCRIPT" "$CYCLE_DIR" CURRENT_STORY "login"
-bash "$UPDATE_CYCLE_STATE_SCRIPT" "$CYCLE_DIR" CURRENT_CHUNK "2"
-bash "$UPDATE_CYCLE_STATE_SCRIPT" "$CYCLE_DIR" TOTAL_CHUNKS "5"
+bash "$UPDATE_CYCLE_STATE_SCRIPT" "$CYCLE_DIR" CYCLE_STATUS "active"
+bash "$UPDATE_CYCLE_STATE_SCRIPT" "$CYCLE_DIR" LAST_CHECKPOINT "2"
+bash "$UPDATE_CYCLE_STATE_SCRIPT" "$CYCLE_DIR" LAST_VALIDATION "5"
 
 source "$CYCLE_DIR/.state"
-assert_eq "CURRENT_STORY is login" "login" "$CURRENT_STORY"
-assert_eq "CURRENT_CHUNK is 2" "2" "$CURRENT_CHUNK"
-assert_eq "TOTAL_CHUNKS is 5" "5" "$TOTAL_CHUNKS"
+assert_eq "CYCLE_STATUS is active" "active" "$CYCLE_STATUS"
+assert_eq "LAST_CHECKPOINT is 2" "2" "$LAST_CHECKPOINT"
+assert_eq "LAST_VALIDATION is 5" "5" "$LAST_VALIDATION"
 
 cleanup_test_dir
 echo ""
