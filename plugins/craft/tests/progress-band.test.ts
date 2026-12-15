@@ -140,16 +140,13 @@ function storyFile(o: StoryOptions = {}): string {
   ].join('\n')
 }
 
-function seedProject(files: Files, root: string, cycleState: { story: string; chunk?: number }) {
-  files.set(`${root}/.craft/.global-state`, 'LAST_ACTIVITY="x"\nACTIVE_CYCLE="c"\nCURRENT_STORY=""\n')
+function seedProject(files: Files, root: string, cycleState: { story: string }) {
+  files.set(`${root}/.craft/.global-state`, 'LAST_ACTIVITY="x"\nACTIVE_CYCLE="c"\n')
   setCycleState(files, root, cycleState)
 }
 
-function setCycleState(files: Files, root: string, s: { story: string; chunk?: number }) {
-  files.set(
-    `${root}/.craft/cycles/c/.state`,
-    `CYCLE_NAME="c"\nCURRENT_STORY="${s.story}"\nCURRENT_CHUNK="${s.chunk ?? (s.story ? 1 : 0)}"\nTOTAL_CHUNKS="${s.story ? 3 : 0}"\n`,
-  )
+function setCycleState(files: Files, root: string, s: { story: string }) {
+  files.set(`${root}/.craft/cycles/c/.state`, 'CYCLE_NAME="c"\n')
   // A running build always has a gate file naming its story, so a world with a
   // story in the slot holds it; a stopped-build test removes the file.
   const gate = `${root}/.craft/.gate/session-1`
@@ -307,8 +304,8 @@ function openCard($: Engine, cards: (() => void)[]) {
   }
 }
 
-function buildingWorld(files: Files, o: { story?: StoryOptions; chunk?: number; held?: boolean } = {}) {
-  seedProject(files, ROOT, { story: 's', ...(o.chunk ? { chunk: o.chunk } : {}) })
+function buildingWorld(files: Files, o: { story?: StoryOptions; held?: boolean } = {}) {
+  seedProject(files, ROOT, { story: 's' })
   files.set(`${CYCLE}/stories/s.md`, storyFile(o.story))
   if (o.held === false) files.delete(GATE)
 }
@@ -539,7 +536,7 @@ test('chunk passes: ball 1 filled, ring 2 green, chunk 2 of 3', async ($, on) =>
   buildingWorld(files)
   const { clock } = await open($, on, files)
 
-  setCycleState(files, ROOT, { story: 's', chunk: 2 })
+  setCycleState(files, ROOT, { story: 's'})
   files.set(`${CYCLE}/stories/s.md`, storyFile({ complete: 1 }))
   await clock.advance(3000)
   const drawn = await draw($)
@@ -550,7 +547,7 @@ test('chunk passes: ball 1 filled, ring 2 green, chunk 2 of 3', async ($, on) =>
 
 test('complete is success green and holds', async ($, on) => {
   const files: Files = new Map()
-  buildingWorld(files, { story: { status: 'complete', complete: 3 }, chunk: 4 })
+  buildingWorld(files, { story: { status: 'complete', complete: 3 }})
   await open($, on, files)
 
   const drawn = await draw($)
@@ -563,7 +560,7 @@ test('complete is success green and holds', async ($, on) => {
 
 test('complete row holds after the current story clears', async ($, on) => {
   const files: Files = new Map()
-  buildingWorld(files, { story: { status: 'complete', complete: 3 }, chunk: 4 })
+  buildingWorld(files, { story: { status: 'complete', complete: 3 }})
   const { clock } = await open($, on, files)
   const before = texts(await draw($))
 
@@ -576,7 +573,7 @@ test('complete row holds after the current story clears', async ($, on) => {
 
 test('next story replaces the held row', async ($, on) => {
   const files: Files = new Map()
-  buildingWorld(files, { story: { status: 'complete', complete: 3 }, chunk: 4 })
+  buildingWorld(files, { story: { status: 'complete', complete: 3 }})
   const { clock } = await open($, on, files)
 
   files.set(`${CYCLE}/stories/t.md`, storyFile({ number: '6', title: 'Second title' }))
@@ -590,7 +587,7 @@ test('next story replaces the held row', async ($, on) => {
 
 test('held row drops when the held file is no longer complete', async ($, on) => {
   const files: Files = new Map()
-  buildingWorld(files, { story: { status: 'complete', complete: 3 }, chunk: 4 })
+  buildingWorld(files, { story: { status: 'complete', complete: 3 }})
   const { clock } = await open($, on, files)
   setCycleState(files, ROOT, { story: '' })
 
@@ -605,7 +602,7 @@ test('held row drops when the held file is no longer complete', async ($, on) =>
 
 test('held row drops when the held file is unreadable', async ($, on) => {
   const files: Files = new Map()
-  buildingWorld(files, { story: { status: 'complete', complete: 3 }, chunk: 4 })
+  buildingWorld(files, { story: { status: 'complete', complete: 3 }})
   const { clock } = await open($, on, files)
   expect(texts(await draw($))[STATE]).toBe('complete')
 
@@ -616,9 +613,9 @@ test('held row drops when the held file is unreadable', async ($, on) => {
   expect(texts(await draw($))).toEqual(ENGINE)
 })
 
-test('mid-build story in a fresh session draws building on CURRENT_CHUNK', async ($, on) => {
+test('mid-build story in a fresh session draws building on its own count', async ($, on) => {
   const files: Files = new Map()
-  buildingWorld(files, { story: { complete: 1 }, chunk: 2 })
+  buildingWorld(files, { story: { complete: 1 }})
   await open($, on, files)
 
   const drawn = texts(await draw($))
@@ -629,7 +626,7 @@ test('mid-build story in a fresh session draws building on CURRENT_CHUNK', async
 
 test('every chunk built reads validating, not active', async ($, on) => {
   const files: Files = new Map()
-  buildingWorld(files, { story: { status: 'active', complete: 3 }, chunk: 4 })
+  buildingWorld(files, { story: { status: 'active', complete: 3 }})
   await open($, on, files)
 
   const drawn = await draw($)
@@ -723,7 +720,7 @@ test('the walk-up finds the nearest project when no setting names one', async ($
 
 test('active cycle with no cycle state file: nothing drawn', async ($, on) => {
   const files: Files = new Map()
-  files.set(`${ROOT}/.craft/.global-state`, 'ACTIVE_CYCLE="c"\nCURRENT_STORY=""\n')
+  files.set(`${ROOT}/.craft/.global-state`, 'ACTIVE_CYCLE="c"\n')
   files.set(`${CYCLE}/stories/s.md`, storyFile())
   await open($, on, files)
 
@@ -840,7 +837,7 @@ test('waiting on you is drawn in the text color', async ($, on) => {
 
 test('a story mid-build reads building', async ($, on) => {
   const files: Files = new Map()
-  buildingWorld(files, { story: { complete: 1 }, chunk: 2 })
+  buildingWorld(files, { story: { complete: 1 }})
   await open($, on, files)
 
   expect((await draw($))[STATE]?.text).toBe('building')
@@ -848,7 +845,7 @@ test('a story mid-build reads building', async ($, on) => {
 
 test('a complete story reads complete, not validating', async ($, on) => {
   const files: Files = new Map()
-  buildingWorld(files, { story: { status: 'complete', complete: 3 }, chunk: 4 })
+  buildingWorld(files, { story: { status: 'complete', complete: 3 }})
   await open($, on, files)
 
   expect((await draw($))[STATE]?.text).toBe('complete')
@@ -856,7 +853,7 @@ test('a complete story reads complete, not validating', async ($, on) => {
 
 test('validating needs no agent', async ($, on) => {
   const files: Files = new Map()
-  buildingWorld(files, { story: { complete: 3 }, chunk: 4 })
+  buildingWorld(files, { story: { complete: 3 }})
   const world = await open($, on, files)
 
   expect(world.running).toEqual([])
@@ -865,7 +862,7 @@ test('validating needs no agent', async ($, on) => {
 
 test('a craft:wright subagent leaves a mid-build band on building', async ($, on) => {
   const files: Files = new Map()
-  buildingWorld(files, { story: { complete: 1 }, chunk: 2 })
+  buildingWorld(files, { story: { complete: 1 }})
   const world = await open($, on, files)
   world.ids.push('v1')
 
@@ -905,7 +902,7 @@ const stateWord = async ($: Engine) => (await draw($))[STATE]
 for (const complete of [1, 3]) {
   test(`a stopped build reads stopped and holds still (${complete} of 3 built)`, async ($, on) => {
     const files: Files = new Map()
-    buildingWorld(files, { story: { complete }, chunk: complete + 1 })
+    buildingWorld(files, { story: { complete }})
     setStopped(files, 's')
     const world = await open($, on, files)
 
@@ -921,7 +918,7 @@ for (const complete of [1, 3]) {
 for (const [complete, word] of [[1, 'building'], [3, 'validating']] as const) {
   test(`clearing the stop record brings the state back (${complete} of 3 built)`, async ($, on) => {
     const files: Files = new Map()
-    buildingWorld(files, { story: { complete }, chunk: complete + 1 })
+    buildingWorld(files, { story: { complete }})
     setStopped(files, 's')
     const world = await open($, on, files)
     expect((await stateWord($))?.text).toBe('stopped')
@@ -994,7 +991,7 @@ test("a BUILD_STOPPED line in the cycle's state is not a stop record", async ($,
 
 test('a complete story reads complete even with a stop record', async ($, on) => {
   const files: Files = new Map()
-  buildingWorld(files, { story: { status: 'complete', complete: 3 }, chunk: 4 })
+  buildingWorld(files, { story: { status: 'complete', complete: 3 }})
   setStopped(files, 's')
   await open($, on, files)
 
@@ -1057,13 +1054,16 @@ test('a symlinked project root still matches the gate file by the story path suf
   expect((await stateWord($))?.text).toBe('building')
 })
 
-test('a gate file for a story outside the cycle draws no build', async ($, on) => {
+test('a gate file for a story of another cycle draws that story, from its own cycle', async ($, on) => {
   const files: Files = new Map()
   buildingWorld(files)
+  files.set(`${ROOT}/.craft/cycles/other-cycle/stories/other.md`, storyFile({ number: '9', title: 'Other title', complete: 1 }))
   files.set(GATE, `${ROOT}/.craft/cycles/other-cycle/stories/other.md\n`)
   await open($, on, files)
 
-  expect(texts(await draw($))).toEqual(ENGINE)
+  const drawn = texts(await draw($))
+  expect(drawn.join('|')).toContain('Story 9')
+  expect(drawn.slice(BALLS)).toEqual(['●', '○', '○', ' chunk 2 of 3'])
 })
 
 test('a gate file for another story of the cycle draws that story, whichever story the cycle names', async ($, on) => {
@@ -1076,6 +1076,31 @@ test('a gate file for another story of the cycle draws that story, whichever sto
   const drawn = texts(await draw($))
   expect(drawn.join('|')).toContain('Story 8')
   expect(drawn.join('|')).not.toContain('Story 5')
+})
+
+test('two stories built in one cycle: each terminal draws its own story at its own count', async ($, on) => {
+  const files: Files = new Map()
+  buildingWorld(files, { story: { complete: 1 } })
+  files.set(`${CYCLE}/stories/t.md`, storyFile({ number: '7', title: 'Second story', complete: 2 }))
+  const world = await open($, on, files)
+  expect(texts(await draw($)).slice(BALLS)).toEqual(['●', '○', '○', ' chunk 2 of 3'])
+
+  files.set(GATE, gateFor('t'))
+  await world.clock.advance(3000)
+  const drawn = texts(await draw($))
+  expect(drawn.join('')).toContain('Second story')
+  expect(drawn.slice(BALLS)).toEqual(['●', '●', '○', ' chunk 3 of 3'])
+})
+
+test('a story whose name holds another story\'s name draws its own count', async ($, on) => {
+  const files: Files = new Map()
+  seedProject(files, ROOT, { story: '2-auth' })
+  files.set(`${CYCLE}/stories/2-auth.md`, storyFile({ number: '2', complete: 0 }))
+  files.set(`${CYCLE}/stories/12-auth.md`, storyFile({ number: '12', complete: 2 }))
+  files.set(GATE, gateFor('12-auth'))
+  await open($, on, files)
+
+  expect(texts(await draw($)).slice(BALLS)).toEqual(['●', '●', '○', ' chunk 3 of 3'])
 })
 
 test('a gate file that cannot be read draws no build and the rest of the band keeps drawing', async ($, on) => {
@@ -1114,7 +1139,7 @@ test('the band lists no gate folder and reads no other session gate file', async
 for (const [complete, word] of [[1, 'building'], [3, 'validating']] as const) {
   test(`a gate file that appears again brings the build back (${complete} of 3 built)`, async ($, on) => {
     const files: Files = new Map()
-    buildingWorld(files, { story: { complete }, chunk: complete + 1, held: false })
+    buildingWorld(files, { story: { complete }, held: false })
     const world = await open($, on, files)
     expect(texts(await draw($))).toEqual(ENGINE)
 
@@ -1176,13 +1201,15 @@ test('two overlapping refresh requests make one read pass and one publish', asyn
 
   await Promise.all([start(), start()])
 
-  expect(calls.read.filter(p => p.endsWith('/.global-state'))).toHaveLength(1)
+  // Every read pass reads the settings file first.
+  expect(calls.read.filter(p => p.endsWith('/settings.yaml'))).toHaveLength(1)
   expect(count(writes, 'progress')).toBe(1)
 })
 
 test('a request during a pass runs one more pass, never two at once', async ($, on) => {
   const files: Files = new Map()
-  buildingWorld(files)
+  // A terminal that builds nothing reads the global state file on every pass.
+  buildingWorld(files, { held: false })
   const world = await open($, on, files)
   const reads = () => world.calls.read.filter(p => p.endsWith('/.global-state')).length
   const before = reads()
@@ -1448,7 +1475,7 @@ test('still band writes no frame: a card is up', async ($, on) => {
 
 test('still band writes no frame: the story is complete', async ($, on) => {
   const files: Files = new Map()
-  buildingWorld(files, { story: { status: 'complete', complete: 3 }, chunk: 4 })
+  buildingWorld(files, { story: { status: 'complete', complete: 3 }})
   const world = await open($, on, files)
   await startTurn($)
 
@@ -1718,7 +1745,7 @@ test('a story planned from the backlog draws with no active cycle', async ($, on
 
 test('planning replaces the held complete row, and the row does not return', async ($, on) => {
   const files: Files = new Map()
-  buildingWorld(files, { story: { status: 'complete', complete: 3 }, chunk: 4 })
+  buildingWorld(files, { story: { status: 'complete', complete: 3 }})
   const { clock } = await open($, on, files)
   expect(texts(await draw($))[STATE]).toBe('complete')
 

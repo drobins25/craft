@@ -18,8 +18,6 @@ export type ProgressSnapshot = {
   stages: PlanStage[]
   // True only for a planning view built from this session's own stories.
   owned: boolean
-  // The cycle's raw current-story value; '' when no story holds the slot.
-  slotHolder: string
   validating: boolean
   // Story implement stopped this build, or no session's write gate holds it; the band holds still.
   stopped: boolean
