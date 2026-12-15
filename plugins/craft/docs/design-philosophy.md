@@ -1381,7 +1381,8 @@ AskUserQuestion: "What's the first thing we're tackling?"
 ```json
 {
   "statusLine": {
-    "type": "command"
+    "type": "command",
+    "command": "${CLAUDE_PLUGIN_ROOT}/hooks/statusline.sh"
   }
 }
 ```
