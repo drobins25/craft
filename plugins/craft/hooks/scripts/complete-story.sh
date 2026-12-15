@@ -461,7 +461,7 @@ finalize() { # <command...>: run one finalization step, warn when it fails
 }
 
 # Aggregate knowledge-gap failures for reflect pipeline
-python3 "$SCRIPT_DIR/aggregate-failures.py" "$PROJECT_ROOT" 2>/dev/null || true
+python3 "$SCRIPT_DIR/aggregate-failures.py" "$(dirname "$(dirname "$STORY_FILE")")" 2>/dev/null || true
 
 # --- The flip: mark every decision record this story carries as crafted ---
 #

@@ -12,6 +12,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$SCRIPT_DIR/test_helper.sh"
 source "$SCRIPT_DIR/fixtures/with-shadow.sh"
 source "$SCRIPT_DIR/fixtures/minimal.sh"
+source "$SCRIPT_DIR/fixtures/with-story.sh"
 
 SESSION_SCRIPT="$SCRIPTS_DIR/session-start.sh"
 
@@ -695,4 +696,26 @@ cleanup_test_dir
 echo ""
 
 # --- Summary ---
+# Stories in work: each named with its own numbers, this session's own first.
+begin_test "the session-start line names each story in work, this session's own first, with its own numbers"
+TEST_DIR=$(create_craft_with_story "test-cycle" "a" "A" "3" "active")
+CYC="$TEST_DIR/.craft/cycles/1-test-cycle"
+printf 'ACTIVE_CYCLE="1-test-cycle"\nPLANNING_CYCLE=""\nLAST_ACTIVITY=""\n' > "$TEST_DIR/.craft/.global-state"
+chunks_done "$CYC/stories/1-a.md" 1
+start_line() { # <stdin text>
+  local env_file out
+  env_file=$(mktemp)
+  out=$(cd "$TEST_DIR" && unset PROJECT_ROOT && unset CRAFT_PROJECT_ROOT && unset CRAFT_MULTI_PROJECT && export CLAUDE_ENV_FILE="$env_file" && printf '%s' "$1" | bash "$SESSION_SCRIPT" 2>/dev/null)
+  rm -f "$env_file"
+  printf '%s\n' "$out" | grep -o 'Stor[a-z]* in progress: [^|]*' | sed 's/ *$//'
+}
+assert_eq "one story in work keeps today's form" "Story in progress: 1-a (chunk 2/3)" "$(start_line "$(session_input sessZ)")"
+sed -e 's/^chunks_total:.*/chunks_total: 2/' "$CYC/stories/1-a.md" > "$CYC/stories/2-b.md"
+chunks_done "$CYC/stories/2-b.md" 2
+hold_story "$TEST_DIR" sessB "$CYC/stories/2-b.md"
+assert_eq "this session's own story first, then the other" "Stories in progress: 2-b (all 2 chunks built), 1-a (chunk 2/3)" "$(start_line "$(session_input sessB)")"
+assert_eq "another session: each story in work, in file order" "Stories in progress: 1-a (chunk 2/3), 2-b (all 2 chunks built)" "$(start_line "$(session_input sessZ)")"
+cleanup_test_dir
+echo ""
+
 finish_tests

@@ -33,17 +33,13 @@ EOF
 mkdir -p "$TEST_DIR/.craft/cycles/1-test-cycle"
 echo 'title: "Test Cycle"' > "$TEST_DIR/.craft/cycles/1-test-cycle/cycle.yaml"
 
-# Set chunk progress
-cat > "$TEST_DIR/.craft/cycles/1-test-cycle/.state" << 'EOF'
-CYCLE_NAME="test-cycle"
-CYCLE_STATUS="active"
-CURRENT_STORY="test-story"
-CURRENT_CHUNK="2"
-TOTAL_CHUNKS="3"
-EOF
+# This session's gate names the story, and the story has closed one chunk.
+STORY="$TEST_DIR/.craft/cycles/1-test-cycle/stories/1-test-story.md"
+hold_story "$TEST_DIR" sessA "$STORY"
+chunks_done "$STORY" 1
 
 set +e
-RESULT=$(cd "$TEST_DIR" && unset CRAFT_PROJECT_ROOT && bash "$INJECT_CONTEXT_SCRIPT" 2>/dev/null)
+RESULT=$(cd "$TEST_DIR" && unset CRAFT_PROJECT_ROOT && session_input sessA | bash "$INJECT_CONTEXT_SCRIPT" 2>/dev/null)
 EXIT_CODE=$?
 set -e
 
@@ -51,6 +47,15 @@ assert_eq "exits 0" "0" "$EXIT_CODE"
 assert_contains "shows cycle name" "Test Cycle" "$RESULT"
 assert_contains "shows story name" "test-story" "$RESULT"
 assert_contains "shows chunk progress" "2/3" "$RESULT"
+
+# Another session in the same project names no story; this one names its own.
+OTHER=$(cd "$TEST_DIR" && unset CRAFT_PROJECT_ROOT && session_input sessB | bash "$INJECT_CONTEXT_SCRIPT" 2>/dev/null | head -1)
+assert_eq "a session whose gate names no story shows no story" "[Craft:Cycle 'Test Cycle']" "$OTHER"
+
+# After the last chunk (Story Final), the real total, never 4/3.
+chunks_done "$STORY" 3
+RESULT=$(cd "$TEST_DIR" && unset CRAFT_PROJECT_ROOT && session_input sessA | bash "$INJECT_CONTEXT_SCRIPT" 2>/dev/null | head -1)
+assert_eq "every chunk built" "[Craft:Cycle 'Test Cycle', Story '1-test-story', all 3 chunks built]" "$RESULT"
 
 cleanup_test_dir
 echo ""
@@ -294,4 +299,29 @@ assert_file_not_contains "names no validate-chunk" "validate-chunk" "$INDEX_FILE
 echo ""
 
 # --- Summary ---
+# Two sessions, two stories: each terminal's line names its own story, its own
+# numbers and its own story's cycle, whichever cycle is active.
+begin_test "two sessions building two stories: each index line names its own story, numbers and cycle"
+TEST_DIR=$(create_craft_with_story "test-cycle" "a" "A" "3" "active")
+mkdir -p "$TEST_DIR/.craft/cycles/2-other/stories"
+echo 'title: "Other Cycle"' > "$TEST_DIR/.craft/cycles/2-other/cycle.yaml"
+A="$TEST_DIR/.craft/cycles/1-test-cycle/stories/1-a.md"
+B="$TEST_DIR/.craft/cycles/2-other/stories/4-b.md"
+sed -e 's/^chunks_total:.*/chunks_total: 5/' "$A" > "$B"
+hold_story "$TEST_DIR" sessA "$A"
+hold_story "$TEST_DIR" sessB "$B"
+chunks_done "$B" 2
+LINE_A=$(cd "$TEST_DIR" && unset CRAFT_PROJECT_ROOT && session_input sessA | bash "$INJECT_CONTEXT_SCRIPT" 2>/dev/null | head -1)
+LINE_B=$(cd "$TEST_DIR" && unset CRAFT_PROJECT_ROOT && session_input sessB | bash "$INJECT_CONTEXT_SCRIPT" 2>/dev/null | head -1)
+assert_eq "A's line" "[Craft:Cycle 'Test Cycle', Story '1-a', Chunk 1/3]" "$LINE_A"
+assert_eq "B's line, with B's own cycle" "[Craft:Cycle 'Other Cycle', Story '4-b', Chunk 3/5]" "$LINE_B"
+
+# While a cycle is being planned, the planning line still names this session's story.
+printf 'ACTIVE_CYCLE="1-test-cycle"\nPLANNING_CYCLE="2-other"\n' > "$TEST_DIR/.craft/.global-state"
+LINE_A=$(cd "$TEST_DIR" && unset CRAFT_PROJECT_ROOT && session_input sessA | bash "$INJECT_CONTEXT_SCRIPT" 2>/dev/null | head -1)
+assert_contains "the planning line names this session's story" ", Story '1-a', Chunk 1/3]" "$LINE_A"
+assert_contains "and is still the planning line" "PLANNING cycle 'Other Cycle'" "$LINE_A"
+cleanup_test_dir
+echo ""
+
 finish_tests

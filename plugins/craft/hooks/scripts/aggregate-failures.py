@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """aggregate-failures.py — Aggregate knowledge-gap failures across stories.
 
-Usage: aggregate-failures.py <project-root>
+Usage: aggregate-failures.py <cycle-dir>
 
-Reads .craft/cycles/<cycle>/.failures, filters to knowledge_gap entries,
+Reads <cycle-dir>/.failures (the finished story's own cycle), filters to knowledge_gap entries,
 applies cross-story threshold (2+ unique stories), and writes qualifying
-patterns to .craft/cycles/<cycle>/.failure-patterns.yaml.
+patterns to <cycle-dir>/.failure-patterns.yaml.
 
 Designed to run after each story completion. Always exits 0.
 PyYAML is not available — all YAML output uses stdlib string formatting.
@@ -17,22 +17,6 @@ from datetime import datetime, timezone
 
 
 # --- Reused from handle-tool-failure.py (acceptable duplication in hook scripts) ---
-
-def parse_state_file(path):
-    """Parse a shell-style key=value state file into a dict."""
-    data = {}
-    if not os.path.isfile(path):
-        return data
-    with open(path, "r") as f:
-        for line in f:
-            line = line.strip()
-            if not line or line.startswith("#"):
-                continue
-            if "=" in line:
-                name, _, value = line.partition("=")
-                data[name.strip()] = value.strip().strip('"')
-    return data
-
 
 def classify_failure(tool_name: str, error: str) -> tuple:
     """Classify failure as knowledge_gap or iteration_noise.
@@ -231,19 +215,12 @@ def write_patterns_yaml(path: str, qualifying: list) -> None:
 
 def main():
     if len(sys.argv) < 2:
-        return  # No project root — exit cleanly
+        return  # No cycle folder — exit cleanly
 
-    project_root = sys.argv[1].rstrip("/")
-
-    # Read active cycle from global state
-    global_state_path = os.path.join(project_root, ".craft", ".global-state")
-    state = parse_state_file(global_state_path)
-    active_cycle = state.get("ACTIVE_CYCLE", "")
-    if not active_cycle:
-        return  # No active cycle — nothing to aggregate
+    # The finished story's own cycle folder: its failures were logged there.
+    cycle_dir = sys.argv[1].rstrip("/")
 
     # Locate .failures file
-    cycle_dir = os.path.join(project_root, ".craft", "cycles", active_cycle)
     failures_path = os.path.join(cycle_dir, ".failures")
     if not os.path.isfile(failures_path):
         return  # No failures yet — clean exit, no output

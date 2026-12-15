@@ -55,34 +55,27 @@ assert_eq "exits 0" "0" "$EXIT_CODE"
 cleanup_test_dir
 echo ""
 
-# Test 2: Active story — warns about persisting
-begin_test "Active story — warns about persisting"
+# Test 2: this session's story - the first stop stamps it, a second one within 2 minutes sets it down
+begin_test "This session's story - a second stop names it and how to pick it back up"
 
 TEST_DIR=$(create_craft_with_story "test-cycle" "test-story" "Test Story" "3" "active")
-
-cat > "$TEST_DIR/.craft/.global-state" << 'EOF'
-ACTIVE_CYCLE="1-test-cycle"
-CURRENT_STORY="test-story"
-EOF
-
-# Zero CURRENT_CHUNK so the guard reaches the Layer 2 persistence path this test asserts
-# (the fixture's CURRENT_CHUNK="1" triggers the Layer 1 mid-implementation block instead)
-sed -i.bak 's/^CURRENT_CHUNK=.*/CURRENT_CHUNK="0"/' "$TEST_DIR/.craft/cycles/1-test-cycle/.state"
-rm -f "$TEST_DIR/.craft/cycles/1-test-cycle/.state.bak"
-
-# Clean marker to ensure this is "first time"
+STORY="$TEST_DIR/.craft/cycles/1-test-cycle/stories/1-test-story.md"
+hold_story "$TEST_DIR" sessA "$STORY"
 SESSION_ID=$(session_id_for_dir "$TEST_DIR")
-rm -f "/tmp/craft-stop-suggested-${SESSION_ID}"
+rm -f "/tmp/craft-chunk-continue-${SESSION_ID}"
 
-JSON='{"stop_hook_active": false}'
+JSON='{"stop_hook_active": false,"session_id":"sessA"}'
 set +e
+FIRST=$(cd "$TEST_DIR" && unset CRAFT_PROJECT_ROOT && echo "$JSON" | bash "$STOP_HOOK_SCRIPT" 2>/dev/null)
 RESULT=$(cd "$TEST_DIR" && unset CRAFT_PROJECT_ROOT && echo "$JSON" | bash "$STOP_HOOK_SCRIPT" 2>/dev/null)
 EXIT_CODE=$?
 set -e
 
 assert_eq "exits 0" "0" "$EXIT_CODE"
+assert_eq "the first stop stamps the story" '{"systemMessage": "◔ Crafting: 1-test-story · [Test Cycle] · chunk 1 of 3"}' "$FIRST"
 assert_contains "warns about active story" "test-story" "$RESULT"
 assert_contains "names the command that picks it back up" "/craft:story-implement" "$RESULT"
+rm -f "/tmp/craft-chunk-continue-${SESSION_ID}"
 
 cleanup_test_dir
 echo ""
@@ -106,40 +99,6 @@ set -e
 assert_eq "exits 0 immediately" "0" "$EXIT_CODE"
 # Should NOT warn when stop_hook_active is true
 assert_not_contains "no warning when stop_hook_active" "test-story" "$RESULT"
-
-cleanup_test_dir
-echo ""
-
-# Test 4: Recent marker — allows stop without warning
-begin_test "Recent marker — allows stop (already warned)"
-
-TEST_DIR=$(create_craft_with_story "test-cycle" "test-story" "Test Story" "3" "active")
-
-cat > "$TEST_DIR/.craft/.global-state" << 'EOF'
-ACTIVE_CYCLE="1-test-cycle"
-CURRENT_STORY="test-story"
-EOF
-
-# Zero CURRENT_CHUNK so the guard reaches the Layer 2 marker-suppression path this test asserts
-sed -i.bak 's/^CURRENT_CHUNK=.*/CURRENT_CHUNK="0"/' "$TEST_DIR/.craft/cycles/1-test-cycle/.state"
-rm -f "$TEST_DIR/.craft/cycles/1-test-cycle/.state.bak"
-
-# Create a recent marker
-SESSION_ID=$(session_id_for_dir "$TEST_DIR")
-touch "/tmp/craft-stop-suggested-${SESSION_ID}"
-
-JSON='{"stop_hook_active": false}'
-set +e
-RESULT=$(cd "$TEST_DIR" && unset CRAFT_PROJECT_ROOT && echo "$JSON" | bash "$STOP_HOOK_SCRIPT" 2>/dev/null)
-EXIT_CODE=$?
-set -e
-
-assert_eq "exits 0" "0" "$EXIT_CODE"
-# Should NOT warn again — marker is recent
-assert_eq "no output (already warned)" "" "$RESULT"
-
-# Clean up marker
-rm -f "/tmp/craft-stop-suggested-${SESSION_ID}"
 
 cleanup_test_dir
 echo ""
@@ -263,11 +222,13 @@ for PAIR in "docs|◔ Docs in flight" "rule-pass|◔ Rule pass in flight" "appro
   assert_eq "$HOLDER" "{\"systemMessage\": \"$WANT · ⚠ write gate open\"}" "$RESULT"
 done
 
-mkdir -p "$TEST_DIR/stories"
-: > "$TEST_DIR/stories/my-story.md"
-hold_gate "$TEST_DIR" "$SESS_A" "$TEST_DIR/stories/my-story.md" "workflow $TEST_DIR/.craft/workflows/w/sessions/s"
+mkdir -p "$TEST_DIR/.craft/cycles/1-c/stories"
+printf -- '---\nstatus: active\nchunks_total: 2\nchunks_complete: 0\n---\n' > "$TEST_DIR/.craft/cycles/1-c/stories/my-story.md"
+hold_gate "$TEST_DIR" "$SESS_A" "$TEST_DIR/.craft/cycles/1-c/stories/my-story.md" "workflow $TEST_DIR/.craft/workflows/w/sessions/s"
+rm -f "/tmp/craft-chunk-continue-$(session_id_for_dir "$TEST_DIR")"
 RESULT=$(run_stop "$TEST_DIR" "$(stop_json $SESS_A)")
-assert_eq "a two-line story gate names the story only" "{\"systemMessage\": \"◔ my-story in flight · ⚠ write gate open\"}" "$RESULT"
+assert_eq "a two-line story gate names the story only" "{\"systemMessage\": \"◔ Crafting: my-story · [1-c] · chunk 1 of 2\"}" "$RESULT"
+rm -f "/tmp/craft-chunk-continue-$(session_id_for_dir "$TEST_DIR")"
 
 rm -rf "$TEST_DIR"
 echo ""
@@ -317,30 +278,23 @@ rm -f "/tmp/craft-stop-suggested-${SESSION_ID}" "/tmp/craft-chunk-continue-${SES
 cleanup_test_dir
 echo ""
 
-# Test 8: Idle story - only the session holding a gate gets the warning
-begin_test "Idle story - A (holding a gate) warns, B does not"
+# Test 8: two sessions - only the session whose gate names the story sees it
+begin_test "Two sessions - A's set-down names A's story; B, holding no gate, sees nothing"
 
 TEST_DIR=$(create_craft_with_story "test-cycle" "test-story" "Test Story" "3" "active")
-cat > "$TEST_DIR/.craft/.global-state" << 'EOF'
-ACTIVE_CYCLE="1-test-cycle"
-CURRENT_STORY="test-story"
-EOF
-hold_gate "$TEST_DIR" "$SESS_A" "/some/story.md"
-sed -i.bak 's/^CURRENT_CHUNK=.*/CURRENT_CHUNK="0"/' "$TEST_DIR/.craft/cycles/1-test-cycle/.state"
-rm -f "$TEST_DIR/.craft/cycles/1-test-cycle/.state.bak"
-
+hold_story "$TEST_DIR" "$SESS_A" "$TEST_DIR/.craft/cycles/1-test-cycle/stories/1-test-story.md"
 SESSION_ID=$(session_id_for_dir "$TEST_DIR")
-rm -f "/tmp/craft-stop-suggested-${SESSION_ID}"
+rm -f "/tmp/craft-chunk-continue-${SESSION_ID}"
+run_stop "$TEST_DIR" "$(stop_json $SESS_A)" >/dev/null
 RESULT=$(run_stop "$TEST_DIR" "$(stop_json $SESS_A)")
 assert_contains "A's set-down line names the story" "test-story" "$RESULT"
 assert_contains "A's line carries the forgotten-gate warning" "⚠ write gate open" "$RESULT"
 
-rm -f "/tmp/craft-stop-suggested-${SESSION_ID}"
+rm -f "/tmp/craft-chunk-continue-${SESSION_ID}"
 RESULT=$(run_stop "$TEST_DIR" "$(stop_json $SESS_B)")
-assert_contains "B's set-down line names the story" "test-story" "$RESULT"
-assert_not_contains "B's line has no gate warning" "write gate open" "$RESULT"
+assert_eq "B sees no story" "" "$RESULT"
 
-rm -f "/tmp/craft-stop-suggested-${SESSION_ID}"
+rm -f "/tmp/craft-chunk-continue-${SESSION_ID}"
 cleanup_test_dir
 echo ""
 
@@ -459,4 +413,25 @@ rm -rf "$TEST_DIR"
 echo ""
 
 # --- Summary ---
+# Story Final, and two stories in two terminals with their own numbers and cycles
+begin_test "Story Final stays Crafting with every chunk built; two sessions each stamp their own story"
+TEST_DIR=$(create_craft_with_story "test-cycle" "a" "A" "3" "active")
+mkdir -p "$TEST_DIR/.craft/cycles/2-other/stories"
+echo 'title: "Other Cycle"' > "$TEST_DIR/.craft/cycles/2-other/cycle.yaml"
+A="$TEST_DIR/.craft/cycles/1-test-cycle/stories/1-a.md"
+B="$TEST_DIR/.craft/cycles/2-other/stories/4-b.md"
+sed -e 's/^chunks_total:.*/chunks_total: 5/' "$A" > "$B"
+hold_story "$TEST_DIR" "$SESS_A" "$A"
+hold_story "$TEST_DIR" "$SESS_B" "$B"
+chunks_done "$A" 3
+chunks_done "$B" 2
+SESSION_ID=$(session_id_for_dir "$TEST_DIR")
+rm -f "/tmp/craft-chunk-continue-${SESSION_ID}"
+assert_eq "A at Story Final" '{"systemMessage": "● Crafting: 1-a · [Test Cycle] · all 3 chunks built"}' "$(run_stop "$TEST_DIR" "$(stop_json $SESS_A)")"
+assert_eq "A sets down with every chunk built" '{"systemMessage": "○ 1-a set down · [Test Cycle] · all 3 chunks built · /craft:story-implement · ⚠ write gate open"}' "$(run_stop "$TEST_DIR" "$(stop_json $SESS_A)")"
+assert_eq "B, in its own cycle, at its own chunk" '{"systemMessage": "◔ Crafting: 4-b · [Other Cycle] · chunk 3 of 5"}' "$(run_stop "$TEST_DIR" "$(stop_json $SESS_B)")"
+rm -f "/tmp/craft-chunk-continue-${SESSION_ID}"
+cleanup_test_dir
+echo ""
+
 finish_tests

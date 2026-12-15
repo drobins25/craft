@@ -122,3 +122,20 @@ EOF
 
   echo "$story_file"
 }
+
+# hold_story <project-dir> <session id> <story file>: that session's write gate
+# names the story, the way start-story.sh leaves it. Every message about "this
+# session's story" reads it from there.
+hold_story() {
+  (cd "$1" && unset CRAFT_PROJECT_ROOT && CLAUDE_CODE_SESSION_ID="$2" bash "$SCRIPTS_DIR/write-gate.sh" open story "$3" >/dev/null)
+}
+
+# chunks_done <story file> <n>: the story's own count of closed chunks.
+chunks_done() {
+  sed -i.bak "s/^chunks_complete:.*/chunks_complete: $2/" "$1" && rm -f "$1.bak"
+}
+
+# session_input <session id>: a hook's stdin, carrying the session id.
+session_input() {
+  printf '{"session_id":"%s"}' "$1"
+}

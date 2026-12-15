@@ -111,6 +111,14 @@ fi
 
 source "${PROJECT_ROOT}.craft/.global-state"
 
+# This session's id arrives on stdin (never read from a terminal); its story
+# comes from the one lookup.
+SESSION_ID=""
+if [ ! -t 0 ]; then
+  SESSION_ID=$(python3 "$SCRIPT_DIR/read-valid-session-id.py" 2>/dev/null || true)
+fi
+source "$SCRIPT_DIR/session-story.sh"
+
 # Detect package manager from project.md
 PM=""
 if [ -f "${PROJECT_ROOT}.craft/project.md" ]; then
@@ -135,17 +143,33 @@ if [ -n "$ACTIVE_CYCLE" ]; then
   cycle_display="${cycle_title:-$ACTIVE_CYCLE}"
   context="${project_prefix}Active cycle: $cycle_display"
 
-  # Current story
-  if [ -n "$CURRENT_STORY" ]; then
-    context="$context | Story in progress: $CURRENT_STORY"
-
-    # Current chunk
-    if [ -f "${PROJECT_ROOT}.craft/cycles/$ACTIVE_CYCLE/.state" ]; then
-      source "${PROJECT_ROOT}.craft/cycles/$ACTIVE_CYCLE/.state"
-      if [ -n "$CURRENT_CHUNK" ] && [ -n "$TOTAL_CHUNKS" ]; then
-        context="$context (chunk $CURRENT_CHUNK/$TOTAL_CHUNKS)"
-      fi
-    fi
+  # Stories in work, each with its own numbers: this session's own first (a
+  # resume or a compaction keeps its gate), then every other story the active
+  # cycle has at status: active.
+  in_work=""
+  add_in_work() { # <name> <done> <total>
+    local pos
+    if [ "$3" -gt 0 ] && [ "$2" -ge "$3" ]; then pos="all $3 chunks built"; else pos="chunk $(($2 + 1))/$3"; fi
+    in_work="${in_work:+$in_work, }$1 ($pos)"
+  }
+  own_file=""
+  if session_story "$SESSION_ID"; then
+    own_file="$SS_FILE"
+    add_in_work "$SS_NAME" "$SS_DONE" "$SS_TOTAL"
+  fi
+  for story_file in "${PROJECT_ROOT}.craft/cycles/$ACTIVE_CYCLE/stories/"*.md; do
+    [ -f "$story_file" ] || continue
+    [ "$(cd "$(dirname "$story_file")" && pwd -P)/$(basename "$story_file")" = "$own_file" ] && continue
+    [ "$(read_field "$story_file" status)" = "active" ] || continue
+    s_done=$(read_field "$story_file" chunks_complete); [[ "$s_done" =~ ^[0-9]+$ ]] || s_done=0
+    s_total=$(read_field "$story_file" chunks_total); [[ "$s_total" =~ ^[0-9]+$ ]] || s_total=0
+    add_in_work "$(basename "$story_file" .md)" "$s_done" "$s_total"
+  done
+  if [ -n "$in_work" ]; then
+    case "$in_work" in
+      *", "*) context="$context | Stories in progress: $in_work" ;;
+      *) context="$context | Story in progress: $in_work" ;;
+    esac
   else
     # Count stories in cycle by status
     story_count=$(ls -1 "${PROJECT_ROOT}.craft/cycles/$ACTIVE_CYCLE/stories/"*.md 2>/dev/null | wc -l | tr -d ' ')

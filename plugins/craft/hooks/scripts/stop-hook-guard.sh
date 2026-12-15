@@ -1,8 +1,7 @@
 #!/bin/bash
 # Guard script for Stop hook
 # Layer 0: Block stops when a skill breadcrumb (.craft/.continuation) is active (30-min TTL)
-# Layer 1: Block premature stops during mid-chunk implementation (2-min retry window)
-# Layer 2: Warn about active story persistence
+# Layer 1: Status stamp while this session's story is being built (2-min retry window)
 
 set -e
 
@@ -38,34 +37,23 @@ mtime_of() {
 # Resolve project root for state checks
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$SCRIPT_DIR/find-workshop.sh" 2>/dev/null || exit 0
-source "$SCRIPT_DIR/read-key.sh"
 
 if [ -z "$PROJECT_ROOT" ] || [ ! -d "${PROJECT_ROOT}.craft" ]; then
   exit 0
 fi
 
-# Load craft state once so every layer can speak the full status line
-CYCLE_TITLE=""; ACTIVE_CYCLE=""; CURRENT_STORY=""; CURRENT_CHUNK=""; TOTAL_CHUNKS=""
-[ -f "${PROJECT_ROOT}.craft/.global-state" ] && source "${PROJECT_ROOT}.craft/.global-state"
-CYCLE_STATE_FILE="${PROJECT_ROOT}.craft/cycles/${ACTIVE_CYCLE}/.state"
-[ -n "$ACTIVE_CYCLE" ] && [ -f "$CYCLE_STATE_FILE" ] && source "$CYCLE_STATE_FILE"
-if [ -n "$ACTIVE_CYCLE" ] && [ -f "${PROJECT_ROOT}.craft/cycles/${ACTIVE_CYCLE}/cycle.yaml" ]; then
-  CYCLE_TITLE=$(read_field "${PROJECT_ROOT}.craft/cycles/${ACTIVE_CYCLE}/cycle.yaml" title)
-fi
-[ -z "$CYCLE_TITLE" ] && CYCLE_TITLE="$ACTIVE_CYCLE"
-# The title only ever goes inside the hand-built JSON below, so it is escaped
-# here once: a quote, a backslash or a control character would otherwise break
-# the message a hook must print as valid JSON.
+# Text that goes inside the hand-built JSON below is escaped once: a quote, a
+# backslash or a control character would otherwise break the message a hook
+# must print as valid JSON.
 json_text() { # stdin, less one trailing newline -> escaped for the inside of a JSON string
   python3 "$SCRIPT_DIR/json-escape-stdin.py"
 }
-CYCLE_TITLE=$(printf '%s' "$CYCLE_TITLE" | json_text)
 
-# Progress dial: quarter-rounded COMPLETED chunks (CURRENT_CHUNK is the one in
-# progress, so completed = CURRENT_CHUNK - 1). ◔ floor while work is in motion -
-# the dial never shows empty on an active story; ○ is reserved for set-down.
+# Progress dial: quarter-rounded closed chunks of this session's story. ◔ floor
+# while work is in motion - the dial never shows empty on an active story; ○ is
+# reserved for set-down.
 dial_glyph() {
-  local done=$(( ${CURRENT_CHUNK:-1} - 1 )) total=${TOTAL_CHUNKS:-0} q
+  local done=$SS_DONE total=$SS_TOTAL q
   if ! [ "$total" -gt 0 ] 2>/dev/null; then printf '◔'; return; fi
   q=$(( done * 4 / total ))
   case $q in
@@ -76,11 +64,10 @@ dial_glyph() {
   esac
 }
 
-# The "Crafting" lead: brand verb + story + cycle + position, only while in motion
+# The "Crafting" lead: brand verb + story + its cycle + position, only while in motion
 crafting_prefix() {
-  if [ -n "$CURRENT_STORY" ]; then
-    printf '%s Crafting: %s · [%s] · chunk %s of %s' \
-      "$(dial_glyph)" "$CURRENT_STORY" "$CYCLE_TITLE" "${CURRENT_CHUNK:-?}" "${TOTAL_CHUNKS:-?}"
+  if [ -n "$STORY" ]; then
+    printf '%s Crafting: %s · [%s] · %s' "$(dial_glyph)" "$STORY" "$CYCLE_TITLE" "$POSITION"
   else
     printf '◔ Crafting'
   fi
@@ -96,6 +83,14 @@ source "$SCRIPT_DIR/session-story.sh"
 GATE_FILE=""
 session_gate "$CC_SESSION_ID" && GATE_FILE="$SS_GATE_FILE"
 gate_open() { [ -n "$GATE_FILE" ]; }
+
+# The story this session's gate names, with its own cycle and position.
+STORY=""; CYCLE_TITLE=""; POSITION=""
+if session_story "$CC_SESSION_ID"; then
+  STORY=$(printf '%s' "$SS_NAME" | json_text)
+  CYCLE_TITLE=$(printf '%s' "$SS_CYCLE_TITLE" | json_text)
+  POSITION=$(ss_position)
+fi
 
 # Set-down lines carry the forgotten-gate warning only while this session holds
 # the gate
@@ -158,80 +153,31 @@ if [ -f "$BREADCRUMB" ]; then
 fi
 
 # Gate rail: a gate this session holds for anything but a story stamps every
-# stop, bypassing the warn-once marker - the rail must never be suppressed, and
-# another session's current story must not hide it. A gate that names a story
-# falls through to the story lines below.
-gate_names_story() { head -c 4096 "$GATE_FILE" 2>/dev/null | head -n 1 | grep -q '^/'; }
-if [ -f "${PROJECT_ROOT}.craft/.global-state" ]; then
-  source "${PROJECT_ROOT}.craft/.global-state"
-fi
-if gate_open && { [ -z "$CURRENT_STORY" ] || ! gate_names_story; }; then
+# stop - the rail must never be suppressed. A gate that names a story falls
+# through to the story lines below.
+if gate_open && [ -z "$STORY" ]; then
   RAIL=$(gate_rail)
   [ -n "$RAIL" ] || RAIL="⚠ write gate open · unclaimed"
   echo "{\"systemMessage\": \"$RAIL\"}"
   exit 0
 fi
 
-# --- Layer 1: Chunk-aware continuation guard ---
-# If we're mid-implementation (chunks remaining), block premature stops
-# with a continuation instruction. Allow on second attempt within 2 minutes.
-
-if [ -f "${PROJECT_ROOT}.craft/.global-state" ]; then
-  source "${PROJECT_ROOT}.craft/.global-state"
-
-  if [ -n "$ACTIVE_CYCLE" ] && [ -n "$CURRENT_STORY" ]; then
-    CYCLE_STATE="${PROJECT_ROOT}.craft/cycles/${ACTIVE_CYCLE}/.state"
-
-    if [ -f "$CYCLE_STATE" ]; then
-      source "$CYCLE_STATE"
-
-      # Check if we're mid-implementation: chunk > 0 and chunk <= total
-      if [ "${CURRENT_CHUNK:-0}" -gt 0 ] 2>/dev/null && [ "${TOTAL_CHUNKS:-0}" -gt 0 ] 2>/dev/null && [ "${CURRENT_CHUNK:-0}" -le "${TOTAL_CHUNKS:-0}" ] 2>/dev/null; then
-        CHUNK_MARKER="/tmp/craft-chunk-continue-${SESSION_ID}"
-
-        # Check if we already tried to continue recently (2-minute window)
-        if [ -f "$CHUNK_MARKER" ]; then
-          MARKER_AGE=$(($(date +%s) - $(mtime_of "$CHUNK_MARKER")))
-          if [ "$MARKER_AGE" -lt 120 ]; then
-            # Second stop within 2 minutes — allow it (prevents infinite loops)
-            rm -f "$CHUNK_MARKER"
-            echo "{\"systemMessage\": \"○ ${CURRENT_STORY} set down · [${CYCLE_TITLE}] · chunk ${CURRENT_CHUNK} of ${TOTAL_CHUNKS} · /craft:story-implement${GATE_SUFFIX}\"}"
-            exit 0
-          fi
-        fi
-
-        # First stop attempt — status stamp (the pulse line)
-        touch "$CHUNK_MARKER"
-        echo "{\"systemMessage\": \"$(crafting_prefix)\"}"
-        exit 0
-      fi
+# --- Layer 1: this session's story is being built ---
+# Every chunk until the story is committed, Story Final included: the first stop
+# stamps the status line; a second stop within 2 minutes is the set-down.
+if [ -n "$STORY" ]; then
+  CHUNK_MARKER="/tmp/craft-chunk-continue-${SESSION_ID}"
+  if [ -f "$CHUNK_MARKER" ]; then
+    MARKER_AGE=$(($(date +%s) - $(mtime_of "$CHUNK_MARKER")))
+    if [ "$MARKER_AGE" -lt 120 ]; then
+      rm -f "$CHUNK_MARKER"
+      echo "{\"systemMessage\": \"○ ${STORY} set down · [${CYCLE_TITLE}] · ${POSITION} · /craft:story-implement${GATE_SUFFIX}\"}"
+      exit 0
     fi
   fi
-fi
-
-# --- Layer 2: Active story persistence warning ---
-# No chunks in progress, but story is active — warn user
-
-MARKER_FILE="/tmp/craft-stop-suggested-${SESSION_ID}"
-
-# Check if marker exists and is recent (less than 5 minutes old)
-if [[ -f "$MARKER_FILE" ]]; then
-  MARKER_AGE=$(($(date +%s) - $(mtime_of "$MARKER_FILE")))
-  if [[ $MARKER_AGE -lt 300 ]]; then
-    # Already suggested recently, allow stop
-    exit 0
-  fi
-fi
-
-# First time or marker expired - create/update marker
-touch "$MARKER_FILE"
-
-if [ -f "${PROJECT_ROOT}.craft/.global-state" ]; then
-  source "${PROJECT_ROOT}.craft/.global-state"
-  if [ -n "$CURRENT_STORY" ]; then
-    echo "{\"systemMessage\": \"○ ${CURRENT_STORY} set down · [${CYCLE_TITLE}] · /craft:story-implement${GATE_SUFFIX}\"}"
-    exit 0
-  fi
+  touch "$CHUNK_MARKER"
+  echo "{\"systemMessage\": \"$(crafting_prefix)\"}"
+  exit 0
 fi
 
 exit 0

@@ -24,7 +24,7 @@ CYCLE_DIR="$TEST_DIR/.craft/cycles/1-test-cycle"
 PATTERNS_FILE="$CYCLE_DIR/.failure-patterns.yaml"
 
 set +e
-python3 "$AGGREGATE_SCRIPT" "$TEST_DIR" 2>/dev/null
+python3 "$AGGREGATE_SCRIPT" "$TEST_DIR/.craft/cycles/1-test-cycle" 2>/dev/null
 EXIT_CODE=$?
 set -e
 
@@ -42,7 +42,7 @@ TEST_DIR=$(create_craft_with_failures)
 CYCLE_DIR="$TEST_DIR/.craft/cycles/1-test-cycle"
 PATTERNS_FILE="$CYCLE_DIR/.failure-patterns.yaml"
 
-python3 "$AGGREGATE_SCRIPT" "$TEST_DIR" 2>/dev/null || true
+python3 "$AGGREGATE_SCRIPT" "$TEST_DIR/.craft/cycles/1-test-cycle" 2>/dev/null || true
 
 # test-failure (iteration_noise) appears across 2 stories but must NOT qualify
 if [ -f "$PATTERNS_FILE" ]; then
@@ -65,7 +65,7 @@ TEST_DIR=$(create_craft_with_failures)
 CYCLE_DIR="$TEST_DIR/.craft/cycles/1-test-cycle"
 PATTERNS_FILE="$CYCLE_DIR/.failure-patterns.yaml"
 
-python3 "$AGGREGATE_SCRIPT" "$TEST_DIR" 2>/dev/null || true
+python3 "$AGGREGATE_SCRIPT" "$TEST_DIR/.craft/cycles/1-test-cycle" 2>/dev/null || true
 
 # edit-unique-context appears in only 1 story — must NOT qualify
 if [ -f "$PATTERNS_FILE" ]; then
@@ -85,7 +85,7 @@ TEST_DIR=$(create_craft_with_failures)
 CYCLE_DIR="$TEST_DIR/.craft/cycles/1-test-cycle"
 PATTERNS_FILE="$CYCLE_DIR/.failure-patterns.yaml"
 
-python3 "$AGGREGATE_SCRIPT" "$TEST_DIR" 2>/dev/null || true
+python3 "$AGGREGATE_SCRIPT" "$TEST_DIR/.craft/cycles/1-test-cycle" 2>/dev/null || true
 
 # Legacy entries in the fixture: one is a missing-script (knowledge_gap),
 # one is a test failure (iteration_noise). The missing-script legacy entry
@@ -115,7 +115,7 @@ PATTERNS_FILE="$CYCLE_DIR/.failure-patterns.yaml"
 rm -f "$CYCLE_DIR/.failures"
 
 set +e
-python3 "$AGGREGATE_SCRIPT" "$TEST_DIR" 2>/dev/null
+python3 "$AGGREGATE_SCRIPT" "$TEST_DIR/.craft/cycles/1-test-cycle" 2>/dev/null
 EXIT_CODE=$?
 set -e
 
@@ -132,10 +132,10 @@ TEST_DIR=$(create_craft_with_failures)
 CYCLE_DIR="$TEST_DIR/.craft/cycles/1-test-cycle"
 PATTERNS_FILE="$CYCLE_DIR/.failure-patterns.yaml"
 
-python3 "$AGGREGATE_SCRIPT" "$TEST_DIR" 2>/dev/null || true
+python3 "$AGGREGATE_SCRIPT" "$TEST_DIR/.craft/cycles/1-test-cycle" 2>/dev/null || true
 FIRST_RUN=$(cat "$PATTERNS_FILE" 2>/dev/null | grep -v "^generated:" || true)
 
-python3 "$AGGREGATE_SCRIPT" "$TEST_DIR" 2>/dev/null || true
+python3 "$AGGREGATE_SCRIPT" "$TEST_DIR/.craft/cycles/1-test-cycle" 2>/dev/null || true
 SECOND_RUN=$(cat "$PATTERNS_FILE" 2>/dev/null | grep -v "^generated:" || true)
 
 if [ "$FIRST_RUN" = "$SECOND_RUN" ]; then
@@ -158,7 +158,7 @@ TEST_DIR=$(create_craft_with_failures)
 CYCLE_DIR="$TEST_DIR/.craft/cycles/1-test-cycle"
 PATTERNS_FILE="$CYCLE_DIR/.failure-patterns.yaml"
 
-python3 "$AGGREGATE_SCRIPT" "$TEST_DIR" 2>/dev/null || true
+python3 "$AGGREGATE_SCRIPT" "$TEST_DIR/.craft/cycles/1-test-cycle" 2>/dev/null || true
 
 assert_file_exists "patterns file exists" "$PATTERNS_FILE"
 assert_file_contains "has 'pattern:' field" "pattern:" "$PATTERNS_FILE"
@@ -172,22 +172,19 @@ assert_file_contains "has 'suggested_rule:' field" "suggested_rule:" "$PATTERNS_
 cleanup_test_dir
 echo ""
 
-# Test 8: No active cycle → exits cleanly
-begin_test "No active cycle in global state → exits cleanly"
+# Test 8: A cycle folder with no failures logged → exits cleanly
+begin_test "A cycle folder with no failures logged → exits cleanly, writes nothing"
 
 TEST_DIR=$(mktemp -d)
-mkdir -p "$TEST_DIR/.craft"
-cat > "$TEST_DIR/.craft/.global-state" << 'EOF'
-ACTIVE_CYCLE=""
-CURRENT_STORY=""
-EOF
+mkdir -p "$TEST_DIR/.craft/cycles/1-test-cycle"
 
 set +e
-python3 "$AGGREGATE_SCRIPT" "$TEST_DIR" 2>/dev/null
+python3 "$AGGREGATE_SCRIPT" "$TEST_DIR/.craft/cycles/1-test-cycle" 2>/dev/null
 EXIT_CODE=$?
 set -e
 
-assert_eq "exits 0 with no active cycle" "0" "$EXIT_CODE"
+assert_eq "exits 0 with no failures" "0" "$EXIT_CODE"
+assert_file_not_exists "no patterns file" "$TEST_DIR/.craft/cycles/1-test-cycle/.failure-patterns.yaml"
 
 rm -rf "$TEST_DIR"
 echo ""
@@ -253,7 +250,7 @@ EOF
 FULL_PIPE_PATTERNS="$FULL_PIPE_DIR/.craft/cycles/1-pipeline-cycle/.failure-patterns.yaml"
 
 set +e
-python3 "$AGGREGATE_SCRIPT" "$FULL_PIPE_DIR" 2>/dev/null
+python3 "$AGGREGATE_SCRIPT" "$FULL_PIPE_DIR/.craft/cycles/1-pipeline-cycle" 2>/dev/null
 PIPE_EXIT=$?
 set -e
 

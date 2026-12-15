@@ -11,22 +11,6 @@ import sys
 from datetime import datetime, timezone
 
 
-def parse_state_file(path):
-    """Parse a shell-style key=value state file into a dict."""
-    data = {}
-    if not os.path.isfile(path):
-        return data
-    with open(path, "r") as f:
-        for line in f:
-            line = line.strip()
-            if not line or line.startswith("#"):
-                continue
-            if "=" in line:
-                name, _, value = line.partition("=")
-                data[name.strip()] = value.strip().strip('"')
-    return data
-
-
 def classify_failure(tool_name: str, error: str) -> tuple:
     """Classify failure as knowledge_gap or iteration_noise.
 
@@ -99,23 +83,28 @@ def main():
     if not project_root:
         return
 
-    # Only track failures in craft-enabled projects during implementation
-    global_state_path = os.path.join(project_root, ".craft", ".global-state")
-    if not os.path.isfile(global_state_path):
+    # Only log failures while this session builds a story: the story its own
+    # write gate names, through the one lookup. The session id is the hook's
+    # input field (https://code.claude.com/docs/en/hooks, "Common input fields"),
+    # the same for a subagent's tool calls.
+    session_id = input_data.get("session_id", "")
+    if not isinstance(session_id, str) or not session_id:
         return
-
-    state = parse_state_file(global_state_path)
-    active_cycle = state.get("ACTIVE_CYCLE", "")
-    current_story = state.get("CURRENT_STORY", "")
-
-    # Only log failures during active implementation
-    if not active_cycle or not current_story:
+    script_dir = os.path.dirname(os.path.abspath(__file__))
+    env = dict(os.environ, CLAUDE_CODE_SESSION_ID=session_id, CRAFT_PROJECT_ROOT=project_root)
+    described = subprocess.run(
+        ["bash", os.path.join(script_dir, "session-story.sh"), "--describe"],
+        capture_output=True, text=True, env=env, cwd=project_root, timeout=10
+    ).stdout
+    story = dict(line.split("=", 1) for line in described.splitlines() if "=" in line)
+    current_story = story.get("name", "")
+    cycle_dir = story.get("cycle_dir", "")
+    if not current_story or not cycle_dir:
         return
+    current_chunk = str(int(story.get("done", "0") or 0) + 1)
 
-    current_chunk = state.get("CURRENT_CHUNK", "unknown")
-
-    # Log the failure for potential learning capture
-    failure_log = os.path.join(project_root, ".craft", "cycles", active_cycle, ".failures")
+    # Log the failure for potential learning capture, in the story's own cycle
+    failure_log = os.path.join(cycle_dir, ".failures")
     timestamp = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
 
     # Classify before writing so category/pattern land in the log entry
@@ -135,8 +124,7 @@ error: |
 """)
 
     # Emit event (dual-write alongside .failures)
-    script_dir = os.path.dirname(os.path.abspath(__file__))
-    events_dir = os.path.join(project_root, ".craft", "cycles", active_cycle, ".events")
+    events_dir = os.path.join(cycle_dir, ".events")
     error_first_line = error.split("\n")[0][:200] if error else "unknown"
     try:
         result = subprocess.run(

@@ -142,19 +142,15 @@ for v in "${AWKWARD[@]}"; do
   inner=${t//$Q/$DQ}
   echo " value: $v"
   p=$(mk_project "'$inner'" active)
-  # Layer 2 set-down: a story is current, no chunk in motion
-  printf 'ACTIVE_CYCLE="1-c"\nPLANNING_CYCLE=""\nCURRENT_STORY="s"\n' > "$p/.craft/.global-state"
-  rm -f "/tmp/craft-stop-suggested-$(stop_marker_for "$(cd "$p" && pwd -P)")"
-  out=$(cd "$p" && unset CRAFT_PROJECT_ROOT PROJECT_ROOT && echo '{"stop_hook_active": false}' | bash "$SCRIPTS_DIR/stop-hook-guard.sh" 2>/dev/null) || true
-  check_stop_json "layer 2 set-down message" "$out" "$t"
-  # Layer 1: a chunk in motion; first stop stamps, the second stop sets down
-  printf 'CYCLE_STATUS="active"\nCURRENT_STORY="s"\nCURRENT_CHUNK="1"\nTOTAL_CHUNKS="3"\n' > "$p/.craft/cycles/1-c/.state"
+  # This session builds story s of the cycle: the first stop stamps, the second sets down
+  printf -- '---\nstatus: active\nchunks_total: 3\nchunks_complete: 0\n---\n' > "$p/.craft/cycles/1-c/stories/s.md"
+  (cd "$p" && unset CRAFT_PROJECT_ROOT PROJECT_ROOT && CLAUDE_CODE_SESSION_ID=sessT bash "$SCRIPTS_DIR/write-gate.sh" open story .craft/cycles/1-c/stories/s.md >/dev/null)
   mark="/tmp/craft-chunk-continue-$(stop_marker_for "$(cd "$p" && pwd -P)")"
   rm -f "$mark"
-  out=$(cd "$p" && unset CRAFT_PROJECT_ROOT PROJECT_ROOT && echo '{"stop_hook_active": false}' | bash "$SCRIPTS_DIR/stop-hook-guard.sh" 2>/dev/null) || true
-  check_stop_json "layer 1 first stop message" "$out" "$t"
-  out=$(cd "$p" && unset CRAFT_PROJECT_ROOT PROJECT_ROOT && echo '{"stop_hook_active": false}' | bash "$SCRIPTS_DIR/stop-hook-guard.sh" 2>/dev/null) || true
-  check_stop_json "layer 1 second stop message" "$out" "$t"
+  out=$(cd "$p" && unset CRAFT_PROJECT_ROOT PROJECT_ROOT && echo '{"stop_hook_active": false,"session_id":"sessT"}' | bash "$SCRIPTS_DIR/stop-hook-guard.sh" 2>/dev/null) || true
+  check_stop_json "first stop message" "$out" "$t"
+  out=$(cd "$p" && unset CRAFT_PROJECT_ROOT PROJECT_ROOT && echo '{"stop_hook_active": false,"session_id":"sessT"}' | bash "$SCRIPTS_DIR/stop-hook-guard.sh" 2>/dev/null) || true
+  check_stop_json "set-down message" "$out" "$t"
   rm -f "$mark"
 done
 echo ""

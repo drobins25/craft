@@ -130,9 +130,13 @@ readers() {
   out=$(bash "$SCRIPTS_DIR/get-latest-cycle.sh" "$p" 2>/dev/null)
   check_line "$label get-latest-cycle" "$out" "CYCLE_TITLE=$t"
 
-  printf 'ACTIVE_CYCLE="%s"\nPLANNING_CYCLE=""\nCURRENT_STORY="s"\n' "$c" > "$p/.craft/.global-state"
-  rm -f "/tmp/craft-stop-suggested-$(stop_marker_for "$(cd "$p" && pwd -P)")"
-  out=$(cd "$p" && unset CRAFT_PROJECT_ROOT PROJECT_ROOT && echo '{"stop_hook_active": false}' | bash "$SCRIPTS_DIR/stop-hook-guard.sh" 2>/dev/null) || true
+  # This session builds story s of the cycle.
+  mkdir -p "$p/.craft/cycles/$c/stories"
+  printf -- '---\nstatus: active\nchunks_total: 3\nchunks_complete: 0\n---\n' > "$p/.craft/cycles/$c/stories/s.md"
+  (cd "$p" && unset CRAFT_PROJECT_ROOT PROJECT_ROOT && CLAUDE_CODE_SESSION_ID=sessT bash "$SCRIPTS_DIR/write-gate.sh" open story ".craft/cycles/$c/stories/s.md" >/dev/null)
+  rm -f "/tmp/craft-chunk-continue-$(stop_marker_for "$(cd "$p" && pwd -P)")"
+  out=$(cd "$p" && unset CRAFT_PROJECT_ROOT PROJECT_ROOT && echo '{"stop_hook_active": false,"session_id":"sessT"}' | bash "$SCRIPTS_DIR/stop-hook-guard.sh" 2>/dev/null) || true
+  rm -f "/tmp/craft-chunk-continue-$(stop_marker_for "$(cd "$p" && pwd -P)")"
   set +e
   msg=$(json_message "$out" 2>/dev/null)
   local rc=$?

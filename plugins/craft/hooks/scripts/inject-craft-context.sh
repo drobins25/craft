@@ -45,6 +45,23 @@ if [ -f "${PROJECT_ROOT}.craft/project.md" ]; then
   PM=$(grep "^package_manager:" "${PROJECT_ROOT}.craft/project.md" 2>/dev/null | sed 's/package_manager: *//' | tr -d '"' | tr -d "'")
 fi
 
+# This session's id arrives on stdin, read once here (never from a terminal),
+# and its story comes from the one lookup: the story its own gate names, with
+# that story's own cycle and chunk numbers. A missing id means no story.
+SESSION_ID=""
+if [ ! -t 0 ]; then
+  SESSION_ID=$(python3 "$SCRIPT_DIR/read-session-id.py" 2>/dev/null || true)
+fi
+source "$SCRIPT_DIR/session-story.sh"
+story_tag=""
+if session_story "$SESSION_ID"; then
+  if [ "$SS_TOTAL" -gt 0 ] && [ "$SS_DONE" -ge "$SS_TOTAL" ]; then
+    story_tag=", Story '$SS_NAME', all $SS_TOTAL chunks built"
+  else
+    story_tag=", Story '$SS_NAME', Chunk $((SS_DONE + 1))/$SS_TOTAL"
+  fi
+fi
+
 # Build context string
 context=""
 
@@ -64,40 +81,33 @@ if [ -f "${PROJECT_ROOT}.craft/.global-state" ]; then
       plan_title=$(read_field "${PROJECT_ROOT}.craft/cycles/$PLANNING_CYCLE/cycle.yaml" title)
     fi
     plan_display="${plan_title:-$PLANNING_CYCLE}"
-    context="[Craft:${project_tag}PLANNING cycle '$plan_display' — stories go to ${PROJECT_ROOT}.craft/cycles/$PLANNING_CYCLE/stories/]"
+    context="[Craft:${project_tag}PLANNING cycle '$plan_display' — stories go to ${PROJECT_ROOT}.craft/cycles/$PLANNING_CYCLE/stories/${story_tag}]"
 
-  elif [ -n "$ACTIVE_CYCLE" ]; then
-    cycle_title=""
-    if [ -f "${PROJECT_ROOT}.craft/cycles/$ACTIVE_CYCLE/cycle.yaml" ]; then
-      cycle_title=$(read_field "${PROJECT_ROOT}.craft/cycles/$ACTIVE_CYCLE/cycle.yaml" title)
+  elif [ -n "$ACTIVE_CYCLE" ] || [ -n "$story_tag" ]; then
+    # The cycle shown is this session's story's own cycle, else the active one.
+    if [ -n "$story_tag" ]; then
+      cycle_display="$SS_CYCLE_TITLE"
+    else
+      cycle_title=""
+      if [ -f "${PROJECT_ROOT}.craft/cycles/$ACTIVE_CYCLE/cycle.yaml" ]; then
+        cycle_title=$(read_field "${PROJECT_ROOT}.craft/cycles/$ACTIVE_CYCLE/cycle.yaml" title)
+      fi
+      cycle_display="${cycle_title:-$ACTIVE_CYCLE}"
     fi
-    cycle_display="${cycle_title:-$ACTIVE_CYCLE}"
 
     pm_tag=""
     [ -n "$PM" ] && pm_tag=" ($PM)"
-    context="[Craft:${project_tag}Cycle '$cycle_display'${pm_tag}"
+    context="[Craft:${project_tag}Cycle '$cycle_display'${pm_tag}${story_tag}]"
 
-    if [ -n "$CURRENT_STORY" ]; then
-      context="$context, Story '$CURRENT_STORY'"
-
-      # Get chunk progress from cycle state
-      if [ -f "${PROJECT_ROOT}.craft/cycles/$ACTIVE_CYCLE/.state" ]; then
-        source "${PROJECT_ROOT}.craft/cycles/$ACTIVE_CYCLE/.state"
-        if [ -n "$CURRENT_CHUNK" ] && [ -n "$TOTAL_CHUNKS" ]; then
-          context="$context, Chunk $CURRENT_CHUNK/$TOTAL_CHUNKS"
-        fi
-      fi
-    fi
-
-    context="$context]"
-
-    # Unread implementer observations for this cycle (only when count > 0).
-    # Lives inside the ACTIVE_CYCLE branch so it never fires for planning/backlog
-    # contexts. The count helper is pure bash/grep (hot path - runs every prompt).
-    obs_count=$(bash "$SCRIPT_DIR/observations-count.sh" "${PROJECT_ROOT}.craft/cycles/$ACTIVE_CYCLE" 2>/dev/null || true)
-    if [ -n "$obs_count" ]; then
-      context="$context
+    # Unread implementer observations for the active cycle (only when count > 0),
+    # never for planning or backlog contexts. The count helper is pure bash/grep
+    # (hot path - runs every prompt).
+    if [ -n "$ACTIVE_CYCLE" ]; then
+      obs_count=$(bash "$SCRIPT_DIR/observations-count.sh" "${PROJECT_ROOT}.craft/cycles/$ACTIVE_CYCLE" 2>/dev/null || true)
+      if [ -n "$obs_count" ]; then
+        context="$context
 [Craft observations: $obs_count - review at story/cycle complete]"
+      fi
     fi
   else
     # No active cycle
@@ -137,14 +147,9 @@ if [ -n "$CURRENT_WORKFLOW_SESSION" ] && [ -d "$CURRENT_WORKFLOW_SESSION" ]; the
       # Count stages from Progress table (stages-v1 format)
       wf_total=$(awk '/^\| [0-9]/' "$wf_session_file" 2>/dev/null | wc -l | tr -d ' ')
       [ -z "$wf_total" ] || [ "$wf_total" = "0" ] && wf_total="?"
-      # "writes allowed" is true only in the session whose gate names this workflow.
-      # The prompt's session_id is read from stdin (only here, and never from a
-      # terminal); a missing or unusable one counts as not holding the gate.
-      wf_sid=""
-      if [ ! -t 0 ]; then
-        wf_sid=$(python3 "$SCRIPT_DIR/read-session-id.py" 2>/dev/null || true)
-      fi
-      wf_hold=$(CLAUDE_CODE_SESSION_ID="$wf_sid" "$SCRIPT_DIR/write-gate.sh" --root "$PROJECT_ROOT" check workflow "$CURRENT_WORKFLOW_SESSION" 2>/dev/null || true)
+      # "writes allowed" is true only in the session whose gate names this workflow;
+      # a missing or unusable session id counts as not holding the gate.
+      wf_hold=$(CLAUDE_CODE_SESSION_ID="$SESSION_ID" "$SCRIPT_DIR/write-gate.sh" --root "$PROJECT_ROOT" check workflow "$CURRENT_WORKFLOW_SESSION" 2>/dev/null || true)
       wf_writes=""
       [ "$wf_hold" = "mine" ] && wf_writes=" - writes allowed (active session)"
       context="${context:+$context
