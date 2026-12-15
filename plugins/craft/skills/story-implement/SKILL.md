@@ -22,16 +22,18 @@ Claude Code ran the readiness script as this skill loaded. Its lines follow, and
 
 !`bash "${CLAUDE_SKILL_DIR}/scripts/story-readiness.sh"`
 
-When no line starting `active cycle:` or `readiness:` sits right above, the line did not run: run `bash "${CLAUDE_SKILL_DIR}/scripts/story-readiness.sh"` as an ordinary Bash call first, and use its output. Each story line is `resume <path> | <title>`, `build <path> | <title>` or `not ready <path> | <title> | <need>`, in the order to build them. A `resume` line that ends `| being built in another terminal` names a story another session's write gate holds; that session may be building it or may have ended.
+When no line starting `active cycle:` or `readiness:` sits right above, the line did not run: run `bash "${CLAUDE_SKILL_DIR}/scripts/story-readiness.sh"` as an ordinary Bash call first, and use its output. Each story line is `resume <path> | <title>`, `build <path> | <title>` or `not ready <path> | <title> | <need>`, in the order to build them. A `resume` line that ends `| this terminal's story` names the story this session's own write gate holds, in whatever cycle it is. One that ends `| being built in another terminal` names a story another session's write gate holds; that session may be building it or may have ended.
 
 **Nothing named** (a bare call, or a cycle just activated):
 
-- One `resume` line in the active cycle is the one answer.
+- A `resume` line marked `this terminal's story` is the one answer, whatever its cycle.
+- With none, one `resume` line in the active cycle is the one answer.
 - With none, one `build` line in the active cycle is the one answer.
 - With no active story and two or more `build` lines, or two or more `resume` lines, ask the one question below.
+- A line marked `being built in another terminal` is never the one answer and counts in none of the rules above: the one question offers it beside the others, or alone when nothing else can be built.
 - With none of these, every `not ready` line of the active cycle becomes a hand-back line. With no such line either, say `Nothing in [cycle title] is ready to build.`, or `No cycle is active, so there is nothing to build.` when line 1 says `none`.
 
-**Named stories** match a line by its path, its file name with or without `.md` and its number prefix, or its title. Build each match in the order the user named them. A match with a `not ready` line gets its hand-back line. A name with no line at all gets `"[name]" is not a story I can build: no planned story by that name is waiting in a cycle.` A name that matches two or more lines is a "more than one" question. An ask for the cycle or all ready stories builds every active-cycle `resume` and then `build` line in printed order, with no question.
+**Named stories** match a line by its path, its file name with or without `.md` and its number prefix, or its title. Build each match in the order the user named them. A match with a `not ready` line gets its hand-back line. A name with no line at all gets `"[name]" is not a story I can build: no planned story by that name is waiting in a cycle.` A name that matches two or more lines is a "more than one" question. An ask for the cycle or all ready stories builds every active-cycle `resume` and then `build` line in printed order, with no question, leaving out any line marked `being built in another terminal`.
 
 **The one question** is this AskUserQuestion. Each story's label is `Story [N]`, the number its file name starts with, and its description is `Title: ` followed by the story's title, then ` (being built in another terminal)` when its line says so; a story whose file name has no number uses its title as the label. End the label of your pick with "(Recommended)". Add no reasoning and no "do something else" option. With four choices or fewer, offer each one. With more, offer the story you recommend and `All [N] ready stories`.
 

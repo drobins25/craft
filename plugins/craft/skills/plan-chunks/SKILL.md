@@ -2,7 +2,7 @@
 name: plan-chunks
 description: This skill should be used when the user asks to "plan chunks", "break this down", "plan the implementation", or when a story has status planning and needs implementation details before building. Required before any story can be implemented. Turns a story into a chunk-by-chunk build plan with file lists, the contracts chunks share, named tests and risks. Supports parallel planning of multiple stories via batch mode.
 version: 5.0.0
-allowed-tools: ["Read", "Write", "Edit", "Glob", "Grep", "Task", "Skill", "SendMessage", "AskUserQuestion"]
+allowed-tools: ["Read", "Write", "Edit", "Glob", "Grep", "Task", "Skill", "SendMessage", "AskUserQuestion", "Bash(bash \"${CLAUDE_PLUGIN_ROOT}/skills/story-implement/scripts/story-readiness.sh\")"]
 ---
 
 # Plan Chunks (Orchestrator)
@@ -27,6 +27,30 @@ Callers may pass labeled fields; use them to skip rediscovery, and work without 
 **Project root** is the story file's path up to `/.craft/`. Don't use `$CRAFT_PROJECT_ROOT` for it; in a monorepo it can point at the wrong level.
 
 **Under a Go run** (only when `${CLAUDE_PLUGIN_ROOT}/commands/references/go-run.md` is in force for this conversation): at the start run `python3 "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/go-brief.py" <cycle-dir>`. On `prompts=answer`, every prompt and card here follows go-run.md's `## Known prompts` and `## Planning`, and the implementation hand-offs go to its `## At the stage ceiling`. Any other verdict ends the Go run as go-run.md says, and this skill asks everything as written.
+
+## Which story
+
+Claude Code ran the readiness script, the one `craft:story-implement` reads, as this skill loaded. Its lines follow, and they count only when the call names no story (no story path, no `STORY:`, no `MODE: batch`):
+
+!`bash "${CLAUDE_PLUGIN_ROOT}/skills/story-implement/scripts/story-readiness.sh"`
+
+When no line starting `active cycle:` or `readiness:` sits right above, the line did not run: run that same command as an ordinary Bash call first, and use its output.
+
+**Nothing named:** the stories to plan are the active cycle's `not ready` lines whose need is `needs its chunks planned`.
+
+- One such line is the one answer: plan that story.
+- Two or more: ask the one question below.
+- None: say `Nothing in [cycle title] needs planning.`, or `No cycle is active, so there is nothing to plan.` when line 1 says `none`, and stop.
+
+**The one question** is this AskUserQuestion. Each story's label is `Story [N]`, the number its file name starts with, and its description is `Title: ` followed by the story's title; a story whose file name has no number uses its title as the label. End the label of your pick with "(Recommended)". Add no reasoning and no "do something else" option. With four choices or fewer, offer each one. With more, offer the story you recommend and `Plan all [N] stories`, which runs Batch Planning for the active cycle.
+
+```json
+{"questions": [{"header": "Plan", "multiSelect": false,
+  "question": "Which do you want planned?",
+  "options": [one object per choice, at most four]}]}
+```
+
+A pick on this card is the user's own words asking to plan it: Phase 0.5 does not ask again, and `Plan all [N] stories` runs with `DIRECTION_CONFIRMED: true`.
 
 ## The planning stage
 

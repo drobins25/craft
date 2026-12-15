@@ -235,7 +235,7 @@ mkstory "$S/4-ready.md" ready 2 '"Ready"'
 gate_for "$P" craft-test-session "$S/3-mine.md"
 gate_for "$P" sessOther "$S/1-other.md"
 assert_eq "this session" "active cycle: 1-a | Alpha
-resume .craft/cycles/1-a/stories/3-mine.md | Mine
+resume .craft/cycles/1-a/stories/3-mine.md | Mine | this terminal's story
 resume .craft/cycles/1-a/stories/2-free.md | Free
 resume .craft/cycles/1-a/stories/1-other.md | Other | being built in another terminal
 build .craft/cycles/1-a/stories/4-ready.md | Ready" "$(run "$P")"
@@ -255,6 +255,16 @@ OUT=$(run "$P")
 assert_eq "output" "active cycle: 1-a | Alpha
 build .craft/cycles/2-b/stories/1-b1.md | B1" "$OUT"
 assert_eq "no resume or build line is in the active cycle" "0" "$(printf '%s\n' "$OUT" | grep -cE '^(resume|build) \.craft/cycles/1-a/' || true)"
+echo ""
+
+begin_test "this session's own stopped story in a cycle that is no longer active comes first and says it is this terminal's"
+P=$(mkproj "2-d"); mkcycle "$P" 1-c "C" active; mkcycle "$P" 2-d "D" active
+mkstory "$P/.craft/cycles/1-c/stories/1-a.md" active 2 '"A"'
+mkstory "$P/.craft/cycles/2-d/stories/1-e.md" ready 2 '"E"'
+gate_for "$P" craft-test-session "$P/.craft/cycles/1-c/stories/1-a.md"
+assert_eq "output" "active cycle: 2-d | D
+resume .craft/cycles/1-c/stories/1-a.md | A | this terminal's story
+build .craft/cycles/2-d/stories/1-e.md | E" "$(run "$P")"
 echo ""
 
 begin_test "no ACTIVE_CYCLE prints active cycle: none; a missing folder prints active cycle: none (9-gone has no folder)"

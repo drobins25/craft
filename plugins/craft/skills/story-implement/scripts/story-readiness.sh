@@ -7,6 +7,7 @@
 #
 # Output: line 1 names the active cycle, then one line per waiting story:
 #   resume <path> | <title>
+#   resume <path> | <title> | this terminal's story
 #   resume <path> | <title> | being built in another terminal
 #   build <path> | <title>
 #   not ready <path> | <title> | <need>
@@ -190,7 +191,7 @@ add_story() {
     resume)
       group=0; line="resume $rel | $title"
       case "$("$READY_DIR/../../../hooks/scripts/write-gate.sh" --root "$ROOT" check story "$file" 2>/dev/null)" in
-        mine) holder=0 ;;
+        mine) holder=0; line="$line | this terminal's story" ;;
         other) holder=2; line="$line | being built in another terminal" ;;
       esac
       last=$(last_event "$file")

@@ -58,10 +58,10 @@ Claude Code ran the readiness script, the one `craft:story-implement` reads, as 
 
 When no line starting `active cycle:` or `readiness:` sits right above, the line did not run: run that same command as an ordinary Bash call first, and use its output.
 
-A line is in the active cycle when its path is under `.craft/cycles/<the active cycle>/`. Those are the only lines `craft:story-implement` answers with no story named.
+A line is in the active cycle when its path is under `.craft/cycles/<the active cycle>/`. Those, and a `resume` line marked `this terminal's story` wherever it is, are the lines `craft:story-implement` answers with no story named.
 
-- **A `resume` or `build` line in the active cycle:** ask nothing. Print the Also waiting line (above), then invoke `craft:story-implement` with no args: it picks the story, or asks which one. **Done. No further scanning.**
-- **No such line, and `not ready` lines in the active cycle that need their chunks planned:** ask nothing. Print the Also waiting line, then plan them as `craft:story-implement` offers it: Skill `craft:plan-chunks` with the one story's path, or with `MODE: batch`, `CYCLE: <folder>`, `CYCLE_GOAL: <goal>` and `DIRECTION_CONFIRMED: true` for several. **Done.**
+- **A `resume` line marked `this terminal's story`, or a `resume` or `build` line in the active cycle:** ask nothing. Print the Also waiting line (above), then invoke `craft:story-implement` with no args: it picks the story, or asks which one. **Done. No further scanning.**
+- **No such line, and `not ready` lines in the active cycle that need their chunks planned:** ask nothing. Print the Also waiting line, then invoke Skill `craft:plan-chunks` with no args: it picks the story, or asks which one. **Done.**
 - **Otherwise:** fall through to Step 2.5 (request gate).
 
 ### Step 2.5: Request Priority Gate

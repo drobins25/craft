@@ -47,6 +47,11 @@ CRAFT_LOAD=$(grep -E '^!`.*`$' "$CRAFT" | head -1 | sed -e 's/^!`//' -e 's/`$//'
 assert_eq "craft.md's load-time line is its allowed-tools rule" "$CRAFT_RULE" "$CRAFT_LOAD"
 assert_contains_literal "and runs story-implement's readiness script" 'skills/story-implement/scripts/story-readiness.sh' "$CRAFT_LOAD"
 assert_file_exists "which exists" "$(dirname "$CRAFT")/../skills/story-implement/scripts/story-readiness.sh"
+# plan-chunks preloads the same script, and its allowed-tools list holds that exact call.
+PLAN="$(dirname "$CRAFT")/../skills/plan-chunks/SKILL.md"
+PLAN_LOAD=$(grep -E '^!`.*`$' "$PLAN" | head -1 | sed -e 's/^!`//' -e 's/`$//')
+assert_eq "plan-chunks preloads the readiness script /craft runs" "$CRAFT_LOAD" "$PLAN_LOAD"
+assert_contains_literal "and pre-approves that call" "\"Bash($(printf '%s' "$PLAN_LOAD" | sed 's/"/\\"/g'))\"" "$(awk 'NR==1 && /^---/ {fm=1; next} fm && /^---/ {exit} fm && /^allowed-tools:/' "$PLAN")"
 assert_not_contains "no Continue story row" '| Continue story |' "$(cat "$CRAFT")"
 assert_not_contains "no Start a story row" '| Start a story |' "$(cat "$CRAFT")"
 assert_not_contains "no Pick a different story row" '| Pick a different story |' "$(cat "$CRAFT")"
