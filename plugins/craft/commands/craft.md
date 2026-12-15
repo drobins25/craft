@@ -3,6 +3,7 @@ name: craft
 description: "Main entry point for the Craft harness. Start here to work on stories."
 aliases:
   - c
+allowed-tools: Bash(bash "${CLAUDE_PLUGIN_ROOT}/skills/story-implement/scripts/story-readiness.sh")
 ---
 
 # Craft
@@ -32,7 +33,7 @@ Set `PROJECT` to `${CRAFT_PROJECT_ROOT:-.}`.
 
 Use **Glob** to check if `$PROJECT/.craft/.global-state` exists. If no match → **Route directly to `/craft:init`. Do NOT present a confirmation AskUserQuestion first** ("Initialize Craft here / Switch project / Just chat" or similar). The user invoked `/craft` — that is already consent to set up the project. Skip straight to init's Phase 0.
 
-Use **Read** to read `$PROJECT/.craft/.global-state`. Parse key=value pairs to extract `ACTIVE_CYCLE`, `CURRENT_STORY`, `PLANNING_CYCLE`, etc.
+Use **Read** to read `$PROJECT/.craft/.global-state`. Parse key=value pairs to extract `ACTIVE_CYCLE`, `PLANNING_CYCLE`, etc.
 
 If the file doesn't exist → See "State Recovery" section.
 
@@ -42,27 +43,26 @@ Check for obvious resume actions **before** scanning anything else. These skip l
 
 Use **Glob** with pattern `$PROJECT/.craft/requests/*.md`. Count the results → `requests_count` (informational only for fast path awareness).
 
-**Also waiting:** Before each hand-off to the coordinator (fast path 1, fast paths 2 and 3 when ready stories wait, and Step 4's ready branch), check what else is waiting. /craft prints one line and asks nothing: `Also waiting: ` followed by the items, each with its command. Each item names the command that reaches it: plain `/craft` goes to the build while a story is in progress or ready, so a request is reached through `/craft` only once nothing is waiting to build. The items are:
+**Also waiting:** Before each of fast path 1's hand-offs, check what else is waiting. /craft prints one line and asks nothing: `Also waiting: ` followed by the items, each with its command. Each item names the command that reaches it: plain `/craft` goes to the build while a story is in progress or ready, so a request is reached through `/craft` only once nothing is waiting to build. The items are:
 - `PLANNING_CYCLE` is set and its `cycle.yaml` exists: `[cycle title] is still being planned (/craft:cycle-design)`
 - `requests_count > 0`: `[N] request(s) (/craft, once nothing is waiting to build)`
 - `$PROJECT/.craft/design/.inspiration-session` exists (Glob): `an unfinished inspiration session (/craft:init RESUME_INSPIRATION=true)`
 
 Join several items with commas. With nothing else waiting, print no line. The build goes ahead either way.
 
-**Ready stories wait:** `ACTIVE_CYCLE` is set, no story is in progress, and **Grep** with pattern `^status: ready`, path `$PROJECT/.craft/cycles/$ACTIVE_CYCLE/stories/`, glob `*.md`, output_mode `files_with_matches` finds a file. Step 2.5 and fast paths 2 and 3 then ask nothing and change no state: go to Step 4's ready branch, which prints the Also waiting line and builds.
-**Fast path 1: Story in progress -> hand it to the coordinator**
+**Fast path 1: Build work waiting -> hand it to the coordinator**
 
-If `CURRENT_STORY` and `ACTIVE_CYCLE` are set:
+Claude Code ran the readiness script, the one `craft:story-implement` reads, as this command loaded. Its lines follow:
 
-  Use **Glob** with pattern `$PROJECT/.craft/cycles/$ACTIVE_CYCLE/stories/*${CURRENT_STORY}*.md` to validate the story file exists.
+!`bash "${CLAUDE_PLUGIN_ROOT}/skills/story-implement/scripts/story-readiness.sh"`
 
-  **If found:** ask nothing. Print the Also waiting line (above), then invoke `craft:story-implement` with no args: its readiness script finds the active story and the coordinator builds it in the background. **Done. No further scanning.**
+When no line starting `active cycle:` or `readiness:` sits right above, the line did not run: run that same command as an ordinary Bash call first, and use its output.
 
-  **If not found:** fall through to Step 2.5 (request gate).
+- **Any `resume` or `build` line:** ask nothing. Print the Also waiting line (above), then invoke `craft:story-implement` with no args: it picks the story, or asks which one. **Done. No further scanning.**
+- **No `resume` or `build` line, and `not ready` lines in the active cycle (paths under `.craft/cycles/<the active cycle>/`) that need their chunks planned:** ask nothing. Print the Also waiting line, then plan them as `craft:story-implement` offers it: Skill `craft:plan-chunks` with the one story's path, or with `MODE: batch`, `CYCLE: <folder>`, `CYCLE_GOAL: <goal>` and `DIRECTION_CONFIRMED: true` for several. **Done.**
+- **Otherwise:** fall through to Step 2.5 (request gate).
 
 ### Step 2.5: Request Priority Gate
-
-If ready stories wait (see "Ready stories wait" above), skip this step: the requests go on the Also waiting line.
 
 Before scanning cycles/stories/backlog, check for pending feature requests. Requests come from external tools (Craftsman UI, etc.) and should be surfaced early — when the user is in "what should I do next?" mode.
 
@@ -91,8 +91,6 @@ If user selects "Skip for now" → fall through to planning cycle check below.
 
 
 **Fast path 2: Planning cycle in progress → resume immediately**
-
-If ready stories wait (see "Ready stories wait" above), skip this path.
 
 If `PLANNING_CYCLE` is set:
 
@@ -157,8 +155,6 @@ If user selects "Do something else" → fall through to Step 2.5 (request gate).
 
 **Fast path 3: Inspiration session in progress -> resume immediately**
 
-If ready stories wait (see "Ready stories wait" above), skip this path.
-
 Use **Glob** to check if `$PROJECT/.craft/design/.inspiration-session` exists.
 
 **If found:**
@@ -189,11 +185,11 @@ Use **Glob** to check if `$PROJECT/.craft/design/.inspiration-session` exists.
 
 **If `.inspiration-session` not found:** Fall through to the next check.
 
-**If no fast path matched** (no `CURRENT_STORY`, no `PLANNING_CYCLE`, no `.inspiration-session`): Fall through directly to Step 2.5 (request gate). The request gate always runs before the full state scan, whether you arrived here from a fast path's "Do something else" or because no fast path matched at all.
+**If no fast path matched** (no build or planning work in the readiness lines, no `PLANNING_CYCLE`, no `.inspiration-session`): Fall through directly to Step 2.5 (request gate). The request gate always runs before the full state scan, whether you arrived here from a fast path's "Do something else" or because no fast path matched at all.
 
 ### Step 3: Full State Scan (only when no fast path matched)
 
-Only runs when there's no story in progress AND no planning cycle. This is the "figure out what to do" path.
+Only runs when the readiness lines show no build or planning work and no cycle is being planned. This is the "figure out what to do" path.
 
 ```
 # Discover stories in active cycle (stories are .md files, NOT yaml)
@@ -239,8 +235,6 @@ Use **AskUserQuestion** with options based on state. **Each option maps to a ski
 
 Cycle [Name] - [N] stories ready. What would you like to do?
 ```
-
-**If ACTIVE_CYCLE with ready stories:** show no card. Print the Also waiting line (Step 2), then invoke `craft:story-implement` with no args. The coordinator names the story it builds, or asks one question when more than one could be meant.
 
 **If no active cycle (or active cycle all-complete) AND planning cycles exist:**
 
@@ -303,7 +297,6 @@ options:
 
 | User Choice | Action |
 |-------------|--------|
-| Build work in the active cycle (an active story, or ready stories) | `Skill tool: craft:story-implement` with no args |
 | Create new story | `Skill tool: craft:craft-story-new` |
 | Create new cycle | `Skill tool: craft:craft-cycle-design` |
 | Review findings | `Skill tool: craft:craft-analyze` with args `pending` |
@@ -466,11 +459,10 @@ Return to Step 4 (re-scan state and present options).
 If `.global-state` is missing or corrupt, attempt reconstruction:
 
 1. Scan `.craft/cycles/` for cycle with `status: active`
-2. Scan cycle stories for `status: active`
-3. If found, rebuild state file
-4. If ambiguous (multiple active), use AskUserQuestion:
-   > "Found multiple active items. Which is current?"
-5. If unrecoverable, offer fresh start:
+2. If found, rebuild state file
+3. If ambiguous (multiple active), use AskUserQuestion:
+   > "Found multiple active cycles. Which is current?"
+4. If unrecoverable, offer fresh start:
    > "State is corrupted. Reset to clean state?"
 
 ## Phase Summary

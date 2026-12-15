@@ -22,7 +22,7 @@ Claude Code ran the readiness script as this skill loaded. Its lines follow, and
 
 !`bash "${CLAUDE_SKILL_DIR}/scripts/story-readiness.sh"`
 
-When no line starting `active cycle:` or `readiness:` sits right above, the line did not run: run `bash "${CLAUDE_SKILL_DIR}/scripts/story-readiness.sh"` as an ordinary Bash call first, and use its output. Each story line is `resume <path> | <title>`, `build <path> | <title>` or `not ready <path> | <title> | <need>`, in the order to build them.
+When no line starting `active cycle:` or `readiness:` sits right above, the line did not run: run `bash "${CLAUDE_SKILL_DIR}/scripts/story-readiness.sh"` as an ordinary Bash call first, and use its output. Each story line is `resume <path> | <title>`, `build <path> | <title>` or `not ready <path> | <title> | <need>`, in the order to build them. A `resume` line that ends `| being built in another terminal` names a story another session's write gate holds; that session may be building it or may have ended.
 
 **Nothing named** (a bare call, or a cycle just activated):
 
@@ -33,7 +33,7 @@ When no line starting `active cycle:` or `readiness:` sits right above, the line
 
 **Named stories** match a line by its path, its file name with or without `.md` and its number prefix, or its title. Build each match in the order the user named them. A match with a `not ready` line gets its hand-back line. A name with no line at all gets `"[name]" is not a story I can build: no planned story by that name is waiting in a cycle.` A name that matches two or more lines is a "more than one" question. An ask for the cycle or all ready stories builds every active-cycle `resume` and then `build` line in printed order, with no question.
 
-**The one question** is this AskUserQuestion. Each story's label is `Story [N]`, the number its file name starts with, and its description is `Title: ` followed by the story's title; a story whose file name has no number uses its title as the label. End the label of your pick with "(Recommended)". Add no reasoning and no "do something else" option. With four choices or fewer, offer each one. With more, offer the story you recommend and `All [N] ready stories`.
+**The one question** is this AskUserQuestion. Each story's label is `Story [N]`, the number its file name starts with, and its description is `Title: ` followed by the story's title, then ` (being built in another terminal)` when its line says so; a story whose file name has no number uses its title as the label. End the label of your pick with "(Recommended)". Add no reasoning and no "do something else" option. With four choices or fewer, offer each one. With more, offer the story you recommend and `All [N] ready stories`.
 
 ```json
 {"questions": [{"header": "Build", "multiSelect": false,

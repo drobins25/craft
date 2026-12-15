@@ -22,7 +22,7 @@ mkproj() {
   d=$(mktemp -d)
   TMPS+=("$d")
   mkdir -p "$d/.craft/cycles" "$d/.craft/backlog"
-  printf 'ACTIVE_CYCLE="%s"\nCURRENT_STORY=""\n' "$1" > "$d/.craft/.global-state"
+  printf 'ACTIVE_CYCLE="%s"\n' "$1" > "$d/.craft/.global-state"
   echo "$d"
 }
 
@@ -193,6 +193,58 @@ build .craft/cycles/1-a/stories/3-l.md | L
 build .craft/cycles/1-a/stories/13-m.md | M
 build .craft/cycles/1-a/stories/zeta.md | Z
 not ready .craft/cycles/1-a/stories/4-n.md | N | needs its chunks planned" "$(run "$P")"
+echo ""
+
+# event <proj> <story file> <timestamp>: the story's last event, as append-event.sh writes it
+event() {
+  local log
+  log="$(dirname "$(dirname "$2")")/.events/$(basename "$2" .md).jsonl"
+  mkdir -p "$(dirname "$log")"
+  printf '{"timestamp":"%s","type":"chunk_completed","story":"%s"}\n' "$3" "$(basename "$2" .md)" >> "$log"
+}
+# gate_for <proj> <session> <story file>: that session's write gate names the story
+gate_for() {
+  (cd "$1" && CLAUDE_CODE_SESSION_ID="$2" bash "$PLUGIN_ROOT/hooks/scripts/write-gate.sh" open story "$3" >/dev/null)
+}
+
+begin_test "resume lines in a cycle go by each story's last event, newest last; a story with no log keeps its number's place"
+P=$(mkproj "1-a"); mkcycle "$P" 1-a "Alpha" active
+S="$P/.craft/cycles/1-a/stories"
+mkstory "$S/1-p.md" active 2 '"P"'
+mkstory "$S/2-q.md" active 2 '"Q"'
+mkstory "$S/3-r.md" active 2 '"R"'
+mkstory "$S/4-s.md" active 2 '"S"'
+event "$P" "$S/1-p.md" "2026-12-14T10:00:00Z"
+event "$P" "$S/2-q.md" "2026-12-14T08:00:00Z"
+event "$P" "$S/2-q.md" "2026-12-14T11:00:00Z"
+event "$P" "$S/4-s.md" "2026-12-14T09:00:00Z"
+assert_eq "order" "active cycle: 1-a | Alpha
+resume .craft/cycles/1-a/stories/3-r.md | R
+resume .craft/cycles/1-a/stories/4-s.md | S
+resume .craft/cycles/1-a/stories/1-p.md | P
+resume .craft/cycles/1-a/stories/2-q.md | Q" "$(run "$P")"
+echo ""
+
+begin_test "this session's own stopped build comes first; another terminal's comes last and says so; build lines keep their order"
+P=$(mkproj "1-a"); mkcycle "$P" 1-a "Alpha" active
+S="$P/.craft/cycles/1-a/stories"
+mkstory "$S/1-other.md" active 2 '"Other"'
+mkstory "$S/2-free.md" active 2 '"Free"'
+mkstory "$S/3-mine.md" active 2 '"Mine"'
+mkstory "$S/4-ready.md" ready 2 '"Ready"'
+gate_for "$P" craft-test-session "$S/3-mine.md"
+gate_for "$P" sessOther "$S/1-other.md"
+assert_eq "this session" "active cycle: 1-a | Alpha
+resume .craft/cycles/1-a/stories/3-mine.md | Mine
+resume .craft/cycles/1-a/stories/2-free.md | Free
+resume .craft/cycles/1-a/stories/1-other.md | Other | being built in another terminal
+build .craft/cycles/1-a/stories/4-ready.md | Ready" "$(run "$P")"
+assert_eq "a run with no session id answers free for every story, and marks none" "active cycle: 1-a | Alpha
+resume .craft/cycles/1-a/stories/1-other.md | Other
+resume .craft/cycles/1-a/stories/2-free.md | Free
+resume .craft/cycles/1-a/stories/3-mine.md | Mine
+build .craft/cycles/1-a/stories/4-ready.md | Ready" "$(cd "$P" && env -u CLAUDE_CODE_SESSION_ID bash "$READY" 2>/dev/null)"
+check_exit "with gates" "$P"
 echo ""
 
 begin_test "no ACTIVE_CYCLE prints active cycle: none; a missing folder prints active cycle: none (9-gone has no folder)"

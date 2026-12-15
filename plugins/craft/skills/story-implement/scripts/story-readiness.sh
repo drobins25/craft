@@ -7,8 +7,16 @@
 #
 # Output: line 1 names the active cycle, then one line per waiting story:
 #   resume <path> | <title>
+#   resume <path> | <title> | being built in another terminal
 #   build <path> | <title>
 #   not ready <path> | <title> | <need>
+# Resume lines come first: the one this session's own write gate holds, then the
+# ones no session holds, then the ones another session's gate holds (marked, never
+# hidden: that gate may be live or left by a crash). write-gate.sh check answers
+# mine, other or free; with no session id it fails, and that counts as free.
+# Within that, by cycle, then by each story's last event in its own log, oldest
+# first, so the story worked on most recently comes last; a story with no log
+# keeps its place by number.
 # Arguments are ignored: user text never reaches a pre-approved shell command.
 
 exec 2>/dev/null
@@ -99,6 +107,16 @@ read_front() {
 
 has_chunks() { [[ "$1" =~ ^[0-9]+$ ]] && [[ ! "$1" =~ ^0+$ ]]; }
 
+# The timestamp of a story's last event, from its cycle's .events/<story>.jsonl,
+# or 0 when it has none. The timestamps are UTC, so they sort as text.
+last_event() {
+  local log t
+  log="$(dirname "$(dirname "$1")")/.events/$(basename "$1" .md).jsonl"
+  [ -f "$log" ] || { printf '0'; return; }
+  t=$(tail -n 1 "$log" | sed -n 's/^{"timestamp":"\([0-9TZ:-]*\)".*/\1/p')
+  printf '%s' "${t:-0}"
+}
+
 # --- active cycle ---
 ACTIVE=""
 if [ -f "$ROOT/.craft/.global-state" ]; then
@@ -129,7 +147,7 @@ RECORDS=""
 # add_story <file> <group-of-origin: cycle|backlog> <cycle sort rank> <is-active 1|0>
 add_story() {
   local file="$1" kind="$2" cyc="$3" act="$4"
-  local front st ch raw base rel title verdict need group name num line
+  local front st ch raw base rel title verdict need group name num line holder last
   [ -f "$file" ] || return 0
   front=$(read_front "$file") || return 0
   [ -n "$front" ] || return 0
@@ -167,12 +185,20 @@ add_story() {
   fi
   [ -n "$verdict" ] || return 0
 
+  holder=1; last="0"
   case "$verdict" in
-    resume) group=0; line="resume $rel | $title" ;;
+    resume)
+      group=0; line="resume $rel | $title"
+      case "$("$READY_DIR/../../../hooks/scripts/write-gate.sh" --root "$ROOT" check story "$file" 2>/dev/null)" in
+        mine) holder=0 ;;
+        other) holder=2; line="$line | being built in another terminal" ;;
+      esac
+      last=$(last_event "$file")
+      ;;
     build) group=1; line="build $rel | $title" ;;
     *) group=2; line="not ready $rel | $title | $need" ;;
   esac
-  RECORDS="${RECORDS}${group}${TAB}${cyc}${TAB}${num}${TAB}${name}${TAB}${act}${TAB}${line}${NL}"
+  RECORDS="${RECORDS}${group}${TAB}${holder}${TAB}${cyc}${TAB}${last}${TAB}${num}${TAB}${name}${TAB}${act}${TAB}${line}${NL}"
 }
 
 # --- the active cycle, then every other open cycle ---
@@ -205,11 +231,13 @@ if [ -z "$RECORDS" ]; then
   exit 0
 fi
 
-# Resume lines, then build, then not ready; within a group the active cycle,
-# the other open cycles by number, then the backlog; stories by number, then name.
-printf '%s' "$RECORDS" | LC_ALL=C sort -t "$TAB" -k1,1n -k2,2n -k3,3n -k4,4 | LC_ALL=C awk -F "\t" '
-  $1 == 2 && $5 == 0 { if (shown >= 20) { more++; next } shown++ }
-  { print $6 }
+# Resume lines (this session's first, another session's last), then build, then
+# not ready; within that the active cycle, the other open cycles by number, then
+# the backlog; then a resume line's last event, oldest first; stories by number,
+# then name.
+printf '%s' "$RECORDS" | LC_ALL=C sort -t "$TAB" -k1,1n -k2,2n -k3,3n -k4,4 -k5,5n -k6,6 | LC_ALL=C awk -F "\t" '
+  $1 == 2 && $7 == 0 { if (shown >= 20) { more++; next } shown++ }
+  { print $8 }
   END { if (more > 0) print "not ready: " more " more outside the active cycle" }
 '
 exit 0

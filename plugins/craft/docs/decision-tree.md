@@ -10,9 +10,9 @@ flowchart TD
     START["/craft invoked"] --> CHECK_CRAFT{".craft/ exists?"}
 
     CHECK_CRAFT -->|No| INIT["Route to /craft:init"]
-    CHECK_CRAFT -->|Yes| CHECK_STORY_FP{"Fast path 1:<br/>CURRENT_STORY set?"}
+    CHECK_CRAFT -->|Yes| CHECK_STORY_FP{"Fast path 1:<br/>readiness lines: a resume or build line?<br/>(only planning left → craft:plan-chunks)"}
 
-    CHECK_STORY_FP -->|Yes| FP1["Hand the story in progress to the coordinator<br/>→ craft:story-implement"]
+    CHECK_STORY_FP -->|Yes| FP1["Hand the build work to the coordinator<br/>→ craft:story-implement"]
     CHECK_STORY_FP -->|No| CHECK_PLANNING_FP{"Fast path 2:<br/>PLANNING_CYCLE set?"}
 
     CHECK_PLANNING_FP -->|Yes| FP2["Resume cycle planning<br/>→ /craft:cycle-design"]
@@ -340,7 +340,7 @@ flowchart TD
     OBS_COUNT -->|No| ARCHIVE
     OBS_SURFACE --> ARCHIVE
 
-    ARCHIVE["Step 4: Run complete-cycle.sh<br/>Cycle status complete<br/>Clear ACTIVE_CYCLE and CURRENT_STORY"]
+    ARCHIVE["Step 4: Run complete-cycle.sh<br/>Cycle status complete<br/>Clear ACTIVE_CYCLE"]
 
     ARCHIVE --> SUMMARY["Step 5: Cycle Complete Summary<br/>Stories, Duration,<br/>Bugs filed (only when any)"]
 
@@ -702,7 +702,7 @@ stateDiagram-v2
     note right of PLANNING_CYCLE: PLANNING_CYCLE set in .global-state
     note right of CYCLE_READY: Cycle files created, not active
     note right of CYCLE_ACTIVE: ACTIVE_CYCLE set
-    note right of STORY_ACTIVE: CURRENT_STORY set
+    note right of STORY_ACTIVE: story status active, its builder's write gate names it
     note right of CYCLE_COMPLETE: All stories done, reflect offered when due, bugs filed if a UI walkthrough finds any
     note right of HARNESS_UPDATED: Written by the reflect command (CLAUDE.md, rules, hooks, skills, commands), not cycle-complete
 ```
@@ -885,12 +885,12 @@ See `docs/agent-catalog.md` for full descriptions, model assignments, and usage 
 
 | File | Purpose | Key Fields |
 |------|---------|------------|
-| `.craft/.global-state` | Global state | ACTIVE_CYCLE, PLANNING_CYCLE, CURRENT_STORY |
+| `.craft/.global-state` | Global state | ACTIVE_CYCLE, PLANNING_CYCLE |
 | `.craft/.continuation` | Breadcrumb for a nested skill invocation (30-min TTL, one-shot) | caller path |
 | `.craft/.gate/<session id>` | One session's write gate, written only by `write-gate.sh` and removed by the SessionEnd hook | line 1 the holder; line 2 only under a story, the holder it replaced |
 | `.craft/settings.yaml` | User preferences | rule_pass_threshold, taste_pass_enabled, taste_pass_threshold, map (enabled, token_budget), dev_mode (true lets writes past the write gate) |
 | `.craft/requests/*.md` | Pending requests surfaced at the `/craft` entry (Step 2.5) | request files |
-| `.craft/cycles/[N]-[name]/.state` | Cycle runtime state | CURRENT_STORY, CURRENT_CHUNK, TOTAL_CHUNKS |
+| `.craft/cycles/[N]-[name]/.state` | Cycle runtime state | CYCLE_STATUS, LAST_VALIDATION, LAST_CHECKPOINT |
 | `.craft/cycles/[N]-[name]/.learnings.yaml` | Accumulated learnings | errors, corrections, patterns, conventions, automations |
 | `.craft/cycles/[N]-[name]/cycle.yaml` | Cycle metadata | status, goals, target, focus (no stories array) |
 | `.craft/cycles/[N]-[name]/stories/[N]-[name].md` | Story details | status, chunks, decisions (typed), acceptance |
@@ -911,14 +911,14 @@ See `docs/agent-catalog.md` for full descriptions, model assignments, and usage 
 
 ```
 .craft/                          ← EXISTS? → If no, route to /craft:init
-├── .global-state                ← READ for ACTIVE_CYCLE, PLANNING_CYCLE, CURRENT_STORY
+├── .global-state                ← READ for ACTIVE_CYCLE, PLANNING_CYCLE
 ├── settings.yaml                ← READ for rule_pass_threshold, taste_pass_*, map, dev_mode
 ├── backlog/                     ← COUNT stories here
 │   └── *.md                     ← Each is a ready story
 ├── cycles/                      ← LIST available cycles
 │   └── [N]-[name]/
 │       ├── cycle.yaml           ← READ status (ready/active/complete)
-│       ├── .state               ← READ CURRENT_STORY, CURRENT_CHUNK (runtime only)
+│       ├── .state               ← READ CYCLE_STATUS (runtime only)
 │       ├── .learnings.yaml      ← READ/WRITE during cycle for learnings
 │       └── stories/
 │           └── *.md             ← READ status, chunks
