@@ -318,9 +318,10 @@ assert_eq "B's line, with B's own cycle" "[Craft:Cycle 'Other Cycle', Story '4-b
 
 # While a cycle is being planned, the planning line still names this session's story.
 printf 'ACTIVE_CYCLE="1-test-cycle"\nPLANNING_CYCLE="2-other"\n' > "$TEST_DIR/.craft/.global-state"
-LINE_A=$(cd "$TEST_DIR" && unset CRAFT_PROJECT_ROOT && session_input sessA | bash "$INJECT_CONTEXT_SCRIPT" 2>/dev/null | head -1)
-assert_contains "the planning line names this session's story" ", Story '1-a', Chunk 1/3]" "$LINE_A"
-assert_contains "and is still the planning line" "PLANNING cycle 'Other Cycle'" "$LINE_A"
+LINES=$(cd "$TEST_DIR" && unset CRAFT_PROJECT_ROOT && session_input sessA | bash "$INJECT_CONTEXT_SCRIPT" 2>/dev/null | head -2)
+assert_contains "line 1 is the planning line" "PLANNING cycle 'Other Cycle'" "$(printf '%s\n' "$LINES" | sed -n 1p)"
+assert_not_contains "and holds no story" "Story '" "$(printf '%s\n' "$LINES" | sed -n 1p)"
+assert_eq "line 2 names this session's story in its own cycle" "[Craft:Cycle 'Test Cycle', Story '1-a', Chunk 1/3]" "$(printf '%s\n' "$LINES" | sed -n 2p)"
 cleanup_test_dir
 echo ""
 

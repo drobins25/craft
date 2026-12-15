@@ -6,6 +6,7 @@ Follows hookify canonical pattern: json.load(sys.stdin), sys.exit(0) always.
 """
 import json
 import os
+import subprocess
 import sys
 from datetime import datetime, timezone
 
@@ -91,21 +92,33 @@ def main():
     if not os.path.isfile(global_state_path):
         return
 
-    state = parse_state_file(global_state_path)
-    active_cycle = state.get("ACTIVE_CYCLE", "")
-
-    if not active_cycle:
+    # Only while this session builds a story: the story its own write gate
+    # names, through the one lookup. The session id is the hook's input field
+    # (https://code.claude.com/docs/en/hooks, "Common input fields"), the same
+    # for a subagent's tool calls. Any other session writes nothing here.
+    session_id = input_data.get("session_id", "")
+    if not isinstance(session_id, str) or not session_id:
         return
+    script_dir = os.path.dirname(os.path.abspath(__file__))
+    env = dict(os.environ, CLAUDE_CODE_SESSION_ID=session_id, CRAFT_PROJECT_ROOT=project_root.rstrip("/"))
+    described = subprocess.run(
+        ["bash", os.path.join(script_dir, "session-story.sh"), "--describe"],
+        capture_output=True, text=True, env=env, cwd=project_root, timeout=10
+    ).stdout
+    story = dict(line.split("=", 1) for line in described.splitlines() if "=" in line)
+    cycle_dir = story.get("cycle_dir", "")
+    if not story.get("name") or not cycle_dir:
+        return
+
+    state = parse_state_file(global_state_path)
 
     # Update last activity timestamp in .global-state
     now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     state["LAST_ACTIVITY"] = now
     write_state_file(global_state_path, state)
 
-    # Stamp the checkpoint time in cycle state
-    cycle_state_path = os.path.join(
-        project_root, ".craft", "cycles", active_cycle, ".state"
-    )
+    # Stamp the checkpoint time in the story's own cycle state
+    cycle_state_path = os.path.join(cycle_dir, ".state")
     if not os.path.isfile(cycle_state_path):
         return
 

@@ -79,18 +79,17 @@ crafting_prefix() {
 CC_SESSION_ID=$(printf '%s' "$INPUT" | python3 "$SCRIPT_DIR/read-valid-session-id.py" 2>/dev/null) || CC_SESSION_ID=""
 
 # This session's gate and the story it names, through the one lookup.
+# One lookup gives both: the gate file, and the story it names with its own
+# cycle and position (no story when the gate holds anything else).
 source "$SCRIPT_DIR/session-story.sh"
-GATE_FILE=""
-session_gate "$CC_SESSION_ID" && GATE_FILE="$SS_GATE_FILE"
-gate_open() { [ -n "$GATE_FILE" ]; }
-
-# The story this session's gate names, with its own cycle and position.
 STORY=""; CYCLE_TITLE=""; POSITION=""
 if session_story "$CC_SESSION_ID"; then
   STORY=$(printf '%s' "$SS_NAME" | json_text)
   CYCLE_TITLE=$(printf '%s' "$SS_CYCLE_TITLE" | json_text)
   POSITION=$(ss_position)
 fi
+GATE_FILE="$SS_GATE_FILE"
+gate_open() { [ -n "$GATE_FILE" ]; }
 
 # Set-down lines carry the forgotten-gate warning only while this session holds
 # the gate

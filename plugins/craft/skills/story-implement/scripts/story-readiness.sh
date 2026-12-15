@@ -14,9 +14,9 @@
 # ones no session holds, then the ones another session's gate holds (marked, never
 # hidden: that gate may be live or left by a crash). write-gate.sh check answers
 # mine, other or free; with no session id it fails, and that counts as free.
-# Within that, by cycle, then by each story's last event in its own log, oldest
-# first, so the story worked on most recently comes last; a story with no log
-# keeps its place by number.
+# Within that, by cycle, then by each story's last event in its own log, newest
+# first, so the story worked on most recently comes first; stories with no log
+# follow, by number.
 # Arguments are ignored: user text never reaches a pre-approved shell command.
 
 exec 2>/dev/null
@@ -233,9 +233,9 @@ fi
 
 # Resume lines (this session's first, another session's last), then build, then
 # not ready; within that the active cycle, the other open cycles by number, then
-# the backlog; then a resume line's last event, oldest first; stories by number,
+# the backlog; then a resume line's last event, newest first; stories by number,
 # then name.
-printf '%s' "$RECORDS" | LC_ALL=C sort -t "$TAB" -k1,1n -k2,2n -k3,3n -k4,4 -k5,5n -k6,6 | LC_ALL=C awk -F "\t" '
+printf '%s' "$RECORDS" | LC_ALL=C sort -t "$TAB" -k1,1n -k2,2n -k3,3n -k4,4r -k5,5n -k6,6 | LC_ALL=C awk -F "\t" '
   $1 == 2 && $7 == 0 { if (shown >= 20) { more++; next } shown++ }
   { print $8 }
   END { if (more > 0) print "not ready: " more " more outside the active cycle" }

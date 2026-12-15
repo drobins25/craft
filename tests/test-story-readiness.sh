@@ -207,7 +207,7 @@ gate_for() {
   (cd "$1" && CLAUDE_CODE_SESSION_ID="$2" bash "$PLUGIN_ROOT/hooks/scripts/write-gate.sh" open story "$3" >/dev/null)
 }
 
-begin_test "resume lines in a cycle go by each story's last event, newest last; a story with no log keeps its number's place"
+begin_test "resume lines in a cycle go by each story's last event, newest first; stories with no log follow by number"
 P=$(mkproj "1-a"); mkcycle "$P" 1-a "Alpha" active
 S="$P/.craft/cycles/1-a/stories"
 mkstory "$S/1-p.md" active 2 '"P"'
@@ -219,10 +219,10 @@ event "$P" "$S/2-q.md" "2026-12-14T08:00:00Z"
 event "$P" "$S/2-q.md" "2026-12-14T11:00:00Z"
 event "$P" "$S/4-s.md" "2026-12-14T09:00:00Z"
 assert_eq "order" "active cycle: 1-a | Alpha
-resume .craft/cycles/1-a/stories/3-r.md | R
-resume .craft/cycles/1-a/stories/4-s.md | S
+resume .craft/cycles/1-a/stories/2-q.md | Q
 resume .craft/cycles/1-a/stories/1-p.md | P
-resume .craft/cycles/1-a/stories/2-q.md | Q" "$(run "$P")"
+resume .craft/cycles/1-a/stories/4-s.md | S
+resume .craft/cycles/1-a/stories/3-r.md | R" "$(run "$P")"
 echo ""
 
 begin_test "this session's own stopped build comes first; another terminal's comes last and says so; build lines keep their order"
@@ -245,6 +245,16 @@ resume .craft/cycles/1-a/stories/2-free.md | Free
 resume .craft/cycles/1-a/stories/3-mine.md | Mine
 build .craft/cycles/1-a/stories/4-ready.md | Ready" "$(cd "$P" && env -u CLAUDE_CODE_SESSION_ID bash "$READY" 2>/dev/null)"
 check_exit "with gates" "$P"
+echo ""
+
+begin_test "an empty active cycle and another open cycle's ready story: the build line is outside the active cycle, so /craft does not hand it off"
+P=$(mkproj "1-a"); mkcycle "$P" 1-a "Alpha" active
+mkcycle "$P" 2-b "Beta" planning
+mkstory "$P/.craft/cycles/2-b/stories/1-b1.md" ready 1 '"B1"'
+OUT=$(run "$P")
+assert_eq "output" "active cycle: 1-a | Alpha
+build .craft/cycles/2-b/stories/1-b1.md | B1" "$OUT"
+assert_eq "no resume or build line is in the active cycle" "0" "$(printf '%s\n' "$OUT" | grep -cE '^(resume|build) \.craft/cycles/1-a/' || true)"
 echo ""
 
 begin_test "no ACTIVE_CYCLE prints active cycle: none; a missing folder prints active cycle: none (9-gone has no folder)"

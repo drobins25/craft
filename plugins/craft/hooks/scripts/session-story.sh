@@ -49,13 +49,20 @@ session_gate() { # <sid>
   SS_GATE_FILE=""
   SS_GATE_LINE=""
   [ -n "$sid" ] || return 1
-  while IFS= read -r root; do
-    [ -f "$root/.craft/.gate/$sid" ] || continue
-    SS_GATE_FILE="$root/.craft/.gate/$sid"
-    SS_GATE_LINE=$(CLAUDE_CODE_SESSION_ID="$sid" "$SS_DIR/write-gate.sh" --root "$root" holder 2>/dev/null) || SS_GATE_LINE=""
-    return 0
-  done < <(session_gate_roots)
-  return 1
+  # This project's own gate first: the usual case, with no git call. The wider
+  # monorepo search runs only when it is not there.
+  if [ -n "${PROJECT_ROOT:-}" ] && [ -f "${PROJECT_ROOT%/}/.craft/.gate/$sid" ]; then
+    root="${PROJECT_ROOT%/}"
+  else
+    while IFS= read -r root; do
+      [ -f "$root/.craft/.gate/$sid" ] && break
+      root=""
+    done < <(session_gate_roots)
+    [ -n "$root" ] || return 1
+  fi
+  SS_GATE_FILE="$root/.craft/.gate/$sid"
+  SS_GATE_LINE=$(CLAUDE_CODE_SESSION_ID="$sid" "$SS_DIR/write-gate.sh" --root "$root" holder 2>/dev/null) || SS_GATE_LINE=""
+  return 0
 }
 
 session_story() { # <sid>

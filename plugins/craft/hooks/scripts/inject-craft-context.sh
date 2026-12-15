@@ -50,7 +50,7 @@ fi
 # that story's own cycle and chunk numbers. A missing id means no story.
 SESSION_ID=""
 if [ ! -t 0 ]; then
-  SESSION_ID=$(python3 "$SCRIPT_DIR/read-session-id.py" 2>/dev/null || true)
+  SESSION_ID=$(python3 "$SCRIPT_DIR/read-valid-session-id.py" 2>/dev/null || true)
 fi
 source "$SCRIPT_DIR/session-story.sh"
 story_tag=""
@@ -81,7 +81,12 @@ if [ -f "${PROJECT_ROOT}.craft/.global-state" ]; then
       plan_title=$(read_field "${PROJECT_ROOT}.craft/cycles/$PLANNING_CYCLE/cycle.yaml" title)
     fi
     plan_display="${plan_title:-$PLANNING_CYCLE}"
-    context="[Craft:${project_tag}PLANNING cycle '$plan_display' — stories go to ${PROJECT_ROOT}.craft/cycles/$PLANNING_CYCLE/stories/${story_tag}]"
+    context="[Craft:${project_tag}PLANNING cycle '$plan_display' — stories go to ${PROJECT_ROOT}.craft/cycles/$PLANNING_CYCLE/stories/]"
+    # A story this session builds meanwhile gets its own line, in its own cycle.
+    if [ -n "$story_tag" ]; then
+      context="$context
+[Craft:${project_tag}Cycle '$SS_CYCLE_TITLE'${story_tag}]"
+    fi
 
   elif [ -n "$ACTIVE_CYCLE" ] || [ -n "$story_tag" ]; then
     # The cycle shown is this session's story's own cycle, else the active one.

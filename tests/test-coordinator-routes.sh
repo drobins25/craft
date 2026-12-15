@@ -40,6 +40,7 @@ assert_contains_literal "fast path 1 invokes the coordinator" 'craft:story-imple
 assert_not_contains "fast path 1 asks no question" 'question:' "$FAST1"
 assert_not_contains "fast path 1 shows no Continue card" 'Continue (Recommended)' "$FAST1"
 assert_contains_literal "only planning left goes to plan-chunks" 'craft:plan-chunks' "$FAST1"
+assert_contains_literal "fast path 1 counts only the active cycle's lines" '.craft/cycles/<the active cycle>/' "$FAST1"
 # The load-time line and the allowed-tools rule name the coordinator's own readiness script.
 CRAFT_RULE=$(awk 'NR==1 && /^---/ {fm=1; next} fm && /^---/ {exit} fm && /^allowed-tools: / {sub(/^allowed-tools: /, ""); print}' "$CRAFT" | sed -e 's/^Bash(//' -e 's/)$//')
 CRAFT_LOAD=$(grep -E '^!`.*`$' "$CRAFT" | head -1 | sed -e 's/^!`//' -e 's/`$//')

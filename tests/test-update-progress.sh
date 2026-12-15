@@ -26,6 +26,7 @@ echo ""
 begin_test "Write stamps LAST_CHECKPOINT and records no file list"
 
 TEST_DIR=$(create_craft_with_story "test-cycle" "test-story" "Test Story" "3" "active")
+hold_story "$TEST_DIR" sessA "$TEST_DIR/.craft/cycles/1-test-cycle/stories/1-test-story.md"
 trap cleanup_test_dir EXIT
 
 # Set up global state with active cycle and story
@@ -35,7 +36,7 @@ CURRENT_STORY="test-story"
 LAST_ACTIVITY=""
 EOF
 
-JSON="{\"tool_name\":\"Write\",\"tool_input\":{\"file_path\":\"$TEST_DIR/src/app.ts\"}}"
+JSON="{\"session_id\":\"sessA\",\"tool_name\":\"Write\",\"tool_input\":{\"file_path\":\"$TEST_DIR/src/app.ts\"}}"
 (cd "$TEST_DIR" && unset CRAFT_PROJECT_ROOT && run_update_progress "$JSON")
 
 CYCLE_STATE="$TEST_DIR/.craft/cycles/1-test-cycle/.state"
@@ -51,13 +52,14 @@ echo ""
 begin_test "Updates LAST_ACTIVITY in global state"
 
 TEST_DIR=$(create_craft_with_story "test-cycle" "test-story" "Test Story" "3" "active")
+hold_story "$TEST_DIR" sessA "$TEST_DIR/.craft/cycles/1-test-cycle/stories/1-test-story.md"
 cat > "$TEST_DIR/.craft/.global-state" << 'EOF'
 ACTIVE_CYCLE="1-test-cycle"
 CURRENT_STORY="test-story"
 LAST_ACTIVITY=""
 EOF
 
-JSON="{\"tool_name\":\"Write\",\"tool_input\":{\"file_path\":\"$TEST_DIR/src/app.ts\"}}"
+JSON="{\"session_id\":\"sessA\",\"tool_name\":\"Write\",\"tool_input\":{\"file_path\":\"$TEST_DIR/src/app.ts\"}}"
 (cd "$TEST_DIR" && unset CRAFT_PROJECT_ROOT && run_update_progress "$JSON")
 
 GLOBAL_STATE="$TEST_DIR/.craft/.global-state"
@@ -72,13 +74,14 @@ echo ""
 begin_test "Skips .craft/ files — no checkpoint stamped"
 
 TEST_DIR=$(create_craft_with_story "test-cycle" "test-story" "Test Story" "3" "active")
+hold_story "$TEST_DIR" sessA "$TEST_DIR/.craft/cycles/1-test-cycle/stories/1-test-story.md"
 cat > "$TEST_DIR/.craft/.global-state" << 'EOF'
 ACTIVE_CYCLE="1-test-cycle"
 CURRENT_STORY="test-story"
 LAST_ACTIVITY=""
 EOF
 
-JSON="{\"tool_name\":\"Write\",\"tool_input\":{\"file_path\":\"$TEST_DIR/.craft/design/tokens.yaml\"}}"
+JSON="{\"session_id\":\"sessA\",\"tool_name\":\"Write\",\"tool_input\":{\"file_path\":\"$TEST_DIR/.craft/design/tokens.yaml\"}}"
 (cd "$TEST_DIR" && unset CRAFT_PROJECT_ROOT && run_update_progress "$JSON")
 
 # LAST_CHECKPOINT stays empty: the hook returned before touching cycle state
@@ -99,7 +102,7 @@ CURRENT_STORY=""
 LAST_ACTIVITY=""
 EOF
 
-JSON="{\"tool_name\":\"Write\",\"tool_input\":{\"file_path\":\"$TEST_DIR/src/app.ts\"}}"
+JSON="{\"session_id\":\"sessA\",\"tool_name\":\"Write\",\"tool_input\":{\"file_path\":\"$TEST_DIR/src/app.ts\"}}"
 
 set +e
 (cd "$TEST_DIR" && unset CRAFT_PROJECT_ROOT && run_update_progress "$JSON")
@@ -143,6 +146,7 @@ echo ""
 begin_test "Leftover TOUCHED_FILES line is dropped"
 
 TEST_DIR=$(create_craft_with_story "test-cycle" "test-story" "Test Story" "3" "active")
+hold_story "$TEST_DIR" sessA "$TEST_DIR/.craft/cycles/1-test-cycle/stories/1-test-story.md"
 cat > "$TEST_DIR/.craft/.global-state" << 'EOF'
 ACTIVE_CYCLE="1-test-cycle"
 CURRENT_STORY="test-story"
@@ -152,7 +156,7 @@ EOF
 CYCLE_STATE="$TEST_DIR/.craft/cycles/1-test-cycle/.state"
 echo 'TOUCHED_FILES="/tmp/patch_watch.py /private/tmp/scratch.md"' >> "$CYCLE_STATE"
 
-JSON="{\"tool_name\":\"Write\",\"tool_input\":{\"file_path\":\"$TEST_DIR/src/app.ts\"}}"
+JSON="{\"session_id\":\"sessA\",\"tool_name\":\"Write\",\"tool_input\":{\"file_path\":\"$TEST_DIR/src/app.ts\"}}"
 (cd "$TEST_DIR" && unset CRAFT_PROJECT_ROOT && run_update_progress "$JSON")
 
 assert_not_contains "TOUCHED_FILES line is gone" "TOUCHED_FILES" "$(cat "$CYCLE_STATE")"
