@@ -157,8 +157,9 @@ if ! tail -n 1 "$EVENTS_DIR/$STORY_NAME.jsonl" 2>/dev/null | grep -qF "\"snapsho
   exit 1
 fi
 
-# Update story status to active
-"$SCRIPT_DIR/update-story-status.sh" "$STORY_FILE" active
+# Update story status to active. The dashboard refresh waits until the lock is
+# released (below), so a second start never waits on it.
+"$SCRIPT_DIR/update-story-status.sh" --no-dashboard "$STORY_FILE" active
 
 "$SCRIPT_DIR/update-global-state.sh" LAST_ACTIVITY "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$PROJECT_ROOT"
 

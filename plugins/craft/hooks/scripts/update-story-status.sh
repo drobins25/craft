@@ -1,14 +1,22 @@
 #!/bin/bash
 # Update-story-status: Change a story's status in frontmatter
-# Usage: update-story-status.sh <story-file> <new-status>
+# Usage: update-story-status.sh [--no-dashboard] <story-file> <new-status>
 # Statuses: backlog, planning, ready, active, complete
 #
 # Updates story frontmatter only. No cycle.yaml manipulation.
 # Story counts are derived from directory scan, not stored.
+# --no-dashboard leaves the dashboard refresh to the caller: start-story.sh,
+# which changes the status inside the story lock and refreshes once it is out.
 
 set -e
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+
+REFRESH=1
+if [ "${1:-}" = "--no-dashboard" ]; then
+  REFRESH=0
+  shift
+fi
 
 STORY_FILE="$1"
 NEW_STATUS="$2"
@@ -75,6 +83,6 @@ if [ ! -d "$DASHBOARD_ROOT/.craft" ]; then
 fi
 # Refresh the dashboard graph data. Silenced so callers still read this
 # script's own final line; guarded so a missing wrapper never fails a flow.
-bash "${SCRIPT_DIR%/hooks/scripts}/scripts/dashboard/dashboard-run.sh" --root "$DASHBOARD_ROOT" >/dev/null 2>&1 || true
+[ "$REFRESH" = 0 ] || bash "${SCRIPT_DIR%/hooks/scripts}/scripts/dashboard/dashboard-run.sh" --root "$DASHBOARD_ROOT" >/dev/null 2>&1 || true
 
 echo "Story status updated to '$NEW_STATUS': $STORY_FILE"

@@ -417,6 +417,31 @@ assert_eq "and the dead lock is gone" "" "$(ls "$TEST_DIR/.craft" | grep commit-
 cleanup_test_dir
 echo ""
 
+begin_test "A start whose dashboard refresh outlasts the wait: a second start is still told already active"
+TEST_DIR=$(create_story_repo "test-cycle" "race" "Race" "2" "ready")
+STORY_FILE="$TEST_DIR/.craft/cycles/1-test-cycle/stories/1-race.md"
+# A plugin folder whose scripts are the real ones and whose dashboard refresh
+# takes 7 seconds, longer than a waiting start's 5.
+SLOW="$(mktemp -d)"
+mkdir -p "$SLOW/hooks/scripts" "$SLOW/scripts/dashboard"
+for f in "$SCRIPTS_DIR"/*; do ln -s "$f" "$SLOW/hooks/scripts/$(basename "$f")"; done
+printf '#!/bin/bash\nsleep 7\n' > "$SLOW/scripts/dashboard/dashboard-run.sh"
+OUTS="$(mktemp -d)"
+(cd "$TEST_DIR" && { CLAUDE_CODE_SESSION_ID=sessA bash "$SLOW/hooks/scripts/start-story.sh" "$STORY_FILE" > "$OUTS/A.out" 2>&1 && echo 0 || echo $?; } > "$OUTS/A.rc") &
+A_PID=$!
+sleep 0.3
+set +e
+B_OUT=$(cd "$TEST_DIR" && CLAUDE_CODE_SESSION_ID=sessB bash "$START_SCRIPT" "$STORY_FILE" 2>&1)
+B_RC=$?
+set -e
+wait "$A_PID" || true
+assert_eq "A starts the story" "0" "$(cat "$OUTS/A.rc")"
+assert_eq "B is refused" "1" "$B_RC"
+assert_contains "as already active, so it goes to Resume and the take-over question" "already active" "$B_OUT"
+rm -rf "$SLOW" "$OUTS"
+cleanup_test_dir
+echo ""
+
 # race_rounds <form>: 50 rounds of two sessions starting one ready story at the same
 # moment, run from the project root; <form> says how each names the story file:
 # absolute, relative (the readiness script's .craft/... form) or mixed (one each).
