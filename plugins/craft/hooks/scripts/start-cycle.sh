@@ -3,7 +3,8 @@
 # Usage: start-cycle.sh <cycle-dir-or-name>
 #
 # Updates:
-# - Global: ACTIVE_CYCLE set, PLANNING_CYCLE cleared
+# - Global: ACTIVE_CYCLE set; PLANNING_CYCLE cleared when it names this cycle (a
+#   build that switches to another cycle leaves the cycle being planned alone)
 # - Cycle: CYCLE_STATUS = active
 
 set -e
@@ -58,7 +59,13 @@ fi
 
 # Update global state
 "$SCRIPT_DIR/update-global-state.sh" ACTIVE_CYCLE "$CYCLE_NAME" "$PROJECT_ROOT"
-"$SCRIPT_DIR/update-global-state.sh" PLANNING_CYCLE "" "$PROJECT_ROOT"
+_planning=$(grep -m1 '^PLANNING_CYCLE=' "${PROJECT_ROOT}.craft/.global-state" 2>/dev/null || true)
+_planning="${_planning#PLANNING_CYCLE=}"
+_planning="${_planning%$'\r'}"
+_planning="${_planning//\"/}"
+if [ "$_planning" = "$CYCLE_NAME" ]; then
+  "$SCRIPT_DIR/update-global-state.sh" PLANNING_CYCLE "" "$PROJECT_ROOT"
+fi
 "$SCRIPT_DIR/update-global-state.sh" LAST_ACTIVITY "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$PROJECT_ROOT"
 
 # Update cycle state

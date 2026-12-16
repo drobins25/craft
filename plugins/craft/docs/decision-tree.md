@@ -13,7 +13,10 @@ flowchart TD
     CHECK_CRAFT -->|Yes| CHECK_STORY_FP{"Fast path 1:<br/>readiness lines: a resume or build line?<br/>(only planning left → craft:plan-chunks)"}
 
     CHECK_STORY_FP -->|Yes| FP1["Hand the build work to the coordinator<br/>→ craft:story-implement"]
-    CHECK_STORY_FP -->|No| CHECK_PLANNING_FP{"Fast path 2:<br/>PLANNING_CYCLE set?"}
+    CHECK_STORY_FP -->|No| CHECK_PLACE_FP{"A planned backlog story<br/>(place line)?"}
+    CHECK_PLACE_FP -->|"Yes, and a cycle is being planned<br/>(whats-next.sh: choose)"| WHAT_NEXT["What next? card:<br/>keep planning or build a story,<br/>the most recently touched recommended"]
+    CHECK_PLACE_FP -->|"Yes, nothing being planned"| FP1
+    CHECK_PLACE_FP -->|No| CHECK_PLANNING_FP{"Fast path 2:<br/>PLANNING_CYCLE set?"}
 
     CHECK_PLANNING_FP -->|Yes| FP2["Resume cycle planning<br/>→ /craft:cycle-design"]
     CHECK_PLANNING_FP -->|No| CHECK_INSPIRATION_FP{"Fast path 3:<br/>.inspiration-session exists?"}

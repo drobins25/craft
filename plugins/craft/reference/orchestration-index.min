@@ -1,7 +1,7 @@
 v1|craft-orchestration-index
 =ROUTING
 in-progress story or ready stories|craft:story-implement
-planning cycle|All ready? → cycle-start | Still planning? → cycle-design
+planning cycle|All ready? → cycle-start | Still planning? → cycle-design | ready backlog stories too? → /craft asks which first (What next card)
 pending requests|AskUser: Review? → /craft Step 5b
 status:planning (no chunks)|plan-chunks first
 status:ready (with chunks)|craft:story-implement

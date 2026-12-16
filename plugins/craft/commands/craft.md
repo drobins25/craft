@@ -3,7 +3,7 @@ name: craft
 description: "Main entry point for the Craft harness. Start here to work on stories."
 aliases:
   - c
-allowed-tools: ["Bash(bash \"${CLAUDE_PLUGIN_ROOT}/skills/story-implement/scripts/story-readiness.sh\")", "Bash(bash \"${CLAUDE_PLUGIN_ROOT}/hooks/scripts/also-waiting.sh\")"]
+allowed-tools: ["Bash(bash \"${CLAUDE_PLUGIN_ROOT}/skills/story-implement/scripts/story-readiness.sh\")", "Bash(bash \"${CLAUDE_PLUGIN_ROOT}/hooks/scripts/also-waiting.sh\")", "Bash(bash \"${CLAUDE_PLUGIN_ROOT}/hooks/scripts/whats-next.sh\")"]
 ---
 
 # Craft
@@ -55,12 +55,32 @@ Claude Code ran the readiness script, the one `craft:story-implement` reads, as 
 
 When no line starting `active cycle:` or `readiness:` sits right above, the line did not run: run that same command as an ordinary Bash call first, and use its output.
 
+Claude Code also worked out whether a cycle being planned and planned backlog stories compete, and the facts for the card that asks which:
+
+!`bash "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/whats-next.sh"`
+
+When no line `none` or `choose` sits right above, the line did not run: run that same command as an ordinary Bash call first.
+
 A line is in the active cycle when its path is under `.craft/cycles/<the active cycle>/`. Those, and a `resume` line marked `this terminal's story` wherever it is, are the lines `craft:story-implement` answers with no story named; when none of them can be built, so are its `place` lines (planned stories in the backlog).
 
 - **A `resume` line marked `this terminal's story`, or a `resume` or `build` line in the active cycle:** ask nothing. Print the Also waiting line (above), then invoke `craft:story-implement` with no args: it picks the story, or asks which one. **Done. No further scanning.**
+- **No such line, a `place` line, and the script above printed `choose`:** show the What next card (below) and route the pick; no Also waiting line. Once the user has picked on this card in this conversation, act on that pick for the rest of the conversation unless they say otherwise. **Done.**
 - **No such line, and a `place` line:** ask nothing. Print the Also waiting line, then invoke `craft:story-implement` with no args: it puts the story in a cycle and builds it, or asks which one. **Done.**
 - **None of these, and `not ready` lines in the active cycle that need their chunks planned:** ask nothing. Print the Also waiting line, then invoke Skill `craft:plan-chunks` with no args: it picks the story, or asks which one. **Done.**
 - **Otherwise:** fall through to Step 2.5 (request gate).
+
+**The What next card** is this AskUserQuestion, one option per script line after `choose`, the recommended one first (`recommend plan` names the `plan` line, `recommend build` the first `build` line) with " (Recommended)" at the end of its label, then the rest in the script's order. Leave out any date the script left empty.
+- The `plan` line: label `Keep planning [cycle title]`, or `Start building [cycle title]` when its third field is `ready`; description `planning, touched [date]` or `ready, touched [date]`.
+- Each `build` line: label `Build "[story title]"`; description `backlog, ready [date]`.
+- The `more` line: label `Build another ready story`; description `[N] more in the backlog, ready [oldest] to [newest]`.
+
+```json
+{"questions": [{"header": "Next", "multiSelect": false,
+  "question": "What next?",
+  "options": [one object per script line, at most four]}]}
+```
+
+Route the pick: `Keep planning` invokes `craft:craft-cycle-design` with the `plan` line's folder; `Start building` invokes `craft:craft-cycle-start` with that folder; `Build "[title]"` invokes `craft:story-implement` with that story's path. `Build another ready story` means the user wants one of the other ready backlog stories: find out which, as you judge best, then hand it to `craft:story-implement` by name.
 
 ### Step 2.5: Request Priority Gate
 

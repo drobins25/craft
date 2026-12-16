@@ -333,6 +333,8 @@ The band reads `.craft/.global-state`, the active cycle's `.state`, story files'
 | `question-answers.py` | List which questions Craft posted on the issue now have answers |
 | `delete-story.sh` | Remove a story file |
 | `move-story.sh` | Move story between backlog and cycle |
+| `whats-next.sh` | Whether a cycle being planned and planned backlog stories compete, and the facts for /craft's "What next?" card: the cycle, the newest stories with their dates, the rest counted, and which was touched most recently |
+| `story-dates.sh` | Sourced: the date a story or cycle file carries (`updated:`, else `created:`) and how Craft shows it ("today", "Dec 14") |
 | `place-story.sh` | Put a backlog story into a cycle: say which case applies (one open cycle, a choice, or none), move it into an open cycle, or make a cycle named after it; never a closed cycle |
 | `start-cycle.sh` | Set active cycle in .global-state |
 | `start-story.sh` | Take and record the story's start snapshot, then set the story active and enable writes; refuses a story already active, and moves nothing when the snapshot cannot be taken or recorded |

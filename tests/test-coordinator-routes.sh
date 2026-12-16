@@ -44,7 +44,7 @@ assert_contains_literal "fast path 1 counts only the active cycle's lines" '.cra
 # Each load-time line is pre-approved: craft.md's allowed-tools list holds that exact call.
 CRAFT_RULES=$(awk 'NR==1 && /^---/ {fm=1; next} fm && /^---/ {exit} fm && /^allowed-tools:/' "$CRAFT")
 CRAFT_LOADS=$(grep -E '^!`.*`$' "$CRAFT" | sed -e 's/^!`//' -e 's/`$//')
-assert_eq "craft.md has two load-time lines" "2" "$(printf '%s\n' "$CRAFT_LOADS" | grep -c .)"
+assert_eq "craft.md has three load-time lines" "3" "$(printf '%s\n' "$CRAFT_LOADS" | grep -c .)"
 while IFS= read -r LOAD; do
   assert_contains_literal "pre-approved: $LOAD" "\"Bash($(printf '%s' "$LOAD" | sed 's/"/\\"/g'))\"" "$CRAFT_RULES"
 done <<< "$CRAFT_LOADS"

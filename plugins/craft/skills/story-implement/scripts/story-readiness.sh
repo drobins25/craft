@@ -10,10 +10,13 @@
 #   resume <path> | <title> | this terminal's story
 #   resume <path> | <title> | being built in another terminal
 #   build <path> | <title>
-#   place <path> | <title>
+#   place <path> | <title> | <date>
 #   not ready <path> | <title> | <need>
 # A place line is a planned story in the backlog: place-story.sh puts it in a
-# cycle, and then it can be built. Resume lines come first: the one this session's own write gate holds, then the
+# cycle, and then it can be built. Its date is the story's updated: (else its
+# created:) as story-dates.sh shows it ("today", "Dec 14"), empty when it has
+# neither. Place lines come newest first, at most 20, then
+# `place: N more in the backlog`. Resume lines come first: the one this session's own write gate holds, then the
 # ones no session holds, then the ones another session's gate holds (marked, never
 # hidden: that gate may be live or left by a crash). write-gate.sh check answers
 # mine, other or free; with no session id it fails, and that counts as free.
@@ -39,6 +42,8 @@ if ! source "$READY_DIR/../../../hooks/scripts/find-workshop.sh" >/dev/null 2>&1
 fi
 # shellcheck disable=SC1091
 source "$READY_DIR/../../../hooks/scripts/read-key.sh" >/dev/null 2>&1
+# shellcheck disable=SC1091
+source "$READY_DIR/../../../hooks/scripts/story-dates.sh" >/dev/null 2>&1
 
 ROOT="${PROJECT_ROOT%/}"
 CYCLES="$ROOT/.craft/cycles"
@@ -87,8 +92,9 @@ decode_title() {
 }
 
 # The frontmatter block only: line 1 is ---, closed by the next --- line within
-# the first 200 lines. Prints status, chunks_total and title (one per line), or
-# nothing when the file has no such block. First occurrence of each key wins.
+# the first 200 lines. Prints status, chunks_total, title and date (updated:,
+# else created:, as YYYY-MM-DD or empty), one per line, or nothing when the file
+# has no such block. First occurrence of each key wins.
 read_front() {
   awk '
     function trim(s) { sub(/^[ \t]+/, "", s); sub(/[ \t]+$/, "", s); return s }
@@ -105,8 +111,15 @@ read_front() {
       if (!hs && l ~ /^status:/) { hs = 1; st = trim(substr(l, 8)) }
       else if (!hc && l ~ /^chunks_total:/) { hc = 1; ch = trim(substr(l, 14)) }
       else if (!ht && l ~ /^title:/) { ht = 1; ti = trim(substr(l, 7)) }
+      else if (!hu && l ~ /^updated:/) { hu = 1; up = trim(substr(l, 9)) }
+      else if (!hr && l ~ /^created:/) { hr = 1; cr = trim(substr(l, 9)) }
     }
-    END { if (closed) { print st; print ch; print ti; print "." } }
+    END {
+      if (!closed) exit
+      gsub(/["\047]/, "", up); gsub(/["\047]/, "", cr)
+      d = (up ~ /^[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]$/) ? up : ((cr ~ /^[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]$/) ? cr : "")
+      print st; print ch; print ti; print d; print "."
+    }
   ' "$1"
 }
 
@@ -152,11 +165,11 @@ RECORDS=""
 # add_story <file> <group-of-origin: cycle|backlog> <cycle sort rank> <is-active 1|0>
 add_story() {
   local file="$1" kind="$2" cyc="$3" act="$4"
-  local front st ch raw base rel title verdict need group name num line holder last
+  local front st ch raw date base rel title verdict need group name num line holder last
   [ -f "$file" ] || return 0
   front=$(read_front "$file") || return 0
   [ -n "$front" ] || return 0
-  { IFS= read -r st; IFS= read -r ch; IFS= read -r raw; } <<< "$front"
+  { IFS= read -r st; IFS= read -r ch; IFS= read -r raw; IFS= read -r date; } <<< "$front"
 
   base="${file##*/}"
   name=$(safe_name "${base%.md}")
@@ -201,7 +214,7 @@ add_story() {
       last=$(last_event "$file")
       ;;
     build) group=1; line="build $rel | $title" ;;
-    place) group=2; line="place $rel | $title" ;;
+    place) group=2; line="place $rel | $title"; last="${date:-0}" ;;
     *) group=3; line="not ready $rel | $title | $need" ;;
   esac
   RECORDS="${RECORDS}${group}${TAB}${holder}${TAB}${cyc}${TAB}${last}${TAB}${num}${TAB}${name}${TAB}${act}${TAB}${line}${NL}"
@@ -241,11 +254,16 @@ fi
 
 # Resume lines (this session's first, another session's last), then build, then
 # place, then not ready; within that the active cycle, the other open cycles newest first,
-# then the backlog; then a resume line's last event, newest first; stories by number,
-# then name.
-printf '%s' "$RECORDS" | LC_ALL=C sort -t "$TAB" -k1,1n -k2,2n -k3,3n -k4,4r -k5,5n -k6,6 | LC_ALL=C awk -F "\t" '
+# then the backlog; then a resume or place line's date, newest first (a place line's
+# is its story's date); stories by number, then name.
+printf '%s' "$RECORDS" | LC_ALL=C sort -t "$TAB" -k1,1n -k2,2n -k3,3n -k4,4r -k5,5n -k6,6 | LC_ALL=C awk -F "\t" -v today="$(craft_today)" "$CRAFT_DATE_AWK"'
+  $1 == 2 { if (pshown >= 20) { pmore++; next } pshown++; print $8 " | " date_label($4, today); next }
+  pmore > 0 && !pdone { print "place: " pmore " more in the backlog"; pdone = 1 }
   $1 == 3 && $7 == 0 { if (shown >= 20) { more++; next } shown++ }
   { print $8 }
-  END { if (more > 0) print "not ready: " more " more outside the active cycle" }
+  END {
+    if (pmore > 0 && !pdone) print "place: " pmore " more in the backlog"
+    if (more > 0) print "not ready: " more " more outside the active cycle"
+  }
 '
 exit 0

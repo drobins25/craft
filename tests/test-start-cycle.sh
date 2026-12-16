@@ -115,4 +115,15 @@ assert_eq "exits 1 for missing cycle" "1" "$EXIT_CODE"
 echo ""
 
 # --- Summary ---
+begin_test "Starting another cycle leaves the cycle being planned alone"
+TEST_DIR=$(create_craft_with_cycle "test-cycle" "Test Cycle" "1")
+mkdir -p "$TEST_DIR/.craft/cycles/2-next/stories"
+printf "title: 'Next'\nstatus: planning\n" > "$TEST_DIR/.craft/cycles/2-next/cycle.yaml"
+bash "$SCRIPTS_DIR/update-global-state.sh" PLANNING_CYCLE "2-next" "$TEST_DIR"
+(cd "$TEST_DIR" && env -u CRAFT_PROJECT_ROOT bash "$SCRIPTS_DIR/start-cycle.sh" "$TEST_DIR/.craft/cycles/1-test-cycle" >/dev/null 2>&1)
+assert_eq "the other cycle is active" 'ACTIVE_CYCLE="1-test-cycle"' "$(grep '^ACTIVE_CYCLE=' "$TEST_DIR/.craft/.global-state")"
+assert_eq "planning still names 2-next" 'PLANNING_CYCLE="2-next"' "$(grep '^PLANNING_CYCLE=' "$TEST_DIR/.craft/.global-state")"
+cleanup_test_dir
+echo ""
+
 finish_tests
