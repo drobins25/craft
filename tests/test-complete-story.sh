@@ -178,6 +178,49 @@ assert_contains "secret.env still untracked" "?? secret.env" "$UNTRACKED"
 cleanup_test_dir
 echo ""
 
+begin_test "A commit list without the story file still commits the story file, at status: complete"
+
+TEST_DIR=$(create_craft_with_story "test-cycle" "login-form" "Login Form" "3" "active")
+STORY_FILE="$TEST_DIR/.craft/cycles/1-test-cycle/stories/1-login-form.md"
+STORY_REL=".craft/cycles/1-test-cycle/stories/1-login-form.md"
+git_init_repo "$TEST_DIR"
+
+echo "feature" > "$TEST_DIR/f1.txt"
+printf -- '- [x] ticked at Story Final\n' >> "$STORY_FILE"
+printf 'story: 1-login-form\nf1.txt\n' > "$(list_file)"
+record_full_run "$TEST_DIR" "$STORY_FILE"
+
+set +e
+(cd "$TEST_DIR" && complete_story "$STORY_FILE" >/dev/null 2>&1)
+EXIT_CODE=$?
+set -e
+
+assert_eq "exits 0" "0" "$EXIT_CODE"
+COMMITTED=$(cd "$TEST_DIR" && git show --name-only --format= HEAD)
+assert_contains "commit contains f1.txt" "f1.txt" "$COMMITTED"
+assert_contains "commit contains the story file" "$STORY_REL" "$COMMITTED"
+assert_eq "committed at status: complete" "status: complete" "$(cd "$TEST_DIR" && git show "HEAD:$STORY_REL" | grep -m1 '^status:')"
+assert_eq "with its Story Final edit" "- [x] ticked at Story Final" "$(cd "$TEST_DIR" && git show "HEAD:$STORY_REL" | tail -1)"
+assert_eq "nothing of the story file left uncommitted" "" "$(cd "$TEST_DIR" && git status --porcelain -- "$STORY_REL")"
+
+# Listed as well: staged once, the same commit.
+cleanup_test_dir
+TEST_DIR=$(create_craft_with_story "test-cycle" "login-form" "Login Form" "3" "active")
+STORY_FILE="$TEST_DIR/.craft/cycles/1-test-cycle/stories/1-login-form.md"
+git_init_repo "$TEST_DIR"
+echo "feature" > "$TEST_DIR/f1.txt"
+printf 'story: 1-login-form\nf1.txt\n%s\n' "$STORY_REL" > "$(list_file)"
+record_full_run "$TEST_DIR" "$STORY_FILE"
+set +e
+(cd "$TEST_DIR" && complete_story "$STORY_FILE" >/dev/null 2>&1)
+EXIT_CODE=$?
+set -e
+assert_eq "listed too: exits 0" "0" "$EXIT_CODE"
+assert_eq "listed too: two files in the commit" "2" "$(cd "$TEST_DIR" && git show --name-only --format= HEAD | grep -c .)"
+
+cleanup_test_dir
+echo ""
+
 # Test 8: Gitignored manifest entry — skipped with warning, commit proceeds
 begin_test "Gitignored manifest entry — skip-and-warn, commit proceeds"
 
@@ -202,6 +245,7 @@ COMMIT_COUNT=$(cd "$TEST_DIR" && git log --oneline | wc -l | tr -d ' ')
 assert_eq "commit still created" "2" "$COMMIT_COUNT"
 COMMITTED=$(cd "$TEST_DIR" && git show --name-only --format= HEAD)
 assert_contains "commit contains f1.txt" "f1.txt" "$COMMITTED"
+assert_not_contains "an ignored story file is not committed" ".craft/" "$COMMITTED"
 
 cleanup_test_dir
 echo ""

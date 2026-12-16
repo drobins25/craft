@@ -235,6 +235,12 @@ else
       [ -n "$new" ] && [ "$new" = "$entry" ] && COMMIT_PATHS="${COMMIT_PATHS}${old}"$'\n'
     done <<< "$RENAMES"
   done <<< "$LIST_BODY"
+  # The story's own file is always this story's: this script marks it complete
+  # just before the commit, so it goes in whatever the list says. A path the list
+  # already holds is staged once.
+  STORY_REL="${STORY_FILE#"${PROJECT_ROOT%/}"/}"
+  git -C "$PROJECT_ROOT" check-ignore -q -- "$STORY_REL" 2>/dev/null \
+    || COMMIT_PATHS="${COMMIT_PATHS}${STORY_REL}"$'\n'
 
   # The full run must cover every one of those paths: check-packet.sh fresh
   # compares the record the last full run left with them now.
