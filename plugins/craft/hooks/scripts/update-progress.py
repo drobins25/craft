@@ -12,6 +12,35 @@ import sys
 from datetime import datetime, timezone
 
 
+def _may_be_project(d):
+    """Craft never takes the home folder, or a folder above it, as a project:
+    a .craft/ there is a stray (mirrors find-workshop.sh)."""
+    p = os.path.realpath(d)
+    if p == "/":
+        return False
+    home = os.environ.get("HOME", "")
+    if home:
+        h = os.path.realpath(home)
+        if p == h or h.startswith(p.rstrip("/") + "/"):
+            return False
+    return True
+
+
+def _walk_up(start, top):
+    """`start` and each folder above it that may be a project, ending at the git
+    repository's top `top` when there is one."""
+    top = os.path.realpath(top) if top else None
+    d = start
+    while _may_be_project(d):
+        yield d
+        if top and os.path.realpath(d) == top:
+            return
+        parent = os.path.dirname(d)
+        if parent == d:
+            return
+        d = parent
+
+
 def find_workshop():
     """Find the nearest Craft project root by walking up from cwd.
 
@@ -27,19 +56,22 @@ def find_workshop():
         if os.path.isdir(os.path.join(root, ".craft")):
             return root
 
-    # 2. Walk up looking for .craft/.global-state
-    d = os.getcwd()
-    while d != os.path.dirname(d):
+    # 2. Walk up looking for .craft/.global-state, never past the git
+    # repository's top or to the home folder
+    try:
+        top = subprocess.run(
+            ["git", "rev-parse", "--show-toplevel"], capture_output=True, text=True, timeout=5
+        ).stdout.strip() or None
+    except Exception:
+        top = None
+    for d in _walk_up(os.getcwd(), top):
         if os.path.isfile(os.path.join(d, ".craft", ".global-state")):
             return d.rstrip("/") + "/"
-        d = os.path.dirname(d)
 
-    # 3. Fallback: walk up looking for .craft/ directory
-    d = os.getcwd()
-    while d != os.path.dirname(d):
+    # 3. Fallback: walk up looking for .craft/ directory, within the same bounds
+    for d in _walk_up(os.getcwd(), top):
         if os.path.isdir(os.path.join(d, ".craft")):
             return d.rstrip("/") + "/"
-        d = os.path.dirname(d)
 
     return None
 

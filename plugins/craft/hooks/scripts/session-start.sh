@@ -99,8 +99,10 @@ if [ "$CRAFT_MULTI_PROJECT" = "true" ]; then
   exit 0
 fi
 
-# Ensure global state exists
-if [ ! -f "${PROJECT_ROOT}.craft/.global-state" ]; then
+# A set-up project (project.md) gets its global state when it has none. A
+# folder whose .craft/ init never set up stays as it is: writing the state here
+# would mark it set up and arm the write gate just because a session opened.
+if [ ! -f "${PROJECT_ROOT}.craft/.global-state" ] && [ -f "${PROJECT_ROOT}.craft/project.md" ]; then
   cat > "${PROJECT_ROOT}.craft/.global-state" << 'EOF'
 ACTIVE_CYCLE=""
 PLANNING_CYCLE=""
@@ -109,7 +111,9 @@ LAST_ACTIVITY=""
 EOF
 fi
 
-source "${PROJECT_ROOT}.craft/.global-state"
+ACTIVE_CYCLE=""
+PLANNING_CYCLE=""
+[ ! -f "${PROJECT_ROOT}.craft/.global-state" ] || source "${PROJECT_ROOT}.craft/.global-state"
 
 # This session's id arrives on stdin (never read from a terminal); its story
 # comes from the one lookup.

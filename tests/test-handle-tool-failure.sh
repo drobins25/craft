@@ -447,7 +447,7 @@ echo ""
 # A monorepo whose top level registers sub-projects a and b. Session sessB builds
 # story 1-bee of b's cycle 1-d; the hook runs with project a as its own.
 make_mono() {
-  TOP=$(mktemp -d); TOP=$(cd "$TOP" && pwd -P)
+  TOP=$(make_tmp) || exit 1
   (
     cd "$TOP" && git init -q && git config user.name t && git config user.email t@example.com
     mkdir -p .craft/projects A/.craft/cycles/1-c/stories B/.craft/cycles/1-d/stories
@@ -468,7 +468,7 @@ make_mono
 (cd "$TOP/A" && CRAFT_PROJECT_ROOT="$TOP/A" run_handle_failure '{"session_id":"sessB","tool_name":"Bash","error":"foo: command not found"}')
 assert_file_contains "b's cycle has the failure" 'story: "1-bee"' "$TOP/B/.craft/cycles/1-d/.failures"
 assert_file_not_exists "a's cycle has none" "$TOP/A/.craft/cycles/1-c/.failures"
-rm -rf "$TOP"
+rm_tmp "$TOP"
 echo ""
 
 finish_tests

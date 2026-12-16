@@ -13,7 +13,7 @@ CHECK_PACKET_SCRIPT="$SCRIPTS_DIR/check-packet.sh"
 
 # The commit list the build sends on standard input. A project's list is kept
 # outside its folder, under the folder's name, so no test reads another's.
-LIST_DIR=$(mktemp -d)
+LIST_DIR=$(make_tmp)
 list_file() { echo "$LIST_DIR/${TEST_DIR##*/}"; }
 # complete_story [args]: the build's call, with the project's list on standard
 # input, or an empty input when the test wrote none.
@@ -49,7 +49,7 @@ echo ""
 begin_test "Happy path — story status set to complete"
 
 TEST_DIR=$(create_craft_with_story "test-cycle" "login-form" "Login Form" "3" "active")
-trap 'cleanup_test_dir; rm -rf "$LIST_DIR"' EXIT
+trap 'cleanup_test_dir; rm_tmp "$LIST_DIR"' EXIT
 STORY_FILE="$TEST_DIR/.craft/cycles/1-test-cycle/stories/1-login-form.md"
 CYCLE_DIR="$TEST_DIR/.craft/cycles/1-test-cycle"
 

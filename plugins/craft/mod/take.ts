@@ -12,6 +12,8 @@ export type Disk = {
   }
   // The CRAFT_PROJECT_ROOT variable; the engine wants the variable's name written out at the call.
   projectRoot(): ReturnType<EngineInterface['env']['get']>
+  // The HOME variable, read the same way: the home folder is never a project.
+  home(): ReturnType<EngineInterface['env']['get']>
   session: {
     root(): ReturnType<EngineInterface['session']['root']>
     id(): ReturnType<EngineInterface['session']['id']>
@@ -118,12 +120,31 @@ export function parseStageLines(stdout: string): { set: string[]; cleared: strin
   return found
 }
 
-// The nearest folder up from `start` holding craft's state: an initialized
-// project first, then a folder with a project description.
+const parentOf = (dir: string): string => dir.slice(0, dir.lastIndexOf('/'))
+
+// The folder holding craft's state for `start`, the way find-workshop.sh finds
+// it: `start` itself when its .craft folder holds stories (cycles or backlog),
+// set up or not; else the
+// nearest folder up with an initialized project, then one with a project
+// description, climbing no further than the repository's top (the nearest
+// folder up holding .git). The home folder and the folders above it never count.
 async function nearestCraftFolder(disk: Disk, start: string): Promise<string> {
+  const home = trimSlashes((await disk.home()) ?? '')
+  const allowed = (dir: string): boolean =>
+    dir !== '' && dir !== '/' && dir !== home && !`${home}/`.startsWith(`${dir}/`)
+  if (!allowed(start)) return ''
+  if ((await disk.fs.has(`${start}/.craft/cycles`)) || (await disk.fs.has(`${start}/.craft/backlog`))) return start
+  let top = ''
+  for (let dir = start; allowed(dir); dir = parentOf(dir)) {
+    if (await disk.fs.has(`${dir}/.git`)) {
+      top = dir
+      break
+    }
+  }
   for (const marker of ['/.craft/.global-state', '/.craft/project.md']) {
-    for (let dir = start; dir && dir !== '/'; dir = dir.slice(0, dir.lastIndexOf('/'))) {
+    for (let dir = start; allowed(dir); dir = parentOf(dir)) {
       if (await disk.fs.has(dir + marker)) return dir
+      if (dir === top) break
     }
   }
   return ''

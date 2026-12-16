@@ -1066,9 +1066,9 @@ EOF
 # FLIP_STDOUT, FLIP_STDERR and FLIP_RC set.
 # The commit list the build sends complete-story.sh on standard input: written
 # by a test to FLIP_LIST, used up by the next run_flip.
-FLIP_LIST_DIR="$(mktemp -d)"
+FLIP_LIST_DIR="$(mktemp -d)" || exit 1
 FLIP_LIST="$FLIP_LIST_DIR/list"
-trap 'rm -rf "$FLIP_LIST_DIR"' EXIT
+trap 'case "$FLIP_LIST_DIR" in /tmp/?*|/private/tmp/?*|/var/folders/?*|/private/var/folders/?*) rm -rf -- "$FLIP_LIST_DIR" ;; esac' EXIT
 run_flip() { # [--no-commit]
   local stderr_file="$ROOT/.flip-stderr" in=/dev/null
   [ ! -f "$FLIP_LIST" ] || in="$FLIP_LIST"

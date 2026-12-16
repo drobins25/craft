@@ -433,5 +433,18 @@ assert_not_contains "gate in B: B's write allowed" "deny" "$RESULT"
 rm -rf "$TOP"
 echo ""
 
+begin_test "A stray .craft/ in the home folder or above the repository never gates a write"
+FW=$(make_tmp)
+mkdir -p "$FW/home/.craft" "$FW/home/work" "$FW/above/.craft" "$FW/above/repo/src"
+printf 'ACTIVE_CYCLE="1-c"\n' > "$FW/home/.craft/.global-state"
+printf 'ACTIVE_CYCLE="1-c"\n' > "$FW/above/.craft/.global-state"
+git -C "$FW/above/repo" init -q
+RESULT=$(cd "$FW/home/work" && unset CRAFT_PROJECT_ROOT && run_check_write "$(hook_json sessX "$FW/home/work" notes.txt)" HOME="$FW/home")
+assert_not_contains "a folder under the home folder: the write is allowed" "deny" "$RESULT"
+RESULT=$(cd "$FW/above/repo/src" && unset CRAFT_PROJECT_ROOT && run_check_write "$(hook_json sessX "$FW/above/repo/src" app.js)" HOME="$FW/home")
+assert_not_contains "a repository under a stray: the write is allowed" "deny" "$RESULT"
+rm_tmp "$FW"
+echo ""
+
 # --- Summary ---
 finish_tests

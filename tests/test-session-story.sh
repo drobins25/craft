@@ -16,7 +16,7 @@ echo ""
 
 # A project with cycle 2-c ("Cee") holding stories 3-s (4 chunks, 1 done) and 4-t.
 new_project() {
-  TEST_DIR=$(mktemp -d)
+  TEST_DIR=$(make_tmp) || exit 1
   TEST_DIR=$(cd "$TEST_DIR" && pwd -P)
   mkdir -p "$TEST_DIR/.craft/cycles/2-c/stories"
   printf 'ACTIVE_CYCLE="other"\n' > "$TEST_DIR/.craft/.global-state"
@@ -60,7 +60,7 @@ begin_test "a gate that holds something other than a story, or a story deleted s
 assert_eq "a docs gate: nothing" "" "$(as sessD)"
 rm -f "$TEST_DIR/.craft/cycles/2-c/stories/4-t.md"
 assert_eq "B's story deleted: nothing" "" "$(as sessB)"
-rm -rf "$TEST_DIR"
+rm_tmp "$TEST_DIR"
 echo ""
 
 begin_test "line 1 is read as write-gate.sh holder reads it, and an id that is not a session id reaches no path"
@@ -74,7 +74,7 @@ assert_eq "and names no story" "" "$(as sessBlank)"
 open_story sessA "$S"
 assert_eq "an id with a slash finds nothing" "" "$(as '../.gate/sessA')"
 assert_eq "--root finds the story without looking the project up" "$S" "$(cd / && CLAUDE_CODE_SESSION_ID=sessA bash "$LOOKUP" --root "$TEST_DIR")"
-rm -rf "$TEST_DIR"
+rm_tmp "$TEST_DIR"
 echo ""
 
 begin_test "the position: the chunk in progress, then every chunk built at Story Final"
@@ -85,11 +85,11 @@ assert_eq "1 of 4 done" "chunk 2 of 4" "$(POS)"
 sed -i.bak 's/^chunks_complete: 1$/chunks_complete: 4/' "$S"; rm -f "$S.bak"
 assert_eq "4 of 4 done" "all 4 chunks built" "$(POS)"
 assert_eq "sourcing leaves the caller running" "after" "$(bash -c 'PROJECT_ROOT="$1/"; source "$2"; echo after' _ "$TEST_DIR" "$LOOKUP")"
-rm -rf "$TEST_DIR"
+rm_tmp "$TEST_DIR"
 echo ""
 
 begin_test "monorepo: a story gate opened under a sub-project is found from the top level"
-TOP=$(mktemp -d)
+TOP=$(make_tmp)
 TOP=$(cd "$TOP" && pwd -P)
 (
   cd "$TOP"
@@ -105,7 +105,7 @@ TOP=$(cd "$TOP" && pwd -P)
 (unset CRAFT_PROJECT_ROOT; CLAUDE_CODE_SESSION_ID=sessM "$GATE" --root "$TOP/A" open story "$TOP/A/.craft/cycles/1-c/stories/1-x.md" >/dev/null)
 FOUND=$(cd "$TOP" && bash -c 'PROJECT_ROOT="$1/"; source "$2"; session_story sessM && printf "%s|%s" "$SS_NAME" "$(ss_position "chunk %s of %s" "$SS_DONE" "$SS_TOTAL")"' _ "$TOP" "$LOOKUP")
 assert_eq "found from the top level" "1-x|chunk 1 of 2" "$FOUND"
-rm -rf "$TOP"
+rm_tmp "$TOP"
 echo ""
 
 begin_test "the prompts that ask for this session's story name the lookup that exists"

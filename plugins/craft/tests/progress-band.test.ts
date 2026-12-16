@@ -1052,6 +1052,41 @@ test('a symlinked project root still matches the gate file by the story path suf
   expect((await stateWord($))?.text).toBe('building')
 })
 
+// A project at <root> building its story s, with no CRAFT_PROJECT_ROOT set, so the
+// band finds the project by climbing from the session's folder.
+function strayBuild(files: Files, root: string) {
+  seedProject(files, root, { story: 's' })
+  files.set(`${root}/.craft/cycles/c/stories/s.md`, storyFile())
+}
+
+test('a .craft folder in the home folder above the session is never the project', async ($, on) => {
+  const files: Files = new Map()
+  strayBuild(files, '/home/u')
+  files.set('/home/u/work/notes.txt', 'x')
+  await open($, on, files, { sessionRoot: '/home/u/work', env: { HOME: '/home/u' } })
+
+  expect(texts(await draw($))).toEqual(ENGINE)
+})
+
+test('the climb stops at the repository\'s top: a .craft folder above it is never the project', async ($, on) => {
+  const files: Files = new Map()
+  strayBuild(files, '/w')
+  files.set('/w/repo/.git/HEAD', 'ref: refs/heads/main\n')
+  files.set('/w/repo/src/app.js', 'x')
+  await open($, on, files, { sessionRoot: '/w/repo/src', env: { HOME: '/home/u' } })
+
+  expect(texts(await draw($))).toEqual(ENGINE)
+})
+
+test('the session folder\'s own .craft folder with stories is the project, set up by init or not', async ($, on) => {
+  const files: Files = new Map()
+  files.set('/p/.craft/cycles/c/stories/s.md', storyFile())
+  files.set('/p/.craft/.gate/session-1', '/p/.craft/cycles/c/stories/s.md\n')
+  await open($, on, files, { sessionRoot: '/p', env: { HOME: '/home/u' } })
+
+  expect(texts(await draw($))[STATE]).toBe('building')
+})
+
 test('a gate file for a story of another cycle draws that story, from its own cycle', async ($, on) => {
   const files: Files = new Map()
   buildingWorld(files)

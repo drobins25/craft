@@ -37,8 +37,21 @@ done
 # same however the runs interleaved.
 JOBS="${CRAFT_TEST_JOBS:-8}"
 case "$JOBS" in ''|*[!0-9]*|0) JOBS=8 ;; esac
-RUN_DIR="$(mktemp -d)"
-trap 'rm -rf "$RUN_DIR"' EXIT
+RUN_DIR="$(mktemp -d)" || exit 1
+# Every file runs with a home folder of the suite's own and no project from this
+# shell, so no script under test can read or write the real ones (test_helper.sh
+# does the same for a file run on its own).
+CRAFT_TEST_HOME="$(mktemp -d)" || exit 1
+export CRAFT_TEST_HOME HOME="$CRAFT_TEST_HOME"
+unset CRAFT_PROJECT_ROOT
+# Removes only folders under the system's temp folder.
+run_cleanup() {
+  local d
+  for d in "$RUN_DIR" "$CRAFT_TEST_HOME"; do
+    case "$d" in /tmp/?*|/private/tmp/?*|/var/folders/?*|/private/var/folders/?*) rm -rf -- "$d" ;; esac
+  done
+}
+trap run_cleanup EXIT
 echo "  Running ${#FILES[@]} files, $JOBS at a time"
 echo ""
 

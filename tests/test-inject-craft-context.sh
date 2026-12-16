@@ -328,7 +328,7 @@ echo ""
 # A monorepo whose top level registers sub-projects a and b. Session sessB builds
 # story 1-bee of b's cycle 1-d; the hook runs with project a as its own.
 make_mono() {
-  TOP=$(mktemp -d); TOP=$(cd "$TOP" && pwd -P)
+  TOP=$(make_tmp) || exit 1
   (
     cd "$TOP" && git init -q && git config user.name t && git config user.email t@example.com
     mkdir -p .craft/projects A/.craft/cycles/1-c/stories B/.craft/cycles/1-d/stories
@@ -350,7 +350,7 @@ LINE=$(cd "$TOP/A" && CRAFT_PROJECT_ROOT="$TOP/A" CRAFT_PROJECT_NAME=a bash "$IN
 assert_eq "b's story carries b's name" "[Craft:b Cycle 'D', Story '1-bee', Chunk 1/2]" "$LINE"
 LINE=$(cd "$TOP/A" && CRAFT_PROJECT_ROOT="$TOP/A" CRAFT_PROJECT_NAME=a bash "$INJECT_CONTEXT_SCRIPT" <<< '{"session_id":"sessNone"}' 2>/dev/null | head -1)
 assert_eq "a session with no story keeps a's tag" "[Craft:a Cycle 'C']" "$LINE"
-rm -rf "$TOP"
+rm_tmp "$TOP"
 echo ""
 
 begin_test "monorepo: a story under a's own root keeps a's tag; one at the unregistered top level carries none"
@@ -365,7 +365,7 @@ printf -- '---\nstatus: active\nchunks_total: 2\nchunks_complete: 0\n---\n' > "$
 (unset CRAFT_PROJECT_ROOT; CLAUDE_CODE_SESSION_ID=sessT bash "$SCRIPTS_DIR/write-gate.sh" --root "$TOP" open story "$TOP/.craft/cycles/1-t/stories/1-top.md" >/dev/null)
 LINE=$(cd "$TOP/A" && CRAFT_PROJECT_ROOT="$TOP/A" CRAFT_PROJECT_NAME=a bash "$INJECT_CONTEXT_SCRIPT" <<< '{"session_id":"sessT"}' 2>/dev/null | head -1)
 assert_eq "the top level's story is never tagged a" "[Craft:Cycle 'T', Story '1-top', Chunk 1/2]" "$LINE"
-rm -rf "$TOP"
+rm_tmp "$TOP"
 echo ""
 
 finish_tests

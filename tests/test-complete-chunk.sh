@@ -19,7 +19,7 @@ create_craft_with_cycle() { local d; d=$(orig_create_craft_with_cycle "$@"); git
 
 # The open-box list the build sends on standard input. It lives outside every
 # project folder, so it is never one of a project's files.
-LIST_DIR=$(mktemp -d)
+LIST_DIR=$(make_tmp)
 ND="$LIST_DIR/list"
 # The list as the close's standard input; with none written, an empty input.
 list_in() { if [ -f "$ND" ]; then echo "$ND"; else echo /dev/null; fi; }
@@ -42,7 +42,7 @@ echo ""
 begin_test "Happy path — chunk 1→2 of 3"
 
 TEST_DIR=$(create_craft_with_story "test-cycle" "test-story" "Test Story" "3" "active")
-trap 'cleanup_test_dir; rm -rf "$LIST_DIR"' EXIT
+trap 'cleanup_test_dir; rm_tmp "$LIST_DIR"' EXIT
 CYCLE_DIR="$TEST_DIR/.craft/cycles/1-test-cycle"
 STORY_FILE="$CYCLE_DIR/stories/1-test-story.md"
 

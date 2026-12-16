@@ -181,7 +181,7 @@ done
 SKILL="$REPO/skills/plan-chunks/SKILL.md"
 
 echo "Test: a .craft linked in from a folder with another name is written through the link"
-LINKED="$(mktemp -d)"; LINKED="$(cd "$LINKED" && pwd -P)"
+LINKED="$(mktemp -d)" || exit 1; LINKED="$(cd "$LINKED" && pwd -P)" || exit 1
 mkdir -p "$LINKED/store/cycles/c/stories" "$LINKED/proj"
 ln -s ../store "$LINKED/proj/.craft"
 make_story "$LINKED/proj/.craft/cycles/c/stories/1-l.md"
@@ -191,7 +191,7 @@ check_eq "linked: the stage is written" "planning_stage: planner" "$(front "$LIN
 check_eq "linked: still a link to the same story" "1" "$([ -L "$LINKED/proj/.craft" ] && [ -f "$LINKED/store/cycles/c/stories/1-l.md" ] && echo 1 || true)"
 check_eq "linked: the ignored gate folder sits in the linked folder" "*" "$(cat "$LINKED/store/.gate/.gitignore" 2>/dev/null || true)"
 check_eq "linked: no temp files left" "0" "$(find "$LINKED/store" -name '.story-field.*' | wc -l | tr -d ' ')"
-rm -rf "$LINKED"
+case "$LINKED" in /tmp/?*|/private/tmp/?*|/var/folders/?*|/private/var/folders/?*) rm -rf -- "$LINKED" ;; esac
 echo ""
 
 echo "Test: the plan-chunks skill calls the planning-stage script"

@@ -178,7 +178,7 @@ assert_eq "exits 0 on empty stdin" "0" "$EXIT_CODE"
 echo ""
 
 begin_test "monorepo: an edit drops an old file list in the cycle of the sub-project whose gate names the story"
-TOP=$(mktemp -d); TOP=$(cd "$TOP" && pwd -P)
+TOP=$(make_tmp) || exit 1
 (
   cd "$TOP" && git init -q && git config user.name t && git config user.email t@example.com
   mkdir -p .craft/projects A/.craft/cycles/1-c B/.craft/cycles/1-d/stories
@@ -196,7 +196,7 @@ TOP=$(mktemp -d); TOP=$(cd "$TOP" && pwd -P)
 assert_eq "b's cycle loses its old list" 'CYCLE_STATUS="active"' "$(cat "$TOP/B/.craft/cycles/1-d/.state")"
 assert_eq "a's cycle is untouched" 'CYCLE_STATUS="active"
 TOUCHED_FILES="y"' "$(cat "$TOP/A/.craft/cycles/1-c/.state")"
-rm -rf "$TOP"
+rm_tmp "$TOP"
 echo ""
 
 # --- Summary ---

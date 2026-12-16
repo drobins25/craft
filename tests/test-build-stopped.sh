@@ -13,8 +13,8 @@ echo "=== test-build-stopped.sh ==="
 echo ""
 
 # Stories live in a cycle's stories folder under .craft, as Craft's do.
-BASE=$(mktemp -d)
-trap 'rm -rf "$BASE"' EXIT
+BASE=$(make_tmp)
+trap 'rm_tmp "$BASE"' EXIT
 ROOT="$BASE/.craft/cycles/c/stories"
 mkdir -p "$ROOT"
 STORY="$ROOT/s.md"
@@ -127,7 +127,7 @@ assert_eq "the story is unchanged" "same" "$(cmp -s "$STORY" "$ROOT/before.md" &
 echo ""
 
 begin_test "a write killed before its rename leaves nothing a commit can pick up"
-P=$(mktemp -d); P=$(cd "$P" && pwd -P)
+P=$(make_tmp)
 (cd "$P" && git init -q && git config user.name t && git config user.email t@example.com)
 mkdir -p "$P/.craft/cycles/c/stories"
 printf -- '---\nstatus: active\n---\nbody\n' > "$P/.craft/cycles/c/stories/k.md"
@@ -140,18 +140,18 @@ assert_eq "the story is unchanged" "same" "$(cmp -s "$P/.craft/cycles/c/stories/
 assert_eq "the stories folder holds only the story" "k.md" "$(ls -A "$P/.craft/cycles/c/stories")"
 assert_eq "git lists only the story as new under .craft" ".craft/cycles/c/stories/k.md" "$(cd "$P" && git ls-files --others --exclude-standard -- .craft)"
 assert_eq "the gate folder made for it ignores everything" "*" "$(cat "$P/.craft/.gate/.gitignore")"
-rm -rf "$P"
+rm_tmp "$P"
 echo ""
 
 begin_test "a story file under no .craft folder is refused, unchanged"
-P=$(mktemp -d)
+P=$(make_tmp)
 printf -- '---\nstatus: active\n---\nbody\n' > "$P/loose.md"
 cp "$P/loose.md" "$P/loose.before"
 run "$P/loose.md" set
 assert_eq "exit 1" "1" "$RC"
 assert_eq "names why" "Error: Story file is not under a .craft folder: $P/loose.md" "$OUT"
 assert_eq "unchanged" "same" "$(cmp -s "$P/loose.md" "$P/loose.before" && echo same || echo differs)"
-rm -rf "$P"
+rm_tmp "$P"
 echo ""
 
 begin_test "a gate folder whose ignore file the user deleted is left that way"
@@ -163,7 +163,7 @@ assert_file_not_exists "no ignore file is seeded again" "$BASE/.craft/.gate/.git
 echo ""
 
 begin_test "a .craft linked in from a folder with another name: set and clear go through the link"
-LINKED=$(mktemp -d); LINKED=$(cd "$LINKED" && pwd -P)
+LINKED=$(make_tmp)
 mkdir -p "$LINKED/store/cycles/c/stories" "$LINKED/proj"
 ln -s ../store "$LINKED/proj/.craft"
 printf -- '---\nstatus: active\n---\nbody\n' > "$LINKED/store/cycles/c/stories/l.md"
@@ -175,7 +175,7 @@ assert_eq "clear: exit 0" "0" "$RC"
 assert_eq "clear: the field is gone" "" "$(grep '^build_stopped:' "$LINKED/store/cycles/c/stories/l.md" || true)"
 assert_eq "the link is still a link" "link" "$([ -L "$LINKED/proj/.craft" ] && echo link)"
 assert_eq "no temp files left" "0" "$(find "$LINKED/store" -name '.story-field.*' | wc -l | tr -d ' ')"
-rm -rf "$LINKED"
+rm_tmp "$LINKED"
 echo ""
 
 finish_tests

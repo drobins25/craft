@@ -130,6 +130,60 @@ assert_eq "skips rogue .craft/, resolves to parent" "$PARENT_DIR/" "$RESULT"
 cleanup_test_dir
 echo ""
 
+# --- Where the climb stops ---
+# fw_find <dir> <home>: PROJECT_ROOT as find-workshop.sh resolves it from <dir>
+# with HOME set to <home> and no project variables; "none" when nothing resolves.
+fw_find() {
+  (cd "$1" && env -u CRAFT_PROJECT_ROOT -u PROJECT_ROOT -u CRAFT_MULTI_PROJECT HOME="$2" \
+    bash -c 'source "$1" >/dev/null 2>&1 && echo "$PROJECT_ROOT" || echo none' _ "$FIND_SCRIPT")
+}
+fw_repo() { git -C "$1" init -q && git -C "$1" config user.name t && git -C "$1" config user.email t@example.com; }
+
+begin_test "A stray .craft/ above the git repository is never adopted"
+FW=$(make_tmp)
+mkdir -p "$FW/.craft" "$FW/repo/pkg" "$FW/home"
+printf 'ACTIVE_CYCLE="1-c"\n' > "$FW/.craft/.global-state"
+fw_repo "$FW/repo"
+assert_eq "from the repo's top" "none" "$(fw_find "$FW/repo" "$FW/home")"
+assert_eq "from a folder inside it" "none" "$(fw_find "$FW/repo/pkg" "$FW/home")"
+rm_tmp "$FW"
+echo ""
+
+begin_test "A .craft/ in the home folder is never adopted, from the home folder or below, git or not"
+FW=$(make_tmp)
+mkdir -p "$FW/home/.craft/cycles/1-c" "$FW/home/work/sub" "$FW/home/repo/pkg"
+printf 'ACTIVE_CYCLE="1-c"\n' > "$FW/home/.craft/.global-state"
+fw_repo "$FW/home/repo"
+assert_eq "from a no-git folder under it" "none" "$(fw_find "$FW/home/work/sub" "$FW/home")"
+assert_eq "from the home folder itself" "none" "$(fw_find "$FW/home" "$FW/home")"
+assert_eq "from inside a repository under it" "none" "$(fw_find "$FW/home/repo/pkg" "$FW/home")"
+rm_tmp "$FW"
+echo ""
+
+begin_test "A folder inside a repository whose top holds the project finds it"
+FW=$(make_tmp)
+mkdir -p "$FW/home" "$FW/repo/.craft" "$FW/repo/packages/web/src"
+printf 'ACTIVE_CYCLE=""\n' > "$FW/repo/.craft/.global-state"
+fw_repo "$FW/repo"
+assert_eq "from a package folder" "$FW/repo/" "$(fw_find "$FW/repo/packages/web/src" "$FW/home")"
+rm_tmp "$FW"
+echo ""
+
+begin_test "A project init never set up is found from its own folder"
+FW=$(make_tmp)
+mkdir -p "$FW/home" "$FW/proj/.craft/cycles/1-c/stories"
+printf -- '---\nstatus: ready\n---\n' > "$FW/proj/.craft/cycles/1-c/stories/1-s.md"
+assert_eq "its own .craft/, with no .global-state or project.md" "$FW/proj/" "$(fw_find "$FW/proj" "$FW/home")"
+rm_tmp "$FW"
+echo ""
+
+begin_test "A .craft/ holding only captures made before init is not a project"
+FW=$(make_tmp)
+mkdir -p "$FW/home" "$FW/proj/.craft/notebook/todos" "$FW/proj/.craft/annotations"
+assert_eq "from its own folder" "none" "$(fw_find "$FW/proj" "$FW/home")"
+rm_tmp "$FW"
+echo ""
+
 # --- craft_before_init_root ---
 # The lookup is run the way instruction files run it: a fresh bash that sources
 # find-workshop.sh (a cold source ends in `return 1`) and then calls the function.

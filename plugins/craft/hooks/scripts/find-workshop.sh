@@ -6,9 +6,15 @@
 #
 # Resolution order:
 #   1. CRAFT_PROJECT_ROOT env var (set by session-start or /craft:project)
-#   2. Walk up from PWD looking for .craft/ (handles cd into sub-project)
-#   3. If walk-up finds monorepo root, check .craft/.pinned-project first
-#   4. If no pin, check for sub-projects
+#   2. The folder Claude is in, when its .craft/ holds stories (a cycles/ or
+#      backlog/ folder), set up by init or not. A .craft/ holding only what a
+#      capture before init writes (notebook, annotations) is not a project yet.
+#   3. Walk up from PWD to a .craft/ with .global-state, else with project.md,
+#      never past the top of the git repository PWD is in
+#   4. If walk-up finds monorepo root, check .craft/.pinned-project first
+#   5. If no pin, check for sub-projects
+# The home folder, and every folder above it, is never a project: a .craft/
+# there is a stray, whether or not the folder is in a git repository.
 #
 # Sets:
 #   PROJECT_ROOT      — absolute path with trailing slash (e.g., /path/to/project/)
@@ -17,26 +23,40 @@
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
-# Walk up from PWD to find nearest .craft/ directory
+# A folder Craft may take as a project: anything but the home folder and the
+# folders above it (compared resolved, so a symlinked path cannot slip past).
+_fw_allowed() { # <folder>
+  local p home
+  p=$(cd "$1" 2>/dev/null && pwd -P) || return 1
+  [ "$p" != "/" ] || return 1
+  [ -n "${HOME:-}" ] && home=$(cd "$HOME" 2>/dev/null && pwd -P) || return 0
+  [ "$p" != "$home" ] || return 1
+  case "$home/" in "$p"/*) return 1 ;; esac
+  return 0
+}
+
+# The project for the folder Claude is in: that folder when its .craft/ holds
+# stories; else the nearest folder up with .craft/.global-state, else with
+# .craft/project.md, climbing no further than the top of the git repository the
+# folder is in. Prints it with a trailing slash, or returns 1.
 _find_nearest_craft() {
-  local dir="$(pwd)"
-  # Prefer .craft/.global-state (fully initialized project)
-  while [ "$dir" != "/" ]; do
-    if [ -f "$dir/.craft/.global-state" ]; then
-      echo "$dir/"
-      return 0
-    fi
-    dir=$(dirname "$dir")
-  done
-  # Fallback: .craft/ directory with project.md (but no .global-state)
-  # Bare .craft/ directories (created by accident) are NOT valid project roots
-  dir="$(pwd)"
-  while [ "$dir" != "/" ]; do
-    if [ -d "$dir/.craft" ] && [ -f "$dir/.craft/project.md" ]; then
-      echo "$dir/"
-      return 0
-    fi
-    dir=$(dirname "$dir")
+  local start dir top="" marker
+  start="$(pwd)"
+  if { [ -d "$start/.craft/cycles" ] || [ -d "$start/.craft/backlog" ]; } && _fw_allowed "$start"; then
+    echo "$start/"
+    return 0
+  fi
+  top=$(git rev-parse --show-toplevel 2>/dev/null) || top=""
+  for marker in .global-state project.md; do
+    dir="$start"
+    while _fw_allowed "$dir"; do
+      if [ -f "$dir/.craft/$marker" ]; then
+        echo "$dir/"
+        return 0
+      fi
+      [ -z "$top" ] || [ "$(cd "$dir" && pwd -P)" != "$top" ] || break
+      dir=$(dirname "$dir")
+    done
   done
   return 1
 }

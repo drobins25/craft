@@ -13,12 +13,12 @@ WAITING="$SCRIPTS_DIR/also-waiting.sh"
 unset CRAFT_PROJECT_ROOT PROJECT_ROOT
 
 TMPS=()
-cleanup_all() { for d in "${TMPS[@]}"; do rm -rf "$d"; done; }
+cleanup_all() { rm_tmp "${TMPS[@]}"; }
 trap cleanup_all EXIT
 
 mkproj() { # <PLANNING_CYCLE value as written>
   local d
-  d=$(mktemp -d)
+  d=$(make_tmp) || exit 1
   TMPS+=("$d")
   mkdir -p "$d/.craft/cycles"
   printf 'ACTIVE_CYCLE=""\nPLANNING_CYCLE=%s\n' "$1" > "$d/.craft/.global-state"
@@ -85,7 +85,7 @@ assert_eq "a path: not listed" "Also waiting: nothing" "$OUT"
 echo ""
 
 begin_test "outside any Craft project: nothing, exit 0"
-D=$(mktemp -d); TMPS+=("$D")
+D=$(make_tmp); TMPS+=("$D")
 run "$D"
 assert_eq "exit 0" "0" "$RC"
 assert_eq "nothing" "Also waiting: nothing" "$OUT"

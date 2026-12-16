@@ -27,6 +27,18 @@ PLUGIN_ROOT="$REPO_ROOT/plugins/craft"
 # reach the gate of the session that is building.
 export CLAUDE_CODE_SESSION_ID=craft-test-session
 
+# --- A home folder of the suite's own, and no project from the shell ---
+# Scripts under test never see the real home folder or a project the shell that
+# started the tests points at: a test that lost its temp folder cannot write into
+# either, and a .craft/ in the real home folder is never read. run-all.sh makes
+# one home folder for the whole run; a file run on its own makes its own.
+if [ -z "${CRAFT_TEST_HOME:-}" ]; then
+  CRAFT_TEST_HOME="$(mktemp -d)" || exit 1
+  export CRAFT_TEST_HOME
+fi
+export HOME="$CRAFT_TEST_HOME"
+unset CRAFT_PROJECT_ROOT
+
 # --- Strict YAML readers ---
 # A flat YAML file read by a real parser (PyYAML, else ruby's Psych) and printed as
 # JSON, so a test can prove a value round-trips through a strict reader. Returns 127
@@ -243,9 +255,32 @@ assert_file_not_contains() {
 
 # --- Cleanup ---
 
+# --- Temp folders ---
+# A test only ever deletes what it made under the system's temp folder. A path
+# built from a temp folder that could not be made falls back to the current or
+# the home folder, so make_tmp prints nothing and fails then, and rm_tmp skips
+# any path that is not under a temp folder.
+is_tmp_path() { # <path>
+  case "$1" in /tmp/?*|/private/tmp/?*|/var/folders/?*|/private/var/folders/?*) return 0 ;; *) return 1 ;; esac
+}
+make_tmp() { # prints a new temp folder, resolved, or fails with nothing printed
+  local d
+  d=$(mktemp -d) || return 1
+  d=$(cd "$d" && pwd -P) || return 1
+  is_tmp_path "$d" || return 1
+  printf '%s\n' "$d"
+}
+rm_tmp() { # <folder>...: removes each one that is under a temp folder
+  local d
+  for d in "$@"; do
+    if is_tmp_path "$d"; then rm -rf -- "$d"; else [ -z "$d" ] || echo "rm_tmp: kept $d, not under a temp folder" >&2; fi
+  done
+  return 0
+}
+
 cleanup_test_dir() {
   if [ -n "$TEST_DIR" ] && [ -d "$TEST_DIR" ]; then
-    rm -rf "$TEST_DIR"
+    rm_tmp "$TEST_DIR"
   fi
 }
 

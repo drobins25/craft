@@ -65,6 +65,7 @@ function disk($: EngineInterface): Disk {
       has: path => $.fs.exists(path),
     },
     projectRoot: () => $.env.get('CRAFT_PROJECT_ROOT'),
+    home: () => $.env.get('HOME'),
     session: { root: () => $.session.root(), id: () => $.session.id() },
   }
 }

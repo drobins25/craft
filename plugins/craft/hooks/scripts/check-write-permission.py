@@ -50,26 +50,53 @@ def _git_repo_root():
     return None
 
 
+def _may_be_project(d):
+    """Craft never takes the home folder, or a folder above it, as a project:
+    a .craft/ there is a stray (mirrors find-workshop.sh)."""
+    p = os.path.realpath(d)
+    if p == "/":
+        return False
+    home = os.environ.get("HOME", "")
+    if home:
+        h = os.path.realpath(home)
+        if p == h or h.startswith(p.rstrip("/") + "/"):
+            return False
+    return True
+
+
+def _walk_up(start, top):
+    """`start` and each folder above it that may be a project, ending at the git
+    repository's top `top` when there is one."""
+    top = os.path.realpath(top) if top else None
+    d = start
+    while _may_be_project(d):
+        yield d
+        if top and os.path.realpath(d) == top:
+            return
+        parent = os.path.dirname(d)
+        if parent == d:
+            return
+        d = parent
+
+
 def _find_nearest_craft():
-    """Walk up from cwd looking for .craft/.global-state or .craft/ directory."""
+    """Walk up from cwd looking for .craft/.global-state, else .craft/project.md,
+    never past the git repository's top or to the home folder."""
+    top = _git_repo_root()
     # Prefer .craft/.global-state (fully initialized project)
-    d = os.getcwd()
-    while d != os.path.dirname(d):
+    for d in _walk_up(os.getcwd(), top):
         if os.path.isfile(os.path.join(d, ".craft", ".global-state")):
             return d.rstrip("/") + "/"
-        d = os.path.dirname(d)
 
     # Fallback: .craft/ with project.md but no .global-state (mirrors
     # find-workshop.sh). A bare .craft/ — e.g. only mockups/ in a
     # never-inited project — is not a project root; treating it as one
     # would arm the write gate against every source edit there.
-    d = os.getcwd()
-    while d != os.path.dirname(d):
+    for d in _walk_up(os.getcwd(), top):
         if os.path.isdir(os.path.join(d, ".craft")) and os.path.isfile(
             os.path.join(d, ".craft", "project.md")
         ):
             return d.rstrip("/") + "/"
-        d = os.path.dirname(d)
 
     return None
 
