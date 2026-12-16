@@ -16,8 +16,6 @@ export type ProgressSnapshot = {
   // never written to a story.
   stage: PlanStage | 'ready' | ''
   stages: PlanStage[]
-  // True only for a planning view built from this session's own stories.
-  owned: boolean
   validating: boolean
   // The story carries build_stopped: true (a build that stopped); the band holds still.
   stopped: boolean

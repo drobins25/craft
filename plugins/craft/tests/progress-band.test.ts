@@ -51,9 +51,9 @@ function stubAgents(on: On, running: string[] = [], types = new Map<string, stri
   return { ids, cards }
 }
 
-// A shared latch for the cycle's global state file, so a test can hold a read
-// pass open and see whether a second one starts beside it.
-type Latch = { gate: Promise<void> | null; active: number; most: number }
+// A shared latch on one file's reads (the global state file unless a test names
+// another), so a test can hold a read open and see whether a second one starts beside it.
+type Latch = { gate: Promise<void> | null; active: number; most: number; file: string }
 
 // A file system made of absolute paths. Every folder implied by a path exists.
 // Returns the calls made, so a test can show what was (not) read.
@@ -74,7 +74,7 @@ function stubFiles(on: On, files: Files, sessionRoot: string, latch?: Latch) {
   })
   on('fs.read', async (_, e) => {
     calls.read.push(e.path)
-    if (latch?.gate && e.path.endsWith('/.global-state')) {
+    if (latch?.gate && e.path.endsWith(latch.file)) {
       latch.active += 1
       latch.most = Math.max(latch.most, latch.active)
       await latch.gate
@@ -189,7 +189,7 @@ async function open(
   } = {},
 ): Promise<World> {
   stubEngine(on)
-  const latch: Latch = { gate: null, active: 0, most: 0 }
+  const latch: Latch = { gate: null, active: 0, most: 0, file: '/.global-state' }
   const calls = stubFiles(on, files, options.sessionRoot ?? ROOT, latch)
   const running: string[] = []
   const types = new Map<string, string>()
@@ -375,13 +375,13 @@ async function reloadWithHeldRow($: Engine, on: On, shape: string) {
 }
 
 test('a stored value under the current shape is read, so the held row draws', async ($, on) => {
-  const drawn = await reloadWithHeldRow($, on, 'progress-4')
+  const drawn = await reloadWithHeldRow($, on, 'progress-5')
 
   expect(drawn[STATE]).toBe('complete')
 })
 
-test("a reload's progress-3 held row is ignored and nothing draws", async ($, on) => {
-  expect(await reloadWithHeldRow($, on, 'progress-3')).toEqual(ENGINE)
+test("a reload's progress-4 held row is ignored and nothing draws", async ($, on) => {
+  expect(await reloadWithHeldRow($, on, 'progress-4')).toEqual(ENGINE)
 })
 
 test('kit smoke: the kit loads the module and runs only this file', async ($, on) => {
@@ -1015,17 +1015,15 @@ test("another session's gate file naming the story draws no build here", async (
   expect(texts(await draw($))).toEqual(ENGINE)
 })
 
-test('a terminal that is not building shows another session\'s planning story', async ($, on) => {
+test('a terminal that is not building never shows another session\'s planning story', async ($, on) => {
   const files: Files = new Map()
   buildingWorld(files, { held: false })
   files.set(`${CYCLE}/stories/p.md`, storyFile({ stage: 'planner', number: '6', title: 'Plan title' }))
   await open($, on, files)
 
-  const drawn = texts(await draw($))
-  expect(drawn).not.toEqual(ENGINE)
-  expect(drawn.join('')).toContain('Plan title')
-  expect((await stateWord($))?.text).toBe('planner')
+  expect(texts(await draw($))).toEqual(ENGINE)
 })
+
 
 test('this session\'s gate file naming the story on line 2 keeps building', async ($, on) => {
   const files: Files = new Map()
@@ -1208,10 +1206,11 @@ test('two overlapping refresh requests make one read pass and one publish', asyn
 
 test('a request during a pass runs one more pass, never two at once', async ($, on) => {
   const files: Files = new Map()
-  // A terminal that builds nothing reads the global state file on every pass.
+  // A terminal reads the project's settings file once on every pass.
   buildingWorld(files, { held: false })
   const world = await open($, on, files)
-  const reads = () => world.calls.read.filter(p => p.endsWith('/.global-state')).length
+  world.latch.file = '/.craft/settings.yaml'
+  const reads = () => world.calls.read.filter(p => p.endsWith('/.craft/settings.yaml')).length
   const before = reads()
   let release = () => {}
   world.latch.gate = new Promise<void>(resolve => {
@@ -1601,10 +1600,12 @@ const ownWrites = (world: World) => count(world.writes, 'ownPlanning')
 // Drawn line two without line one, for rows whose line one is checked on its own.
 const afterTitle = (drawn: Drawn) => texts(drawn).slice(BALLS)
 
-test('a staged story draws the planning view', async ($, on) => {
+test('a story this session is planning draws the planning view', async ($, on) => {
   const files: Files = new Map()
   planningWorld(files, { t: { number: '5', stage: 'planner' } })
-  await open($, on, files)
+  // Held still, so every letter of the word reads its base colour.
+  files.set(`${ROOT}/.craft/settings.yaml`, 'progress_band_motion: false\n')
+  await stageCall($, await open($, on, files), T_FILE)
 
   const drawn = await draw($)
 
@@ -1643,7 +1644,7 @@ test('a staged story draws the planning view', async ($, on) => {
 test('a replan starts at step 1, whatever the chunk count and the status say', async ($, on) => {
   const files: Files = new Map()
   planningWorld(files, { t: { status: 'ready', total: 3, complete: 3, stage: 'content-check' } })
-  await open($, on, files)
+  await stageCall($, await open($, on, files), T_FILE)
 
   const drawn = await draw($)
 
@@ -1662,7 +1663,7 @@ test('a replan starts at step 1, whatever the chunk count and the status say', a
 test('triage names ready to implement next', async ($, on) => {
   const files: Files = new Map()
   planningWorld(files, { t: { stage: 'triage' } })
-  await open($, on, files)
+  await stageCall($, await open($, on, files), T_FILE)
 
   const drawn = texts(await draw($))
 
@@ -1673,7 +1674,7 @@ test('triage names ready to implement next', async ($, on) => {
 test('an unknown stage value is no stage', async ($, on) => {
   const files: Files = new Map()
   planningWorld(files, { t: { stage: 'bogus' } })
-  await open($, on, files)
+  await stageCall($, await open($, on, files), T_FILE)
 
   expect(texts(await draw($))).toEqual(ENGINE)
 })
@@ -1682,7 +1683,7 @@ test('a control character in a file name or title is dropped and the band still 
   const files: Files = new Map()
   seedProject(files, ROOT, { story: '' })
   files.set(`${CYCLE}/stories/e\u001b[31mx.md`, storyFile({ number: '', stage: 'planner', title: 'T\u009b31mred' }))
-  await open($, on, files)
+  await stageCall($, await open($, on, files), `${CYCLE}/stories/e\u001b[31mx.md`)
 
   const drawn = texts(await draw($))
 
@@ -1690,10 +1691,12 @@ test('a control character in a file name or title is dropped and the band still 
   expect(drawn).toContain(' · T31mred')
 })
 
-test('several staged, none own: Planning N stories', async ($, on) => {
+test('several stories this session is planning: Planning N stories', async ($, on) => {
   const files: Files = new Map()
   planningWorld(files, { t: { number: '5', stage: 'planner' }, u: { number: '6', stage: 'triage' } })
-  await open($, on, files)
+  const world = await open($, on, files)
+  await stageCall($, world, T_FILE)
+  await stageCall($, world, U_FILE)
 
   const drawn = await draw($)
 
@@ -1743,31 +1746,17 @@ test('a story planned from the backlog draws with no active cycle', async ($, on
   expect(drawn[STATE]).toBe('direction')
 })
 
-test('planning replaces the held complete row, and the row does not return', async ($, on) => {
-  const files: Files = new Map()
-  buildingWorld(files, { story: { status: 'complete', complete: 3 }})
-  const { clock } = await open($, on, files)
-  expect(texts(await draw($))[STATE]).toBe('complete')
-
-  setCycleState(files, ROOT, { story: '' })
-  files.set(T_FILE, storyFile({ number: '6', stage: 'planner' }))
-  await clock.advance(3000)
-  expect(texts(await draw($))[STATE]).toBe('planner')
-
-  files.set(T_FILE, storyFile({ number: '6', status: 'ready' }))
-  await clock.advance(3000)
-  expect(texts(await draw($))).toEqual(ENGINE)
-})
 
 test('hidden stays hidden across views', async ($, on) => {
   const files: Files = new Map()
   buildingWorld(files)
-  const { clock } = await open($, on, files)
+  const world = await open($, on, files)
   await runCommand($, 'craft-progress')
 
   setCycleState(files, ROOT, { story: '' })
   files.set(T_FILE, storyFile({ number: '6', stage: 'planner' }))
-  await clock.advance(3000)
+  await stageCall($, world, T_FILE)
+  await world.clock.advance(3000)
   expect(texts(await draw($))).toEqual(ENGINE)
 
   await runCommand($, 'craft-progress')
@@ -1777,47 +1766,23 @@ test('hidden stays hidden across views', async ($, on) => {
 test('the clock counts minutes and restarts on a story change', async ($, on) => {
   const files: Files = new Map()
   planningWorld(files, { t: { number: '5', stage: 'planner' } })
-  const { clock } = await open($, on, files)
+  const world = await open($, on, files)
+  await stageCall($, world, T_FILE)
 
-  await clock.advance(300000)
+  await world.clock.advance(300000)
   expect(texts(await draw($))).toContain(' step 4 of 6 · 5m')
 
-  files.set(T_FILE, storyFile({ number: '5', status: 'ready' }))
+  files.set(T_FILE, storyFile({ number: '5', stage: 'triage' }))
   files.set(U_FILE, storyFile({ number: '6', stage: 'planner' }))
-  await clock.advance(3000)
+  await stageCall($, world, U_FILE)
+  files.delete(T_FILE)
+  await world.clock.advance(3000)
 
   const drawn = texts(await draw($))
   expect(drawn[10]).toBe('Story 6')
   expect(drawn).toContain(' step 4 of 6 · 0m')
 })
 
-test('the scan re-reads only changed files', async ($, on) => {
-  const files: Files = new Map()
-  planningWorld(files, { t: { number: '5', stage: 'planner' }, u: { number: '6', stage: 'triage' } })
-  const world = await open($, on, files)
-  const reads = (path: string) => world.calls.read.filter(p => p === path).length
-
-  await world.clock.advance(9000)
-  expect([reads(T_FILE), reads(U_FILE)]).toEqual([1, 1])
-
-  files.set(U_FILE, storyFile({ number: '6', stage: 'plan-check' }))
-  await world.clock.advance(3000)
-
-  expect([reads(T_FILE), reads(U_FILE)]).toEqual([1, 2])
-  expect(texts(await draw($))).toContain('2 stories')
-})
-
-test('the scan does not run while the build is shown', async ($, on) => {
-  const files: Files = new Map()
-  buildingWorld(files)
-  files.set(T_FILE, storyFile({ number: '6', stage: 'planner' }))
-  const world = await open($, on, files)
-
-  await world.clock.advance(3000)
-
-  expect(world.calls.list.filter(p => p.endsWith('/stories'))).toEqual([])
-  expect(world.calls.read).not.toContain(T_FILE)
-})
 
 // ---- This session's own set ----
 
@@ -1880,33 +1845,7 @@ test('a cleared line forgets the story', async ($, on) => {
   expect(frameWrites(world)).toBe(before)
 })
 
-test('a staged story whose read failed once is read again on the next pass', async ($, on) => {
-  const files: Files = new Map()
-  planningWorld(files, { t: { number: '5', stage: 'planner' } })
-  failOnce.add(T_FILE)
-  const world = await open($, on, files)
-  expect(failOnce.has(T_FILE)).toBe(false)
-  expect(texts(await draw($))).toEqual(ENGINE)
 
-  await world.clock.advance(3000)
-
-  expect(texts(await draw($))[STATE]).toBe('planner')
-})
-
-test('a staged file that vanished and came back is read again', async ($, on) => {
-  const files: Files = new Map()
-  planningWorld(files, { t: { number: '5', stage: 'planner' } })
-  const world = await open($, on, files)
-  const text = files.get(T_FILE) ?? ''
-  files.delete(T_FILE)
-  await world.clock.advance(3000)
-  const before = world.calls.read.filter(p => p === T_FILE).length
-
-  files.set(T_FILE, text)
-  await world.clock.advance(3000)
-
-  expect(world.calls.read.filter(p => p === T_FILE).length).toBe(before + 1)
-})
 
 test('a story cleared from the own set draws no held ready row when it goes ready', async ($, on) => {
   const files: Files = new Map()
@@ -1924,7 +1863,7 @@ test("another session's planning story draws no held ready row here when it goes
   const files: Files = new Map()
   planningWorld(files, { t: { number: '6', stage: 'triage' } })
   const world = await open($, on, files)
-  expect(texts(await draw($))[STATE]).toBe('triage')
+  expect(texts(await draw($))).toEqual(ENGINE)
 
   files.set(T_FILE, storyFile({ number: '6', status: 'ready' }))
   await world.clock.advance(3000)
@@ -1988,25 +1927,12 @@ test('a planning view sweeps in blue', async ($, on) => {
   expect(drawn[0]?.color).toBe(PLAN_BASE)
 })
 
-test('another session\'s planning view never moves', async ($, on) => {
-  const files: Files = new Map()
-  planningWorld(files, { t: { stage: 'planner' } })
-  const world = await open($, on, files)
-  await startTurn($)
 
-  await world.clock.advance(2400)
-
-  expect(frameWrites(world)).toBe(0)
-  expect(letters(await draw($)).map(d => d.color)).toEqual(Array(8).fill(PLAN_BASE))
-})
-
-test('an own several-stories view moves, another session\'s never does', async ($, on) => {
+test('an own several-stories view moves', async ($, on) => {
   const files: Files = new Map()
   planningWorld(files, { t: { number: '5', stage: 'planner' }, u: { number: '6', stage: 'triage' } })
   const world = await open($, on, files)
   await startTurn($)
-  await world.clock.advance(2400)
-  expect(frameWrites(world)).toBe(0)
 
   await stageCall($, world, T_FILE)
   await stageCall($, world, U_FILE)
@@ -2140,7 +2066,7 @@ test('line two\'s balls and words never shrink; the hint truncates (ready row)',
 test('line two\'s balls and words never shrink; the hint truncates (step row)', async ($, on) => {
   const files: Files = new Map()
   planningWorld(files, { t: { number: '5', stage: 'planner' } })
-  await open($, on, files)
+  await stageCall($, await open($, on, files), T_FILE)
 
   const { fixed, last } = await lineTwoOf($)
 
@@ -2183,7 +2109,7 @@ test('no ready row for a story another session planned', async ($, on) => {
   const files: Files = new Map()
   planningWorld(files, { t: { stage: 'triage' } })
   const { clock } = await open($, on, files)
-  expect(texts(await draw($))[STATE]).toBe('triage')
+  expect(texts(await draw($))).toEqual(ENGINE)
 
   files.set(T_FILE, storyFile({ status: 'ready' }))
   await clock.advance(3000)
@@ -2345,22 +2271,17 @@ test('the ready row leaves when its own story starts building', async ($, on) =>
   expect(texts(await draw($))[STATE]).not.toBe(READY)
 })
 
-test('another session planning gives way to this terminal\'s ready row once it ends', async ($, on) => {
+test('another session\'s planning never replaces this terminal\'s ready row', async ($, on) => {
   const files: Files = new Map()
   const { world } = await readyRow($, on, files)
 
   files.set(U_FILE, storyFile({ number: '7', stage: 'planner' }))
   await world.clock.advance(3000)
   const drawn = texts(await draw($))
-  expect(drawn[10]).toBe('Story 7')
-  expect(drawn[STATE]).toBe('planner')
-
-  files.set(U_FILE, storyFile({ number: '7', status: 'ready' }))
-  await world.clock.advance(3000)
-  const after = texts(await draw($))
-  expect(after[STATE]).toBe(READY)
-  expect(after[10]).toBe('Story 6')
+  expect(drawn[STATE]).toBe(READY)
+  expect(drawn[10]).toBe('Story 6')
 })
+
 
 test('with several of its stories ready, the row shows the lowest story number', async ($, on) => {
   const files: Files = new Map()

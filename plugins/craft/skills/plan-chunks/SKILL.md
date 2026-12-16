@@ -56,7 +56,7 @@ A pick on this card is the user's own words asking to plan it: Phase 0.5 does no
 
 ## The planning stage
 
-The progress band shows every terminal which planning phase a story is in, from a `planning_stage` field in the story's frontmatter. Keep it true, and only through the script, which writes the line atomically so other terminals never read a half-written file:
+The progress band shows the terminal planning a story which planning phase it is in, from a `planning_stage` field in the story's frontmatter. Keep it true, and only through the script, which writes the line atomically so other terminals never read a half-written file:
 
 ```bash
 ${CLAUDE_PLUGIN_ROOT}/hooks/scripts/planning-stage.sh [story-file] <stage>

@@ -36,7 +36,6 @@ const facts = (over: Partial<DiskFacts> = {}): DiskFacts => ({
   root: '/work/p',
   own: [],
   building: null,
-  staged: [],
   heldComplete: null,
   heldReady: null,
   stopped: false,
@@ -77,7 +76,6 @@ test('compose: the building view carries the story and the session flags', () =>
     ],
     stage: '',
     stages: [],
-    owned: false,
     validating: false,
     stopped: false,
     waitingOnUser: true,
@@ -102,7 +100,6 @@ test('compose sets validating only when every chunk is done and the story is not
   expect(validating({ chunks: built(3, 3) }, { stopped: true })).toBe(false)
   // The planning views never read validating.
   const staged: StagedStory = { path: T_PATH, label: 'Story 6', title: 'T', stage: 'planner' }
-  expect(compose(facts({ staged: [staged] }), IDLE, null, 0)?.validating).toBe(false)
   expect(compose(facts({ own: [staged] }), IDLE, null, 0)?.validating).toBe(false)
   expect(compose(facts({ heldReady: { path: T_PATH, label: 'Story 6', title: 'T' } }), IDLE, null, 0)?.validating).toBe(false)
 })
@@ -116,7 +113,6 @@ test('compose sets stopped only in the building view of a story that is not comp
   expect(stopped({ storyStatus: 'complete', chunks: built(3, 3) })).toBe(false)
   expect(compose(facts({ building: building() }), IDLE, null, 0)?.stopped).toBe(false)
   const staged: StagedStory = { path: T_PATH, label: 'Story 6', title: 'T', stage: 'planner' }
-  expect(compose(facts({ staged: [staged], stopped: true }), IDLE, null, 0)?.stopped).toBe(false)
   expect(compose(facts({ own: [staged], stopped: true }), IDLE, null, 0)?.stopped).toBe(false)
   const finished = building({ storyStatus: 'complete', chunks: built(3, 3) })
   expect(compose(facts({ heldComplete: finished, stopped: true }), IDLE, null, 0)?.stopped).toBe(false)
@@ -147,6 +143,12 @@ test('compose: with no story built here, the finished story keeps its complete r
 
   expect(snap?.view).toBe('building')
   expect(snap?.storyStatus).toBe('complete')
+})
+
+test('compose: the ready row wins over the finished row', () => {
+  const done = building({ storyStatus: 'complete', chunks: [{ n: 1, state: 'done' }] })
+
+  expect(compose(facts({ heldReady: readyRow, heldComplete: done }), IDLE, null, 0)).toMatchObject({ stage: 'ready' })
 })
 
 test('compose: a story that is running wins over a held complete row', () => {
@@ -218,7 +220,6 @@ const heldOwn = (over: Partial<ProgressSnapshot> = {}): ProgressSnapshot => ({
   chunks: [],
   stage: 'triage',
   stages: ['triage'],
-  owned: true,
   validating: false,
   stopped: false,
   waitingOnUser: false,
@@ -256,7 +257,7 @@ test('stageOf: only the six stage values are a stage', () => {
   expect(stageOf('---\nstatus: ready\n---\n')).toBeNull()
 })
 
-test('compose: one own story draws its planning view, owned', () => {
+test('compose: one own story draws its planning view', () => {
   const snap = compose(facts({ own: [staged('t', 'triage')] }), IDLE, null, 500)
 
   expect(snap).toMatchObject({
@@ -266,14 +267,13 @@ test('compose: one own story draws its planning view, owned', () => {
     title: 'Title t',
     stage: 'triage',
     stages: ['triage'],
-    owned: true,
     chunks: [],
     since: 500,
     minutes: 0,
   })
 })
 
-test('compose: several own stories draw the many view over them, owned, in file order', () => {
+test('compose: several own stories draw the many view over them, in file order', () => {
   const snap = compose(facts({ own: [staged('b', 'triage'), staged('a')] }), IDLE, null, 0)
 
   expect(snap).toMatchObject({
@@ -283,7 +283,6 @@ test('compose: several own stories draw the many view over them, owned, in file 
     path: '',
     stage: '',
     stages: ['planner', 'triage'],
-    owned: true,
   })
 })
 
@@ -291,38 +290,12 @@ test('compose: this session\'s story wins over the build', () => {
   const snap = compose(facts({ own: [staged('t')], building: building() }), IDLE, null, 0)
 
   expect(snap?.view).toBe('planning')
-  expect(snap?.owned).toBe(true)
-})
-
-test('compose: the build wins over another session\'s planning', () => {
-  const snap = compose(facts({ building: building(), staged: [staged('t')] }), IDLE, null, 0)
-
-  expect(snap?.view).toBe('building')
-})
-
-test('compose: one staged story draws planning, not owned', () => {
-  const snap = compose(facts({ staged: [staged('t', 'direction')] }), IDLE, null, 0)
-
-  expect(snap).toMatchObject({ view: 'planning', stage: 'direction', owned: false })
-})
-
-test('compose: several staged stories with none owned draw Planning N stories, not owned', () => {
-  const snap = compose(facts({ staged: [staged('b'), staged('a', 'triage')] }), IDLE, null, 0)
-
-  expect(snap).toMatchObject({ view: 'planning-many', label: '2 stories', owned: false, stages: ['triage', 'planner'] })
-})
-
-test('compose: planning replaces the held complete row', () => {
-  const done = building({ storyStatus: 'complete', chunks: [{ n: 1, state: 'done' }] })
-
-  expect(compose(facts({ heldComplete: done }), IDLE, null, 0)?.view).toBe('building')
-  expect(compose(facts({ heldComplete: done, staged: [staged('t')] }), IDLE, null, 0)?.view).toBe('planning')
 })
 
 test('compose: the clock restarts when the story shown changes and carries when it does not', () => {
-  const first = compose(facts({ staged: [staged('t')] }), IDLE, null, 1000)
-  const sameStory = compose(facts({ staged: [staged('t', 'triage')] }), IDLE, first, 1000 + 5 * 60000 + 59999)
-  const otherStory = compose(facts({ staged: [staged('u')] }), IDLE, sameStory, 1000 + 5 * 60000 + 59999)
+  const first = compose(facts({ own: [staged('t')] }), IDLE, null, 1000)
+  const sameStory = compose(facts({ own: [staged('t', 'triage')] }), IDLE, first, 1000 + 5 * 60000 + 59999)
+  const otherStory = compose(facts({ own: [staged('u')] }), IDLE, sameStory, 1000 + 5 * 60000 + 59999)
 
   expect(first).toMatchObject({ since: 1000, minutes: 0 })
   expect(sameStory).toMatchObject({ since: 1000, minutes: 5 })
@@ -330,8 +303,8 @@ test('compose: the clock restarts when the story shown changes and carries when 
 })
 
 test('compose: the many view keys its clock on the group, not a story', () => {
-  const first = compose(facts({ staged: [staged('a'), staged('b')] }), IDLE, null, 1000)
-  const again = compose(facts({ staged: [staged('a'), staged('c')] }), IDLE, first, 61000)
+  const first = compose(facts({ own: [staged('a'), staged('b')] }), IDLE, null, 1000)
+  const again = compose(facts({ own: [staged('a'), staged('c')] }), IDLE, first, 61000)
 
   expect(again).toMatchObject({ view: 'planning-many', since: 1000, minutes: 1 })
 })
@@ -348,7 +321,6 @@ test('compose: the held ready row, from a live own step, with nothing built here
   expect(snap).toMatchObject({
     view: 'planning',
     stage: 'ready',
-    owned: true,
     path: T_PATH,
     label: 'Story 6',
     title: 'Ready title',
@@ -371,17 +343,6 @@ test('compose: the ready row stays while another story is current and nothing he
   expect(snap).toMatchObject({ view: 'planning', stage: 'ready', path: T_PATH })
 })
 
-test('compose: planning starting elsewhere replaces the ready row', () => {
-  const snap = compose(
-    facts({ heldReady: readyRow, staged: [staged('u')] }),
-    IDLE,
-    heldOwn({ stage: 'ready', stages: [] }),
-    0,
-  )
-
-  expect(snap).toMatchObject({ view: 'planning', owned: false, path: staged('u').path })
-})
-
 test('compose: an own story that plans again wins over its ready row', () => {
   const snap = compose(
     facts({ heldReady: readyRow, own: [staged('t')] }),
@@ -390,7 +351,7 @@ test('compose: an own story that plans again wins over its ready row', () => {
     0,
   )
 
-  expect(snap).toMatchObject({ stage: 'planner', owned: true })
+  expect(snap).toMatchObject({ stage: 'planner' })
 })
 
 const story = (status: string, extra = ''): string => `---\nstatus: ${status}\n${extra}---\nbody\n`

@@ -32,16 +32,12 @@ export type BuildingFacts = {
 
 export type StagedStory = { path: string; label: string; title: string; stage: PlanStage }
 
-// One scanned story file: the stamp it was read at, and the staged story it held.
-export type ScanEntry = { stamp: string; story: StagedStory | null }
-
 // Everything one sweep reads from disk. `compose` turns it, with the session's
 // flags, into the snapshot the band draws.
 export type DiskFacts = {
   root: string
   own: StagedStory[]
   building: BuildingFacts | null
-  staged: StagedStory[]
   heldComplete: BuildingFacts | null
   heldReady: { path: string; label: string; title: string } | null
   // Story implement stopped this session's build: the story carries build_stopped: true.
@@ -241,36 +237,6 @@ async function readOwnReady(disk: Disk, own: readonly string[]): Promise<DiskFac
   return best ? { path: best.path, label: best.label, title: best.title } : null
 }
 
-// Every story in the cycle that carries a stage. A file is read again only when
-// its modified time or size changed since the cache saw it.
-async function scanStaged(disk: Disk, dir: string, cache: Map<string, ScanEntry>): Promise<StagedStory[]> {
-  let listing
-  try {
-    listing = await disk.fs.entries(dir)
-  } catch {
-    return []
-  }
-  const files = listing.filter(entry => entry.kind === 'file' && entry.name.endsWith('.md'))
-  const staged: StagedStory[] = []
-  const seen = new Set<string>()
-  for (const entry of files) {
-    const path = `${dir}/${entry.name}`
-    const stamp = `${entry.mtimeMs}:${entry.size}`
-    seen.add(path)
-    let cached = cache.get(path)
-    if (!cached || cached.stamp !== stamp) {
-      const text = await readOr(disk,path)
-      const stage = text ? stageOf(text) : null
-      cached = { stamp, story: stage ? describeStaged(path, text, stage) : null }
-      // A read that failed is tried again on the next sweep.
-      if (text) cache.set(path, cached)
-    }
-    if (cached.story) staged.push(cached.story)
-  }
-  for (const path of cache.keys()) if (path.startsWith(`${dir}/`) && !seen.has(path)) cache.delete(path)
-  return staged.sort(byFileName)
-}
-
 // Once this session builds nothing, a story that was finished keeps its complete
 // row; anything else, or a file that cannot be read, draws nothing.
 async function holdFinished(
@@ -392,15 +358,16 @@ export async function whyNotStart(disk: Disk, root: string, ownPath: string, cho
   return blockReason(choice, text, ownPath, cycleStories)
 }
 
-// What the project's files say, read lazily in precedence order: this session's
-// own planning stories, then the story this session's gate builds, then every
-// staged story, then the held rows. A tier is not read once a higher one is
-// found. Own stories, the held ready row and the gate's story are read before
-// the cycle is looked up, so a story planned from the backlog or built in another
-// cycle still draws. Only a gate's story whose file cannot be read draws an error.
+// What the project's files say about this terminal's own work, read lazily in
+// precedence order: the stories this session is planning, then the story its own
+// gate builds, then its held rows (the ready row, else the story it finished). A
+// tier is not read once a higher one is found. Another terminal's planning or
+// build is never read, and no tier needs the active cycle, so a story planned
+// from the backlog or built in another cycle still draws. Only a gate's story
+// whose file cannot be read draws an error.
 export async function take(
   disk: Disk,
-  input: { held: ProgressSnapshot | null; own: readonly string[]; cache: Map<string, ScanEntry> },
+  input: { held: ProgressSnapshot | null; own: readonly string[] },
 ): Promise<DiskFacts | null> {
   const root = await findRoot(disk)
   if (!root) return null
@@ -410,7 +377,6 @@ export async function take(
     root,
     own: [],
     building: null,
-    staged: [],
     heldComplete: null,
     heldReady: null,
     stopped: false,
@@ -437,13 +403,8 @@ export async function take(
     return facts
   }
 
-  // Staged stories belong to the active cycle; with none, the finished story keeps its row.
-  const cycleName = stateField(await readOr(disk,`${root}/.craft/.global-state`), 'ACTIVE_CYCLE')
-  if (!cycleName) return facts.heldReady ? facts : null
-  const cycle = `${root}/.craft/cycles/${cycleName}`
-
-  facts.staged = await scanStaged(disk,`${cycle}/stories`, input.cache)
-  if (facts.staged.length === 0) facts.heldComplete = await holdFinished(disk,root, input.held)
+  // With no ready row, the story this session finished keeps its row.
+  if (!facts.heldReady) facts.heldComplete = await holdFinished(disk, root, input.held)
   return facts
 }
 
@@ -478,7 +439,7 @@ export function compose(
     const since = clockSubject(held) === subject && held ? held.since : now
     return { since, minutes: Math.floor((now - since) / 60000) }
   }
-  const planning = (list: StagedStory[], owned: boolean): ProgressSnapshot => {
+  const planning = (list: StagedStory[]): ProgressSnapshot => {
     const stories = [...list].sort(byFileName)
     const [only] = stories
     if (only && stories.length === 1) {
@@ -492,7 +453,6 @@ export function compose(
         chunks: [],
         stage: only.stage,
         stages: [only.stage],
-        owned,
         ...clock(only.path),
       }
     }
@@ -506,7 +466,6 @@ export function compose(
       chunks: [],
       stage: '',
       stages: stories.map(story => story.stage),
-      owned,
       ...clock('many'),
     }
   }
@@ -520,7 +479,6 @@ export function compose(
     chunks: [],
     stage: 'ready',
     stages: [],
-    owned: true,
     ...clock(row.path),
   })
   // Validating is read from the story file: every chunk built and the story not
@@ -537,17 +495,15 @@ export function compose(
       shown.chunks.every(c => c.state === 'done'),
     stage: '',
     stages: [],
-    owned: false,
     since: 0,
     minutes: 0,
   })
 
-  if (facts.own.length > 0) return planning(facts.own, true)
+  if (facts.own.length > 0) return planning(facts.own)
 
   // The terminal that is building shows its build; the ready row for the next
   // story comes back once that build is finished.
   if (facts.building) return building(facts.building, facts.stopped)
-  if (facts.staged.length > 0) return planning(facts.staged, false)
   if (facts.heldReady) return ready(facts.heldReady)
   if (facts.heldComplete) return building(facts.heldComplete, false)
   return null
