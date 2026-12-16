@@ -782,7 +782,7 @@ After initialization, your project will have:
 │       ├── cycle.yaml
 │       ├── .state
 │       └── stories/
-├── checkpoints/          # Chunk checkpoints (state snapshots)
+├── checkpoints/          # Contract mismatch reports (one per stopped chunk)
 ├── fixes/                # Adhoc fix records (created by /craft:adhoc, bug path)
 ├── tweaks/               # Tweak records (created by /craft:adhoc, open until accepted)
 ├── bugs/                 # Open bug records (created by /craft:bugs)

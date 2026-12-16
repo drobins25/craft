@@ -1312,8 +1312,10 @@ STORY_A="$CYCLE_DIR/stories/1-login-form.md"
 STORY_B="$CYCLE_DIR/stories/2-signup.md"
 sed -e 's/^name:.*/name: signup/' -e 's/^story_number:.*/story_number: 2/' "$STORY_A" > "$STORY_B"
 git_init_repo "$TEST_DIR"
+# TEMPORARY - REMOVE ON 2027-03-14: checkpoint files an older version left.
+mkdir -p "$TEST_DIR/.craft/checkpoints"
 for n in 1-login-form 2-signup; do
-  bash "$SCRIPTS_DIR/create-checkpoint.sh" "$n" 1 ".craft/cycles/1-test-cycle" "$TEST_DIR" >/dev/null
+  printf 'story: "%s"\nchunk: 1\n' "$n" > "$TEST_DIR/.craft/checkpoints/$n-chunk-1.yaml"
 done
 echo "a" > "$TEST_DIR/a.txt"; echo "b" > "$TEST_DIR/b.txt"
 record_full_run "$TEST_DIR" "$STORY_A"

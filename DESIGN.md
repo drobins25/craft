@@ -321,7 +321,6 @@ The band reads `.craft/.global-state`, the active cycle's `.state`, story files'
 ### Utility Scripts (called by hooks or commands)
 | Script | Purpose |
 |--------|---------|
-| `create-checkpoint.sh` | YAML state snapshots before chunks (no commit; git commit at complete-story.sh) |
 | `create-cycle.sh` | Scaffold a new cycle directory |
 | `create-story.sh` | Create story file from template |
 | `resolve-go.py` | Read a copied tracker issue's comments, find the newest Go, print the stage it grants (plan, build, build and open the PR, or hold) and the first line to show |
@@ -386,7 +385,7 @@ project-root/
 │   │       ├── .learnings.yaml ← Cycle learnings for reflection
 │   │       └── stories/
 │   │           └── 1-story-name.md
-│   ├── checkpoints/           ← Chunk state snapshots (YAML)
+│   ├── checkpoints/           ← Contract mismatch reports (one per stopped chunk)
 │   ├── fixes/                 ← Adhoc fix records (created by /craft:adhoc, bug path)
 │   │   └── fix-name.md        ← category, root cause, solution, lesson
 │   ├── tweaks/                ← Tweak records (created by /craft:adhoc, open until accepted)

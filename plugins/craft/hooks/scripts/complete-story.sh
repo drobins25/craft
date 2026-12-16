@@ -531,8 +531,14 @@ if [ -n "$cycle_dir" ]; then
   "$SCRIPT_DIR/append-event.sh" "$EVENTS_DIR" "story_completed" "$STORY_NAME" chunks_complete="$chunks_complete" || true
 fi
 
-# Clean up checkpoint YAML files — no longer needed after story commit
+# TEMPORARY - REMOVE ON 2027-03-14 (delete these lines, the "TEMPORARY legacy
+# checkpoint files" block in complete-cycle.sh, and the checkpoint lines of the
+# test "Finishing one of two active stories" in tests/test-complete-story.sh).
+# Craft 3.1.0 and earlier wrote a YAML checkpoint per chunk under
+# .craft/checkpoints/. A story mid-build at the upgrade still has its own; they go
+# when it completes, so they never reach a later story's commit list.
 rm -f "${PROJECT_ROOT}.craft/checkpoints/${STORY_NAME}-chunk-"*.yaml 2>/dev/null || true
+# END TEMPORARY legacy checkpoint files
 rm -f "${PROJECT_ROOT}.craft/.full-run.${STORY_NAME}" 2>/dev/null || echo "Warning: ${PROJECT_ROOT}.craft/.full-run.${STORY_NAME} could not be removed" >&2
 
 # Refresh the dashboard graph data - before the deferred flip-failure exit,

@@ -79,7 +79,9 @@ stories_complete=$(ls "$CYCLE_DIR/stories/"*.md 2>/dev/null | xargs grep -l "^st
 EVENTS_DIR="$CYCLE_DIR/.events"
 "$SCRIPT_DIR/append-event.sh" "$EVENTS_DIR" "cycle_completed" "_cycle" name="$CYCLE_NAME" stories_complete="$stories_complete" || true
 
-# Clean up checkpoint files for this cycle's stories
+# TEMPORARY - REMOVE ON 2027-03-14 (with the "TEMPORARY legacy checkpoint files"
+# lines in complete-story.sh). Craft 3.1.0 and earlier wrote these per-chunk YAML
+# checkpoints; a completed cycle clears any its stories left.
 CHECKPOINT_DIR="${PROJECT_ROOT}.craft/checkpoints"
 if [ -d "$CHECKPOINT_DIR" ]; then
   # Get story names from this cycle
@@ -91,6 +93,7 @@ if [ -d "$CHECKPOINT_DIR" ]; then
   # Remove dir if now empty
   rmdir "$CHECKPOINT_DIR" 2>/dev/null || true
 fi
+# END TEMPORARY legacy checkpoint files
 
 # Refresh the dashboard graph data. Silenced so callers still read this
 # script's own final line; guarded so a missing wrapper never fails a flow.

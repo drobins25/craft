@@ -166,8 +166,8 @@ flowchart TD
     TAKEOVER --> BUILD
     GUARD -->|"Ready or active"| LOOP["CHUNK LOOP"]
 
-    LOOP --> CHECKPOINT["1. Checkpoint and write gate"]
-    CHECKPOINT --> DELEGATE["2. Implementer builds the chunk"]
+    LOOP --> GATE1["1. Write gate"]
+    GATE1 --> DELEGATE["2. Implementer builds the chunk"]
     DELEGATE --> LOOK["3. Look at the chunk<br/>A leftover goes back to its builder"]
     LOOK --> CLOSE["4. Close the chunk<br/>complete-chunk.sh"]
     CLOSE --> MORE_CHUNKS{"More chunks?"}
@@ -890,7 +890,7 @@ See `docs/agent-catalog.md` for full descriptions, model assignments, and usage 
 | `.craft/.gate/<session id>` | One session's write gate, written only by `write-gate.sh` and removed by the SessionEnd hook | line 1 the holder; line 2 only under a story, the holder it replaced |
 | `.craft/settings.yaml` | User preferences | rule_pass_threshold, taste_pass_enabled, taste_pass_threshold, map (enabled, token_budget), dev_mode (true lets writes past the write gate) |
 | `.craft/requests/*.md` | Pending requests surfaced at the `/craft` entry (Step 2.5) | request files |
-| `.craft/cycles/[N]-[name]/.state` | Cycle runtime state | CYCLE_STATUS, LAST_VALIDATION, LAST_CHECKPOINT |
+| `.craft/cycles/[N]-[name]/.state` | Cycle runtime state | CYCLE_STATUS, LAST_VALIDATION |
 | `.craft/cycles/[N]-[name]/.learnings.yaml` | Accumulated learnings | errors, corrections, patterns, conventions, automations |
 | `.craft/cycles/[N]-[name]/cycle.yaml` | Cycle metadata | status, goals, target, focus (no stories array) |
 | `.craft/cycles/[N]-[name]/stories/[N]-[name].md` | Story details | status, chunks, decisions (typed), acceptance |

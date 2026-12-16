@@ -1,6 +1,6 @@
 #!/bin/bash
 # test-update-progress.sh — Tests for update-progress.py
-# Validates PostToolUse hook: tracks touched files + timestamps in state
+# Validates PostToolUse hook: the activity timestamp, and dropping an old file list
 
 set -e
 
@@ -22,8 +22,8 @@ run_update_progress() {
 echo "=== test-update-progress.sh ==="
 echo ""
 
-# Test 1: Write tool call stamps LAST_CHECKPOINT and records no file list
-begin_test "Write stamps LAST_CHECKPOINT and records no file list"
+# Test 1: an old file list is dropped; otherwise the cycle state is left as it is
+begin_test "Write drops an old file list, stamps nothing in the cycle state, and leaves a state with no list byte for byte"
 
 TEST_DIR=$(create_craft_with_story "test-cycle" "test-story" "Test Story" "3" "active")
 hold_story "$TEST_DIR" sessA "$TEST_DIR/.craft/cycles/1-test-cycle/stories/1-test-story.md"
@@ -40,10 +40,12 @@ JSON="{\"session_id\":\"sessA\",\"tool_name\":\"Write\",\"tool_input\":{\"file_p
 (cd "$TEST_DIR" && unset CRAFT_PROJECT_ROOT && run_update_progress "$JSON")
 
 CYCLE_STATE="$TEST_DIR/.craft/cycles/1-test-cycle/.state"
-CHECKPOINT=$(grep "^LAST_CHECKPOINT=" "$CYCLE_STATE" | sed 's/LAST_CHECKPOINT=//' | tr -d '"')
-assert_not_eq "LAST_CHECKPOINT is set" "" "$CHECKPOINT"
-assert_not_contains "cycle state has no TOUCHED_FILES line" "TOUCHED_FILES" "$(cat "$CYCLE_STATE")"
-assert_not_contains "cycle state does not list the edited path" "app.ts" "$(cat "$CYCLE_STATE")"
+BEFORE=$(cksum < "$CYCLE_STATE")
+(cd "$TEST_DIR" && unset CRAFT_PROJECT_ROOT && run_update_progress "$JSON")
+assert_eq "a state with no file list is left byte for byte" "$BEFORE" "$(cksum < "$CYCLE_STATE")"
+printf 'CYCLE_STATUS="active"\nTOUCHED_FILES="src/a.ts src/b.ts"\n' > "$CYCLE_STATE"
+(cd "$TEST_DIR" && unset CRAFT_PROJECT_ROOT && run_update_progress "$JSON")
+assert_eq "the old file list is dropped and nothing is stamped" 'CYCLE_STATUS="active"' "$(cat "$CYCLE_STATE")"
 
 cleanup_test_dir
 echo ""
@@ -70,8 +72,8 @@ assert_not_eq "LAST_ACTIVITY is set" "" "$LAST"
 cleanup_test_dir
 echo ""
 
-# Test 3: Skips .craft/ files — no checkpoint stamped
-begin_test "Skips .craft/ files — no checkpoint stamped"
+# Test 3: Skips .craft/ files — nothing stamped
+begin_test "Skips .craft/ files — nothing stamped"
 
 TEST_DIR=$(create_craft_with_story "test-cycle" "test-story" "Test Story" "3" "active")
 hold_story "$TEST_DIR" sessA "$TEST_DIR/.craft/cycles/1-test-cycle/stories/1-test-story.md"
@@ -84,10 +86,9 @@ EOF
 JSON="{\"session_id\":\"sessA\",\"tool_name\":\"Write\",\"tool_input\":{\"file_path\":\"$TEST_DIR/.craft/design/tokens.yaml\"}}"
 (cd "$TEST_DIR" && unset CRAFT_PROJECT_ROOT && run_update_progress "$JSON")
 
-# LAST_CHECKPOINT stays empty: the hook returned before touching cycle state
-CYCLE_STATE="$TEST_DIR/.craft/cycles/1-test-cycle/.state"
-CHECKPOINT=$(grep "^LAST_CHECKPOINT=" "$CYCLE_STATE" | sed 's/LAST_CHECKPOINT=//' | tr -d '"')
-assert_eq "LAST_CHECKPOINT unchanged for .craft file" "" "$CHECKPOINT"
+# LAST_ACTIVITY stays empty: the hook returned before touching any state
+LAST=$(grep "^LAST_ACTIVITY=" "$TEST_DIR/.craft/.global-state" | sed 's/LAST_ACTIVITY=//' | tr -d '"')
+assert_eq "LAST_ACTIVITY unchanged for .craft file" "" "$LAST"
 
 cleanup_test_dir
 echo ""
@@ -176,7 +177,7 @@ set -e
 assert_eq "exits 0 on empty stdin" "0" "$EXIT_CODE"
 echo ""
 
-begin_test "monorepo: an edit stamps the checkpoint in the cycle of the sub-project whose gate names the story"
+begin_test "monorepo: an edit drops an old file list in the cycle of the sub-project whose gate names the story"
 TOP=$(mktemp -d); TOP=$(cd "$TOP" && pwd -P)
 (
   cd "$TOP" && git init -q && git config user.name t && git config user.email t@example.com
@@ -186,13 +187,15 @@ TOP=$(mktemp -d); TOP=$(cd "$TOP" && pwd -P)
   printf 'ACTIVE_CYCLE="1-c"\n' > A/.craft/.global-state
   printf 'ACTIVE_CYCLE="1-d"\n' > B/.craft/.global-state
   printf 'CYCLE_STATUS="active"\n' > A/.craft/cycles/1-c/.state
-  printf 'CYCLE_STATUS="active"\n' > B/.craft/cycles/1-d/.state
+  printf 'CYCLE_STATUS="active"\nTOUCHED_FILES="x"\n' > B/.craft/cycles/1-d/.state
+  printf 'TOUCHED_FILES="y"\n' >> A/.craft/cycles/1-c/.state
   printf -- '---\nstatus: active\nchunks_total: 2\nchunks_complete: 0\n---\n' > B/.craft/cycles/1-d/stories/1-bee.md
 )
 (unset CRAFT_PROJECT_ROOT; CLAUDE_CODE_SESSION_ID=sessB bash "$SCRIPTS_DIR/write-gate.sh" --root "$TOP/B" open story "$TOP/B/.craft/cycles/1-d/stories/1-bee.md" >/dev/null)
 (cd "$TOP/A" && run_update_progress '{"session_id":"sessB","tool_name":"Write","tool_input":{"file_path":"x"}}' CRAFT_PROJECT_ROOT="$TOP/A")
-assert_contains "b's cycle has the checkpoint" "LAST_CHECKPOINT=" "$(cat "$TOP/B/.craft/cycles/1-d/.state")"
-assert_eq "a's cycle is untouched" 'CYCLE_STATUS="active"' "$(cat "$TOP/A/.craft/cycles/1-c/.state")"
+assert_eq "b's cycle loses its old list" 'CYCLE_STATUS="active"' "$(cat "$TOP/B/.craft/cycles/1-d/.state")"
+assert_eq "a's cycle is untouched" 'CYCLE_STATUS="active"
+TOUCHED_FILES="y"' "$(cat "$TOP/A/.craft/cycles/1-c/.state")"
 rm -rf "$TOP"
 echo ""
 

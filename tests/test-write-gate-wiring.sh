@@ -88,9 +88,7 @@ if [ -n "$RESUME_LINE" ] && [ -n "$RESUME_HOLD" ] && [ -n "$HOLD_LINE" ] && [ "$
 CLAIM_LINE=$(grep -nF 'write-gate.sh claim story' "$IMPL" | head -1 | cut -d: -f1)
 OPEN_LINE=$(grep -nF 'write-gate.sh open story' "$IMPL" | head -1 | cut -d: -f1)
 FIRST_IMPLEMENTER=$(grep -nF 'subagent_type: "craft:implementer"' "$IMPL" | head -1 | cut -d: -f1)
-CHECKPOINT_CALLS=$(grep -cF 'create-checkpoint.sh' "$IMPL" || true)
-CHECKPOINT_CLAIMS=$(grep -F 'create-checkpoint.sh' "$IMPL" | grep -cF '&& ${CLAUDE_PLUGIN_ROOT}/hooks/scripts/write-gate.sh claim story' || true)
-if [ "$CHECKPOINT_CALLS" -ge 1 ] && [ "$CHECKPOINT_CALLS" = "$CHECKPOINT_CLAIMS" ] && [ -n "$CLAIM_LINE" ] && [ -n "$FIRST_IMPLEMENTER" ] && [ "$CLAIM_LINE" -lt "$FIRST_IMPLEMENTER" ]; then echo "  PASS: claim story is in the same Bash call as every checkpoint, above the first implementer launch"; PASS=$((PASS + 1)); else echo "  FAIL: claim story is not in every checkpoint call above the first implementer launch ($CHECKPOINT_CLAIMS of $CHECKPOINT_CALLS)"; FAIL=$((FAIL + 1)); fi
+if [ -n "$CLAIM_LINE" ] && [ -n "$FIRST_IMPLEMENTER" ] && [ "$CLAIM_LINE" -lt "$FIRST_IMPLEMENTER" ]; then echo "  PASS: claim story sits above the first implementer launch"; PASS=$((PASS + 1)); else echo "  FAIL: claim story is not above the first implementer launch"; FAIL=$((FAIL + 1)); fi
 HOLD_END=$(awk -v s="$HOLD_LINE" 'NR > s && /^#/ {print NR; exit}' "$IMPL")
 if [ -n "$OPEN_LINE" ] && [ -n "$HOLD_LINE" ] && [ -n "$HOLD_END" ] && [ "$OPEN_LINE" -gt "$HOLD_LINE" ] && [ "$OPEN_LINE" -lt "$HOLD_END" ]; then echo "  PASS: open story sits inside Hold This Session's Gate"; PASS=$((PASS + 1)); else echo "  FAIL: open story not inside Hold This Session's Gate"; FAIL=$((FAIL + 1)); fi
 EACH_LINE=$(grep -n '^## Each chunk' "$IMPL" | head -1 | cut -d: -f1)

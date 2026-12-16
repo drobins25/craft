@@ -36,10 +36,10 @@ begin_test "Updates a key that holds a number"
 TEST_DIR=$(create_craft_with_cycle "test-cycle" "Test Cycle" "1")
 CYCLE_DIR="$TEST_DIR/.craft/cycles/1-test-cycle"
 
-bash "$UPDATE_CYCLE_STATE_SCRIPT" "$CYCLE_DIR" LAST_CHECKPOINT "3"
+bash "$UPDATE_CYCLE_STATE_SCRIPT" "$CYCLE_DIR" LAST_VALIDATION "3"
 
 source "$CYCLE_DIR/.state"
-assert_eq "LAST_CHECKPOINT is 3" "3" "$LAST_CHECKPOINT"
+assert_eq "LAST_VALIDATION is 3" "3" "$LAST_VALIDATION"
 
 cleanup_test_dir
 echo ""
@@ -115,12 +115,10 @@ TEST_DIR=$(create_craft_with_cycle "test-cycle" "Test Cycle" "1")
 CYCLE_DIR="$TEST_DIR/.craft/cycles/1-test-cycle"
 
 bash "$UPDATE_CYCLE_STATE_SCRIPT" "$CYCLE_DIR" CYCLE_STATUS "active"
-bash "$UPDATE_CYCLE_STATE_SCRIPT" "$CYCLE_DIR" LAST_CHECKPOINT "2"
 bash "$UPDATE_CYCLE_STATE_SCRIPT" "$CYCLE_DIR" LAST_VALIDATION "5"
 
 source "$CYCLE_DIR/.state"
 assert_eq "CYCLE_STATUS is active" "active" "$CYCLE_STATUS"
-assert_eq "LAST_CHECKPOINT is 2" "2" "$LAST_CHECKPOINT"
 assert_eq "LAST_VALIDATION is 5" "5" "$LAST_VALIDATION"
 
 cleanup_test_dir
