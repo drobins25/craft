@@ -76,7 +76,7 @@ begin_test "the routing index sends in-progress and ready stories to craft:story
 assert_contains_literal "line 3" 'in-progress story or ready stories|craft:story-implement' "$(sed -n 3p "$INDEX")"
 assert_contains_literal "line 7" 'status:ready (with chunks)|craft:story-implement' "$(sed -n 7p "$INDEX")"
 assert_contains_literal "the chain starts at the coordinator" \
-  'story-implement→readiness script→Wright→story-build→' "$(grep -F 'story-build→[checkpoint' "$INDEX")"
+  'story-implement→readiness script→Wright→story-build→' "$(grep -F 'story-build→[' "$INDEX")"
 assert_contains_literal "the continuation rule" \
   '!stop after a chunk completes—continue to the next chunk; after a story the coordinator offers one next step and nothing starts without a yes' "$(cat "$INDEX")"
 assert_not_contains "no row continues to the next story" 'continue to next chunk or next story' "$(cat "$INDEX")"

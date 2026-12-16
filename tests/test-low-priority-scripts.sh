@@ -158,6 +158,25 @@ fi
 cleanup_test_dir
 echo ""
 
+begin_test "track-usage — writes the usage_recorded event in a cycle with no .state"
+
+TEST_DIR=$(create_craft_with_story "test-cycle" "test-story" "Test Story" "3" "active")
+STORY_FILE="$TEST_DIR/.craft/cycles/1-test-cycle/stories/1-test-story.md"
+rm -f "$TEST_DIR/.craft/cycles/1-test-cycle/.state"
+
+set +e
+(cd "$TEST_DIR" && unset CRAFT_PROJECT_ROOT && bash "$SCRIPTS_DIR/track-usage.sh" "$STORY_FILE" "1" "implementer" "5000" "12" "30000" >/dev/null 2>&1)
+EXIT_CODE=$?
+set -e
+
+assert_eq "exits 0" "0" "$EXIT_CODE"
+EVENT=$(grep '"usage_recorded"' "$TEST_DIR/.craft/cycles/1-test-cycle/.events/1-test-story.jsonl" 2>/dev/null || true)
+assert_contains "the event names chunk 1" '"chunk":"1"' "$EVENT"
+assert_file_not_exists "no .state is made" "$TEST_DIR/.craft/cycles/1-test-cycle/.state"
+
+cleanup_test_dir
+echo ""
+
 # Test 8: track-usage — no args exits 1
 begin_test "track-usage — no args exits 1"
 

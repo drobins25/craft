@@ -26,7 +26,7 @@ Per chunk 1..N:
 5.Loop to 1
 After all: story-final.md→complete-story.sh
 =CHAINS
-story-implement→readiness script→Wright→story-build→[checkpoint→implementer(Task)→look at the chunk→complete-chunk.sh]×N→story-final.md→complete-story.sh
+story-implement→readiness script→Wright→story-build→[gate→implementer(Task)→look at the chunk→complete-chunk.sh]×N→story-final.md→complete-story.sh
 cycle-design→content-spark(per story)→creative-spark(opt)→design-vibe→plan-chunks MODE=batch
 story-new→content-spark→creative-spark(opt)→plan-chunks
 adhoc→classify|bug:investigate→confidence→edit→validate|tweak:fit-check→edit→validate→AUQ(record open until user accepts)|unsure:ask user

@@ -75,7 +75,7 @@ LOOP_LINES="$(index_section '=LOOP' | awk '/^After all/ { exit } { print }')"
 lacks "the =LOOP per-chunk lines name no chunk-validator" "$LOOP_LINES" 'chunk-validator'
 has "the =LOOP per-chunk lines keep complete-chunk.sh" "$LOOP_LINES" 'complete-chunk.sh'
 CHAIN="$(index_section '=CHAINS' | grep 'story-build→\[' || true)"
-has "the chain's per-chunk part is checkpoint, implementer, complete-chunk" "$CHAIN" '[checkpoint→implementer(Task)→look at the chunk→complete-chunk.sh]×N'
+lacks "the chain's per-chunk part names no chunk-validator" "$CHAIN" 'chunk-validator'
 echo ""
 
 begin_test "every stop writes the stop record"

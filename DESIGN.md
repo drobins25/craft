@@ -380,7 +380,7 @@ project-root/
 │   │   └── 1-auth/
 │   │       ├── cycle.yaml     ← Cycle metadata (name, goal, dates, optional source_concept)
 │   │       ├── context/           ← Verbatim tracker snapshot, only on tracker-sourced cycles
-│   │       ├── .state         ← Cycle status and its last validation and checkpoint times
+│   │       ├── .state         ← Cycle status and its last validation time
 │   │       ├── .failures      ← Tool failures, collected for /craft:reflect
 │   │       ├── .learnings.yaml ← Cycle learnings for reflection
 │   │       └── stories/

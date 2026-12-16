@@ -32,12 +32,9 @@ cat >> "$usage_file" << EOF
 $timestamp | chunk:$chunk_num | agent:$agent_type | tokens:$usage_total | tools:$tool_uses | duration:${duration_ms}ms
 EOF
 
-# Emit event (dual-write alongside .usage/ log)
+# Emit event (dual-write alongside .usage/ log). A resume reads it to tell a
+# started chunk, so it is written whether or not the cycle has a .state yet.
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-if [ -f "$cycle_dir/.state" ]; then
-  source "$cycle_dir/.state" 2>/dev/null
-  EVENTS_DIR="$cycle_dir/.events"
-  "$SCRIPT_DIR/append-event.sh" "$EVENTS_DIR" "usage_recorded" "$story_name" agent="$agent_type" tokens="$usage_total" tools="$tool_uses" duration="$duration_ms" chunk="$chunk_num" || true
-fi
+"$SCRIPT_DIR/append-event.sh" "$cycle_dir/.events" "usage_recorded" "$story_name" agent="$agent_type" tokens="$usage_total" tools="$tool_uses" duration="$duration_ms" chunk="$chunk_num" || true
 
 exit 0
