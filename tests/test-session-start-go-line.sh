@@ -106,4 +106,19 @@ run_hook
 assert_eq "missing cycle.yaml exits 0" "0" "$EXIT_CODE"
 assert_not_contains "missing cycle.yaml, no Go line" "Go on " "$OUT"
 
+begin_test "session start: a build keeps its own cycle's Go while another cycle is being planned"
+make_project active tracker answer
+mkdir -p "$PROJECT/.craft/cycles/2-y/stories"
+printf 'name: y\ntitle: "Cycle 02: Y"\nstatus: planning\nsource_concept: []\n\ngoals:\n  - TBD\n' > "$PROJECT/.craft/cycles/2-y/cycle.yaml"
+printf 'ACTIVE_CYCLE="1-x"\nPLANNING_CYCLE="2-y"\n' > "$PROJECT/.craft/.global-state"
+printf -- '---\ntitle: "S"\nstatus: active\nchunks_total: 2\nchunks_complete: 0\n---\n' > "$CYCLE/stories/1-s.md"
+(cd "$PROJECT" && env -u CRAFT_PROJECT_ROOT CLAUDE_CODE_SESSION_ID=sessG bash "$SCRIPTS_DIR/write-gate.sh" --root "$PROJECT" open story "$CYCLE/stories/1-s.md" >/dev/null)
+set +e
+OUT=$(cd "$PROJECT" && unset PROJECT_ROOT CRAFT_MULTI_PROJECT && printf '{"session_id":"sessG","source":"compact"}' | CRAFT_PROJECT_ROOT="$PROJECT" CLAUDE_ENV_FILE="$PROJECT/env" bash "$HOOK" 2>/dev/null)
+set -e
+assert_contains "the build's own Go line" "Go on DRO-21: its run rules say Craft answers its own prompts up to stage build." "$OUT"
+OUT=$(cd "$PROJECT" && unset PROJECT_ROOT CRAFT_MULTI_PROJECT && printf '{"session_id":"other"}' | CRAFT_PROJECT_ROOT="$PROJECT" CLAUDE_ENV_FILE="$PROJECT/env" bash "$HOOK" 2>/dev/null) || true
+assert_not_contains "a session with no story follows the cycle being planned (no Go)" "Go on " "$OUT"
+echo ""
+
 finish_tests

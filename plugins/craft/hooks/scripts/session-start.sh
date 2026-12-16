@@ -143,8 +143,10 @@ fi
 # active one.
 own_file=""
 own_entry=""
+own_cycle_dir=""
 if session_story "$SESSION_ID"; then
   own_file="$SS_FILE"
+  own_cycle_dir="$SS_CYCLE_DIR"
   own_entry="$SS_NAME ($(ss_position 'chunk %s/%s' "$SS_DONE" "$SS_TOTAL"))"
   [ "$SS_CYCLE" = "$ACTIVE_CYCLE" ] || own_entry="$own_entry in $SS_CYCLE_TITLE"
 fi
@@ -361,10 +363,15 @@ fi
 # A cycle whose copied Go says Craft answers its own prompts: name the rule file
 # so the run can find it again. Compaction drops it from context (this hook also
 # fires after compaction), and a later manual session on the same cycle must not
-# adopt it, hence the conditional wording.
-GO_CYCLE="${PLANNING_CYCLE:-$ACTIVE_CYCLE}"
-if [ -n "$GO_CYCLE" ]; then
-  GO_CYCLE_DIR="${PROJECT_ROOT}.craft/cycles/$GO_CYCLE"
+# adopt it, hence the conditional wording. The cycle is this session's own
+# story's when its gate names one (a build keeps its Go while another cycle is
+# being planned); otherwise the cycle being planned, then the active one.
+GO_CYCLE_DIR="$own_cycle_dir"
+if [ -z "$GO_CYCLE_DIR" ]; then
+  GO_CYCLE="${PLANNING_CYCLE:-$ACTIVE_CYCLE}"
+  [ -z "$GO_CYCLE" ] || GO_CYCLE_DIR="${PROJECT_ROOT}.craft/cycles/$GO_CYCLE"
+fi
+if [ -n "$GO_CYCLE_DIR" ]; then
   GO_VERDICT=$(python3 "$SCRIPT_DIR/go-brief.py" "$GO_CYCLE_DIR" 2>/dev/null | sed -n 's/^prompts=//p' || true)
   if [ "$GO_VERDICT" = "answer" ]; then
     GO_STAGE_OUT=$(bash "$SCRIPT_DIR/cycle-stage.sh" "$GO_CYCLE_DIR" 2>/dev/null || true)
