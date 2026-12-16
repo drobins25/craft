@@ -3,7 +3,7 @@ name: craft
 description: "Main entry point for the Craft harness. Start here to work on stories."
 aliases:
   - c
-allowed-tools: Bash(bash "${CLAUDE_PLUGIN_ROOT}/skills/story-implement/scripts/story-readiness.sh")
+allowed-tools: ["Bash(bash \"${CLAUDE_PLUGIN_ROOT}/skills/story-implement/scripts/story-readiness.sh\")", "Bash(bash \"${CLAUDE_PLUGIN_ROOT}/hooks/scripts/also-waiting.sh\")"]
 ---
 
 # Craft
@@ -41,14 +41,11 @@ If the file doesn't exist → See "State Recovery" section.
 
 Check for obvious resume actions **before** scanning anything else. These skip learnings nudges, backlog counts, planning cycle scans — all irrelevant when resuming.
 
-Use **Glob** with pattern `$PROJECT/.craft/requests/*.md`. Count the results → `requests_count` (informational only for fast path awareness).
+**Also waiting:** Before each of fast path 1's hand-offs, print what else is waiting, one line, asking nothing. Claude Code worked it out as this command loaded:
 
-**Also waiting:** Before each of fast path 1's hand-offs, check what else is waiting. /craft prints one line and asks nothing: `Also waiting: ` followed by the items, each with its command. Each item names the command that reaches it: plain `/craft` goes to the build while a story is in progress or ready, so a request is reached through `/craft` only once nothing is waiting to build. The items are:
-- `PLANNING_CYCLE` is set and its `cycle.yaml` exists: `[cycle title] is still being planned (/craft:cycle-design)`
-- `requests_count > 0`: `[N] request(s) (/craft, once nothing is waiting to build)`
-- `$PROJECT/.craft/design/.inspiration-session` exists (Glob): `an unfinished inspiration session (/craft:init RESUME_INSPIRATION=true)`
+!`bash "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/also-waiting.sh"`
 
-Join several items with commas. With nothing else waiting, print no line. The build goes ahead either way.
+Print that line as it reads, or no line when it says `Also waiting: nothing`. When no line starting `Also waiting:` sits right above, the line did not run: run that same command as an ordinary Bash call first. The build goes ahead either way.
 
 **Fast path 1: Build work waiting -> hand it to the coordinator**
 

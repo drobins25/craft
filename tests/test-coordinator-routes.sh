@@ -41,11 +41,15 @@ assert_not_contains "fast path 1 asks no question" 'question:' "$FAST1"
 assert_not_contains "fast path 1 shows no Continue card" 'Continue (Recommended)' "$FAST1"
 assert_contains_literal "only planning left goes to plan-chunks" 'craft:plan-chunks' "$FAST1"
 assert_contains_literal "fast path 1 counts only the active cycle's lines" '.craft/cycles/<the active cycle>/' "$FAST1"
-# The load-time line and the allowed-tools rule name the coordinator's own readiness script.
-CRAFT_RULE=$(awk 'NR==1 && /^---/ {fm=1; next} fm && /^---/ {exit} fm && /^allowed-tools: / {sub(/^allowed-tools: /, ""); print}' "$CRAFT" | sed -e 's/^Bash(//' -e 's/)$//')
-CRAFT_LOAD=$(grep -E '^!`.*`$' "$CRAFT" | head -1 | sed -e 's/^!`//' -e 's/`$//')
-assert_eq "craft.md's load-time line is its allowed-tools rule" "$CRAFT_RULE" "$CRAFT_LOAD"
-assert_contains_literal "and runs story-implement's readiness script" 'skills/story-implement/scripts/story-readiness.sh' "$CRAFT_LOAD"
+# Each load-time line is pre-approved: craft.md's allowed-tools list holds that exact call.
+CRAFT_RULES=$(awk 'NR==1 && /^---/ {fm=1; next} fm && /^---/ {exit} fm && /^allowed-tools:/' "$CRAFT")
+CRAFT_LOADS=$(grep -E '^!`.*`$' "$CRAFT" | sed -e 's/^!`//' -e 's/`$//')
+assert_eq "craft.md has two load-time lines" "2" "$(printf '%s\n' "$CRAFT_LOADS" | grep -c .)"
+while IFS= read -r LOAD; do
+  assert_contains_literal "pre-approved: $LOAD" "\"Bash($(printf '%s' "$LOAD" | sed 's/"/\\"/g'))\"" "$CRAFT_RULES"
+done <<< "$CRAFT_LOADS"
+CRAFT_LOAD=$(printf '%s\n' "$CRAFT_LOADS" | grep -F 'story-readiness.sh')
+assert_contains_literal "one runs story-implement's readiness script" 'skills/story-implement/scripts/story-readiness.sh' "$CRAFT_LOAD"
 assert_file_exists "which exists" "$(dirname "$CRAFT")/../skills/story-implement/scripts/story-readiness.sh"
 # plan-chunks preloads the same script, and its allowed-tools list holds that exact call.
 PLAN="$(dirname "$CRAFT")/../skills/plan-chunks/SKILL.md"
@@ -58,15 +62,13 @@ assert_not_contains "no Pick a different story row" '| Pick a different story |'
 assert_not_contains "no story chaining after a story completes" 'continue to next story' "$(cat "$CRAFT")"
 echo ""
 
-begin_test "/craft prints one Also waiting line naming a planning cycle, pending requests or an unfinished inspiration session before the hand-off, and asks nothing"
+begin_test "/craft prints the preloaded Also waiting line before the hand-off, and asks nothing"
 WAITING="$(section "$CRAFT" '**Also waiting' '### Step 2.5')"
-assert_contains_literal "the line starts Also waiting:" 'Also waiting: ' "$WAITING"
-assert_contains_literal "names a cycle still being planned, with its command" '[cycle title] is still being planned (/craft:cycle-design)' "$WAITING"
-assert_contains_literal "names pending requests, with the route and when it works" '[N] request(s) (/craft, once nothing is waiting to build)' "$WAITING"
+assert_contains_literal "the line is preloaded from also-waiting.sh" '!`bash "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/also-waiting.sh"`' "$WAITING"
+assert_file_exists "which exists" "$(dirname "$CRAFT")/../hooks/scripts/also-waiting.sh"
 assert_not_contains "no /craft requests argument" '/craft requests' "$(cat "$CRAFT")"
-assert_contains_literal "names an unfinished inspiration session, with a command that works while a story is in progress" 'an unfinished inspiration session (/craft:init RESUME_INSPIRATION=true)' "$WAITING"
-assert_contains_literal "asks nothing" 'asks nothing' "$WAITING"
-assert_contains_literal "prints no line when nothing is waiting" 'With nothing else waiting, print no line.' "$WAITING"
+assert_contains_literal "asks nothing" 'asking nothing' "$WAITING"
+assert_contains_literal "prints no line when nothing is waiting" 'or no line when it says `Also waiting: nothing`' "$WAITING"
 assert_contains_literal "fast path 1 prints it before the hand-off" 'Also waiting' "$FAST1"
 echo ""
 
