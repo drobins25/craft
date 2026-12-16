@@ -10,10 +10,13 @@
 # - Event log: the start snapshot (a story_snapshot event), then story_started
 #
 # In this order, and any failure exits 1 before the status moves, with nothing
-# changed: take the start snapshot (fix-checks.sh snapshot; needs git), refuse a
-# story whose status is already active ("already active": resume it instead),
-# check the gate can open, append the start snapshot to the story's event log
-# and read it back. Only then does the story become active.
+# changed: take the start snapshot (fix-checks.sh snapshot; needs git), take the
+# story lock, refuse a story whose status is already active ("already active":
+# resume it instead), check the gate can open, append the start snapshot to the
+# story's event log and read it back. Only then does the story become active.
+# The lock is held until the gate is open and story_started is written, so of
+# two sessions starting one story at once, one starts it and the other finds it
+# active, with no snapshot, event or gate of its own.
 
 set -e
 
@@ -107,6 +110,31 @@ if ! SNAP="$("$SCRIPT_DIR/fix-checks.sh" snapshot "${PROJECT_ROOT:-.}")" || [ -z
   exit 1
 fi
 
+# The story lock (story-lock.sh), shared with complete-story.sh and a takeover,
+# makes the active check and the start below one step. A session that finds it
+# held waits a few seconds for the start in progress, then checks the story as
+# that start left it. A lock left by a crashed start does not count.
+# shellcheck source=story-lock.sh
+source "$SCRIPT_DIR/story-lock.sh"
+START_LOCK=""
+if [ -n "$PROJECT_ROOT" ]; then
+  _lock="${PROJECT_ROOT}.craft/.commit-lock.${STORY_NAME}"
+  _tries=0
+  while :; do
+    _rc=0; lock_try "$_lock" || _rc=$?
+    case "$_rc" in
+      0) START_LOCK="$_lock"; trap 'lock_release "$START_LOCK"' EXIT; break ;;
+      2) echo "Error: could not take the story's lock ($_lock); the story was not started"; exit 1 ;;
+      1) sleep 0.5 ;;
+    esac
+    _tries=$((_tries + 1))
+    if [ "$_tries" -ge 10 ]; then
+      echo "Error: another session is starting, committing or taking over story $STORY_NAME right now; the story was not started. Try again in a moment."
+      exit 1
+    fi
+  done
+fi
+
 # A story already active was started by a session that may still be building
 # it. Starting it again would reset its chunk and replace its start snapshot,
 # so the caller resumes it instead, where the write gate asks before taking it
@@ -140,6 +168,9 @@ fi
 
 # Emit event
 "$SCRIPT_DIR/append-event.sh" "$EVENTS_DIR" "story_started" "$STORY_NAME" chunk_total="$CHUNKS_TOTAL" || true
+
+# The start is whole: the next session to look finds the story active.
+lock_release "$START_LOCK"
 
 # Refresh the dashboard graph data. Silenced so callers still read this
 # script's own final line; guarded so a missing wrapper never fails a flow.

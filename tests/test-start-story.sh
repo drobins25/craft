@@ -374,36 +374,78 @@ rm -rf "$PAUSED" "$PAUSE_DIR"
 cleanup_test_dir
 echo ""
 
-begin_test "Known limit, demonstrated: A and B both pass the active check before either sets the story active"
-# Not closed by design: it needs two sessions starting one story within the
-# same moment. This test pins exactly what happens then.
+begin_test "Interleaved: A holds the story lock past its active check; B waits, then is refused with nothing written"
 TEST_DIR=$(create_story_repo "test-cycle" "race" "Race" "2" "ready")
 STORY_FILE="$TEST_DIR/.craft/cycles/1-test-cycle/stories/1-race.md"
 PAUSE_DIR="$(mktemp -d)"; export PAUSE_DIR
 PAUSED="$(paused_scripts preflight)"
-PIDS=""
-for s in sessA sessB; do
-  (cd "$TEST_DIR" && { CLAUDE_CODE_SESSION_ID=$s bash "$PAUSED/start-story.sh" "$STORY_FILE" > "$PAUSE_DIR/$s.out" 2>&1 && echo 0 || echo $?; } > "$PAUSE_DIR/$s.rc") &
-  PIDS="$PIDS $!"
-done
-wait_at sessA; wait_at sessB
+(cd "$TEST_DIR" && { CLAUDE_CODE_SESSION_ID=sessA bash "$PAUSED/start-story.sh" "$STORY_FILE" > "$PAUSE_DIR/sessA.out" 2>&1 && echo 0 || echo $?; } > "$PAUSE_DIR/sessA.rc") &
+A_PID=$!
+wait_at sessA
 assert_file_exists "A is held after its active check" "$PAUSE_DIR/sessA.at"
-assert_file_exists "B is held after its active check" "$PAUSE_DIR/sessB.at"
-# One at a time, so the outcome never depends on two writers at once: A goes
-# through to the end, then B, which has already passed its active check.
-A_PID="${PIDS# }"; A_PID="${A_PID%% *}"; B_PID="${PIDS##* }"
+(cd "$TEST_DIR" && { CLAUDE_CODE_SESSION_ID=sessB bash "$PAUSED/start-story.sh" "$STORY_FILE" > "$PAUSE_DIR/sessB.out" 2>&1 && echo 0 || echo $?; } > "$PAUSE_DIR/sessB.rc") &
+B_PID=$!
+sleep 1
+assert_file_not_exists "B waits for A's lock and never reaches its own active check" "$PAUSE_DIR/sessB.at"
 touch "$PAUSE_DIR/sessA.go"; wait "$A_PID" || true
-assert_eq "the story is active once A is through" "active" "$(grep '^status:' "$STORY_FILE" | sed 's/status: *//')"
 touch "$PAUSE_DIR/sessB.go"; wait "$B_PID" || true
 assert_eq "A's start succeeds" "0" "$(cat "$PAUSE_DIR/sessA.rc")"
-assert_eq "B's start succeeds too" "0" "$(cat "$PAUSE_DIR/sessB.rc")"
-assert_eq "the log holds two start snapshots" "2" "$(log_of "$TEST_DIR" 1-race | grep -c '"type":"story_snapshot"' || true)"
-assert_eq "both sessions' gates name the story" "mine mine" \
+assert_eq "B is refused" "1" "$(cat "$PAUSE_DIR/sessB.rc")"
+assert_contains "because the story is already active" "already active" "$(cat "$PAUSE_DIR/sessB.out")"
+assert_eq "the log holds A's start snapshot alone" "1" "$(log_of "$TEST_DIR" 1-race | grep -c '"type":"story_snapshot"' || true)"
+assert_eq "and one story_started" "1" "$(log_of "$TEST_DIR" 1-race | grep -c '"type":"story_started"' || true)"
+assert_eq "A holds the story and B does not" "mine other" \
   "$(cd "$TEST_DIR" && CLAUDE_CODE_SESSION_ID=sessA bash "$SCRIPTS_DIR/write-gate.sh" --root "$TEST_DIR" check story "$STORY_FILE") $(cd "$TEST_DIR" && CLAUDE_CODE_SESSION_ID=sessB bash "$SCRIPTS_DIR/write-gate.sh" --root "$TEST_DIR" check story "$STORY_FILE")"
-echo "work after both starts" > "$TEST_DIR/a.txt"
-CHANGES=$(bash "$SCRIPTS_DIR/story-snapshot.sh" changes "$STORY_FILE" "$TEST_DIR" start)
-assert_contains "both snapshots predate any work, so the story's changes still hold it" "a.txt" "$CHANGES"
+assert_file_not_exists "B opened no gate" "$TEST_DIR/.craft/.gate/sessB"
+assert_eq "no lock is left behind" "" "$(ls "$TEST_DIR/.craft" | grep commit-lock || true)"
 rm -rf "$PAUSED" "$PAUSE_DIR"
+cleanup_test_dir
+echo ""
+
+begin_test "A lock left by a crashed start does not stop the next start"
+TEST_DIR=$(create_story_repo "test-cycle" "race" "Race" "2" "ready")
+STORY_FILE="$TEST_DIR/.craft/cycles/1-test-cycle/stories/1-race.md"
+sh -c 'exit 0' & DEAD=$!; wait "$DEAD" 2>/dev/null || true
+printf '%s\n' "$DEAD" > "$TEST_DIR/.craft/.commit-lock.1-race"
+set +e
+OUT=$(cd "$TEST_DIR" && CLAUDE_CODE_SESSION_ID=sessA bash "$START_SCRIPT" "$STORY_FILE" 2>&1)
+RC=$?
+set -e
+assert_eq "the start succeeds" "0" "$RC"
+assert_eq "the story is active" "active" "$(grep '^status:' "$STORY_FILE" | sed 's/status: *//')"
+assert_eq "and the dead lock is gone" "" "$(ls "$TEST_DIR/.craft" | grep commit-lock || true)"
+cleanup_test_dir
+echo ""
+
+begin_test "Two sessions start one ready story at the same moment, 50 times: each time exactly one starts it"
+TEST_DIR=$(create_story_repo "test-cycle" "race" "Race" "2" "ready")
+STORY_FILE="$TEST_DIR/.craft/cycles/1-test-cycle/stories/1-race.md"
+READY_TEXT="$(cat "$STORY_FILE")"
+RACE_DIR="$(mktemp -d)"
+ROUNDS=50; GOOD=0; BAD=""
+for round in $(seq 1 "$ROUNDS"); do
+  printf '%s\n' "$READY_TEXT" > "$STORY_FILE"
+  rm -rf "$TEST_DIR/.craft/.gate" "$TEST_DIR/.craft/cycles/1-test-cycle/.events" "$TEST_DIR"/.craft/.commit-lock.*
+  rm -f "$RACE_DIR"/*
+  for s in sessA sessB; do
+    (cd "$TEST_DIR" && { CLAUDE_CODE_SESSION_ID=$s bash "$START_SCRIPT" "$STORY_FILE" > "$RACE_DIR/$s.out" 2>&1 && echo 0 || echo $?; } > "$RACE_DIR/$s.rc") &
+  done
+  wait
+  RCS="$(cat "$RACE_DIR/sessA.rc") $(cat "$RACE_DIR/sessB.rc")"
+  LOSER=""; [ "$RCS" = "0 1" ] && LOSER=sessB; [ "$RCS" = "1 0" ] && LOSER=sessA
+  GATES=$(grep -l "1-race.md" "$TEST_DIR"/.craft/.gate/* 2>/dev/null | wc -l | tr -d ' ')
+  STARTED=$(grep -c '"type":"story_started"' "$TEST_DIR/.craft/cycles/1-test-cycle/.events/1-race.jsonl" 2>/dev/null || true)
+  SNAPS=$(grep -c '"type":"story_snapshot"' "$TEST_DIR/.craft/cycles/1-test-cycle/.events/1-race.jsonl" 2>/dev/null || true)
+  if [ -n "$LOSER" ] && grep -q "already active" "$RACE_DIR/$LOSER.out" && [ "$GATES" = 1 ] && [ "$STARTED" = 1 ] && [ "$SNAPS" = 1 ]; then
+    GOOD=$((GOOD + 1))
+  else
+    BAD="${BAD:-round $round: exits $RCS, gates $GATES, started $STARTED, snapshots $SNAPS}"
+  fi
+done
+echo "  race rounds with exactly one start: $GOOD of $ROUNDS"
+assert_eq "every round: one exits 0, the other is told already active, one gate, one story_started, one start snapshot" "$ROUNDS" "$GOOD"
+[ -z "$BAD" ] || echo "    first bad round: $BAD"
+rm -rf "$RACE_DIR"
 cleanup_test_dir
 echo ""
 
