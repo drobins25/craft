@@ -139,7 +139,7 @@ flowchart TD
     PLACE{"Step 12: Where should it go?"}
     PLACE -->|"Save to backlog"| DONE_BACKLOG["Stays in .craft/backlog/<br/>Ready for later (user decides when to implement)"]
     PLACE -->|"Add to current cycle"| MOVE["Run move-story.sh<br/>Move to cycle/stories/<br/>(does NOT auto-implement)"]
-    PLACE -->|"Create new cycle"| ROUTE_CD["/craft:cycle-design"]
+    PLACE -->|"Create new cycle"| NEW_CYCLE["place-story.sh --new<br/>A cycle named after the story;<br/>the story moves there"]
 ```
 
 ---
@@ -149,7 +149,7 @@ flowchart TD
 ```mermaid
 %%{init: {'theme': 'dark'}}%%
 flowchart TD
-    IMPL["/craft:story-implement<br/>(the coordinator)"] --> READY["Readiness script lines<br/>resume / build / not ready"]
+    IMPL["/craft:story-implement<br/>(the coordinator)"] --> READY["Readiness script lines<br/>resume / build / place / not ready"]
 
     READY --> ASK_WHICH{"Which stories?"}
     ASK_WHICH -->|"Named, a cycle's ready stories,<br/>or one answer"| PICKED["Stories to build, in order"]
@@ -157,7 +157,14 @@ flowchart TD
     ONE_Q --> PICKED
     ASK_WHICH -->|"Not ready"| HAND_BACK["One-line hand-back:<br/>what the story needs"]
 
-    PICKED --> LAUNCH["Launch one background Wright<br/>Reply: Building in the background"]
+    PICKED -->|"place line"| PLACE_IT{"place-story.sh:<br/>one / choose / none"}
+    PLACE_IT -->|"one"| PLACED["Moved into that cycle"]
+    PLACE_IT -->|"choose"| ASK_CYCLE["One question card:<br/>which cycle? (active recommended)"]
+    ASK_CYCLE --> PLACED
+    PLACE_IT -->|"none"| PLACED_NEW["A cycle named after the story<br/>is made; the story moves there"]
+    PLACED_NEW --> PLACED
+    PLACED --> LAUNCH
+    PICKED -->|"resume or build line"| LAUNCH["Launch one background Wright<br/>Reply: Building in the background"]
     LAUNCH --> BUILD["Wright runs the builder skill<br/>on the story's path"]
 
     BUILD --> GUARD{"Story guard"}

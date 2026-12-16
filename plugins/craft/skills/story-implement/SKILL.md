@@ -22,7 +22,7 @@ Claude Code ran the readiness script as this skill loaded. Its lines follow, and
 
 !`bash "${CLAUDE_SKILL_DIR}/scripts/story-readiness.sh"`
 
-When no line starting `active cycle:` or `readiness:` sits right above, the line did not run: run `bash "${CLAUDE_SKILL_DIR}/scripts/story-readiness.sh"` as an ordinary Bash call first, and use its output. Each story line is `resume <path> | <title>`, `build <path> | <title>` or `not ready <path> | <title> | <need>`, in the order to build them. A `resume` line that ends `| this terminal's story` names the story this session's own write gate holds, in whatever cycle it is. One that ends `| being built in another terminal` names a story another session's write gate holds; that session may be building it or may have ended.
+When no line starting `active cycle:` or `readiness:` sits right above, the line did not run: run `bash "${CLAUDE_SKILL_DIR}/scripts/story-readiness.sh"` as an ordinary Bash call first, and use its output. Each story line is `resume <path> | <title>`, `build <path> | <title>`, `place <path> | <title>` or `not ready <path> | <title> | <need>`, in the order to build them. A `place` line is a planned story in the backlog: it is built once it is placed in a cycle (Placing a story, below). A `resume` line that ends `| this terminal's story` names the story this session's own write gate holds, in whatever cycle it is. One that ends `| being built in another terminal` names a story another session's write gate holds; that session may be building it or may have ended.
 
 **Nothing named** (a bare call, or a cycle just activated):
 
@@ -30,10 +30,11 @@ When no line starting `active cycle:` or `readiness:` sits right above, the line
 - With none, one `resume` line in the active cycle is the one answer.
 - With none, one `build` line in the active cycle is the one answer.
 - With no active story and two or more `build` lines, or two or more `resume` lines, ask the one question below.
+- With no `resume` or `build` line in the active cycle, one `place` line is the one answer, and two or more `place` lines go to the one question below.
 - A line marked `being built in another terminal` is never the one answer and counts in none of the rules above: the one question offers it beside the others, or alone when nothing else can be built.
 - With none of these, every `not ready` line of the active cycle becomes a hand-back line. With no such line either, say `Nothing in [cycle title] is ready to build.`, or `No cycle is active, so there is nothing to build.` when line 1 says `none`.
 
-**Named stories** match a line by its path, its file name with or without `.md` and its number prefix, or its title. Build each match in the order the user named them. A match with a `not ready` line gets its hand-back line. A name with no line at all gets `"[name]" is not a story I can build: no planned story by that name is waiting in a cycle.` A name that matches two or more lines is a "more than one" question. An ask for the cycle or all ready stories builds every active-cycle `resume` and then `build` line in printed order, with no question, leaving out any line marked `being built in another terminal`.
+**Named stories** match a line by its path, its file name with or without `.md` and its number prefix, or its title. Build each match in the order the user named them. A match with a `place` line is placed, then built. A match with a `not ready` line gets its hand-back line. A name with no line at all gets `"[name]" is not a story I can build: no planned story by that name is waiting in a cycle or the backlog.` A name that matches two or more lines is a "more than one" question. An ask for the cycle or all ready stories builds every active-cycle `resume` and then `build` line in printed order, with no question, leaving out any line marked `being built in another terminal`.
 
 **The one question** is this AskUserQuestion. Each story's label is `Story [N]`, the number its file name starts with, and its description is `Title: ` followed by the story's title, then ` (being built in another terminal)` when its line says so; a story whose file name has no number uses its title as the label. End the label of your pick with "(Recommended)". Add no reasoning and no "do something else" option. With four choices or fewer, offer each one. With more, offer the story you recommend and `All [N] ready stories`.
 
@@ -48,7 +49,22 @@ When no line starting `active cycle:` or `readiness:` sits right above, the line
 **A story this conversation already has an agent building**, launched and with no final report or stop yet, is never launched again. Say `"[title]" is already being built.` and launch nothing for it.
 
 
-The user's ask sets the list, read from the lines above: one story, the stories they named, or a cycle's ready stories in printed order. Only a story with a `resume` or `build` line is built. Build them one at a time, in that order, and nothing they didn't ask for. When a story stops, the list stops with it: start no later story until the user has answered the stopped story's question.
+The user's ask sets the list, read from the lines above: one story, the stories they named, or a cycle's ready stories in printed order. Only a story with a `resume`, `build` or `place` line is built. Build them one at a time, in that order, and nothing they didn't ask for. When a story stops, the list stops with it: start no later story until the user has answered the stopped story's question.
+
+**Placing a story.** A story on a `place` line goes into a cycle just before its own launch. Run `bash "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/place-story.sh" "<the line's path>"`. Its first line says which case applies:
+- `one <folder> | <cycle title>`: run the same script with the story's path and `<folder>`.
+- `choose`, then one line per open cycle, `<folder> | <cycle title> | <status> | <N> stories`: ask the one cycle question below, then run the script with the story's path and the picked `<folder>`. A declined card places and builds nothing: say `"[story title]" is ready and stays in the backlog.`
+- `none`: run the script with the story's path and `--new`, without asking. Its first line is `new <folder> | <cycle title>`.
+
+The script's last line is the story's new path. Then run the readiness script again as an ordinary Bash call and launch only on the story's fresh `build` line. A line starting `place-story:` is a refusal: say it, and build nothing for that story.
+
+**The one cycle question** is this AskUserQuestion, one option per cycle line in the script's order, at most four. Each label is the cycle's title, the first ending in " (Recommended)" (the script lists the active cycle first); each description is `[status], [N] stories`.
+
+```json
+{"questions": [{"header": "Cycle", "multiSelect": false,
+  "question": "Which cycle should \"[story title]\" be built in?",
+  "options": [one object per cycle, at most four]}]}
+```
 
 Launch one background agent of type craft:wright with the job below. In it, replace [story] with that story's path from its line. Any later launch in this conversation (a yes to the offer at the end, or a story plan-chunks hands back as ready) invokes `craft:story-implement` again with that ask, so the lines are read fresh and never taken from an earlier load.
 
@@ -64,7 +80,7 @@ When the story finishes or stops, reply with the skill's end report and nothing 
 
 **Under a Go run**, while this conversation follows `${CLAUDE_PLUGIN_ROOT}/commands/references/go-run.md`, every question card this skill would show, Wright's included, is answered by that file's rules, and its stops still stop. This overrides "Never take the agent's pick on your own" only under a Go run. The end question that offers a next step, and Wright's `Next:` lines, are not asked, and nothing they name runs.
 
-After the first launch, your message, with no tool call in it, is the one line `Building "[title]" in the background.`, or `Picking "[title]" back up in the background.` for a `resume` line. That is the moment before the build. While the agent builds, speak to the user at two more moments only. The agent's `Ready to commit:` reply is neither: it is yours to act on first, as the paragraph after the question rules says.
+After the first launch, your message, with no tool call in it, is the one line `Building "[title]" in the background.`, or `Picking "[title]" back up in the background.` for a `resume` line. A story just placed gets one line before it: `"[title]" goes into [cycle title].`, or `"[title]" is in a new cycle, [cycle title].` when the script made one. That is the moment before the build. While the agent builds, speak to the user at two more moments only. The agent's `Ready to commit:` reply is neither: it is yours to act on first, as the paragraph after the question rules says.
 
 When the agent sends a question up, the story's lines and the code did not answer it.
 

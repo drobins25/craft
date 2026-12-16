@@ -83,27 +83,15 @@ assert_not_contains "no row continues to the next story" 'continue to next chunk
 assert_not_contains "no row routes straight to story-implement" '→ story-implement$' "$(cat "$INDEX")"
 echo ""
 
-begin_test "plan-chunks S-6 invokes craft:story-implement and moves a backlog story with move-story.sh"
+begin_test "plan-chunks S-6 hands every start-implementing answer to craft:story-implement, which places a backlog story"
 S6="$(section "$SKILL" '## S-6: Hand off' '## Batch Planning')"
 assert_contains_literal "the hand-back rule covers the coordinator" '`craft:story-implement`' "$S6"
 assert_contains_literal "the hand-back rule covers story-new" 'story-new' "$S6"
 assert_contains_literal "both answers invoke the coordinator with the story path" 'skill: "craft:story-implement"' "$S6"
 assert_not_contains "no direct hand to the builder" 'craft:craft-story-implement' "$S6"
-assert_contains_literal "the backlog question text" 'This story is in the backlog. Which cycle should it be built in?' "$S6"
-assert_contains_literal "the backlog question header" 'header `Cycle`' "$S6"
-assert_contains_literal "the placement runs move-story.sh" 'hooks/scripts/move-story.sh" "<story path>" "<cycle folder>"' "$S6"
-assert_contains_literal "one open cycle is used without asking" '"[title]" goes into [cycle title].' "$S6"
-assert_contains_literal "a declined question places nothing" '"[title]" is ready and stays in the backlog.' "$S6"
-assert_contains_literal "no open cycle" '"[title]" is ready, but no cycle is open to build it in: /craft:cycle-design makes one.' "$S6"
-# the placement it describes really keeps a planned story ready, then the coordinator's script calls it build
-FIX="$(mktemp -d)"; trap 'rm -rf "$FIX"' EXIT
-mkdir -p "$FIX/.craft/backlog" "$FIX/.craft/cycles/1-a/stories"
-printf 'ACTIVE_CYCLE="1-a"\n' > "$FIX/.craft/.global-state"
-printf 'title: A\nstatus: active\n' > "$FIX/.craft/cycles/1-a/cycle.yaml"
-printf -- '---\ntitle: "Planned"\nstatus: ready\nchunks_total: 2\n---\n' > "$FIX/.craft/backlog/planned.md"
-MOVED="$(cd "$FIX" && env -u CRAFT_PROJECT_ROOT -u PROJECT_ROOT bash "$SCRIPTS_DIR/move-story.sh" .craft/backlog/planned.md 1-a 2>/dev/null | tail -1)"
-READY="$(cd "$FIX" && env -u CRAFT_PROJECT_ROOT -u PROJECT_ROOT bash "$PLUGIN_ROOT/skills/story-implement/scripts/story-readiness.sh" 2>/dev/null)"
-assert_contains_literal "the moved story reads build" 'build .craft/cycles/1-a/stories/' "$READY"
+assert_not_contains "plan-chunks places no story itself" 'move-story.sh' "$S6"
+assert_contains_literal "story-implement places a backlog story" 'hooks/scripts/place-story.sh' "$(cat "$PLUGIN_ROOT/skills/story-implement/SKILL.md")"
+assert_file_exists "with the script it names" "$SCRIPTS_DIR/place-story.sh"
 echo ""
 
 begin_test "batch BT-7's Start implementing invokes craft:story-implement"
@@ -137,11 +125,10 @@ assert_contains_literal "step 3 keeps a planned story ready" 'a planned story st
 assert_contains_literal "step 3 sets planning otherwise" 'becomes `planning`' "$ASSIGN3"
 echo ""
 
-begin_test "story-new invokes craft:story-implement after planning placed the story"
+begin_test "story-new invokes craft:story-implement when planning says the build comes next"
 STEP11="$(section "$STORY_NEW" '### Step 11: Plan Chunks' '### Step 12')"
 STEP12="$(section "$STORY_NEW" '### Step 12: Place Story' '## Story Naming')"
 assert_contains_literal "step 11 invokes the coordinator with the new path" 'Skill `craft:story-implement`' "$STEP11"
-assert_contains_literal "step 11 skips step 12 when plan-chunks placed the story" 'skip Step 12' "$STEP11"
 assert_contains_literal "step 12 still runs otherwise" 'Otherwise Step 12 runs' "$STEP11"
 assert_contains_literal "step 12 keeps its question" 'Where should this story go?' "$STEP12"
 echo ""
@@ -228,16 +215,6 @@ assert_not_contains "no cycle question example" 'which cycle a story belongs to'
 assert_not_contains "no no-chunks question example" 'a story with no chunks planned' "$(cat "$COORD")"
 assert_contains_literal "before the build means before the first chunk's builder launches" \
   "before the first chunk's builder is launched" "$(cat "$COORD")"
-echo ""
-
-begin_test "plan-chunks' backlog step runs only on the start-implementing answers, never on Yes, mark ready alone"
-BSTEP="$(section "$SKILL" '**Backlog step.**' '- Exactly one open cycle')"
-assert_contains_literal "the step names its two triggering answers" \
-  'only on a "start implementing" answer (`Mark ready and start implementing now` or `Yes, implement now`)' "$BSTEP"
-assert_contains_literal "Yes, mark ready alone places nothing" \
-  'never on `Yes, mark ready` alone, which places nothing' "$BSTEP"
-assert_contains_literal "the hand-off bullets follow the step only for a start-implementing answer" \
-  'With nothing waiting (for a "start implementing" answer, after the backlog step above' "$(cat "$SKILL")"
 echo ""
 
 begin_test "go-run's build stage hands craft:story-implement the cycle's ready stories, and the coordinator is told how a Go run answers"

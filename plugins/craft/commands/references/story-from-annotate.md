@@ -84,4 +84,4 @@ bash "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/annotate-record.sh" graduate --record 
 
 The script rewrites only `status: graduated`, `graduated_to` and `outcome`. Verify the record now reads `status: graduated` - don't write those keys by hand.
 
-Report the created story path and its pre-filled sections. The parent flow is DONE - the story takes the normal path from here (cycle-assign, plan-chunks, implement).
+Report the created story path and its pre-filled sections. The parent flow is DONE - the story takes the normal path from here (plan-chunks, then implement, which puts it in a cycle first).

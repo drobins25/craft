@@ -10,8 +10,10 @@
 #   resume <path> | <title> | this terminal's story
 #   resume <path> | <title> | being built in another terminal
 #   build <path> | <title>
+#   place <path> | <title>
 #   not ready <path> | <title> | <need>
-# Resume lines come first: the one this session's own write gate holds, then the
+# A place line is a planned story in the backlog: place-story.sh puts it in a
+# cycle, and then it can be built. Resume lines come first: the one this session's own write gate holds, then the
 # ones no session holds, then the ones another session's gate holds (marked, never
 # hidden: that gate may be live or left by a crash). write-gate.sh check answers
 # mine, other or free; with no session id it fails, and that counts as free.
@@ -177,7 +179,7 @@ add_story() {
   else
     case "$st" in
       complete|superseded) ;;
-      ready) if [ "$_c" = 1 ]; then verdict="not ready"; need="needs a cycle"; else verdict="not ready"; need="needs a cycle and its chunks planned"; fi ;;
+      ready) if [ "$_c" = 1 ]; then verdict=place; else verdict="not ready"; need="needs a cycle and its chunks planned"; fi ;;
       *) verdict="not ready"; need="needs a cycle and its chunks planned" ;;
     esac
   fi
@@ -199,7 +201,8 @@ add_story() {
       last=$(last_event "$file")
       ;;
     build) group=1; line="build $rel | $title" ;;
-    *) group=2; line="not ready $rel | $title | $need" ;;
+    place) group=2; line="place $rel | $title" ;;
+    *) group=3; line="not ready $rel | $title | $need" ;;
   esac
   RECORDS="${RECORDS}${group}${TAB}${holder}${TAB}${cyc}${TAB}${last}${TAB}${num}${TAB}${name}${TAB}${act}${TAB}${line}${NL}"
 }
@@ -237,11 +240,11 @@ if [ -z "$RECORDS" ]; then
 fi
 
 # Resume lines (this session's first, another session's last), then build, then
-# not ready; within that the active cycle, the other open cycles newest first,
+# place, then not ready; within that the active cycle, the other open cycles newest first,
 # then the backlog; then a resume line's last event, newest first; stories by number,
 # then name.
 printf '%s' "$RECORDS" | LC_ALL=C sort -t "$TAB" -k1,1n -k2,2n -k3,3n -k4,4r -k5,5n -k6,6 | LC_ALL=C awk -F "\t" '
-  $1 == 2 && $7 == 0 { if (shown >= 20) { more++; next } shown++ }
+  $1 == 3 && $7 == 0 { if (shown >= 20) { more++; next } shown++ }
   { print $8 }
   END { if (more > 0) print "not ready: " more " more outside the active cycle" }
 '

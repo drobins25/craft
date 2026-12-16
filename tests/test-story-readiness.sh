@@ -113,12 +113,12 @@ assert_eq "output" "active cycle: 1-a | Alpha
 nothing waiting" "$(run "$P")"
 echo ""
 
-begin_test "a planned backlog story prints needs a cycle; an unplanned one prints needs a cycle and its chunks planned"
+begin_test "a planned backlog story prints place; an unplanned one prints needs a cycle and its chunks planned"
 P=$(mkproj "");
 mkstory "$P/.craft/backlog/a.md" ready 2 '"A"'
 mkstory "$P/.craft/backlog/b.md" backlog 0 '"B"'
 assert_eq "lines" "active cycle: none
-not ready .craft/backlog/a.md | A | needs a cycle
+place .craft/backlog/a.md | A
 not ready .craft/backlog/b.md | B | needs a cycle and its chunks planned" "$(run "$P")"
 echo ""
 
@@ -288,12 +288,25 @@ assert_eq "output" "readiness: no Craft project found" "$(cd "$OUT_DIR" && bash 
 check_exit "outside" "$OUT_DIR"
 echo ""
 
-begin_test "25 planned backlog stories print 20 not-ready lines and not ready: 5 more outside the active cycle"
+begin_test "25 unplanned backlog stories print 20 not-ready lines and not ready: 5 more outside the active cycle"
 P=$(mkproj "")
-for i in $(seq 1 25); do mkstory "$P/.craft/backlog/s$(printf '%02d' "$i").md" ready 2 "\"S$i\""; done
+for i in $(seq 1 25); do mkstory "$P/.craft/backlog/s$(printf '%02d' "$i").md" backlog 0 "\"S$i\""; done
 OUT=$(run "$P")
 assert_eq "not ready line count" "20" "$(printf '%s\n' "$OUT" | grep -c '^not ready \.craft')"
 assert_eq "last line" "not ready: 5 more outside the active cycle" "$(printf '%s\n' "$OUT" | tail -1)"
+echo ""
+
+begin_test "place lines sort after build and before not ready, and the cap never cuts them"
+P=$(mkproj "1-a"); mkcycle "$P" 1-a "Alpha" active
+mkstory "$P/.craft/cycles/1-a/stories/1-k.md" ready 1 '"K"'
+mkstory "$P/.craft/cycles/1-a/stories/2-n.md" planning 1 '"N"'
+for i in $(seq 1 22); do mkstory "$P/.craft/backlog/p$(printf '%02d' "$i").md" ready 2 "\"P$i\""; done
+for i in $(seq 1 22); do mkstory "$P/.craft/backlog/u$(printf '%02d' "$i").md" backlog 0 "\"U$i\""; done
+OUT=$(run "$P")
+assert_eq "build first" "build .craft/cycles/1-a/stories/1-k.md | K" "$(printf '%s\n' "$OUT" | sed -n 2p)"
+assert_eq "then every place line" "22" "$(printf '%s\n' "$OUT" | sed -n '3,24p' | grep -c '^place ')"
+assert_eq "then not ready" "not ready .craft/cycles/1-a/stories/2-n.md | N | needs its chunks planned" "$(printf '%s\n' "$OUT" | sed -n 25p)"
+assert_eq "the cap cuts only not-ready lines" "not ready: 2 more outside the active cycle" "$(printf '%s\n' "$OUT" | tail -1)"
 echo ""
 
 begin_test "active-cycle not-ready lines are never cut"
@@ -462,7 +475,6 @@ hasn "names craft:craft-cycle-complete" "$SCTXT" 'craft:craft-cycle-complete'
 hasn "names craft:plan-chunks" "$SCTXT" 'craft:plan-chunks'
 hasn "launches only on resume or build lines" "$SCTXT" '`resume` or `build` line'
 hasn "not-ready line wording" "$SCTXT" 'is not ready to build: it [need].'
-hasn "unknown name wording" "$SCTXT" 'is not a story I can build: no planned story by that name is waiting in a cycle.'
 hasn "already building wording" "$SCTXT" 'is already being built.'
 hasn "fallback first Bash call" "$SCTXT" 'ordinary Bash call'
 NEXTPOS=$(grep -n 'Next:` lines lead' "$SKILL_MD" | head -1 | cut -d: -f1)

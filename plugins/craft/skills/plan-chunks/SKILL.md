@@ -172,16 +172,9 @@ ${CLAUDE_PLUGIN_ROOT}/hooks/scripts/update-story-status.sh [story-file] ready
 
 ## S-6: Hand off
 
-**Hand-back rule.** If cycle-start, story-new or `craft:story-implement` is anywhere up the current call chain, that flow is waiting to resume: on "start implementing", say in one line that the story is ready and control returns to it, and return. Before that, the backlog step below runs if the story is in the backlog. Never invoke the coordinator from inside a flow that is waiting on you; it would run twice.
+**Hand-back rule.** If cycle-start, story-new or `craft:story-implement` is anywhere up the current call chain, that flow is waiting to resume: on "start implementing", say `"[title]" is ready, and the build comes next.` and return. Never invoke the coordinator from inside a flow that is waiting on you; it would run twice.
 
-**Backlog step.** It runs only on a "start implementing" answer (`Mark ready and start implementing now` or `Yes, implement now`), never on `Yes, mark ready` alone, which places nothing. A story whose file is under `.craft/backlog/` is placed in a cycle before it is built. Ask once (AskUserQuestion), header `Cycle`, question `This story is in the backlog. Which cycle should it be built in?`. Offer up to three cycles whose `cycle.yaml` status is not `complete`: the active cycle first with ` (Recommended)`, then by number, each with the description `[status], [N] stories`. Then run `bash "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/move-story.sh" "<story path>" "<cycle folder>"` and use the path it prints from here on. A planned story keeps `status: ready` through the move.
-- Exactly one open cycle: ask nothing, use it, and say `"[title]" goes into [cycle title].` (AskUserQuestion needs two options).
-- A declined question places nothing: say `"[title]" is ready and stays in the backlog.` and invoke nothing.
-- No open cycle: ask nothing and say `"[title]" is ready, but no cycle is open to build it in: /craft:cycle-design makes one.` and invoke nothing.
-
-The step is asked here and not through cycle-assign, because story-new, then plan-chunks, then cycle-assign would nest two skills deep. Return to a waiting flow after any of the three, or end.
-
-With nothing waiting (for a "start implementing" answer, after the backlog step above when the story is in the backlog):
+With nothing waiting, a "start implementing" answer hands the story over wherever it is: the coordinator puts a backlog story into a cycle before it builds it.
 - `Mark ready and start implementing now` invokes the Skill tool with `skill: "craft:story-implement"`, `args: "[story-file-path]"`. Never implement directly.
 - `Yes, mark ready` asks (AskUserQuestion): `Yes, implement now` (same Skill invocation, or the hand-back rule), `Plan another story` or `Come back later`.
 

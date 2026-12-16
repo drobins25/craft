@@ -599,10 +599,10 @@ Forward-links:
   - [concept name]: [updated | skipped (already present)]
   - initiative README: [updated | skipped (no index) | skipped (already present)]
 
-Next: Run /craft:story-implement when ready to plan chunks. The alignment-check will fire automatically and (per Chunk 6) will receive Reference Materials excerpts so it doesn't re-ask planning-resolved questions.
+Next: Run /craft:plan-chunks when ready to plan chunks. The alignment-check will fire automatically and (per Chunk 6) will receive Reference Materials excerpts so it doesn't re-ask planning-resolved questions.
 ```
 
-The parent command (`/craft:story-new`) is done. Do NOT continue to Step 3 (Choose Your Path) or Step 3b (Content Check) - the file is complete and `alignment: pending` triggers the existing flow when the user runs implement.
+The parent command (`/craft:story-new`) is done. Do NOT continue to Step 3 (Choose Your Path) or Step 3b (Content Check) - the file is complete and `alignment: pending` triggers the existing flow when the user plans its chunks.
 
 ## Implementation Notes
 

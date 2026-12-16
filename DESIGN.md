@@ -333,6 +333,7 @@ The band reads `.craft/.global-state`, the active cycle's `.state`, story files'
 | `question-answers.py` | List which questions Craft posted on the issue now have answers |
 | `delete-story.sh` | Remove a story file |
 | `move-story.sh` | Move story between backlog and cycle |
+| `place-story.sh` | Put a backlog story into a cycle: say which case applies (one open cycle, a choice, or none), move it into an open cycle, or make a cycle named after it; never a closed cycle |
 | `start-cycle.sh` | Set active cycle in .global-state |
 | `start-story.sh` | Take and record the story's start snapshot, then set the story active and enable writes; refuses a story already active, and moves nothing when the snapshot cannot be taken or recorded |
 | `complete-chunk.sh` | Close chunk N of a named story in one step: checks the story, the chunk and the gate, takes the chunk's snapshot, then ticks its Done When boxes (with the open-box list), sets the counters and records the event; refuses with nothing moved on a wrong story or N, and a repeat close is idempotent |

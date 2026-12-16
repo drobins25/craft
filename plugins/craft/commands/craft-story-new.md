@@ -575,7 +575,7 @@ This hands off to `plan-chunks` which reads the story file (including wireframe,
 
 When complete, update story: `status: ready`, add chunks, set `chunks_total`
 
-When plan-chunks returns having moved the story out of `.craft/backlog/` to build it now (the user chose "start implementing now" and picked a cycle), the story is already placed: skip Step 12 and invoke Skill `craft:story-implement` with the story's new path. Otherwise Step 12 runs as today.
+When plan-chunks returns saying `"[title]" is ready, and the build comes next.` (the user chose to start implementing), skip Step 12 and invoke Skill `craft:story-implement` with the story's path: the coordinator puts it into a cycle and builds it. Otherwise Step 12 runs as today.
 
 **If "Explore creatively first":**
 
@@ -613,6 +613,12 @@ options:
 ```bash
 ${CLAUDE_PLUGIN_ROOT}/hooks/scripts/move-story.sh .craft/backlog/[story].md [cycle-name]
 ```
+
+**If "Create new cycle":** make a cycle named after the story and move it there:
+```bash
+bash "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/place-story.sh" ".craft/backlog/[story].md" --new
+```
+Its first line is `new <folder> | <cycle title>`: say `"[title]" is in a new cycle, [cycle title].` A line starting `place-story:` is a refusal: say it.
 
 ## Story Naming
 

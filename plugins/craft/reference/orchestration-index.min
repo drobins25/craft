@@ -5,7 +5,7 @@ planning cycle|All ready? → cycle-start | Still planning? → cycle-design
 pending requests|AskUser: Review? → /craft Step 5b
 status:planning (no chunks)|plan-chunks first
 status:ready (with chunks)|craft:story-implement
-in backlog|cycle-assign first
+ready in backlog (with chunks)|craft:story-implement (puts it in a cycle, then builds)
 story active, chunks_complete<chunks_total|Continue implement loop
 all stories complete|cycle-complete
 post-cycle|analyze (QA,UX,Creative,Style)

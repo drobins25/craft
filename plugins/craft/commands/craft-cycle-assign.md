@@ -77,6 +77,8 @@ options:
 
 **If user provides custom text:** Ask a clarifying AskUserQuestion to confirm which cycle.
 
+**If "Create new cycle":** run `bash "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/place-story.sh" ".craft/backlog/[story].md" --new`. It makes a cycle named after the story and moves the story there: its first line is `new <folder> | <cycle title>` and its last line is the story's new path. Skip Step 3 and go to Step 4 with that cycle. A line starting `place-story:` is a refusal: say it and stop.
+
 **Cycle selection logic:**
 - Sort cycles by numeric prefix (e.g., `1-auth` < `2-dashboard`)
 - If active cycle exists: mark it as "(Recommended)"

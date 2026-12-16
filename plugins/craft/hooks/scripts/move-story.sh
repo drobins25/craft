@@ -1,7 +1,8 @@
 #!/bin/bash
 # Move-story: Move a story between backlog and cycle
 # Usage: move-story.sh <story-file> <destination> [project-root]
-# destination: "backlog" or cycle name like "auth" or "1-auth"
+# destination: "backlog", a cycle name like "auth" or "1-auth", or the path of a
+#              cycle folder under .craft/cycles/ (taken exactly)
 #
 # Updates story frontmatter only. No cycle.yaml manipulation.
 # Stories are discovered by directory scan, not stored in cycle.yaml.
@@ -81,7 +82,12 @@ if [ "$DESTINATION" = "backlog" ]; then
 else
   # === MOVE TO CYCLE ===
 
-  cycle_dir=$(find "${PROJECT_ROOT}.craft/cycles" -maxdepth 1 -type d -name "*$DESTINATION*" 2>/dev/null | head -1)
+  # A cycle folder given as a path is taken exactly; a name is matched as before.
+  if [ -d "$DESTINATION" ] && [ "$(dirname "${DESTINATION%/}")" -ef "${PROJECT_ROOT}.craft/cycles" ]; then
+    cycle_dir="${DESTINATION%/}"
+  else
+    cycle_dir=$(find "${PROJECT_ROOT}.craft/cycles" -maxdepth 1 -type d -name "*$DESTINATION*" 2>/dev/null | head -1)
+  fi
 
   if [ -z "$cycle_dir" ] || [ ! -d "$cycle_dir" ]; then
     echo "Error: Cycle not found: $DESTINATION"
