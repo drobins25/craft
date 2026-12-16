@@ -417,37 +417,52 @@ assert_eq "and the dead lock is gone" "" "$(ls "$TEST_DIR/.craft" | grep commit-
 cleanup_test_dir
 echo ""
 
-begin_test "Two sessions start one ready story at the same moment, 50 times: each time exactly one starts it"
-TEST_DIR=$(create_story_repo "test-cycle" "race" "Race" "2" "ready")
-STORY_FILE="$TEST_DIR/.craft/cycles/1-test-cycle/stories/1-race.md"
-READY_TEXT="$(cat "$STORY_FILE")"
-RACE_DIR="$(mktemp -d)"
-ROUNDS=50; GOOD=0; BAD=""
-for round in $(seq 1 "$ROUNDS"); do
-  printf '%s\n' "$READY_TEXT" > "$STORY_FILE"
-  rm -rf "$TEST_DIR/.craft/.gate" "$TEST_DIR/.craft/cycles/1-test-cycle/.events" "$TEST_DIR"/.craft/.commit-lock.*
-  rm -f "$RACE_DIR"/*
-  for s in sessA sessB; do
-    (cd "$TEST_DIR" && { CLAUDE_CODE_SESSION_ID=$s bash "$START_SCRIPT" "$STORY_FILE" > "$RACE_DIR/$s.out" 2>&1 && echo 0 || echo $?; } > "$RACE_DIR/$s.rc") &
+# race_rounds <form>: 50 rounds of two sessions starting one ready story at the same
+# moment, run from the project root; <form> says how each names the story file:
+# absolute, relative (the readiness script's .craft/... form) or mixed (one each).
+race_rounds() {
+  local form="$1" round s rcs loser gates started snaps path_a path_b
+  TEST_DIR=$(create_story_repo "test-cycle" "race" "Race" "2" "ready")
+  STORY_FILE="$TEST_DIR/.craft/cycles/1-test-cycle/stories/1-race.md"
+  local rel=".craft/cycles/1-test-cycle/stories/1-race.md" ready_text race_dir
+  ready_text="$(cat "$STORY_FILE")"
+  race_dir="$(mktemp -d)"
+  case "$form" in
+    absolute) path_a="$STORY_FILE"; path_b="$STORY_FILE" ;;
+    relative) path_a="$rel"; path_b="$rel" ;;
+    mixed) path_a="$STORY_FILE"; path_b="$rel" ;;
+  esac
+  GOOD=0; BAD=""
+  for round in $(seq 1 50); do
+    printf '%s\n' "$ready_text" > "$STORY_FILE"
+    rm -rf "$TEST_DIR/.craft/.gate" "$TEST_DIR/.craft/cycles/1-test-cycle/.events" "$TEST_DIR"/.craft/.commit-lock.*
+    rm -f "$race_dir"/*
+    (cd "$TEST_DIR" && { CLAUDE_CODE_SESSION_ID=sessA bash "$START_SCRIPT" "$path_a" > "$race_dir/sessA.out" 2>&1 && echo 0 || echo $?; } > "$race_dir/sessA.rc") &
+    (cd "$TEST_DIR" && { CLAUDE_CODE_SESSION_ID=sessB bash "$START_SCRIPT" "$path_b" > "$race_dir/sessB.out" 2>&1 && echo 0 || echo $?; } > "$race_dir/sessB.rc") &
+    wait
+    rcs="$(cat "$race_dir/sessA.rc") $(cat "$race_dir/sessB.rc")"
+    loser=""; [ "$rcs" = "0 1" ] && loser=sessB; [ "$rcs" = "1 0" ] && loser=sessA
+    gates=$(grep -l "1-race.md" "$TEST_DIR"/.craft/.gate/* 2>/dev/null | wc -l | tr -d ' ')
+    started=$(grep -c '"type":"story_started"' "$TEST_DIR/.craft/cycles/1-test-cycle/.events/1-race.jsonl" 2>/dev/null || true)
+    snaps=$(grep -c '"type":"story_snapshot"' "$TEST_DIR/.craft/cycles/1-test-cycle/.events/1-race.jsonl" 2>/dev/null || true)
+    if [ -n "$loser" ] && grep -q "already active" "$race_dir/$loser.out" && [ "$gates" = 1 ] && [ "$started" = 1 ] && [ "$snaps" = 1 ]; then
+      GOOD=$((GOOD + 1))
+    else
+      BAD="${BAD:-round $round: exits $rcs, gates $gates, started $started, snapshots $snaps}"
+    fi
   done
-  wait
-  RCS="$(cat "$RACE_DIR/sessA.rc") $(cat "$RACE_DIR/sessB.rc")"
-  LOSER=""; [ "$RCS" = "0 1" ] && LOSER=sessB; [ "$RCS" = "1 0" ] && LOSER=sessA
-  GATES=$(grep -l "1-race.md" "$TEST_DIR"/.craft/.gate/* 2>/dev/null | wc -l | tr -d ' ')
-  STARTED=$(grep -c '"type":"story_started"' "$TEST_DIR/.craft/cycles/1-test-cycle/.events/1-race.jsonl" 2>/dev/null || true)
-  SNAPS=$(grep -c '"type":"story_snapshot"' "$TEST_DIR/.craft/cycles/1-test-cycle/.events/1-race.jsonl" 2>/dev/null || true)
-  if [ -n "$LOSER" ] && grep -q "already active" "$RACE_DIR/$LOSER.out" && [ "$GATES" = 1 ] && [ "$STARTED" = 1 ] && [ "$SNAPS" = 1 ]; then
-    GOOD=$((GOOD + 1))
-  else
-    BAD="${BAD:-round $round: exits $RCS, gates $GATES, started $STARTED, snapshots $SNAPS}"
-  fi
+  rm -rf "$race_dir"
+  cleanup_test_dir
+}
+
+for FORM in absolute relative mixed; do
+  begin_test "Two sessions start one ready story at the same moment, 50 times, $FORM paths: each time exactly one starts it"
+  race_rounds "$FORM"
+  echo "  race rounds with exactly one start ($FORM): $GOOD of 50"
+  assert_eq "every round: one exits 0, the other is told already active, one gate, one story_started, one start snapshot" "50" "$GOOD"
+  [ -z "$BAD" ] || echo "    first bad round: $BAD"
+  echo ""
 done
-echo "  race rounds with exactly one start: $GOOD of $ROUNDS"
-assert_eq "every round: one exits 0, the other is told already active, one gate, one story_started, one start snapshot" "$ROUNDS" "$GOOD"
-[ -z "$BAD" ] || echo "    first bad round: $BAD"
-rm -rf "$RACE_DIR"
-cleanup_test_dir
-echo ""
 
 # --- Summary ---
 finish_tests
