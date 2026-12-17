@@ -223,6 +223,52 @@ assert_eq "the story is active" "active" "$(grep '^status:' "$STORY_FILE" | sed 
 cleanup_test_dir
 echo ""
 
+# --- A backlog story is in no cycle, so it never starts ---
+
+# backlog_refused <label> <story file>: the start exits 1 and nothing moves: the
+# story keeps its status, no event log or gate file appears, and the cycle's
+# event folder gains nothing.
+backlog_refused() {
+  local before
+  before=$(grep '^status:' "$2")
+  set +e
+  (cd "$TEST_DIR" && bash "$START_SCRIPT" "$2" >/dev/null 2>&1)
+  EXIT_CODE=$?
+  set -e
+  assert_eq "$1: exits 1" "1" "$EXIT_CODE"
+  assert_eq "$1: the story keeps its status" "$before" "$(grep '^status:' "$2")"
+  assert_file_not_exists "$1: no event log under .craft" "$TEST_DIR/.craft/.events"
+  assert_file_not_exists "$1: no gate file" "$TEST_DIR/.craft/.gate/craft-test-session"
+  assert_eq "$1: the cycle's events gain nothing" "" "$(ls "$TEST_DIR/.craft/cycles/1-test-cycle/.events" 2>/dev/null || true)"
+}
+
+begin_test "A backlog story is refused, with nothing moved"
+TEST_DIR=$(create_craft_with_cycle "test-cycle" "Test Cycle" "1")
+git -C "$TEST_DIR" init -q
+mkdir -p "$TEST_DIR/.craft/backlog"
+printf -- '---\nname: plain\nstatus: ready\nchunks_total: 2\nchunks_complete: 0\ncurrent_chunk: 0\n---\n' > "$TEST_DIR/.craft/backlog/plain.md"
+backlog_refused "plain backlog story" "$TEST_DIR/.craft/backlog/plain.md"
+cleanup_test_dir
+echo ""
+
+begin_test "A backlog story carrying cycle and story number lines is refused, with nothing moved"
+TEST_DIR=$(create_craft_with_cycle "test-cycle" "Test Cycle" "1")
+git -C "$TEST_DIR" init -q
+mkdir -p "$TEST_DIR/.craft/backlog"
+printf -- '---\nname: edited\nstatus: ready\ncycle: test-cycle\nstory_number: 2\nchunks_total: 2\nchunks_complete: 0\ncurrent_chunk: 0\n---\n' > "$TEST_DIR/.craft/backlog/edited.md"
+backlog_refused "edited backlog story" "$TEST_DIR/.craft/backlog/edited.md"
+cleanup_test_dir
+echo ""
+
+begin_test "A story in a backlog sub-folder naming a cycle is refused, not started in that cycle"
+TEST_DIR=$(create_craft_with_cycle "test-cycle" "Test Cycle" "1")
+git -C "$TEST_DIR" init -q
+mkdir -p "$TEST_DIR/.craft/backlog/sub"
+printf -- '---\nname: nested\nstatus: ready\ncycle: test-cycle\nstory_number: 2\nchunks_total: 2\nchunks_complete: 0\ncurrent_chunk: 0\n---\n' > "$TEST_DIR/.craft/backlog/sub/nested.md"
+backlog_refused "backlog sub-folder story" "$TEST_DIR/.craft/backlog/sub/nested.md"
+cleanup_test_dir
+echo ""
+
 # --- The start snapshot: taken and recorded before the story becomes active ---
 
 # Snapshot of a project's state that must not move when a start is refused.

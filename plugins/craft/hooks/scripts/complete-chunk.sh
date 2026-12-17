@@ -76,8 +76,11 @@ fi
 STORY_DIR="$(cd "$(dirname "$STORY_FILE")" && pwd -P)"
 STORY_NAME="$(basename "$STORY_FILE" .md)"
 STORY_FILE="$STORY_DIR/$STORY_NAME.md"
-[ "$(basename "$STORY_DIR")" = "stories" ] || refuse "the story file is not in a cycle's stories folder: $STORY_FILE"
-CYCLE_DIR="$(dirname "$STORY_DIR")"
+# shellcheck source=story-cycle.sh
+source "$SCRIPT_DIR/story-cycle.sh"
+CYCLE_DIR="$(story_cycle_dir "$STORY_FILE")"
+[ -n "$CYCLE_DIR" ] || refuse "the story file is not in a cycle's stories folder: $STORY_FILE"
+# The project root is the folder above .craft/cycles, so the path must hold it.
 case "$CYCLE_DIR" in
   */.craft/cycles/*) ;;
   *) refuse "the story file is not in a cycle's stories folder: $STORY_FILE" ;;

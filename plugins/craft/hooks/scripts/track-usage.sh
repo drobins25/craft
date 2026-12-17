@@ -16,8 +16,17 @@ if [ -z "$story_file" ] || [ -z "$chunk_num" ] || [ -z "$usage_total" ]; then
   exit 1
 fi
 
-# Derive cycle directory and story name from story file path
-cycle_dir=$(dirname "$(dirname "$story_file")")
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+
+# The story's cycle, from its path, and its name. A story in no cycle has no
+# usage folder, so nothing is written.
+# shellcheck source=story-cycle.sh
+source "$SCRIPT_DIR/story-cycle.sh"
+cycle_dir=$(story_cycle_dir "$story_file")
+if [ -z "$cycle_dir" ]; then
+  echo "Error: story is in no cycle: $story_file" >&2
+  exit 1
+fi
 story_name=$(basename "$story_file" .md)
 
 # Create usage directory
@@ -34,7 +43,6 @@ EOF
 
 # Emit event (dual-write alongside .usage/ log). A resume reads it to tell a
 # started chunk, so it is written whether or not the cycle has a .state yet.
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 "$SCRIPT_DIR/append-event.sh" "$cycle_dir/.events" "usage_recorded" "$story_name" agent="$agent_type" tokens="$usage_total" tools="$tool_uses" duration="$duration_ms" chunk="$chunk_num" || true
 
 exit 0

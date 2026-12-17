@@ -434,12 +434,10 @@ finalize() { # <command...>: run one finalization step, warn when it fails
   "$@" || { echo "Warning: committed, but this step failed: ${*##*/}" >&2; FINALIZE_FAILED=1; }
 }
 
-# The story's own cycle: the folder its stories folder sits in. A backlog story
-# has none.
-cycle_dir=""
-if [ "$(basename "$(dirname "$STORY_FILE")")" = "stories" ]; then
-  cycle_dir=$(dirname "$(dirname "$STORY_FILE")")
-fi
+# The story's own cycle, from its path. A backlog story has none.
+# shellcheck source=story-cycle.sh
+source "$SCRIPT_DIR/story-cycle.sh"
+cycle_dir=$(story_cycle_dir "$STORY_FILE")
 
 # Aggregate knowledge-gap failures for reflect pipeline, from the story's cycle
 [ -z "$cycle_dir" ] || python3 "$SCRIPT_DIR/aggregate-failures.py" "$cycle_dir" 2>/dev/null || true

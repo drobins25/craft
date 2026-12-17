@@ -22,7 +22,9 @@
 #   ss_project_name <root>        the registry's name for that root, or nothing
 #   session_story <sid>           sets SS_FILE, SS_NAME, SS_CYCLE, SS_CYCLE_DIR,
 #                                 SS_CYCLE_TITLE, SS_DONE and SS_TOTAL, or returns 1
-#                                 when the gate names no story file
+#                                 when the gate names no story file; the three
+#                                 cycle values are empty for a story in no cycle
+#                                 (story-cycle.sh)
 #   story_counts <story file>     sets SC_DONE and SC_TOTAL from any story file
 #   ss_position <format> <done> <total>
 #                                 the chunk in progress through the caller's
@@ -35,6 +37,8 @@
 SS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=read-key.sh
 source "$SS_DIR/read-key.sh"
+# shellcheck source=story-cycle.sh
+source "$SS_DIR/story-cycle.sh"
 
 # The gate file sits under the root the opener resolved, which in a monorepo can
 # differ from the caller's: this root, the git top level, then each sub-project
@@ -122,10 +126,13 @@ session_story() { # <sid>
   [ -f "$SS_GATE_LINE" ] || return 1
   SS_FILE="$SS_GATE_LINE"
   SS_NAME=$(basename "$SS_FILE" .md)
-  SS_CYCLE_DIR=$(dirname "$(dirname "$SS_FILE")")
-  SS_CYCLE=$(basename "$SS_CYCLE_DIR")
-  SS_CYCLE_TITLE=$(read_field "$SS_CYCLE_DIR/cycle.yaml" title)
-  [ -n "$SS_CYCLE_TITLE" ] || SS_CYCLE_TITLE="$SS_CYCLE"
+  # A story in no cycle (a backlog story) keeps its cycle fields empty.
+  SS_CYCLE_DIR=$(story_cycle_dir "$SS_FILE")
+  if [ -n "$SS_CYCLE_DIR" ]; then
+    SS_CYCLE=$(basename "$SS_CYCLE_DIR")
+    SS_CYCLE_TITLE=$(read_field "$SS_CYCLE_DIR/cycle.yaml" title)
+    [ -n "$SS_CYCLE_TITLE" ] || SS_CYCLE_TITLE="$SS_CYCLE"
+  fi
   story_counts "$SS_FILE"
   SS_DONE="$SC_DONE"
   SS_TOTAL="$SC_TOTAL"

@@ -44,6 +44,8 @@ fi
 source "$READY_DIR/../../../hooks/scripts/read-key.sh" >/dev/null 2>&1
 # shellcheck disable=SC1091
 source "$READY_DIR/../../../hooks/scripts/story-dates.sh" >/dev/null 2>&1
+# shellcheck disable=SC1091
+source "$READY_DIR/../../../hooks/scripts/story-cycle.sh" >/dev/null 2>&1
 
 ROOT="${PROJECT_ROOT%/}"
 CYCLES="$ROOT/.craft/cycles"
@@ -126,10 +128,13 @@ read_front() {
 has_chunks() { [[ "$1" =~ ^[0-9]+$ ]] && [[ ! "$1" =~ ^0+$ ]]; }
 
 # The timestamp of a story's last event, from its cycle's .events/<story>.jsonl,
-# or 0 when it has none. The timestamps are UTC, so they sort as text.
+# or 0 when it has none or is in no cycle. The timestamps are UTC, so they sort
+# as text.
 last_event() {
-  local log t
-  log="$(dirname "$(dirname "$1")")/.events/$(basename "$1" .md).jsonl"
+  local log t cyc
+  cyc=$(story_cycle_dir "$1")
+  [ -n "$cyc" ] || { printf '0'; return; }
+  log="$cyc/.events/$(basename "$1" .md).jsonl"
   [ -f "$log" ] || { printf '0'; return; }
   t=$(tail -n 1 "$log" | sed -n 's/^{"timestamp":"\([0-9TZ:-]*\)".*/\1/p')
   printf '%s' "${t:-0}"

@@ -60,15 +60,11 @@ fi
 # Get story name from filename
 STORY_NAME=$(basename "$STORY_FILE" .md)
 
-# Get cycle from story path or frontmatter
-CYCLE_DIR=$(dirname "$(dirname "$STORY_FILE")")
-if [ ! -d "$CYCLE_DIR" ] || [ "$(basename "$CYCLE_DIR")" = "backlog" ]; then
-  # Story might be in backlog, check frontmatter
-  cycle_name=$(grep "^cycle:" "$STORY_FILE" 2>/dev/null | sed 's/cycle: *//' | tr -d '\r')
-  if [ -n "$cycle_name" ]; then
-    CYCLE_DIR=$(find "${PROJECT_ROOT}.craft/cycles" -maxdepth 1 -type d -name "*${cycle_name}*" 2>/dev/null | head -1)
-  fi
-fi
+# The story's own cycle, from its path. A backlog story is in none, so it is
+# refused here, before anything moves.
+# shellcheck source=story-cycle.sh
+source "$SCRIPT_DIR/story-cycle.sh"
+CYCLE_DIR=$(story_cycle_dir "$STORY_FILE")
 
 if [ -z "$CYCLE_DIR" ] || [ ! -d "$CYCLE_DIR" ]; then
   echo "Error: Story must be in a cycle to start implementation"

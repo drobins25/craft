@@ -42,6 +42,8 @@ fi
 
 # shellcheck source=story-field.sh
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/story-field.sh"
+# shellcheck source=story-cycle.sh
+source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/story-cycle.sh"
 if [ "$ACTION" = "clear" ]; then
   story_field "$STORY_FILE" build_stopped || exit 1
   # TEMPORARY - REMOVE ON 2027-03-14 (with session-start.sh's legacy build stopped
@@ -50,12 +52,16 @@ if [ "$ACTION" = "clear" ]; then
   # .state. A build resumed in a session moved to this version without a session
   # start still has that line, and the next session start would carry it back
   # onto the story mid-build. A clear drops the line when it names this story.
-  _state="$(dirname "$(dirname "$STORY_FILE")")/.state"
-  _stopped=$(sed -n 's/^BUILD_STOPPED="\{0,1\}\([^"]*\)"\{0,1\}[[:space:]]*$/\1/p' "$_state" 2>/dev/null | tail -1)
-  if [ -n "$_stopped" ] && [ "$_stopped" = "$(basename "$STORY_FILE" .md)" ]; then
-    _rc=0; grep -v '^BUILD_STOPPED=' "$_state" > "$_state.carry" || _rc=$?
-    if [ "$_rc" -le 1 ]; then mv -f "$_state.carry" "$_state"; fi
-    rm -f "$_state.carry"
+  # A story in no cycle has no cycle .state to carry from.
+  _cycle=$(story_cycle_dir "$STORY_FILE")
+  if [ -n "$_cycle" ]; then
+    _state="$_cycle/.state"
+    _stopped=$(sed -n 's/^BUILD_STOPPED="\{0,1\}\([^"]*\)"\{0,1\}[[:space:]]*$/\1/p' "$_state" 2>/dev/null | tail -1)
+    if [ -n "$_stopped" ] && [ "$_stopped" = "$(basename "$STORY_FILE" .md)" ]; then
+      _rc=0; grep -v '^BUILD_STOPPED=' "$_state" > "$_state.carry" || _rc=$?
+      if [ "$_rc" -le 1 ]; then mv -f "$_state.carry" "$_state"; fi
+      rm -f "$_state.carry"
+    fi
   fi
   # END TEMPORARY legacy build stopped line
   echo "Build stopped cleared: $STORY_FILE"
