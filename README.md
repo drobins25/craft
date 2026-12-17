@@ -86,7 +86,7 @@ Run `/craft:analyze qa` - no setup; what it finds lands in `/craft:bugs`.
 
 ![Craft building its own repo page live - a terminal conversation on the left drives an adhoc tweak, while on the right the Craft Open Source interface assembles itself in response.](https://raw.githubusercontent.com/drobins25/craft/assets/craft-caught-in-the-act.gif)
 
-*Craft building its own repo page, live.*
+*Craft building its own repo page, [live](https://darinbuilds.com).*
 
 > [!TIP]
 > **Don't want to read any of this?** You don't have to.
