@@ -11,7 +11,6 @@ source "$SCRIPT_DIR/test_helper.sh"
 REPO="$SCRIPT_DIR/../plugins/craft"
 IMPL="$REPO/skills/story-build/SKILL.md"
 INDEX="$REPO/reference/orchestration-index.min"
-STATE_SH="$REPO/hooks/scripts/update-cycle-state.sh"
 
 # The lines of one section: from the line starting with <heading> up to the next heading.
 section() { # <file> <heading>

@@ -125,7 +125,6 @@ plugins/craft/
 │   │   └── pending/           ← Analysis queue templates
 │   ├── cycle/
 │   │   └── learnings.yaml
-│   ├── cycle-state
 │   ├── cycle.yaml
 │   ├── planning/
 │   ├── request.md
@@ -348,7 +347,6 @@ The band reads `.craft/.global-state`, story files' frontmatter and `.craft/sett
 | `fix-checks.sh` | The checks an adhoc fix passes before it is committed: a snapshot of the working tree before the fix, then its undecided readers, its hits marked wrong, the files it changed that it did not declare, a record not yet validated, and files the user had already staged |
 | `story-snapshot.sh` | Name moments of a story's build and show which product files changed between two of them: one snapshot as each chunk closes, read back by story name so no id is carried around. Leaves `.craft/` out on purpose |
 | `check-packet.sh` | Run a finished story's commands and write one page of their results (Story Final runs `build`): the commands come from the story's Run lists, or from the project's lint, build, test and verified gate commands when the story has none, and the page holds each command's result, what changed and the story's Acceptance items, numbered; `list` prints the commands without running them, and `break` and `verify` check a reader's results against that page; every `build` that ran its commands leaves `.craft/.full-run.<story name>` (the story, the exit, what git would stage and which paths the run changed), and `fresh` checks a commit manifest against it |
-| `update-cycle-state.sh` | Update cycle .state file |
 | `update-story-status.sh` | Change story status in frontmatter; clears the story's planning stage on ready, active and complete |
 | `planning-stage.sh` | Write, rewrite or clear a story's `planning_stage` frontmatter field, the one line the progress band's planning view reads |
 | `build-stopped.sh` | Set or clear a story's `build_stopped` frontmatter field: a build that stops while its session holds the story sets it, a resume clears it, and the progress band's building view reads it as `stopped` |
@@ -359,6 +357,7 @@ The band reads `.craft/.global-state`, story files' frontmatter and `.craft/sett
 | `find-workshop.sh` | Locate .craft/ directory. Also owns the shared before-init lookup (`craft_before_init_root`: the set-up project, then the git top level, then the current folder) and the monorepo-top refusal (`craft_refuse_monorepo_top`) that bugs and notebook captures use |
 | `discover-projects.sh` | Find all craft projects |
 | `pin-project.sh` | `/craft:project`'s switch: records the project this terminal picked at a monorepo top, in its own `.craft/.session/<session id>/pinned-project` at the git top, and as the last pick `/craft:project` recommends next time |
+| `planning-cycle.sh` | The cycle this terminal is designing: cycle-design records it in its own `.craft/.session/<session id>/planning-cycle` and clears it when the design ends or the cycle starts. Only the every-prompt PLANNING line reads it; the design flow keeps its own cycle folder |
 | `count-requests.sh` | Count pending items in requests queue |
 | `process-request.sh` | Route a request to a story or cycle |
 | `read-events.sh` | Read from the event log |
@@ -386,7 +385,6 @@ project-root/
 │   │   └── 1-auth/
 │   │       ├── cycle.yaml     ← Cycle metadata (name, goal, dates, optional source_concept)
 │   │       ├── context/           ← Verbatim tracker snapshot, only on tracker-sourced cycles
-│   │       ├── .state         ← Cycle status and its last validation time
 │   │       ├── .failures      ← Tool failures, collected for /craft:reflect
 │   │       ├── .learnings.yaml ← Cycle learnings for reflection
 │   │       └── stories/
@@ -470,7 +468,6 @@ When the mockup builder needs material it can't fake (a real typeface, a specifi
 ```
 DEFAULT_MODE="creative"
 BACKLOG_COUNT="10"
-PLANNING_CYCLE=""
 CYCLE_STATUS=""
 ```
 

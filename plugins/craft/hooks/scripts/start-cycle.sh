@@ -2,7 +2,7 @@
 # start-cycle.sh — Transition: Activate a cycle for implementation
 # Usage: start-cycle.sh [--for-story] <cycle-dir-or-name>
 #
-# Updates the cycle: its .state and cycle.yaml say active. Several cycles can be active at once. PLANNING_CYCLE is cleared when it names this cycle.
+# Updates the cycle: its cycle.yaml says active. Several cycles can be active at once. This terminal's planning record (planning-cycle.sh) is cleared when it names this cycle.
 # --for-story: start-story.sh starting a story in a cycle that is not active yet. The same, without the dashboard refresh: start-story refreshes it once, after its own changes.
 
 set -e
@@ -61,20 +61,12 @@ if [ ! -d "$DASHBOARD_ROOT/.craft" ]; then
   DASHBOARD_ROOT=""
 fi
 
-# The cycle being planned stops being planned when it is this one; starting
-# another cycle leaves it alone.
-_planning=$(grep -m1 '^PLANNING_CYCLE=' "${PROJECT_ROOT}.craft/.global-state" 2>/dev/null || true)
-_planning="${_planning#PLANNING_CYCLE=}"
-_planning="${_planning%$'\r'}"
-_planning="${_planning//\"/}"
-if [ "$_planning" = "$CYCLE_NAME" ]; then
-  "$SCRIPT_DIR/update-global-state.sh" PLANNING_CYCLE "" "$PROJECT_ROOT"
-fi
+# This terminal stops designing the cycle when it starts it (a story built
+# straight from cycle-design skips the design flow's own clear); a record naming
+# another cycle, or another terminal's record, is left alone.
+bash "$SCRIPT_DIR/planning-cycle.sh" clear "$CYCLE_DIR" >/dev/null 2>&1 || true
 
-# Update cycle state
-"$SCRIPT_DIR/update-cycle-state.sh" "$CYCLE_DIR" CYCLE_STATUS "active"
-
-# Also update cycle.yaml status if it exists
+# The cycle's status is its cycle.yaml's
 if [ -f "$CYCLE_DIR/cycle.yaml" ]; then
   sed -i.bak "s/^status:.*/status: active/" "$CYCLE_DIR/cycle.yaml"
   sed -i.bak "s/^updated:.*/updated: $(date +%Y-%m-%d)/" "$CYCLE_DIR/cycle.yaml"

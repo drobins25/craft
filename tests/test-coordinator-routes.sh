@@ -236,6 +236,23 @@ assert_contains_literal "the coordinator reads the surfacing file" 'commands/ref
 assert_not_contains "the builder never names it" 'observations-surfacing' "$BUILDER_ALL"
 echo ""
 
+begin_test "cycle-design records the cycle it is designing through planning-cycle.sh, which the prompt line reads"
+PC_SCRIPT="$PLUGIN_ROOT/hooks/scripts/planning-cycle.sh"
+assert_file_exists "planning-cycle.sh exists" "$PC_SCRIPT"
+assert_contains_literal "cycle-design Step 1 sets it" 'hooks/scripts/planning-cycle.sh" set "$cycle_dir"' "$(cat "$CMD/craft-cycle-design.md")"
+assert_contains_literal "detailing's pre-check sets it" 'hooks/scripts/planning-cycle.sh" set ".craft/cycles/[arg]"' "$(cat "$CMD/references/cycle-design/detailing-mode.md")"
+assert_eq "cycle-design's dispatch to Step 8 sets it too" "1" "$(section "$CMD/craft-cycle-design.md" '## Phase Dispatch' '## Philosophy' | grep -c 'hooks/scripts/planning-cycle.sh" set ".craft/cycles/\[arg\]"')"
+assert_contains_literal "the prompt line reads the record it writes" '/planning-cycle"' "$(cat "$PLUGIN_ROOT/hooks/scripts/inject-craft-context.sh")"
+assert_contains_literal "the script writes that record" '/planning-cycle"' "$(cat "$PC_SCRIPT")"
+echo ""
+
+begin_test "cycle values travel in the call: no flow names a values file, and none ends its values on a fixed marker"
+for f in "$CMD/craft-cycle-design.md" "$CMD/references/tracker-follow.md" "$CMD/references/cycle-design/default-mode.md"; do
+  assert_not_contains "$(basename "$f") names no cycle-values.txt" 'cycle-values\.txt' "$(cat "$f")"
+  assert_eq "$(basename "$f") never opens a here-document on the fixed marker VALUES" "0" "$(grep -c "<<'VALUES'" "$f" || true)"
+done
+echo ""
+
 begin_test "the two README copies are identical"
 assert_eq "the two README copies are identical" "same" "$(cmp -s "$REPO_ROOT/README.md" "$PLUGIN_ROOT/README.md" && echo same || echo differ)"
 echo ""

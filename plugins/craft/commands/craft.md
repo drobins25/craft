@@ -33,8 +33,6 @@ Set `PROJECT` to `${CRAFT_PROJECT_ROOT:-.}`.
 
 Use **Glob** to check if `$PROJECT/.craft/.global-state` exists. If no match → **Route directly to `/craft:init`. Do NOT present a confirmation AskUserQuestion first** ("Initialize Craft here / Switch project / Just chat" or similar). The user invoked `/craft` — that is already consent to set up the project. Skip straight to init's Phase 0.
 
-Use **Read** to read `$PROJECT/.craft/.global-state`. Parse key=value pairs to extract `PLANNING_CYCLE`, etc.
-
 ### Step 2: Fast Paths
 
 Check for obvious resume actions **before** scanning anything else. These skip learnings nudges, backlog counts, planning cycle scans — all irrelevant when resuming.
@@ -98,78 +96,15 @@ options:
     → routes to: Step 5b (existing request processing flow)
   - label: "Skip for now"
     description: "Continue to stories and cycles"
-    → falls through to planning cycle check
+    → falls through to the inspiration check (fast path 3)
 ```
 
-If user selects "Review requests" → jump to Step 5b. After Step 5b completes, return to planning cycle check below.
+If user selects "Review requests" → jump to Step 5b. After Step 5b completes, return to the inspiration check (fast path 3) below.
 
-If user selects "Skip for now" → fall through to planning cycle check below.
+If user selects "Skip for now" → fall through to the inspiration check (fast path 3) below.
 
-**If `requests_count = 0`:** Fall through to planning cycle check silently.
+**If `requests_count = 0`:** Fall through to the inspiration check (fast path 3) silently.
 
-
-**Fast path 2: Planning cycle in progress → resume immediately**
-
-If `PLANNING_CYCLE` is set:
-
-  Use **Glob** to check if `$PROJECT/.craft/cycles/$PLANNING_CYCLE/cycle.yaml` exists.
-
-  **If found:**
-    Use **Read** to read `$PROJECT/.craft/cycles/$PLANNING_CYCLE/cycle.yaml`. Extract `title` value → `plan_title`.
-
-    Use **Glob** with pattern `$PROJECT/.craft/cycles/$PLANNING_CYCLE/stories/*.md` → count results → `stories_total`.
-    Use **Grep** with pattern `^status: ready`, path `$PROJECT/.craft/cycles/$PLANNING_CYCLE/stories/`, glob `*.md`, output_mode `files_with_matches` → count results → `stories_ready`.
-
-    If `stories_total > 0` AND `stories_total == stories_ready` — all stories planned:
-      ```bash
-      ${CLAUDE_PLUGIN_ROOT}/hooks/scripts/update-global-state.sh PLANNING_CYCLE ""
-      ```
-      → AskUserQuestion (see "all stories ready" below), then route
-
-    Else:
-      → AskUserQuestion (see "still planning" below), then route
-
-  **If not found** — clear orphaned state:
-    ```bash
-    ${CLAUDE_PLUGIN_ROOT}/hooks/scripts/update-global-state.sh PLANNING_CYCLE ""
-    ```
-
-**If all stories are ready** (planning complete):
-
-Use **AskUserQuestion** (if `requests_count > 0`, append `" ([N] request(s) pending)"` to the question text):
-```
-question: "Cycle '[plan_title]' — all [N] stories are ready. What would you like to do?"
-header: "Next"
-options:
-  - label: "Activate and start implementing (Recommended)"
-    description: "Start the cycle and begin with Story 1"
-    → routes to: craft:craft-cycle-start with args "$PLANNING_CYCLE"
-  - label: "Review a story's chunks"
-    description: "Look at the implementation plan for a story"
-    → present story picker, then read the story file
-  - label: "Do something else"
-    description: "Switch focus"
-    → falls through to planning cycle check
-```
-
-**If stories still need planning:**
-
-Use **AskUserQuestion** (if `requests_count > 0`, append `" ([N] request(s) pending)"` to the question text):
-```
-question: "Cycle '[plan_title]' is being planned. Continue?"
-header: "Resume"
-options:
-  - label: "Continue planning (Recommended)"
-    description: "Resume cycle planning"
-    → routes to: craft:craft-cycle-design with args "$PLANNING_CYCLE"
-  - label: "Do something else"
-    description: "Switch focus"
-    → falls through to planning cycle check
-```
-
-If user selects "Continue planning" → invoke `craft:craft-cycle-design` with args. **Done.**
-
-If user selects "Do something else" → fall through to Step 2.5 (request gate).
 
 **Fast path 3: Inspiration session in progress -> resume immediately**
 
@@ -203,11 +138,11 @@ Use **Glob** to check if `$PROJECT/.craft/design/.inspiration-session` exists.
 
 **If `.inspiration-session` not found:** Fall through to the next check.
 
-**If no fast path matched** (no build or planning work in the readiness lines, no `PLANNING_CYCLE`, no `.inspiration-session`): Fall through directly to Step 2.5 (request gate). The request gate always runs before the full state scan, whether you arrived here from a fast path's "Do something else" or because no fast path matched at all.
+**If no fast path matched** (no build or planning work in the readiness lines, no `.inspiration-session`): Fall through directly to Step 2.5 (request gate). The request gate always runs before the full state scan, whether you arrived here from a fast path's "Do something else" or because no fast path matched at all.
 
 ### Step 3: Full State Scan (only when no fast path matched)
 
-Only runs when the readiness lines show no build or planning work and no cycle is being planned. This is the "figure out what to do" path.
+Only runs when the readiness lines show no build or planning work. This is the "figure out what to do" path.
 
 ```
 # The open cycles (deterministic - a script, not an inline glob/loop)

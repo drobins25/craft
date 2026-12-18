@@ -1,19 +1,22 @@
 #!/bin/bash
 # whats-next.sh - Whether two kinds of next work compete, and the facts for the
-# one card that asks which: a cycle being planned (PLANNING_CYCLE, the value
-# /craft's planning fast path already reads) and planned stories waiting in the
-# backlog. Claude Code runs it as /craft loads, so it exits 0 in every case,
-# prints only to stdout, writes nothing and needs no python3.
+# one card that asks which: a planned cycle (the most recently touched cycle whose
+# cycle.yaml says planning or ready, from open-cycles.sh's rows) and planned
+# stories waiting in the backlog. Claude Code runs it as /craft loads, so it exits
+# 0 in every case, prints only to stdout, writes nothing and needs no python3.
 #
-# Prints `none` when there is no choice to make: no cycle is being planned (unset,
-# no such folder, or complete), or no backlog story is ready with chunks.
+# Prints `none` when there is no choice to make: no cycle says planning or ready
+# (a proposal cycle is left out), or no backlog story is ready with chunks.
 # Otherwise:
 #   choose
 #   plan <folder> | <cycle title> | <planning|ready> | <date>
 #   build <path> | <story title> | <date>          one to three of these
 #   more <N> | <oldest date> | <newest date>       with four or more stories
 #   recommend plan|build
-# `ready` on the plan line means every story in that cycle is ready. Stories come
+# `planning` on the plan line means the cycle says planning or one of its stories
+# does: cycle-design takes it. `ready` means it says ready and none of its stories
+# needs a plan: cycle-start takes it. The cycle's date is its touched date from
+# open-cycles.sh: the newest across its cycle.yaml and its stories. Stories come
 # newest first. With three or fewer, each has its own build line; with more, the
 # two newest do and the rest are counted. `recommend build` means the first build
 # line. The recommendation goes to whichever was touched most recently; a tie goes
@@ -40,16 +43,18 @@ TAB=$'\t'
 US=$'\037'   # field separator for read: never collapsed, unlike a tab
 clean() { printf '%s' "${1//[[:cntrl:]]/}"; }
 
-plan=$(grep -m1 '^PLANNING_CYCLE=' "$CRAFT/.global-state" 2>/dev/null || true)
-plan="${plan#PLANNING_CYCLE=}"
-plan="${plan%$'\r'}"
-case "$plan" in
-  \"*\") plan="${plan#\"}"; plan="${plan%\"}" ;;
-  "'"*"'") plan="${plan#\'}"; plan="${plan%\'}" ;;
-esac
-cycle="$CRAFT/cycles/$plan"
-if [ -z "$plan" ] || [[ "$plan" == */* ]] || [ ! -f "$cycle/cycle.yaml" ] \
-   || [ "$(read_field "$cycle/cycle.yaml" status)" = "complete" ]; then
+# The planned cycle: the first planned row whose status is planning or ready.
+# Rows come newest first within a group.
+# shellcheck source=open-cycles.sh
+source "$DIR/open-cycles.sh"
+plan=""; pdate=""; ptitle=""; pplanning=0; pstatus=""
+while IFS="$US" read -r g t folder _done _total planning status title; do
+  [ "$g" = "planned" ] || continue
+  case "$status" in planning|ready) ;; *) continue ;; esac
+  plan="$folder"; pdate="$t"; ptitle="$title"; pplanning="$planning"; pstatus="$status"
+  break
+done < <(craft_cycle_rows "$CRAFT" | tr '\t' "$US")
+if [ -z "$plan" ]; then
   echo "none"
   exit 0
 fi
@@ -88,18 +93,8 @@ if [ -z "$stories" ]; then
   exit 0
 fi
 
-# The planning cycle: its newest date across cycle.yaml and its stories, and
-# whether every story in it is ready.
-pdate=$(craft_file_date "$cycle/cycle.yaml")
-total=0; ready=0
-while IFS="$US" read -r f st ch d; do
-  total=$((total + 1))
-  [ "$st" = "ready" ] && ready=$((ready + 1))
-  [[ "$d" > "$pdate" ]] && pdate="$d"
-done < <(fronts "$cycle"/stories/*.md)
-kind=planning
-[ "$total" -gt 0 ] && [ "$ready" -eq "$total" ] && kind=ready
-ptitle=$(clean "$(read_field "$cycle/cycle.yaml" title)")
+kind=ready
+{ [ "$pstatus" = "planning" ] || [ "$pplanning" -gt 0 ]; } && kind=planning
 
 # Newest first (an empty date sorts last), then by file name. Only the stories the
 # card names need a title, so only those are read.

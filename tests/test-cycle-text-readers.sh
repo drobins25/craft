@@ -52,7 +52,8 @@ check_text() { # check_text <desc> <output> <text>
 
 # mk_project <raw title line value> <state>: a project holding cycle 1-c whose
 # cycle.yaml carries the raw (already encoded) title; state is the cycle status,
-# in its cycle.yaml (planning or active), and the old shared value
+# in its cycle.yaml (planning or active); a planning cycle is the one session
+# sessP is designing, in that session's own record
 mk_project() {
   local raw="$1" mode="$2" p
   p=$(mktemp -d "$TMP/p.XXXXXX")
@@ -60,7 +61,8 @@ mk_project() {
   printf 'name: c\ntitle: %s\nstatus: %s\n' "$raw" "$mode" > "$p/.craft/cycles/1-c/cycle.yaml"
   printf 'CYCLE_STATUS="%s"\nCURRENT_STORY=""\nCURRENT_CHUNK="0"\nTOTAL_CHUNKS="0"\n' "$mode" > "$p/.craft/cycles/1-c/.state"
   if [ "$mode" = planning ]; then
-    printf 'ACTIVE_CYCLE=""\nPLANNING_CYCLE="1-c"\nCURRENT_STORY=""\n' > "$p/.craft/.global-state"
+    printf '# Craft Global State\n' > "$p/.craft/.global-state"
+    mkdir -p "$p/.craft/.session/sessP" && printf '1-c\n' > "$p/.craft/.session/sessP/planning-cycle"
   else
     printf 'ACTIVE_CYCLE="1-c"\nPLANNING_CYCLE=""\nCURRENT_STORY=""\n' > "$p/.craft/.global-state"
   fi
@@ -83,7 +85,7 @@ run_readers() {
   check_line "complete-cycle shows it" "$out" "Cycle completed: $t"
   # inject-craft-context, planning, then start-cycle
   p=$(mk_project "$raw" planning)
-  out=$(cd "$p" && unset PROJECT_ROOT CRAFT_PROJECT_ROOT && bash "$SCRIPTS_DIR/inject-craft-context.sh" 2>/dev/null)
+  out=$(cd "$p" && unset PROJECT_ROOT CRAFT_PROJECT_ROOT && echo '{"session_id":"sessP"}' | bash "$SCRIPTS_DIR/inject-craft-context.sh" 2>/dev/null)
   check_text "inject-craft-context (planning) shows it" "$out" "PLANNING cycle '$t'"
   out=$(bash "$SCRIPTS_DIR/start-cycle.sh" "$p/.craft/cycles/1-c" 2>/dev/null) || true
   check_line "start-cycle shows it" "$out" "Cycle started: $t"

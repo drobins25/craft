@@ -2,7 +2,7 @@
 # update-global-state.sh — Low-level global state setter
 # Usage: update-global-state.sh <key> <value> [project-root]
 #
-# Valid keys: PLANNING_CYCLE, BACKLOG_COUNT, DEFAULT_MODE, VOCAB_GATE
+# Valid keys: BACKLOG_COUNT, DEFAULT_MODE, VOCAB_GATE
 
 set -e
 
@@ -40,6 +40,10 @@ if [ "$STATE_NAME" = "ACTIVE_CYCLE" ]; then
   echo "Error: ACTIVE_CYCLE is no longer a state key - several cycles can be active; each cycle's cycle.yaml status says whether it is"
   exit 1
 fi
+if [ "$STATE_NAME" = "PLANNING_CYCLE" ]; then
+  echo "Error: PLANNING_CYCLE is no longer a state key - each conversation keeps the cycle it is planning"
+  exit 1
+fi
 
 # Ensure .craft exists
 if [ ! -d "${PROJECT_ROOT}/.craft" ]; then
@@ -52,7 +56,6 @@ fi
 if [ ! -f "$STATE_FILE" ]; then
   cat > "$STATE_FILE" << 'EOF'
 # Craft Global State
-PLANNING_CYCLE=""
 DEFAULT_MODE="creative"
 BACKLOG_COUNT=0
 EOF

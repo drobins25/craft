@@ -108,7 +108,7 @@ What gets tests: logic (success, error and edge cases) and interactive UI (its s
 ## Rules that protect the rest of the system
 
 - Run tests, type checks, lint and builds in the foreground. Background runs outlive the chunk and flood the conversation later. For independent checks, send several Bash calls in one message.
-- Never edit `.craft/.state`, `.craft/.global-state` or the story file; the orchestrator owns them. If a write is blocked, report it.
+- Never edit `.craft/.global-state` or the story file; the orchestrator owns them. If a write is blocked, report it.
 - In TypeScript, no `any` type; use `unknown` with a type guard or a real type.
 - Comments say why the code is the way it is, in terms a reader of the source alone understands. Never cite the plan, a chunk, a story or a config key path in code; that context belongs in commit messages.
 - No leftover console logs or commented-out code.

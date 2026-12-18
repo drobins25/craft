@@ -24,26 +24,25 @@ if ! source "$HOOKS/find-workshop.sh" >/dev/null 2>&1 \
   echo "Also waiting: nothing"
   exit 0
 fi
-# shellcheck disable=SC1091
-source "$HOOKS/read-key.sh" >/dev/null 2>&1
 
 CRAFT="${PROJECT_ROOT%/}/.craft"
 items=""
 add() { items="${items:+$items, }$1"; }
 
-# A cycle still being planned, by its cycle.yaml title.
-plan=$(grep -m1 '^PLANNING_CYCLE=' "$CRAFT/.global-state")
-plan="${plan#PLANNING_CYCLE=}"
-plan="${plan%$'\r'}"
-case "$plan" in
-  \"*\") plan="${plan#\"}"; plan="${plan%\"}" ;;
-  "'"*"'") plan="${plan#\'}"; plan="${plan%\'}" ;;
-esac
-if [ -n "$plan" ] && [[ "$plan" != */* ]] && [ -f "$CRAFT/cycles/$plan/cycle.yaml" ]; then
-  title=$(read_field "$CRAFT/cycles/$plan/cycle.yaml" title)
-  title="${title//[[:cntrl:]]/}"
-  add "${title:-$plan} is still being planned (/craft:cycle-design)"
-fi
+# A cycle still being planned: the most recently touched cycle whose cycle.yaml
+# says planning or ready (open-cycles.sh's rows, newest first), named only when
+# cycle-design would take it: it says planning, or one of its stories does.
+# shellcheck disable=SC1091
+source "$HOOKS/open-cycles.sh" >/dev/null 2>&1
+US=$'\037'
+while IFS="$US" read -r g _t _folder _done _total planning status title; do
+  [ "$g" = "planned" ] || continue
+  case "$status" in planning|ready) ;; *) continue ;; esac
+  if [ "$status" = "planning" ] || [ "$planning" -gt 0 ]; then
+    add "$title is still being planned (/craft:cycle-design)"
+  fi
+  break
+done < <(craft_cycle_rows "$CRAFT" | tr '\t' "$US")
 
 # Requests waiting, counted in bash: a pattern with no match is skipped, never an error.
 n=0

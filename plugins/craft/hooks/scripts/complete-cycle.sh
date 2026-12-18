@@ -2,7 +2,7 @@
 # complete-cycle.sh — Transition: Mark a cycle as complete
 # Usage: complete-cycle.sh <cycle-dir>
 #
-# Updates the cycle: its .state and cycle.yaml say complete.
+# Updates the cycle: its cycle.yaml says complete.
 
 set -e
 
@@ -38,9 +38,6 @@ DASHBOARD_ROOT=$(echo "$_DASH_ABS" | sed 's|/.craft/.*||')
 if [ ! -d "$DASHBOARD_ROOT/.craft" ]; then
   DASHBOARD_ROOT=""
 fi
-
-# Update cycle state
-"$SCRIPT_DIR/update-cycle-state.sh" "$CYCLE_DIR" CYCLE_STATUS "complete"
 
 # Update cycle.yaml
 if [ -f "$CYCLE_DIR/cycle.yaml" ]; then

@@ -15,8 +15,8 @@ COMPLETE_CYCLE_SCRIPT="$SCRIPTS_DIR/complete-cycle.sh"
 echo "=== test-complete-cycle.sh ==="
 echo ""
 
-# Test 1: Completes cycle — sets CYCLE_STATUS to complete
-begin_test "Sets CYCLE_STATUS to complete"
+# Test 1: Completes the cycle in its cycle.yaml, and writes no .state
+begin_test "Marks cycle.yaml complete and writes no .state"
 
 TEST_DIR=$(create_craft_with_cycle "test-cycle" "Test Cycle" "1")
 trap cleanup_test_dir EXIT
@@ -24,6 +24,7 @@ CYCLE_DIR="$TEST_DIR/.craft/cycles/1-test-cycle"
 
 # Activate cycle first
 bash "$SCRIPTS_DIR/start-cycle.sh" "$CYCLE_DIR" >/dev/null 2>&1
+rm -f "$CYCLE_DIR/.state"
 
 set +e
 RESULT=$(bash "$COMPLETE_CYCLE_SCRIPT" "$CYCLE_DIR" 2>/dev/null)
@@ -32,8 +33,8 @@ set -e
 
 assert_eq "exits 0" "0" "$EXIT_CODE"
 
-source "$CYCLE_DIR/.state"
-assert_eq "CYCLE_STATUS is complete" "complete" "$CYCLE_STATUS"
+assert_eq "cycle.yaml says complete" "status: complete" "$(grep '^status:' "$CYCLE_DIR/cycle.yaml")"
+assert_file_not_exists "no .state is written" "$CYCLE_DIR/.state"
 
 cleanup_test_dir
 echo ""

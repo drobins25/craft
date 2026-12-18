@@ -3,8 +3,9 @@
 # Delete this file together with the "TEMPORARY legacy global state keys" block
 # in hooks/scripts/session-start.sh. Nothing else depends on either.
 #
-# Craft 3.0.0 kept ACTIVE_CYCLE, CURRENT_STORY, LAST_ACTIVITY, HARNESS_CHECKED
-# and CURRENT_WORKFLOW_SESSION in .global-state, shared by every session.
+# Craft 3.0.0 kept ACTIVE_CYCLE, PLANNING_CYCLE, CURRENT_STORY, LAST_ACTIVITY,
+# HARNESS_CHECKED and CURRENT_WORKFLOW_SESSION in .global-state, shared by every
+# session.
 # Nothing reads them now, so a session start drops them. Every other line,
 # comments included, stays byte for byte, and a file holding none of them is
 # never rewritten.
@@ -36,15 +37,14 @@ start() {
   rm -f "$env_file"
 }
 
-begin_test "each of the five keys is dropped, and every other line stays"
+begin_test "each of the six keys is dropped, and every other line stays"
 project
 printf '# Craft Global State\n# a comment\n\nACTIVE_CYCLE="2-d"\nCURRENT_STORY="s"\nPLANNING_CYCLE=""\nLAST_ACTIVITY="2026-01-01T00:00:00Z"\nHARNESS_CHECKED="true"\nCURRENT_WORKFLOW_SESSION="/x"\nDEFAULT_MODE="creative"\nBACKLOG_COUNT=3\n' > "$TEST_DIR/.craft/.global-state"
 start
 assert_eq "the session starts" "0" "$SESSION_EXIT"
-assert_eq "only the five lines went" '# Craft Global State
+assert_eq "only the six lines went" '# Craft Global State
 # a comment
 
-PLANNING_CYCLE=""
 DEFAULT_MODE="creative"
 BACKLOG_COUNT=3' "$(cat "$TEST_DIR/.craft/.global-state")"
 assert_eq "no working file left beside it" "" "$(find "$TEST_DIR/.craft" -maxdepth 1 -name '.global-state.*')"
@@ -54,7 +54,7 @@ echo ""
 
 begin_test "a file with none of them is not rewritten"
 project
-printf '# Craft Global State\nPLANNING_CYCLE=""\nDEFAULT_MODE="creative"\n' > "$TEST_DIR/.craft/.global-state"
+printf '# Craft Global State\nDEFAULT_MODE="creative"\nBACKLOG_COUNT=3\n' > "$TEST_DIR/.craft/.global-state"
 touch -t 202601010000 "$TEST_DIR/.craft/.global-state"
 BEFORE=$(ls -l "$TEST_DIR/.craft/.global-state")
 start
@@ -82,11 +82,21 @@ assert_eq "and it is gone from the file" "" "$(grep '^ACTIVE_CYCLE=' "$TEST_DIR/
 rm_tmp "$TEST_DIR"
 echo ""
 
+begin_test "a stale PLANNING_CYCLE never reaches the next prompt's line"
+project
+printf 'PLANNING_CYCLE="2-d"\n' > "$TEST_DIR/.craft/.global-state"
+start
+assert_eq "it is gone from the file" "" "$(grep '^PLANNING_CYCLE=' "$TEST_DIR/.craft/.global-state" || true)"
+LINE=$(cd "$TEST_DIR" && env -u PROJECT_ROOT -u CRAFT_PROJECT_ROOT bash "$SCRIPTS_DIR/inject-craft-context.sh" <<< '{"session_id":"sessX"}' 2>/dev/null | head -1)
+assert_eq "the prompt line names no cycle being planned" "[Craft:No story in progress]" "$LINE"
+rm_tmp "$TEST_DIR"
+echo ""
+
 begin_test "a fresh .global-state from a session start holds none of them"
 project
 start
 assert_file_exists "the file was created" "$TEST_DIR/.craft/.global-state"
-assert_eq "none of the five" "" "$(grep -E '^(ACTIVE_CYCLE|CURRENT_STORY|LAST_ACTIVITY|HARNESS_CHECKED|CURRENT_WORKFLOW_SESSION)=' "$TEST_DIR/.craft/.global-state" || true)"
+assert_eq "none of the six" "" "$(grep -E '^(ACTIVE_CYCLE|PLANNING_CYCLE|CURRENT_STORY|LAST_ACTIVITY|HARNESS_CHECKED|CURRENT_WORKFLOW_SESSION)=' "$TEST_DIR/.craft/.global-state" || true)"
 rm_tmp "$TEST_DIR"
 echo ""
 

@@ -33,7 +33,7 @@ bash plugins/craft/hooks/scripts/start-story.sh <story-file-path>
 
 A story in a cycle that is not active yet marks that cycle active.
 
-This records the story's start snapshot (so it runs inside the git repository), sets the story to `active`, initializes chunk state in `.craft/cycles/<cycle>/.state`, and opens your session's write gate, the file `.craft/.gate/<session id>`, through `write-gate.sh`.
+This records the story's start snapshot (so it runs inside the git repository), sets the story to `active`, and opens your session's write gate, the file `.craft/.gate/<session id>`, through `write-gate.sh`.
 
 ### 2. Read the story spec
 

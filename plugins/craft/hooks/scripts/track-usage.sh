@@ -30,8 +30,7 @@ if [ -z "$build_dir" ]; then
 fi
 story_name=$(basename "$story_file" .md)
 
-# The event. A resume reads it to tell a started chunk, so it is written whether
-# or not the folder has a .state.
+# The event. A resume reads it to tell a started chunk.
 "$SCRIPT_DIR/append-event.sh" "$build_dir/.events" "usage_recorded" "$story_name" agent="$agent_type" tokens="$usage_total" tools="$tool_uses" duration="$duration_ms" chunk="$chunk_num" || true
 
 exit 0

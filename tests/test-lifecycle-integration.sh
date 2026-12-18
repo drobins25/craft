@@ -152,8 +152,6 @@ rm -rf "$TEST_DIR/.git"
 assert_eq "the cycle is complete" "status: complete" "$(grep '^status:' "$CYCLE_DIR/cycle.yaml")"
 assert_eq "still no ACTIVE_CYCLE line" "" "$(grep '^ACTIVE_CYCLE=' "$TEST_DIR/.craft/.global-state" || true)"
 
-source "$CYCLE_DIR/.state"
-assert_eq "CYCLE_STATUS is complete" "complete" "$CYCLE_STATUS"
 
 assert_file_contains "cycle.yaml status is complete" "status: complete" "$CYCLE_DIR/cycle.yaml"
 

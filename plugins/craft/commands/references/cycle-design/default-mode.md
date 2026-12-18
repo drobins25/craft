@@ -6,7 +6,9 @@ The orchestrator command (`commands/craft-cycle-design.md`) defines the routing 
 
 ---
 
-**Tracker issue check**: read `.craft/cycles/[PLANNING_CYCLE]/cycle.yaml`. If it has a non-empty `source_issue`, Read `${CLAUDE_PLUGIN_ROOT}/commands/references/tracker-follow.md` with that cycle's directory and continue only through its `## Continue`. A cycle without a `source_issue` skips this and nothing below changes.
+`cycle_dir` is the folder of the cycle this flow is designing, and `[cycle]` and `[cycle-name]` below are its folder name. If `cycle_dir` is no longer in view (after a compaction), it is the cycle folder the PLANNING line names.
+
+**Tracker issue check**: read `[cycle_dir]/cycle.yaml`. If it has a non-empty `source_issue`, Read `${CLAUDE_PLUGIN_ROOT}/commands/references/tracker-follow.md` with that cycle's directory and continue only through its `## Continue`. A cycle without a `source_issue` skips this and nothing below changes.
 
 ### Step 2: Story Brainstorm
 
@@ -85,11 +87,10 @@ Don't proceed until the user confirms the story list is complete.
 
 A design-tied story skips the planning routing below and the Step 3a-3e / Step 3-Fast template. Handle the kept list in order, so each moved story's number follows the one before it. A candidate the user dropped from the list leaves its record untouched and still waiting; nothing is graduated until its story is written.
 
-**Before doing per-story work in Step 3 or Step 3-Fast**, read `cycle.yaml` to check whether this cycle has `source_concept` set. This cycle is the one being designed - the cycle Step 1 created and recorded as `PLANNING_CYCLE` - not necessarily the cycle being built.
+**Before doing per-story work in Step 3 or Step 3-Fast**, read `cycle.yaml` to check whether this cycle has `source_concept` set. This cycle is the one being designed - Step 1's `cycle_dir` - not necessarily the cycle being built.
 
 ```bash
-PLANNING_CYCLE=$(grep "^PLANNING_CYCLE=" "${CRAFT_PROJECT_ROOT}/.craft/.global-state" | cut -d= -f2 | tr -d '"')
-CYCLE_SOURCE_CONCEPT=$(grep "^source_concept:" "${CRAFT_PROJECT_ROOT}/.craft/cycles/${PLANNING_CYCLE}/cycle.yaml" | sed 's/^source_concept: //')
+CYCLE_SOURCE_CONCEPT=$(grep "^source_concept:" "[cycle_dir]/cycle.yaml" | sed 's/^source_concept: //')
 ```
 
 If `source_concept` is `[]` or empty: this cycle is freeform. Skip the rest of this step and proceed to Step 3 / Step 3-Fast as usual.
@@ -309,7 +310,7 @@ Go through Step 3 for each story. Each story is saved immediately with `status: 
 >
 > Ready for **Story 3: [Name]**?"
 
-**If context compacts:** Read existing story files from `.craft/cycles/[cycle-name]/stories/`, resume with next unwritten story.
+**If context compacts:** Read existing story files from `.craft/cycles/[cycle-name]/stories/`, resume with next unwritten story. If `cycle_dir` is no longer in view, it is the cycle folder the PLANNING line names.
 
 ### Step 5: Cycle Review
 
@@ -366,7 +367,6 @@ Stories are already saved. Update the cycle metadata created in Step 1 with fina
 ```
 .craft/cycles/[N]-[name]/
 ├── cycle.yaml          ✓ created in Step 1 — update now with final goals/notes
-├── .state              ✓ created in Step 1 — no changes needed
 └── stories/            ← Already populated
     ├── 1-[story].md    ✓ saved in Step 3
     ├── 2-[story].md    ✓ saved in Step 3
@@ -385,12 +385,14 @@ sed -i.bak "s/^updated:.*/updated: $(date +%Y-%m-%d)/" "$cycle_yaml"
 rm -f "$cycle_yaml.bak"
 ```
 
-Focus and goals can carry a ticket's own words, so they never go into a typed shell command. Write them with the Write tool to `${CRAFT_PROJECT_ROOT:-.}/.craft/.intake/cycle-values.txt`: one `focus:` line, then one `goal:` line per goal. Each line is the field name, `: `, then the text exactly as it should read, with no quotes or escapes added (a quote you type becomes part of the text). Leave the `goal:` lines out to keep the existing `- TBD` untouched. Then run the writer and delete the file:
+Focus and goals can carry a ticket's own words, so the shell must never read them. Pass them in the call as a here-document: one `focus:` line, then one `goal:` line per goal. Each line is the field name, `: `, then the text exactly as it should read, with no quotes or escapes added (a quote you type becomes part of the text). Leave the `goal:` lines out to keep the existing `- TBD` untouched. The here-document's end marker is `VALUES_` followed by 12 random letters and digits you make up for this call; the same marker opens and closes it, quoted where it opens and alone at the very start of the closing line. The marker is random because ticket text comes from outside this terminal: no line of it can then end the values early and run as a command. The call:
 ```bash
-python3 "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/cycle_values.py" write "[cycle_dir]" "${CRAFT_PROJECT_ROOT:-.}/.craft/.intake/cycle-values.txt"
-rm -f "${CRAFT_PROJECT_ROOT:-.}/.craft/.intake/cycle-values.txt"
+python3 "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/cycle_values.py" write "[cycle_dir]" - <<'VALUES_[random]'
+focus: [focus]
+goal: [goal]
+VALUES_[random]
 ```
-The writer replaces the whole `focus:` value and the whole `goals:` list and leaves every other line alone. If it prints a refusal, fix the values file and run it again.
+The writer replaces the whole `focus:` value and the whole `goals:` list and leaves every other line alone. If it prints a refusal, fix the values and run the call again.
 
 For notes, use the Edit tool to replace the existing `notes:` section.
 
@@ -635,7 +637,7 @@ Include the story path, cycle context, sibling stories, and any relevant discuss
 
 This hands off to `plan-chunks` which produces detailed chunk-by-chunk implementation plans. Do NOT replicate planning inline. Story becomes `status: ready` when chunks are complete.
 
-**After plan-chunks returns:** Check if all stories in the cycle are now `status: ready`. If so, clear PLANNING_CYCLE — the cycle is implementation-ready:
+**After plan-chunks returns:** Check if all stories in the cycle are now `status: ready`. If so, clear this terminal's planning record - the cycle is implementation-ready:
 
 Use **Glob** with pattern `.craft/cycles/[cycle]/stories/*.md` → count → `stories_total`.
 
@@ -643,13 +645,14 @@ Use **Grep** with pattern `^status: ready`, path `.craft/cycles/[cycle]/stories/
 
 If `stories_total > 0` and `stories_total == stories_ready`:
 ```bash
-${CLAUDE_PLUGIN_ROOT}/hooks/scripts/update-global-state.sh PLANNING_CYCLE ""
+bash "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/planning-cycle.sh" clear "[cycle_dir]"
 ```
+A line starting `planning-cycle:` is only a note: say it and go on, since this flow keeps its own `cycle_dir`.
 
 **If kept for later:**
-- Clear PLANNING_CYCLE:
+- Clear this terminal's planning record:
 ```bash
-${CLAUDE_PLUGIN_ROOT}/hooks/scripts/update-global-state.sh PLANNING_CYCLE ""
+bash "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/planning-cycle.sh" clear "[cycle_dir]"
 ```
 - The cycle's status stays as it is until activated
 

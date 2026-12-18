@@ -1,0 +1,71 @@
+#!/bin/bash
+# planning-cycle.sh - the cycle this terminal is designing, kept in its own
+# folder (session-dir.sh) so no other terminal sees it:
+#   <project root>/.craft/.session/<session id>/planning-cycle
+# holding the cycle's folder name. Only the every-prompt PLANNING line reads it
+# (inject-craft-context.sh); the design flow itself keeps its own cycle folder.
+#
+# Usage:
+#   planning-cycle.sh set <cycle dir>      record the cycle
+#   planning-cycle.sh clear [<cycle dir>]  remove the record; with a cycle dir,
+#                                          only when the record names that cycle
+#
+# The cycle dir may be relative (create-cycle.sh prints ./.craft/cycles/<N>-<slug>
+# when . resolves to no project).
+# The record goes in the project that holds the cycle. The session id is
+# CLAUDE_CODE_SESSION_ID, which Claude Code sets for a Bash call.
+# `clear` with no record, or a record naming another cycle, exits 0 and prints
+# nothing. With no valid id, or a dir that is not a cycle folder, it prints one
+# `planning-cycle:` line, exits 1 and writes nothing.
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=session-dir.sh
+source "$SCRIPT_DIR/session-dir.sh"
+
+refuse() { printf 'planning-cycle: %s\n' "$1"; exit 1; }
+
+ACTION="${1:-}"
+DIR_IN="${2:-}"
+SID="${CLAUDE_CODE_SESSION_ID:-}"
+
+case "$ACTION" in
+  set|clear) ;;
+  *) refuse "usage: planning-cycle.sh set <cycle dir> | clear [<cycle dir>]" ;;
+esac
+
+# The id is checked by session-dir.sh's one rule; the folder named here is a stand-in.
+session_dir_path . "$SID" >/dev/null || refuse "no session id (CLAUDE_CODE_SESSION_ID), so this terminal has no folder to keep the cycle in"
+
+# <cycle dir> -> ROOT (the project holding it) and NAME (its folder name).
+resolve_cycle() {
+  local abs
+  abs=$(cd "$1" 2>/dev/null && pwd -P) || refuse "$1 is not a folder"
+  NAME="${abs##*/}"
+  ROOT="${abs%/.craft/cycles/*}"
+  [ "$ROOT/.craft/cycles/$NAME" = "$abs" ] && [ -f "$abs/cycle.yaml" ] \
+    || refuse "$1 is not a cycle folder (.craft/cycles/<name> with a cycle.yaml)"
+}
+
+if [ "$ACTION" = "set" ]; then
+  [ -n "$DIR_IN" ] || refuse "set needs the cycle folder"
+  resolve_cycle "$DIR_IN"
+  OWN=$(session_dir_make "$ROOT" "$SID") || refuse "could not make this terminal's folder under $ROOT/.craft/.session"
+  printf '%s\n' "$NAME" > "$OWN/planning-cycle" || refuse "could not write $OWN/planning-cycle"
+  exit 0
+fi
+
+# clear
+if [ -z "$DIR_IN" ]; then
+  # No cycle named: this terminal's record, in the project the hooks resolve.
+  unset PROJECT_ROOT
+  # shellcheck source=find-workshop.sh
+  source "$SCRIPT_DIR/find-workshop.sh" >/dev/null 2>&1 || exit 0
+  OWN=$(session_dir_path "${PROJECT_ROOT%/}" "$SID") || exit 0
+  rm -f "$OWN/planning-cycle" 2>/dev/null
+  exit 0
+fi
+resolve_cycle "$DIR_IN"
+OWN=$(session_dir_path "$ROOT" "$SID") || exit 0
+[ "$(head -n 1 "$OWN/planning-cycle" 2>/dev/null)" = "$NAME" ] || exit 0
+rm -f "$OWN/planning-cycle" 2>/dev/null
+exit 0

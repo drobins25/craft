@@ -173,7 +173,6 @@ ${CLAUDE_PLUGIN_ROOT}/hooks/scripts/complete-cycle.sh "$cycle_dir"
 ```
 
 This updates:
-- Cycle: `CYCLE_STATUS = complete`
 - cycle.yaml: `status: complete`, `updated: [date]`
 
 ---

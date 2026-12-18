@@ -62,6 +62,8 @@ fi
 # This session's story comes from the one lookup: the story its own gate names,
 # with that story's own cycle and chunk numbers.
 source "$SCRIPT_DIR/session-story.sh"
+# shellcheck source=session-dir.sh
+source "$SCRIPT_DIR/session-dir.sh"
 story_tag=""
 story_root=""
 story_place=""
@@ -89,33 +91,37 @@ if [ -n "$story_root" ] && [ "$story_root" != "${PROJECT_ROOT%/}" ]; then
   story_project_tag="${story_project_tag:+$story_project_tag }"
 fi
 
-if [ -f "${PROJECT_ROOT}.craft/.global-state" ]; then
-  source "${PROJECT_ROOT}.craft/.global-state"
+# The cycle this terminal is designing, from its own record (planning-cycle.sh).
+# Another terminal's record is never read, so only the designing terminal sees
+# the PLANNING line.
+own_plan=""
+if own_record=$(session_dir_path "${PROJECT_ROOT%/}" "$SESSION_ID"); then
+  own_plan=$(head -n 1 "$own_record/planning-cycle" 2>/dev/null || true)
+fi
 
-  # Planning a cycle takes priority - stories go to THIS cycle
-  if [ -n "$PLANNING_CYCLE" ]; then
-    plan_title=""
-    if [ -f "${PROJECT_ROOT}.craft/cycles/$PLANNING_CYCLE/cycle.yaml" ]; then
-      plan_title=$(read_field "${PROJECT_ROOT}.craft/cycles/$PLANNING_CYCLE/cycle.yaml" title)
-    fi
-    plan_display="${plan_title:-$PLANNING_CYCLE}"
-    context="[Craft:${project_tag}PLANNING cycle '$plan_display' — stories go to ${PROJECT_ROOT}.craft/cycles/$PLANNING_CYCLE/stories/]"
-    # A story this session builds meanwhile gets its own line, in its own cycle.
-    if [ -n "$story_tag" ]; then
-      context="$context
-[Craft:${story_project_tag}${story_place}${story_tag}]"
-    fi
-
-  elif [ -n "$story_tag" ]; then
-    # This session's story, where it is built: its own cycle, or the backlog.
-    pm_tag=""
-    [ -n "$PM" ] && pm_tag=" ($PM)"
-    context="[Craft:${story_project_tag}${story_place}${pm_tag}${story_tag}]"
-  else
-    pm_tag=""
-    [ -n "$PM" ] && pm_tag=" ($PM)"
-    context="[Craft:${project_tag}No story in progress${pm_tag}]"
+# Planning a cycle takes priority - stories go to THIS cycle
+if [ -n "$own_plan" ]; then
+  plan_title=""
+  if [ -f "${PROJECT_ROOT}.craft/cycles/$own_plan/cycle.yaml" ]; then
+    plan_title=$(read_field "${PROJECT_ROOT}.craft/cycles/$own_plan/cycle.yaml" title)
   fi
+  plan_display="${plan_title:-$own_plan}"
+  context="[Craft:${project_tag}PLANNING cycle '$plan_display' — stories go to ${PROJECT_ROOT}.craft/cycles/$own_plan/stories/]"
+  # A story this session builds meanwhile gets its own line, in its own cycle.
+  if [ -n "$story_tag" ]; then
+    context="$context
+[Craft:${story_project_tag}${story_place}${story_tag}]"
+  fi
+
+elif [ -n "$story_tag" ]; then
+  # This session's story, where it is built: its own cycle, or the backlog.
+  pm_tag=""
+  [ -n "$PM" ] && pm_tag=" ($PM)"
+  context="[Craft:${story_project_tag}${story_place}${pm_tag}${story_tag}]"
+else
+  pm_tag=""
+  [ -n "$PM" ] && pm_tag=" ($PM)"
+  context="[Craft:${project_tag}No story in progress${pm_tag}]"
 fi
 
 # This session's active workflow (can coexist with cycle context): the one its

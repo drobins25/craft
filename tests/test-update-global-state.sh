@@ -102,12 +102,12 @@ begin_test "Multiple keys — each independent"
 
 TEST_DIR=$(create_minimal_craft)
 bash "$UPDATE_GLOBAL_STATE_SCRIPT" BACKLOG_COUNT "7" "$TEST_DIR"
-bash "$UPDATE_GLOBAL_STATE_SCRIPT" PLANNING_CYCLE "2-next" "$TEST_DIR"
+bash "$UPDATE_GLOBAL_STATE_SCRIPT" VOCAB_GATE "off" "$TEST_DIR"
 bash "$UPDATE_GLOBAL_STATE_SCRIPT" DEFAULT_MODE "autonomous" "$TEST_DIR"
 
 source "$TEST_DIR/.craft/.global-state"
 assert_eq "BACKLOG_COUNT is 7" "7" "$BACKLOG_COUNT"
-assert_eq "PLANNING_CYCLE is 2-next" "2-next" "$PLANNING_CYCLE"
+assert_eq "VOCAB_GATE is off" "off" "$VOCAB_GATE"
 assert_eq "DEFAULT_MODE is autonomous" "autonomous" "$DEFAULT_MODE"
 
 cleanup_test_dir
@@ -153,6 +153,39 @@ assert_eq "open prints the error line" "$WANT_ERR" "$OUT_OPEN"
 assert_eq "close prints the error line" "$WANT_ERR" "$OUT_CLOSE"
 assert_file_not_exists "no .global-state on a never-inited project" "$TEST_DIR/.craft/.global-state"
 
+rm -rf "$TEST_DIR"
+echo ""
+
+begin_test "CURRENT_STORY is refused, and nothing is written"
+TEST_DIR=$(mktemp -d)
+mkdir -p "$TEST_DIR/.craft"
+printf 'DEFAULT_MODE="creative"\n' > "$TEST_DIR/.craft/.global-state"
+set +e
+OUT=$(bash "$UPDATE_GLOBAL_STATE_SCRIPT" CURRENT_STORY "s" "$TEST_DIR" 2>&1)
+CODE=$?
+set -e
+assert_eq "exits 1" "1" "$CODE"
+assert_eq "prints the error line" "Error: CURRENT_STORY is no longer a state key - each session's story is the one its write gate names (session-story.sh)" "$OUT"
+assert_eq ".global-state is unchanged" 'DEFAULT_MODE="creative"' "$(cat "$TEST_DIR/.craft/.global-state")"
+rm -rf "$TEST_DIR"
+echo ""
+
+begin_test "PLANNING_CYCLE is refused, and nothing is written"
+WANT_ERR="Error: PLANNING_CYCLE is no longer a state key - each conversation keeps the cycle it is planning"
+TEST_DIR=$(mktemp -d)
+mkdir -p "$TEST_DIR/.craft"
+printf 'DEFAULT_MODE="creative"\n' > "$TEST_DIR/.craft/.global-state"
+set +e
+OUT=$(bash "$UPDATE_GLOBAL_STATE_SCRIPT" PLANNING_CYCLE "1-auth" "$TEST_DIR" 2>&1)
+CODE=$?
+OUT_CLEAR=$(bash "$UPDATE_GLOBAL_STATE_SCRIPT" PLANNING_CYCLE "" "$TEST_DIR" 2>&1)
+CODE_CLEAR=$?
+set -e
+assert_eq "set exits 1" "1" "$CODE"
+assert_eq "set prints the error line" "$WANT_ERR" "$OUT"
+assert_eq "clear exits 1" "1" "$CODE_CLEAR"
+assert_eq "clear prints the error line" "$WANT_ERR" "$OUT_CLEAR"
+assert_eq ".global-state is unchanged" 'DEFAULT_MODE="creative"' "$(cat "$TEST_DIR/.craft/.global-state")"
 rm -rf "$TEST_DIR"
 echo ""
 

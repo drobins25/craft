@@ -26,7 +26,7 @@ repo() {
   TOP=$(cd "$TOP" && pwd -P)
   git -C "$TOP" init -q
   mkdir -p "$TOP/.craft"
-  printf 'PLANNING_CYCLE=""\n' > "$TOP/.craft/.global-state"
+  printf '# Craft Global State\n' > "$TOP/.craft/.global-state"
 }
 
 begin_test "the old shared pin is copied to the last-pick note, with its ignore file, and stays"
@@ -54,7 +54,7 @@ echo ""
 begin_test "a start from a sub-project still copies the git top's old file"
 repo
 mkdir -p "$TOP/.craft/projects" "$TOP/apps/api/.craft"
-printf 'PLANNING_CYCLE=""\n' > "$TOP/apps/api/.craft/.global-state"
+printf '# Craft Global State\n' > "$TOP/apps/api/.craft/.global-state"
 printf -- '---\nname: api\npath: apps/api\n---\n' > "$TOP/.craft/projects/api.md"
 printf '%s\napi\n' "$TOP/apps/api" > "$TOP/.craft/.pinned-project"
 start "$TOP/apps/api"

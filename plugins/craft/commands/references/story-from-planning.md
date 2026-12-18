@@ -35,11 +35,13 @@ Cycle-design mode files (default-mode.md, roadmap-mode.md, detailing-mode.md) se
 
 If the marker is present in your invocation context:
 
-1. Read the `cycle.yaml` of the cycle being designed to get the `source_concept` value (list of planning doc paths). That cycle is `PLANNING_CYCLE`, which cycle-design records for the cycle it is writing stories into:
+1. Read the `cycle.yaml` of the cycle being designed to get the `source_concept` value (list of planning doc paths). That cycle is the one the calling cycle-design flow is designing; its folder is the flow's `cycle_dir`, which this conversation names:
 
    ```bash
-   TARGET_CYCLE=$(grep "^PLANNING_CYCLE=" "${CRAFT_PROJECT_ROOT}/.craft/.global-state" | cut -d= -f2 | tr -d '"')
+   TARGET_CYCLE="[the cycle-design flow's cycle_dir folder name]"
    ```
+
+   If `cycle_dir` is no longer in view (after a compaction), it is the cycle folder the PLANNING line names.
 
    Then read `${CRAFT_PROJECT_ROOT}/.craft/cycles/${TARGET_CYCLE}/cycle.yaml`.
 2. **If cycle.yaml has exactly one source_concept path:** auto-resolve. Skip the picker. Set that path as the selected concept. Proceed directly to Phase 2.
@@ -418,13 +420,7 @@ For any GAP-FILL QUESTIONS NEEDED the agent flagged but Phase 4 doesn't have a g
 
 ### Placement logic
 
-Read `${CRAFT_PROJECT_ROOT}/.craft/.global-state` via Bash (absolute path, NEVER relative):
-
-```bash
-PLANNING_CYCLE=$(grep "^PLANNING_CYCLE=" "${CRAFT_PROJECT_ROOT}/.craft/.global-state" | cut -d= -f2 | tr -d '"')
-```
-
-- **If the cycle-design marker is present and `PLANNING_CYCLE` set:** place file in `${CRAFT_PROJECT_ROOT}/.craft/cycles/$PLANNING_CYCLE/stories/` - the cycle being designed. Story number = highest existing numeric filename prefix in that stories/ directory + 1 (never file count + 1 - a gap from an archived story makes count+1 collide with an existing number). File path: `[N]-[slug].md`. Write `cycle:` and `story_number:` frontmatter.
+- **If the cycle-design marker is present:** place file in the stories folder of the cycle the calling flow is designing (its `cycle_dir`). Story number = highest existing numeric filename prefix in that stories/ directory + 1 (never file count + 1 - a gap from an archived story makes count+1 collide with an existing number). File path: `[N]-[slug].md`. Write `cycle:` and `story_number:` frontmatter.
 - **Otherwise:** place file in `${CRAFT_PROJECT_ROOT}/.craft/backlog/`. File path: `[slug].md`. **OMIT `cycle:` and `story_number:` from frontmatter entirely** (do NOT write them as empty strings - existing freeform flow omits them).
 
 ### Frontmatter construction
@@ -608,7 +604,7 @@ The parent command (`/craft:story-new`) is done: a story written into `.craft/ba
 ## Implementation Notes
 
 - **No Skill invocations from this file.** All work is inline Reads, Writes, Edits, AskUserQuestions, and Task invocations for the Explore agent. The parent command Reads this file - if this file Read another skill via the Skill tool, it would create the chain break the chain-break-fix-discovery memo identifies.
-- **Absolute paths everywhere.** Reference Materials uses absolute paths. `source_concept` uses absolute paths. `${CRAFT_PROJECT_ROOT}/.craft/.global-state` is the state file (Bash-resolved absolute). Wrapper-vs-nested monorepo layouts cause relative paths to silently fail.
+- **Absolute paths everywhere.** Reference Materials uses absolute paths. `source_concept` uses absolute paths. Wrapper-vs-nested monorepo layouts cause relative paths to silently fail.
 - **Anchor strategy by file type.** Planning files: section + subheading or decision number, NEVER line numbers. Mockups: line ranges OK. locked.md: Pattern N. tokens.yaml: token name. active.md: dated entry. Code: function/class name preferred.
 - **One AskUserQuestion per gap.** Never batch gaps into one question. Each gap deserves its own focused decision.
 - **Supersession-first.** Phase 3a runs BEFORE Phase 3b. If supersession markers exist, surface them before extracting.

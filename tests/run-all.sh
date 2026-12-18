@@ -142,7 +142,6 @@ echo "    - create-story.sh: {{PRIORITY}} and {{STORY_NUMBER}} placeholders neve
 echo "    - move-story.sh: story_name sed corrupts hyphenated names (login-form -> form)"
 echo "    - move-story.sh: sets status to planning unconditionally (regresses ready stories)"
 echo "    - complete-chunk.sh: env contamination (CRAFT_PROJECT_ROOT inheritance)"
-echo "    - update-cycle-state.sh: name-based fallback with wildcard matches real cycles"
 echo "    - handle-tool-failure.py: relative .craft path (FIXED in story 9)"
 echo "    - start-cycle.sh: empty PROJECT_ROOT in name-based lookup"
 echo ""

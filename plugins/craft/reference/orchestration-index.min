@@ -23,7 +23,7 @@ story-new→content-spark→creative-spark(opt)→plan-chunks
 adhoc→classify|bug:investigate→confidence→edit→validate|tweak:fit-check→edit→validate→AUQ(record open until user accepts)|unsure:ask user
 =RULES
 !implement a story's chunks yourself - craft:story-implement hands a story to Wright, whose own flow launches its implementers
-!edit .state/.global-state directly—use transition scripts
+!edit .global-state directly - use transition scripts
 !run_in_background for test/typecheck/lint/build—must be synchronous
 !override a failed command—it stands
 !present story content from memory—Read file fresh
@@ -40,7 +40,6 @@ complete-story.sh [file]|commit, status=complete, this session's gate gives it u
 complete-chunk.sh [story] [N]|close chunk N: snapshot, boxes, chunks_complete=N
 update-global-state.sh KEY VAL|safe .global-state update
 =STATE
-.craft/.global-state|PLANNING_CYCLE
 .craft/.gate/{session}|line 1: the story this session builds (session-story.sh); its chunks are its own chunks_complete/chunks_total
 .craft/cycles/{c}/cycle.yaml|title,goal,status(planning|ready|active|complete)
 Story frontmatter:status|planning→ready→active→complete

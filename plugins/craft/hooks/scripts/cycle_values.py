@@ -4,7 +4,10 @@
 Usage: cycle_values.py check <values-file> [--need <field>]...
        cycle_values.py write <cycle-dir> <values-file>
 
-The values file holds one field per non-blank line, `<field>: <text>`, where
+A values file of `-` means standard input, read once and decoded as UTF-8, so a
+prompt passes the values in the call itself (a here-document with a quoted end
+marker) and no file is shared between terminals. The values file holds one
+field per non-blank line, `<field>: <text>`, where
 field is title, target, focus or goal. The text is everything after the first
 `: `, with a trailing CR dropped and surrounding whitespace stripped; it is
 never unquoted or unescaped, so a quote typed into the file is part of the
@@ -61,14 +64,21 @@ def one_line(value: str) -> str:
 
 
 def read_values(path: str) -> Values:
-    """The fields of a values file; goals come back as a list under `goal`."""
-    try:
-        with open(path, encoding='utf-8') as handle:
-            text = handle.read()
-    except OSError as err:
-        raise ValuesError('cannot read values file %s: %s' % (path, err.strerror or err))
-    except UnicodeDecodeError:
-        raise ValuesError('values file %s is not UTF-8' % path)
+    """The fields of a values file, or of standard input when path is `-`; goals
+    come back as a list under `goal`."""
+    if path == '-':
+        try:
+            text = sys.stdin.buffer.read().decode('utf-8')
+        except UnicodeDecodeError:
+            raise ValuesError('values on standard input are not UTF-8')
+    else:
+        try:
+            with open(path, encoding='utf-8') as handle:
+                text = handle.read()
+        except OSError as err:
+            raise ValuesError('cannot read values file %s: %s' % (path, err.strerror or err))
+        except UnicodeDecodeError:
+            raise ValuesError('values file %s is not UTF-8' % path)
     values = {}  # type: Values
     goals = []  # type: List[str]
     for number, raw in enumerate(text.split('\n'), 1):

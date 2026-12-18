@@ -1,5 +1,0 @@
-# Cycle State
-# Runtime state for active implementation session
-
-CYCLE_NAME="{{CYCLE_NAME}}"
-CYCLE_STATUS="planning"

@@ -780,7 +780,6 @@ After initialization, your project will have:
 ├── cycles/               # Time-boxed work containers
 │   └── 1-auth/
 │       ├── cycle.yaml
-│       ├── .state
 │       └── stories/
 ├── checkpoints/          # Contract mismatch reports (one per stopped chunk)
 ├── fixes/                # Adhoc fix records (created by /craft:adhoc, bug path)
@@ -847,7 +846,7 @@ The built-ins auto-detect npm-shaped projects. For everything else, .NET, Go, Py
 - **Declined stays visible.** A waived toolchain shows in `/craft:status` as your choice, never as an accident. To measure it later, add a gate for it by hand in `.craft/quality.yaml`.
 - **Only verified commands run.** The result lands in `quality.yaml` with a `verified:` date. A command without the stamp is inert. Write and verify one by hand and it's honored the same way.
 
-Two things worth knowing: `quality.yaml` commands run in your shell, and craft's hooks load `.craft/.global-state` and each cycle's `.state` as shell scripts, so treat a cloned `.craft/` the way you treat package.json scripts.
+One thing worth knowing: `quality.yaml` commands run in your shell, so treat a cloned `.craft/` the way you treat package.json scripts.
 
 ### Reviewer-enforced polish
 

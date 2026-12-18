@@ -85,7 +85,6 @@ If found:
 Read from:
 - `.craft/.global-state` — global config
 - `.craft/cycles/*/cycle.yaml` — cycle details
-- `.craft/cycles/*/.state` — cycle state
 - `.craft/cycles/*/stories/*.md` — story details
 - `.craft/backlog/` — the backlog stories still waiting: `bash "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/backlog-waiting.sh" list "$PROJECT"` lists them for the backlog list (`--backlog`, `/b`) and its `count` counts them, so the list and the count agree. A finished backlog story stays in the backlog where it was built and is left out of both.
 - `.craft/planning/active.md` — planning live state (if exists)

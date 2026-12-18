@@ -67,6 +67,28 @@ fi
 rm -f "${PROJECT_ROOT}.craft/.continuation"
 # END TEMPORARY legacy hand-off note cleanup
 
+# TEMPORARY - REMOVE ON 2027-03-18 (delete this whole block together with the
+# "TEMPORARY legacy cycle state files" block below; the build stopped carry, which
+# also reads it, goes earlier).
+# The cycle .state files git tracks. Both blocks below leave a tracked one exactly
+# as it is: complete-story.sh never commits a .state, so any change to a tracked
+# one would sit in the working tree for good. Read once, and only when a cycle
+# has a .state.
+_tracked_states=""
+for _state in "${PROJECT_ROOT}".craft/cycles/*/.state; do
+  if [ -f "$_state" ]; then
+    _tracked_states=$(git -C "$PROJECT_ROOT" ls-files -z -- '.craft/cycles/*/.state' 2>/dev/null | tr '\0' '\n') || _tracked_states=""
+    break
+  fi
+done
+_state_tracked() { # <.state path>
+  local _c
+  _c=$(basename "$(dirname "$1")")
+  case $'\n'"$_tracked_states"$'\n' in *$'\n'".craft/cycles/$_c/.state"$'\n'*) return 0 ;; esac
+  return 1
+}
+# END TEMPORARY tracked cycle state files
+
 # TEMPORARY - REMOVE ON 2027-03-14 (delete this whole block, the "TEMPORARY legacy
 # build stopped line" block in build-stopped.sh, and
 # tests/test-legacy-build-stopped-carry.sh with them; nothing else depends on them).
@@ -75,53 +97,64 @@ rm -f "${PROJECT_ROOT}.craft/.continuation"
 # which is all the progress band reads. Carry an old record onto the story it
 # names, then drop the line. A resume left an empty one, and a story deleted or
 # finished with --no-commit after its stop leaves one that names no build: those
-# lines just go.
+# lines just go. A record that could not be carried keeps its line for the next
+# start, and the removal below keeps its file. A .state git tracks is never
+# carried from or rewritten.
 for _state in "${PROJECT_ROOT}".craft/cycles/*/.state; do
   [ -f "$_state" ] && grep -q '^BUILD_STOPPED=' "$_state" 2>/dev/null || continue
+  if _state_tracked "$_state"; then continue; fi
   _stopped=$(sed -n 's/^BUILD_STOPPED="\{0,1\}\([^"]*\)"\{0,1\}[[:space:]]*$/\1/p' "$_state" | tail -1)
   _story="$(dirname "$_state")/stories/${_stopped}.md"
   if [ -n "$_stopped" ] && [ -f "$_story" ] \
      && [ "$(grep -m1 '^status:' "$_story" | sed 's/^status: *//' | tr -d '\r"')" != "complete" ]; then
-    "$SCRIPT_DIR/build-stopped.sh" "$_story" set >/dev/null 2>&1 || true
+    "$SCRIPT_DIR/build-stopped.sh" "$_story" set >/dev/null 2>&1 || continue
   fi
-  _rc=0; grep -v '^BUILD_STOPPED=' "$_state" > "$_state.carry" 2>/dev/null || _rc=$?
-  if [ "$_rc" -le 1 ]; then mv -f "$_state.carry" "$_state" 2>/dev/null || true; fi
-  rm -f "$_state.carry"
-done
-# END TEMPORARY legacy build stopped carry
-
-# TEMPORARY - REMOVE ON 2027-03-17 (delete this whole block, and delete the cycle
-# half of tests/test-legacy-dead-stamps-cleanup.sh with it; nothing else depends
-# on either).
-# Craft 3.1.0 and earlier wrote TOUCHED_FILES (every path a session edited),
-# LAST_CHECKPOINT and LAST_VALIDATION into a cycle's .state. Nothing reads them,
-# and a cycle that never starts again would keep them forever, so drop them at
-# session start. A file is rewritten only when it holds one of them.
-for _state in "${PROJECT_ROOT}".craft/cycles/*/.state; do
-  [ -f "$_state" ] && grep -qE '^(TOUCHED_FILES|LAST_CHECKPOINT|LAST_VALIDATION)=' "$_state" 2>/dev/null || continue
-  # Each start writes its own copy, so two sessions starting at once never share
-  # one, and in .craft/.session/, which is never committed, so a copy an
-  # interrupted start leaves never reaches a story's commit.
+  # The working copy sits in .craft/.session/, which is never committed.
   _base=$(session_dir_base "$PROJECT_ROOT") || continue
   _tmp=$(mktemp "$_base/cycle-state.XXXXXX" 2>/dev/null) || continue
-  _rc=0; grep -vE '^(TOUCHED_FILES|LAST_CHECKPOINT|LAST_VALIDATION)=' "$_state" > "$_tmp" 2>/dev/null || _rc=$?
+  _rc=0; grep -v '^BUILD_STOPPED=' "$_state" > "$_tmp" 2>/dev/null || _rc=$?
   if [ "$_rc" -le 1 ]; then mv -f "$_tmp" "$_state" 2>/dev/null || true; fi
   rm -f "$_tmp"
 done
-# END TEMPORARY legacy dead stamps cleanup
+# END TEMPORARY legacy build stopped carry
+
+# TEMPORARY - REMOVE ON 2027-03-18 (delete this whole block, and delete
+# tests/test-legacy-cycle-state-files.sh with it; nothing else depends on either).
+# Craft 3.0.0 kept a .state file in each cycle beside cycle.yaml. Nothing here
+# reads it; cycle.yaml says the cycle's status. Remove each one, after the
+# build-stopped carry above, except while it may still be needed:
+#   - it still holds a BUILD_STOPPED line the carry could not move;
+#   - a story in its cycle is active: a terminal still on Craft 3.0.0 may be
+#     building it, and that version's complete-chunk.sh refuses without the file.
+#     A later start removes it once no story there is active;
+#   - git tracks it (the tracked list above).
+for _state in "${PROJECT_ROOT}".craft/cycles/*/.state; do
+  [ -f "$_state" ] || continue
+  if _state_tracked "$_state"; then continue; fi
+  if grep -q '^BUILD_STOPPED=' "$_state" 2>/dev/null; then continue; fi
+  _cy=$(dirname "$_state")
+  _busy=""
+  for _st in "$_cy"/stories/*.md; do
+    if [ -f "$_st" ] && [ "$(read_field "$_st" status)" = "active" ]; then _busy=1; break; fi
+  done
+  if [ -n "$_busy" ]; then continue; fi
+  rm -f "$_state"
+done
+# END TEMPORARY legacy cycle state files
 
 # TEMPORARY - REMOVE ON 2027-03-18 (delete this whole block, and delete
 # tests/test-legacy-global-state-keys.sh with it; nothing else depends on either).
-# Craft 3.0.0 kept which cycle and story were current, and some timestamps, as
-# lines in .global-state that every session shared. Each terminal now keeps its
-# own, so nothing reads them, and nothing sets a key any more that would drop
-# them. A file is rewritten only when it holds one of them.
+# Craft 3.0.0 kept which cycle and story were current, which cycle was being
+# planned, and some timestamps, as lines in .global-state that every session
+# shared. Each terminal now keeps its own, so nothing reads them, and nothing
+# sets a key any more that would drop them. A file is rewritten only when it
+# holds one of them.
 _gs="${PROJECT_ROOT}.craft/.global-state"
-if [ -f "$_gs" ] && grep -qE '^(ACTIVE_CYCLE|CURRENT_STORY|LAST_ACTIVITY|HARNESS_CHECKED|CURRENT_WORKFLOW_SESSION)=' "$_gs" 2>/dev/null \
+if [ -f "$_gs" ] && grep -qE '^(ACTIVE_CYCLE|PLANNING_CYCLE|CURRENT_STORY|LAST_ACTIVITY|HARNESS_CHECKED|CURRENT_WORKFLOW_SESSION)=' "$_gs" 2>/dev/null \
    && _base=$(session_dir_base "$PROJECT_ROOT"); then
   # The working copy sits in .craft/.session/, which is never committed.
   _tmp=$(mktemp "$_base/global-state.XXXXXX" 2>/dev/null) && {
-    _rc=0; grep -vE '^(ACTIVE_CYCLE|CURRENT_STORY|LAST_ACTIVITY|HARNESS_CHECKED|CURRENT_WORKFLOW_SESSION)=' "$_gs" > "$_tmp" 2>/dev/null || _rc=$?
+    _rc=0; grep -vE '^(ACTIVE_CYCLE|PLANNING_CYCLE|CURRENT_STORY|LAST_ACTIVITY|HARNESS_CHECKED|CURRENT_WORKFLOW_SESSION)=' "$_gs" > "$_tmp" 2>/dev/null || _rc=$?
     if [ "$_rc" -le 1 ]; then mv -f "$_tmp" "$_gs" 2>/dev/null || true; fi
     rm -f "$_tmp"
   }
@@ -194,14 +227,8 @@ fi
 # folder whose .craft/ init never set up stays as it is: writing the state here
 # would mark it set up and arm the write gate just because a session opened.
 if [ ! -f "${PROJECT_ROOT}.craft/.global-state" ] && [ -f "${PROJECT_ROOT}.craft/project.md" ]; then
-  cat > "${PROJECT_ROOT}.craft/.global-state" << 'EOF'
-# Craft Global State
-PLANNING_CYCLE=""
-EOF
+  printf '# Craft Global State\n' > "${PROJECT_ROOT}.craft/.global-state"
 fi
-
-PLANNING_CYCLE=""
-[ ! -f "${PROJECT_ROOT}.craft/.global-state" ] || source "${PROJECT_ROOT}.craft/.global-state"
 
 # This session's story comes from the one lookup.
 source "$SCRIPT_DIR/session-story.sh"

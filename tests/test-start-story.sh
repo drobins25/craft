@@ -300,17 +300,16 @@ begin_test "A story started in a cycle that is not active marks that cycle activ
 TEST_DIR=$(create_story_repo "test-cycle" "wake" "Wake" "2" "ready")
 CYCLE_DIR="$TEST_DIR/.craft/cycles/1-test-cycle"
 sed -i.bak 's/^status:.*/status: ready/' "$CYCLE_DIR/cycle.yaml"; rm -f "$CYCLE_DIR/cycle.yaml.bak"
-printf 'CYCLE_STATUS="ready"\n' > "$CYCLE_DIR/.state"
-printf 'DEFAULT_MODE="creative"\nPLANNING_CYCLE="1-test-cycle"\n' > "$TEST_DIR/.craft/.global-state"
+printf 'DEFAULT_MODE="creative"\n' > "$TEST_DIR/.craft/.global-state"
+(cd "$TEST_DIR" && env -u CRAFT_PROJECT_ROOT CLAUDE_CODE_SESSION_ID=sessW bash "$SCRIPTS_DIR/planning-cycle.sh" set "$CYCLE_DIR")
 set +e
-(cd "$TEST_DIR" && bash "$START_SCRIPT" "$CYCLE_DIR/stories/1-wake.md" >/dev/null 2>&1)
+(cd "$TEST_DIR" && CLAUDE_CODE_SESSION_ID=sessW bash "$START_SCRIPT" "$CYCLE_DIR/stories/1-wake.md" >/dev/null 2>&1)
 EXIT_CODE=$?
 set -e
 assert_eq "exits 0" "0" "$EXIT_CODE"
 assert_eq "the cycle is active" "status: active" "$(grep '^status:' "$CYCLE_DIR/cycle.yaml")"
-assert_contains "its .state says so" 'CYCLE_STATUS="active"' "$(cat "$CYCLE_DIR/.state")"
-assert_eq "the cycle being planned, now building, is no longer the planning cycle, and .global-state is otherwise unchanged" 'DEFAULT_MODE="creative"
-PLANNING_CYCLE=""' "$(cat "$TEST_DIR/.craft/.global-state")"
+assert_file_not_exists "the cycle this terminal was designing, now building, is no longer its planning record" "$TEST_DIR/.craft/.session/sessW/planning-cycle"
+assert_eq ".global-state is unchanged" 'DEFAULT_MODE="creative"' "$(cat "$TEST_DIR/.craft/.global-state")"
 assert_contains "the cycle's start is in its log" '"type":"cycle_started"' "$(cat "$CYCLE_DIR/.events/_cycle.jsonl" 2>/dev/null)"
 cleanup_test_dir
 echo ""

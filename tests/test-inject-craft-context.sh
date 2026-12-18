@@ -12,6 +12,13 @@ source "$SCRIPT_DIR/fixtures/with-cycle.sh"
 
 INJECT_CONTEXT_SCRIPT="$SCRIPTS_DIR/inject-craft-context.sh"
 
+# plan_record <project> <session id> <cycle folder>: the record planning-cycle.sh
+# writes for the cycle that terminal is designing.
+plan_record() {
+  mkdir -p "$1/.craft/.session/$2"
+  printf '%s\n' "$3" > "$1/.craft/.session/$2/planning-cycle"
+}
+
 # --- Tests ---
 
 echo "=== test-inject-craft-context.sh ==="
@@ -60,25 +67,43 @@ assert_eq "every chunk built" "[Craft:Cycle 'Test Cycle', Story '1-test-story', 
 cleanup_test_dir
 echo ""
 
-# Test 2: Planning cycle — shows planning context
-begin_test "Planning cycle — shows planning context"
+# Test 2: Planning cycle - only the terminal designing it sees the PLANNING line
+begin_test "Planning cycle - the designing terminal's own record prints the PLANNING line, and no other terminal's does"
 
 TEST_DIR=$(create_craft_with_cycle "plan-cycle" "Plan Cycle" "1")
-
-cat > "$TEST_DIR/.craft/.global-state" << 'EOF'
-ACTIVE_CYCLE=""
-CURRENT_STORY=""
-PLANNING_CYCLE="1-plan-cycle"
-EOF
-
 echo 'title: "Plan Cycle"' > "$TEST_DIR/.craft/cycles/1-plan-cycle/cycle.yaml"
+ROOT_SEEN=$(cd "$TEST_DIR" && unset CRAFT_PROJECT_ROOT PROJECT_ROOT && source "$SCRIPTS_DIR/find-workshop.sh" >/dev/null 2>&1; printf '%s' "$PROJECT_ROOT")
+plan_record "$TEST_DIR" sessP 1-plan-cycle
 
-set +e
-RESULT=$(cd "$TEST_DIR" && unset CRAFT_PROJECT_ROOT && bash "$INJECT_CONTEXT_SCRIPT" 2>/dev/null)
-set -e
+RESULT=$(cd "$TEST_DIR" && unset CRAFT_PROJECT_ROOT && session_input sessP | bash "$INJECT_CONTEXT_SCRIPT" 2>/dev/null | head -1)
+assert_eq "the line, word for word" "[Craft:PLANNING cycle 'Plan Cycle' — stories go to ${ROOT_SEEN}.craft/cycles/1-plan-cycle/stories/]" "$RESULT"
 
-assert_contains "shows PLANNING" "PLANNING" "$RESULT"
-assert_contains "shows cycle name" "Plan Cycle" "$RESULT"
+RESULT=$(cd "$TEST_DIR" && unset CRAFT_PROJECT_ROOT && session_input sessOther | bash "$INJECT_CONTEXT_SCRIPT" 2>/dev/null | head -1)
+assert_eq "another terminal: no PLANNING line" "[Craft:No story in progress]" "$RESULT"
+RESULT=$(cd "$TEST_DIR" && unset CRAFT_PROJECT_ROOT && bash "$INJECT_CONTEXT_SCRIPT" 2>/dev/null </dev/null | head -1)
+assert_eq "no session id: no PLANNING line" "[Craft:No story in progress]" "$RESULT"
+
+# A record whose cycle has no title shows the folder name.
+printf 'status: planning\n' > "$TEST_DIR/.craft/cycles/1-plan-cycle/cycle.yaml"
+RESULT=$(cd "$TEST_DIR" && unset CRAFT_PROJECT_ROOT && session_input sessP | bash "$INJECT_CONTEXT_SCRIPT" 2>/dev/null | head -1)
+assert_contains_literal "no title: the folder name" "PLANNING cycle '1-plan-cycle'" "$RESULT"
+
+cleanup_test_dir
+echo ""
+
+begin_test "An old shared PLANNING_CYCLE line prints nothing, and no .global-state still prints the line"
+
+TEST_DIR=$(create_craft_with_cycle "plan-cycle" "Plan Cycle" "1")
+printf 'PLANNING_CYCLE="1-plan-cycle"\n' > "$TEST_DIR/.craft/.global-state"
+RESULT=$(cd "$TEST_DIR" && unset CRAFT_PROJECT_ROOT && session_input sessP | bash "$INJECT_CONTEXT_SCRIPT" 2>/dev/null | head -1)
+assert_eq "a stale shared value names no cycle" "[Craft:No story in progress]" "$RESULT"
+rm -f "$TEST_DIR/.craft/.global-state"
+printf -- '---\nname: p\n---\n' > "$TEST_DIR/.craft/project.md"
+RESULT=$(cd "$TEST_DIR" && unset CRAFT_PROJECT_ROOT && session_input sessP | bash "$INJECT_CONTEXT_SCRIPT" 2>/dev/null | head -1)
+assert_eq "no .global-state: the no-story line" "[Craft:No story in progress]" "$RESULT"
+plan_record "$TEST_DIR" sessP 1-plan-cycle
+RESULT=$(cd "$TEST_DIR" && unset CRAFT_PROJECT_ROOT && session_input sessP | bash "$INJECT_CONTEXT_SCRIPT" 2>/dev/null | head -1)
+assert_contains_literal "no .global-state: the PLANNING line" "PLANNING cycle 'Plan Cycle'" "$RESULT"
 
 cleanup_test_dir
 echo ""
@@ -312,8 +337,8 @@ LINE_B=$(cd "$TEST_DIR" && unset CRAFT_PROJECT_ROOT && session_input sessB | bas
 assert_eq "A's line" "[Craft:Cycle 'Test Cycle', Story '1-a', Chunk 1/3]" "$LINE_A"
 assert_eq "B's line, with B's own cycle" "[Craft:Cycle 'Other Cycle', Story '4-b', Chunk 3/5]" "$LINE_B"
 
-# While a cycle is being planned, the planning line still names this session's story.
-printf 'ACTIVE_CYCLE="1-test-cycle"\nPLANNING_CYCLE="2-other"\n' > "$TEST_DIR/.craft/.global-state"
+# While this session designs a cycle, the planning line still names this session's story.
+plan_record "$TEST_DIR" sessA 2-other
 LINES=$(cd "$TEST_DIR" && unset CRAFT_PROJECT_ROOT && session_input sessA | bash "$INJECT_CONTEXT_SCRIPT" 2>/dev/null | head -2)
 assert_contains "line 1 is the planning line" "PLANNING cycle 'Other Cycle'" "$(printf '%s\n' "$LINES" | sed -n 1p)"
 assert_not_contains "and holds no story" "Story '" "$(printf '%s\n' "$LINES" | sed -n 1p)"
@@ -332,7 +357,7 @@ assert_eq "the backlog line, with the active cycle set" "[Craft:Backlog, Story '
 printf 'ACTIVE_CYCLE=""\nPLANNING_CYCLE=""\n' > "$TEST_DIR/.craft/.global-state"
 LINE=$(cd "$TEST_DIR" && unset CRAFT_PROJECT_ROOT && session_input sessL | bash "$INJECT_CONTEXT_SCRIPT" 2>/dev/null | head -1)
 assert_eq "the backlog line, with no active cycle" "[Craft:Backlog, Story 'later', Chunk 2/2]" "$LINE"
-printf 'ACTIVE_CYCLE=""\nPLANNING_CYCLE="1-test-cycle"\n' > "$TEST_DIR/.craft/.global-state"
+plan_record "$TEST_DIR" sessL 1-test-cycle
 LINES=$(cd "$TEST_DIR" && unset CRAFT_PROJECT_ROOT && session_input sessL | bash "$INJECT_CONTEXT_SCRIPT" 2>/dev/null | head -2)
 assert_eq "under a planning cycle, line 2 names the backlog story" "[Craft:Backlog, Story 'later', Chunk 2/2]" "$(printf '%s\n' "$LINES" | sed -n 2p)"
 cleanup_test_dir
