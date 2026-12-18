@@ -1,6 +1,5 @@
 # Craft Global State
 # This file tracks the current state of the Craft harness
 
-ACTIVE_CYCLE=""
 DEFAULT_MODE="creative"
 BACKLOG_COUNT=0

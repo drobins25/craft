@@ -25,27 +25,21 @@ If you want craft installed as a plugin in another project to dogfood it, point 
 
 Craft stories go through `/craft:story-implement` like any other project. Craft runs from the installed plugin copy, so editing craft's own files during a story does not touch the running flow, and a change takes effect at the next reinstall. The steps below are the same flow done by hand, for when you want to drive a story manually.
 
-### 1. Activate the cycle
-
-Read `.craft/.global-state`. If `ACTIVE_CYCLE` is empty, activate the cycle containing your story:
-
-```
-bash plugins/craft/hooks/scripts/start-cycle.sh <cycle-dir-name>
-```
-
-### 2. Start the story
+### 1. Start the story
 
 ```
 bash plugins/craft/hooks/scripts/start-story.sh <story-file-path>
 ```
 
+A story in a cycle that is not active yet marks that cycle active.
+
 This records the story's start snapshot (so it runs inside the git repository), sets the story to `active`, initializes chunk state in `.craft/cycles/<cycle>/.state`, and opens your session's write gate, the file `.craft/.gate/<session id>`, through `write-gate.sh`.
 
-### 3. Read the story spec
+### 2. Read the story spec
 
 Open the story file in `.craft/cycles/<cycle>/stories/`. Each story has chunks numbered 1..N. Each chunk lists files to touch, implementation details, and done-when criteria.
 
-### 4. Implement each chunk
+### 3. Implement each chunk
 
 For each chunk:
 
@@ -60,11 +54,11 @@ bash plugins/craft/hooks/scripts/complete-chunk.sh <story-file-path> <chunk-numb
 
 This takes the chunk's snapshot, then marks that chunk complete: the story's `chunks_complete` becomes the chunk number and its `current_chunk` the next one. It refuses a chunk that is not the next one, and running it again for the same chunk changes nothing.
 
-### 5. Finish the story
+### 4. Finish the story
 
 After the final chunk, read `plugins/craft/skills/story-build/references/story-final.md` and do what it says. The project's own suite is `./tests/run-all.sh`. The canonical flow is the Finish section of `plugins/craft/skills/story-build/SKILL.md`.
 
-### 6. Complete the story
+### 5. Complete the story
 
 ```
 bash plugins/craft/hooks/scripts/complete-story.sh --no-commit <story-file-path>
@@ -83,7 +77,7 @@ LIST
 
 It then also needs a full run of the story taken after your last change, `check-packet.sh build`, or it refuses with exit 4 and changes nothing.
 
-### 7. Commit
+### 6. Commit
 
 `complete-story.sh` commits only what the commit list names - in this repo, with no list, you commit manually. Manual commits (stories, fixes, docs) follow the commit conventions below; stage the files your change touched explicitly rather than `git add -A`.
 

@@ -4,6 +4,7 @@ import {
   compose,
   describeChoice,
   field,
+  findRoot,
   frontmatter,
   motionOn,
   orderChoices,
@@ -11,7 +12,6 @@ import {
   readChoices,
   readyToStart,
   stageOf,
-  stateField,
   take,
   whyNotStart,
 } from '../mod/take'
@@ -178,12 +178,6 @@ test('frontmatter reads the leading block only', () => {
 test('field strips quotes and control characters', () => {
   expect(field('title: "Hello\u001b there"', 'title')).toBe('Hello there')
   expect(field('title: x', 'missing')).toBe('')
-})
-
-test('stateField reads a shell assignment', () => {
-  expect(stateField('A="1"\nACTIVE_CYCLE="c"\n', 'ACTIVE_CYCLE')).toBe('c')
-  expect(stateField('ACTIVE_CYCLE=""\n', 'ACTIVE_CYCLE')).toBe('')
-  expect(stateField('', 'ACTIVE_CYCLE')).toBe('')
 })
 
 test('motionOn: only a first key of exactly false turns motion off', () => {
@@ -529,4 +523,56 @@ test('take: a gate naming a file in no story folder draws no build', async () =>
   })
   const facts = await take(disk as never, { held: null, own: [] })
   expect(facts?.building).toBe(null)
+})
+
+// A monorepo top: /work/mono registers sub-projects a and b. Sub-project a's
+// state names a cycle, which once made it the pick when nobody had picked.
+const monoDisk = (extra: Record<string, string>, sessionId: string) => {
+  const files: Record<string, string> = {
+    '/work/mono/.git/HEAD': 'ref: refs/heads/main\n',
+    '/work/mono/.craft/.global-state': 'PLANNING_CYCLE=""\n',
+    '/work/mono/.craft/projects/a.md': '---\nname: a\npath: apps/a\n---\n',
+    '/work/mono/.craft/projects/b.md': '---\nname: b\npath: apps/b\n---\n',
+    '/work/mono/apps/a/.craft/.global-state': 'ACTIVE_CYCLE="1-c"\n',
+    '/work/mono/apps/b/.craft/.global-state': 'PLANNING_CYCLE=""\n',
+    ...extra,
+  }
+  return {
+    fs: {
+      text: async (path: string) => {
+        if (!(path in files)) throw new Error(`no file ${path}`)
+        return files[path] ?? ''
+      },
+      entries: async (path: string) =>
+        Object.keys(files)
+          .filter(f => f.startsWith(`${path}/`) && !f.slice(path.length + 1).includes('/'))
+          .map(f => ({ name: f.slice(path.length + 1) })),
+      has: async (path: string) => Object.keys(files).some(f => f === path || f.startsWith(`${path}/`)),
+    },
+    projectRoot: async () => '',
+    home: async () => '/home/u',
+    session: { root: async () => '/work/mono', id: async () => sessionId },
+  }
+}
+const PICK_B = { '/work/mono/.craft/.session/sess-1/pinned-project': '/work/mono/apps/b\nb\n' }
+
+test('findRoot: at a monorepo top, this terminal\'s own pick', async () => {
+  expect(await findRoot(monoDisk(PICK_B, 'sess-1') as never)).toBe('/work/mono/apps/b')
+})
+
+test('findRoot: another terminal\'s pick is ignored', async () => {
+  expect(await findRoot(monoDisk(PICK_B, 'sess-2') as never)).toBe('/work/mono')
+})
+
+test('findRoot: no pick is the top, even with one sub-project naming a cycle', async () => {
+  expect(await findRoot(monoDisk({}, 'sess-1') as never)).toBe('/work/mono')
+})
+
+test('findRoot: an id that is not a session id never reaches a file, and the old shared pin is not read', async () => {
+  const stray = {
+    '/work/mono/.craft/x/pinned-project': '/work/mono/apps/b\nb\n',
+    '/work/mono/.craft/.pinned-project': '/work/mono/apps/b\nb\n',
+  }
+  expect(await findRoot(monoDisk(stray, '../x') as never)).toBe('/work/mono')
+  expect(await findRoot(monoDisk(stray, '') as never)).toBe('/work/mono')
 })

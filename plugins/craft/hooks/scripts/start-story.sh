@@ -177,9 +177,8 @@ fi
 lock_release "$START_LOCK"
 
 # A story built in a cycle that is not active yet makes it active: its own
-# cycle.yaml says so, and the shared active cycle is left as it is. After the
-# lock, so a second start never waits on it; its dashboard refresh is the one
-# below.
+# cycle.yaml says so. After the lock, so a second start never waits on it; its
+# dashboard refresh is the one below.
 if [ -n "$CYCLE_DIR" ] && [ -f "$CYCLE_DIR/cycle.yaml" ] \
   && [ "$(read_field "$CYCLE_DIR/cycle.yaml" status 2>/dev/null)" != "active" ]; then
   "$SCRIPT_DIR/start-cycle.sh" --for-story "$(cd "$CYCLE_DIR" && pwd)" >/dev/null 2>&1 || echo "Warning: the story started, but its cycle could not be marked active" >&2

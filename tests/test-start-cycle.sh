@@ -15,12 +15,14 @@ START_CYCLE_SCRIPT="$SCRIPTS_DIR/start-cycle.sh"
 echo "=== test-start-cycle.sh ==="
 echo ""
 
-# Test 1: Activates cycle — sets global ACTIVE_CYCLE
-begin_test "Activates cycle — sets global ACTIVE_CYCLE"
+# Test 1: Activates the cycle in its own files and writes no shared active cycle
+begin_test "Activates the cycle, and .global-state gains no ACTIVE_CYCLE line"
 
 TEST_DIR=$(create_craft_with_cycle "test-cycle" "Test Cycle" "1")
 trap cleanup_test_dir EXIT
 CYCLE_DIR="$TEST_DIR/.craft/cycles/1-test-cycle"
+sed -i.bak 's/^status:.*/status: ready/' "$CYCLE_DIR/cycle.yaml"; rm -f "$CYCLE_DIR/cycle.yaml.bak"
+printf 'PLANNING_CYCLE=""\n' > "$TEST_DIR/.craft/.global-state"
 
 set +e
 RESULT=$(bash "$START_CYCLE_SCRIPT" "$CYCLE_DIR" 2>/dev/null)
@@ -29,8 +31,8 @@ set -e
 
 assert_eq "exits 0" "0" "$EXIT_CODE"
 
-source "$TEST_DIR/.craft/.global-state"
-assert_eq "ACTIVE_CYCLE set" "1-test-cycle" "$ACTIVE_CYCLE"
+assert_eq "cycle.yaml says active" "status: active" "$(grep '^status:' "$CYCLE_DIR/cycle.yaml")"
+assert_eq "no ACTIVE_CYCLE line" "" "$(grep '^ACTIVE_CYCLE=' "$TEST_DIR/.craft/.global-state" || true)"
 
 cleanup_test_dir
 echo ""
@@ -121,16 +123,16 @@ mkdir -p "$TEST_DIR/.craft/cycles/2-next/stories"
 printf "title: 'Next'\nstatus: planning\n" > "$TEST_DIR/.craft/cycles/2-next/cycle.yaml"
 bash "$SCRIPTS_DIR/update-global-state.sh" PLANNING_CYCLE "2-next" "$TEST_DIR"
 (cd "$TEST_DIR" && env -u CRAFT_PROJECT_ROOT bash "$SCRIPTS_DIR/start-cycle.sh" "$TEST_DIR/.craft/cycles/1-test-cycle" >/dev/null 2>&1)
-assert_eq "the other cycle is active" 'ACTIVE_CYCLE="1-test-cycle"' "$(grep '^ACTIVE_CYCLE=' "$TEST_DIR/.craft/.global-state")"
+assert_eq "the started cycle is active" "status: active" "$(grep '^status:' "$TEST_DIR/.craft/cycles/1-test-cycle/cycle.yaml")"
 assert_eq "planning still names 2-next" 'PLANNING_CYCLE="2-next"' "$(grep '^PLANNING_CYCLE=' "$TEST_DIR/.craft/.global-state")"
 cleanup_test_dir
 echo ""
 
-begin_test "--for-story: the cycle is marked active without becoming the shared active cycle"
+begin_test "--for-story: the cycle is marked active"
 TEST_DIR=$(create_craft_with_cycle "test-cycle" "Test Cycle" "1")
 CYCLE_DIR="$TEST_DIR/.craft/cycles/1-test-cycle"
 sed -i.bak 's/^status:.*/status: ready/' "$CYCLE_DIR/cycle.yaml"; rm -f "$CYCLE_DIR/cycle.yaml.bak"
-printf 'ACTIVE_CYCLE="9-other"\nPLANNING_CYCLE="1-test-cycle"\nLAST_ACTIVITY=""\n' > "$TEST_DIR/.craft/.global-state"
+printf 'PLANNING_CYCLE="1-test-cycle"\n' > "$TEST_DIR/.craft/.global-state"
 set +e
 RESULT=$(cd "$TEST_DIR" && env -u CRAFT_PROJECT_ROOT bash "$START_CYCLE_SCRIPT" --for-story "$CYCLE_DIR" 2>&1)
 EXIT_CODE=$?
@@ -138,8 +140,19 @@ set -e
 assert_eq "exits 0" "0" "$EXIT_CODE"
 assert_eq "cycle.yaml says active" "status: active" "$(grep '^status:' "$CYCLE_DIR/cycle.yaml")"
 assert_contains "its .state says active" 'CYCLE_STATUS="active"' "$(cat "$CYCLE_DIR/.state")"
-assert_eq "the shared active cycle is unchanged" 'ACTIVE_CYCLE="9-other"' "$(grep '^ACTIVE_CYCLE=' "$TEST_DIR/.craft/.global-state")"
 assert_eq "the planning cycle it names is cleared" 'PLANNING_CYCLE=""' "$(grep '^PLANNING_CYCLE=' "$TEST_DIR/.craft/.global-state")"
+cleanup_test_dir
+echo ""
+
+begin_test "Starting a second cycle leaves the first one active"
+TEST_DIR=$(create_craft_with_cycle "test-cycle" "Test Cycle" "1")
+printf 'PLANNING_CYCLE=""\n' > "$TEST_DIR/.craft/.global-state"
+mkdir -p "$TEST_DIR/.craft/cycles/2-next/stories"
+printf "title: 'Next'\nstatus: ready\n" > "$TEST_DIR/.craft/cycles/2-next/cycle.yaml"
+(cd "$TEST_DIR" && env -u CRAFT_PROJECT_ROOT bash "$START_CYCLE_SCRIPT" "$TEST_DIR/.craft/cycles/2-next" >/dev/null 2>&1)
+assert_eq "the second cycle is active" "status: active" "$(grep '^status:' "$TEST_DIR/.craft/cycles/2-next/cycle.yaml")"
+assert_eq "the first cycle is still active" "status: active" "$(grep '^status:' "$TEST_DIR/.craft/cycles/1-test-cycle/cycle.yaml")"
+assert_eq ".global-state is unchanged" 'PLANNING_CYCLE=""' "$(cat "$TEST_DIR/.craft/.global-state")"
 cleanup_test_dir
 echo ""
 

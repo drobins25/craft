@@ -62,8 +62,6 @@ options:
 
 **Note:** For cycles with `status: planning`, include `[planning]` in the description to signal they may need detailing. Step 2b already handles the case where stories aren't ready.
 
-**Note:** Show "Already active: [cycle]" in the question text if applicable.
-
 **Note:** If cycles don't have numeric prefixes (legacy projects), omit the "(Recommended)" marker and present cycles in the order found.
 
 **If user provides custom text:** Ask a clarifying AskUserQuestion to confirm which cycle.
@@ -224,11 +222,11 @@ ${CLAUDE_PLUGIN_ROOT}/hooks/scripts/start-cycle.sh .craft/cycles/[cycle-name]
 **Under a Go run at a build stage:** this applies only when all three hold: `${CLAUDE_PLUGIN_ROOT}/commands/references/go-run.md`'s stage ceiling sent the flow here in this conversation; `python3 "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/go-brief.py" .craft/cycles/[cycle-name]` prints `prompts=answer`; and `bash "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/cycle-stage.sh" .craft/cycles/[cycle-name]` prints `implement=yes`. Then, after the transition script, confirm activation in one line without "Ready?", skip Step 4, and invoke `craft:story-implement` with args `the ready stories in [cycle-name]`. The run was authorized to build by the copied Go, so there is no one to ask, and `go-run.md` answers the coordinator's questions. If any of the three does not hold, this paragraph does not apply and the steps around it run as written.
 
 This updates:
-- Global: `ACTIVE_CYCLE` set, `PLANNING_CYCLE` cleared
+- Global: `PLANNING_CYCLE` cleared when it names this cycle
 - Cycle: `CYCLE_STATUS = active`
-- cycle.yaml: `status: active`
+- cycle.yaml: `status: active`; other active cycles stay active
 
-**Confirm activation** in one line: "[cycle title] is now the active cycle." Nothing else is shown and nothing is asked.
+**Confirm activation** in one line: "[cycle title] is now active." Nothing else is shown and nothing is asked.
 
 ### Step 4: Hand Off to the Coordinator
 
@@ -263,32 +261,7 @@ With cycle name:
 
 Activates immediately and hands the cycle to the coordinator.
 
-## Switching Cycles
-
-If there's already an active cycle:
-
-> "**[Current Cycle]** is currently active with [progress].
->
-> Switch to **[New Cycle]**?"
-
-Use **AskUserQuestion**:
-```
-question: "Switch to [New Cycle]?"
-header: "Switch"
-options:
-  - label: "Yes, switch"
-    description: "Current progress is saved"
-  - label: "No, stay on current cycle"
-    description: "Continue with [Current Cycle]"
-  - label: "Show me current status first"
-    description: "Review progress before deciding"
-```
-
-**If user provides custom text:** Ask a clarifying AskUserQuestion to understand their intent.
-
 ## Remember
 
-- Only one cycle can be active at a time
-- Progress is saved in story files, so switching is safe
 - Stories must be in the cycle's `stories/` folder
 - Use `/craft:status` to see current state anytime

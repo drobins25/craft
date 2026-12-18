@@ -7,7 +7,7 @@ This is a Read-inline reference, NOT a skill - invoking it via the Skill tool wo
 ## Preconditions
 
 - **A person is present.** Each cluster is routed by the user's choice, so this routine runs only where the user can answer.
-- Set `CYCLE_DIR` to the folder the caller names: the finished story's build folder (its cycle's, or `.craft/backlog` for a story built in the backlog), or the cycle being completed. With none named, the active cycle dir: `${CRAFT_PROJECT_ROOT:-.}/.craft/cycles/$ACTIVE_CYCLE`. The notes live in the folder the story was built in, so that is where they are read.
+- Set `CYCLE_DIR` to the folder the caller names: the finished story's build folder (its cycle's, or `.craft/backlog` for a story built in the backlog), or the cycle being completed. The notes live in the folder the story was built in, so that is where they are read.
 
 ## Step 1 - Compute the count (digest header)
 

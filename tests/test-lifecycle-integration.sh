@@ -102,6 +102,7 @@ echo ""
 begin_test "INTEGRATION: Full cycle lifecycle"
 
 TEST_DIR=$(create_minimal_craft)
+printf 'PLANNING_CYCLE=""\n' > "$TEST_DIR/.craft/.global-state"
 
 # Create cycle
 CYCLE_DIR=$(cd "$TEST_DIR" && unset CRAFT_PROJECT_ROOT && CLAUDE_PLUGIN_ROOT="$PLUGIN_ROOT" bash "$SCRIPTS_DIR/create-cycle.sh" "dashboard" "Dashboard" "UI" "$TEST_DIR" 2>/dev/null)
@@ -109,8 +110,8 @@ CYCLE_DIR=$(cd "$TEST_DIR" && unset CRAFT_PROJECT_ROOT && CLAUDE_PLUGIN_ROOT="$P
 # Start cycle
 (cd "$TEST_DIR" && unset CRAFT_PROJECT_ROOT && bash "$SCRIPTS_DIR/start-cycle.sh" "$CYCLE_DIR" >/dev/null 2>&1)
 
-source "$TEST_DIR/.craft/.global-state"
-assert_eq "ACTIVE_CYCLE set" "1-dashboard" "$ACTIVE_CYCLE"
+assert_eq "the cycle is active" "status: active" "$(grep '^status:' "$CYCLE_DIR/cycle.yaml")"
+assert_eq "no ACTIVE_CYCLE line" "" "$(grep '^ACTIVE_CYCLE=' "$TEST_DIR/.craft/.global-state" || true)"
 
 # Create a story directly in cycle
 cat > "$CYCLE_DIR/stories/1-widget.md" << 'STORY'
@@ -148,8 +149,8 @@ rm -rf "$TEST_DIR/.git"
 # Complete cycle
 (cd "$TEST_DIR" && unset CRAFT_PROJECT_ROOT && bash "$SCRIPTS_DIR/complete-cycle.sh" "$CYCLE_DIR" >/dev/null 2>&1)
 
-source "$TEST_DIR/.craft/.global-state"
-assert_eq "ACTIVE_CYCLE cleared after cycle complete" "" "$ACTIVE_CYCLE"
+assert_eq "the cycle is complete" "status: complete" "$(grep '^status:' "$CYCLE_DIR/cycle.yaml")"
+assert_eq "still no ACTIVE_CYCLE line" "" "$(grep '^ACTIVE_CYCLE=' "$TEST_DIR/.craft/.global-state" || true)"
 
 source "$CYCLE_DIR/.state"
 assert_eq "CYCLE_STATUS is complete" "complete" "$CYCLE_STATUS"

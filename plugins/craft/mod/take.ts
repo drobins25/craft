@@ -70,12 +70,6 @@ export function field(block: string, name: string): string {
   return clean(m?.[1] ?? '').trim().replace(/^["']|["']$/g, '')
 }
 
-// Craft's state files are shell assignments, KEY="value", one per line.
-export function stateField(text: string, name: string): string {
-  const m = text.match(new RegExp(`^${name}="?([^"\\n]*)"?\\s*$`, 'm'))
-  return clean(m?.[1] ?? '').trim()
-}
-
 // The sheen is on unless the project's settings file says `progress_band_motion: false`;
 // a missing file or key, or any other value, leaves it on. A trailing ` # comment`
 // is not part of the value, and quotes around the value are stripped after it goes.
@@ -152,9 +146,10 @@ async function nearestCraftFolder(disk: Disk, start: string): Promise<string> {
 
 // Where the project lives, found the way craft's own scripts find it: the
 // project-root setting, else the nearest folder up from the session with craft's
-// state. At a monorepo top with registered sub-projects, the pinned project,
-// else the one sub-project with an active cycle, else the top itself. Craft
-// also requires that top to be the repository root; a registry stands for it here.
+// state. At a monorepo top with registered sub-projects, the project this
+// terminal picked (its session folder's pinned-project), else the top itself:
+// nothing is picked for the user. Craft also requires that top to be the
+// repository root; a registry stands for it here.
 export async function findRoot(disk: Disk): Promise<string> {
   const fromEnv = trimSlashes((await disk.projectRoot()) ?? '')
   if (fromEnv && (await disk.fs.has(`${fromEnv}/.craft`))) return fromEnv
@@ -170,14 +165,11 @@ export async function findRoot(disk: Disk): Promise<string> {
   }
   if (subProjects.length === 0) return top
 
-  const pinned = trimSlashes(((await readOr(disk,`${top}/.craft/.pinned-project`)).split('\n')[0] ?? '').trim())
+  const id = await disk.session.id()
+  if (!id || !/^[A-Za-z0-9_-]{1,128}$/.test(id)) return top
+  const pinned = trimSlashes(((await readOr(disk,`${top}/.craft/.session/${id}/pinned-project`)).split('\n')[0] ?? '').trim())
   if (pinned && (await disk.fs.has(`${pinned}/.craft`))) return pinned
-
-  const active: string[] = []
-  for (const sub of subProjects) {
-    if (stateField(await readOr(disk,`${sub}/.craft/.global-state`), 'ACTIVE_CYCLE')) active.push(sub)
-  }
-  return active.length === 1 ? (active[0] ?? top) : top
+  return top
 }
 
 // Chunk n is done once its story is complete or craft has moved past it, building

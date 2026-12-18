@@ -396,4 +396,15 @@ assert_eq "the top level's story is never tagged a" "[Craft:Cycle 'T', Story '1-
 rm_tmp "$TOP"
 echo ""
 
+begin_test "monorepo top: this terminal's pick is found by the id on stdin; another terminal there still has none"
+make_mono
+mkdir -p "$TOP/.craft/.session/sessB"
+printf '%s\nb\n' "$TOP/B" > "$TOP/.craft/.session/sessB/pinned-project"
+LINE=$(cd "$TOP" && env -u CRAFT_PROJECT_ROOT -u CRAFT_PROJECT_NAME -u CRAFT_SESSION_ID -u CLAUDE_CODE_SESSION_ID bash "$INJECT_CONTEXT_SCRIPT" <<< '{"session_id":"sessB"}' 2>/dev/null | head -1)
+assert_eq "the picked project's story" "[Craft:b Cycle 'D', Story '1-bee', Chunk 1/2]" "$LINE"
+LINE=$(cd "$TOP" && env -u CRAFT_PROJECT_ROOT -u CRAFT_PROJECT_NAME -u CRAFT_SESSION_ID -u CLAUDE_CODE_SESSION_ID bash "$INJECT_CONTEXT_SCRIPT" <<< '{"session_id":"sessQ"}' 2>/dev/null | head -1)
+assert_contains_literal "no pick: asked to choose" "[Craft: No project selected" "$LINE"
+rm_tmp "$TOP"
+echo ""
+
 finish_tests

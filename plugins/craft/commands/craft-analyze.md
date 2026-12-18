@@ -81,7 +81,7 @@ options:
 
 ### Step 3: Select Scope
 
-**Resolve the cycle first.** Read `ACTIVE_CYCLE` from `$PROJECT/.craft/.global-state` and take the title from that cycle's `cycle.yaml`. When `ACTIVE_CYCLE` is empty (a cycle just closed), look up the last completed cycle:
+**Resolve the cycle first.** It is the cycle this conversation is working in, else the first `row open` line of `bash "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/open-cycles.sh"`, with its title. When there is neither (a cycle just closed), look up the last completed cycle:
 
 ```bash
 bash "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/get-latest-cycle.sh" "$PROJECT" --status=complete
@@ -96,8 +96,8 @@ Use **AskUserQuestion**:
 question: "What should I analyze?"
 header: "Scope"
 options:
-  - label: "Current cycle"
-    description: "All stories in <title>"
+  - label: "<cycle title>"
+    description: "All stories in this cycle"
   - label: "Specific story"
     description: "Pick one story from the cycle"
   - label: "Specific pages"
@@ -106,11 +106,11 @@ options:
     description: "Full app analysis"
 ```
 
-The first option reads `Current cycle` when a cycle is active, `Last completed cycle (<title>)` when only a completed one exists, and is omitted when neither exists. "Specific story" picks from that same resolved cycle.
+The first option reads the cycle's title when a cycle resolved above, `Last completed cycle (<title>)` when only a completed one exists, and is omitted when neither exists. "Specific story" picks from that same resolved cycle.
 
 The confirmed scope yields two values the later steps use:
 - **SCOPE** - the user's words for pages or areas, a story title, `the whole application`, or `all stories in <Cycle N>` for the cycle option (`<Cycle N>` is the title's text before its first colon when it starts with "Cycle ", else the full title)
-- **CYCLE_RELATION** - `active` when the scope is tied to the active cycle, `after` when it is tied to the last completed cycle, `none` otherwise
+- **CYCLE_RELATION** - `active` when the scope is tied to an active cycle, `after` when it is tied to the last completed cycle, `none` otherwise
 
 **If user provides custom text:** Ask a clarifying AskUserQuestion to confirm the scope.
 
@@ -489,12 +489,12 @@ See templates in `${CLAUDE_PLUGIN_ROOT}/templates/analysis/` for file formats.
 Fast analysis with defaults:
 
 ```bash
-/craft:analyze qa           # QA on the current cycle, or the last completed one
-/craft:analyze ux           # UX on the current cycle, or the last completed one
-/craft:analyze creative     # Creative on the current cycle, or the last completed one
-/craft:analyze style        # Style on the current cycle, or the last completed one
+/craft:analyze qa           # QA on the newest open cycle, or the last completed one
+/craft:analyze ux           # UX on the newest open cycle, or the last completed one
+/craft:analyze creative     # Creative on the newest open cycle, or the last completed one
+/craft:analyze style        # Style on the newest open cycle, or the last completed one
 /craft:analyze walkthrough  # Interactive walkthrough of live app
-/craft:analyze full         # All types on the current cycle, or the last completed one
+/craft:analyze full         # All types on the newest open cycle, or the last completed one
 /craft:analyze pending      # Review pending UX, Creative, and Style findings
 ```
 

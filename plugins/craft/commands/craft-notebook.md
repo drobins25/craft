@@ -198,7 +198,7 @@ This is the path Claude follows when it has previously offered notebook via inli
 ### 4a: Construct body with session context
 
 - **Paragraph 1:** The user's verbatim utterance (or its core capture-worthy phrase, if the utterance was sprawling).
-- **Paragraph 2:** Relevant session context that explains WHY/WHEN the thought arose: current focus area (active story, current cycle), related code/file references being discussed, the work-state that produced the observation.
+- **Paragraph 2:** Relevant session context that explains WHY/WHEN the thought arose: current focus area (active story, the cycle this conversation is working in), related code/file references being discussed, the work-state that produced the observation.
 
 Example:
 - Utterance: "remember to look at the verifier wording - feels too techy"
@@ -208,7 +208,7 @@ Example:
 ### 4b: Pick 1-3 session tags (AC20)
 
 Source tags from the active session:
-- Active cycle name (e.g., `cycle-9` or `oss-readiness`)
+- The name of the cycle this conversation is working in, if any (e.g., `cycle-9` or `oss-readiness`)
 - Active story name (e.g., `notebook-capture`)
 - Referenced components/files (e.g., `verifier`, `init`, `story-implement`)
 

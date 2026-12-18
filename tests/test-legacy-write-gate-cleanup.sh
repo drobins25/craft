@@ -20,11 +20,11 @@ begin_test "setting a key drops the old CRAFT_WRITE_ENABLED line and nothing els
 
 TEST_DIR=$(mktemp -d)
 mkdir -p "$TEST_DIR/.craft"
-printf 'ACTIVE_CYCLE="c"\nCRAFT_WRITE_ENABLED="true"\nPLANNING_CYCLE=""\nDEFAULT_MODE=""\n' > "$TEST_DIR/.craft/.global-state"
+printf 'BACKLOG_COUNT="c"\nCRAFT_WRITE_ENABLED="true"\nPLANNING_CYCLE=""\nDEFAULT_MODE=""\n' > "$TEST_DIR/.craft/.global-state"
 
 bash "$UPDATE_GLOBAL_STATE_SCRIPT" DEFAULT_MODE "auto" "$TEST_DIR"
 
-WANT=$(printf 'ACTIVE_CYCLE="c"\nPLANNING_CYCLE=""\nDEFAULT_MODE="auto"')
+WANT=$(printf 'BACKLOG_COUNT="c"\nPLANNING_CYCLE=""\nDEFAULT_MODE="auto"')
 assert_eq "only the old line is gone and the key is set" "$WANT" "$(cat "$TEST_DIR/.craft/.global-state")"
 assert_file_not_exists "no backup file left" "$TEST_DIR/.craft/.global-state.bak"
 
@@ -35,12 +35,12 @@ begin_test "an empty old line is dropped too"
 
 TEST_DIR=$(mktemp -d)
 mkdir -p "$TEST_DIR/.craft"
-printf 'ACTIVE_CYCLE="c"\nCRAFT_WRITE_ENABLED=""\nPLANNING_CYCLE=""\n' > "$TEST_DIR/.craft/.global-state"
+printf 'BACKLOG_COUNT="c"\nCRAFT_WRITE_ENABLED=""\nPLANNING_CYCLE=""\n' > "$TEST_DIR/.craft/.global-state"
 
 bash "$UPDATE_GLOBAL_STATE_SCRIPT" PLANNING_CYCLE "p" "$TEST_DIR"
 
 assert_file_not_contains "the old line is gone" "CRAFT_WRITE_ENABLED" "$TEST_DIR/.craft/.global-state"
-assert_file_contains "the other lines stay" 'ACTIVE_CYCLE="c"' "$TEST_DIR/.craft/.global-state"
+assert_file_contains "the other lines stay" 'BACKLOG_COUNT="c"' "$TEST_DIR/.craft/.global-state"
 
 rm -rf "$TEST_DIR"
 echo ""

@@ -9,7 +9,7 @@
 #
 # The story must sit in the project's .craft/backlog/. The cycle is named after
 # the story (its file name for the folder, its title for the cycle's title and
-# goal) and is not made the active cycle. A planned story stays ready through the
+# goal) and is not started. A planned story stays ready through the
 # move and any other becomes planning (move-story.sh). Prints
 # `new <folder> | <title>`, then the story's new path as its last line.
 # Any refusal, a missing --new included, prints one line starting "place-story:"

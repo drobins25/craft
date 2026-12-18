@@ -1,13 +1,14 @@
 #!/bin/bash
 # test-legacy-current-story-cleanup.sh - TEMPORARY, REMOVE ON 2027-03-14.
-# Delete this file together with the two "TEMPORARY legacy current story
-# cleanup" blocks in hooks/scripts/update-global-state.sh and
-# hooks/scripts/update-cycle-state.sh. Nothing else depends on them.
+# Delete this file together with the "TEMPORARY legacy current story cleanup"
+# block in hooks/scripts/update-cycle-state.sh. Nothing else depends on them.
 #
 # Craft 3.0.0 and earlier kept the story being built as CURRENT_STORY in
 # .global-state, and CURRENT_STORY, CURRENT_CHUNK and TOTAL_CHUNKS in each
-# cycle's .state. Setting any key drops those lines and changes nothing else,
-# the setters refuse the keys, and no fresh state file carries them.
+# cycle's .state. Setting any cycle key drops the cycle's lines and changes
+# nothing else (session start drops the .global-state line, in
+# test-legacy-global-state-keys.sh), the setters refuse the keys, and no fresh
+# state file carries them.
 
 set -e
 
@@ -18,18 +19,6 @@ GLOBAL="$SCRIPTS_DIR/update-global-state.sh"
 CYCLE="$SCRIPTS_DIR/update-cycle-state.sh"
 
 echo "=== test-legacy-current-story-cleanup.sh ==="
-echo ""
-
-begin_test "setting any global key drops a leftover CURRENT_STORY line and leaves every other line"
-TEST_DIR=$(make_tmp)
-mkdir -p "$TEST_DIR/.craft"
-printf 'ACTIVE_CYCLE="c"\nCURRENT_STORY="s"\nPLANNING_CYCLE=""\nDEFAULT_MODE=""\n' > "$TEST_DIR/.craft/.global-state"
-bash "$GLOBAL" PLANNING_CYCLE "p" "$TEST_DIR"
-assert_eq "only the old line went and the key changed" 'ACTIVE_CYCLE="c"
-PLANNING_CYCLE="p"
-DEFAULT_MODE=""' "$(cat "$TEST_DIR/.craft/.global-state")"
-assert_file_not_exists "no backup file left" "$TEST_DIR/.craft/.global-state.bak"
-rm_tmp "$TEST_DIR"
 echo ""
 
 begin_test "setting any cycle key drops the three old lines and leaves every other line"
@@ -47,7 +36,7 @@ echo ""
 begin_test "the setters refuse the removed keys, and change nothing"
 TEST_DIR=$(make_tmp)
 mkdir -p "$TEST_DIR/.craft/cycles/1-c"
-printf 'ACTIVE_CYCLE="c"\n' > "$TEST_DIR/.craft/.global-state"
+printf 'PLANNING_CYCLE="c"\n' > "$TEST_DIR/.craft/.global-state"
 printf 'CYCLE_STATUS="active"\n' > "$TEST_DIR/.craft/cycles/1-c/.state"
 set +e
 OUT=$(bash "$GLOBAL" CURRENT_STORY "s" "$TEST_DIR" 2>&1); RC=$?
@@ -61,7 +50,7 @@ for KEY in CURRENT_STORY CURRENT_CHUNK TOTAL_CHUNKS BUILD_STOPPED LAST_VALIDATIO
   assert_eq "cycle $KEY: exit 1" "1" "$RC"
   assert_contains "cycle $KEY: says it is not a cycle key" "$KEY is not a cycle state key" "$OUT"
 done
-assert_eq "global file unchanged" 'ACTIVE_CYCLE="c"' "$(cat "$TEST_DIR/.craft/.global-state")"
+assert_eq "global file unchanged" 'PLANNING_CYCLE="c"' "$(cat "$TEST_DIR/.craft/.global-state")"
 assert_eq "cycle file unchanged" 'CYCLE_STATUS="active"' "$(cat "$TEST_DIR/.craft/cycles/1-c/.state")"
 rm_tmp "$TEST_DIR"
 echo ""
@@ -69,7 +58,7 @@ echo ""
 begin_test "no fresh state file carries the removed keys"
 TEST_DIR=$(make_tmp)
 mkdir -p "$TEST_DIR/.craft/cycles/1-c"
-bash "$GLOBAL" ACTIVE_CYCLE "1-c" "$TEST_DIR" >/dev/null
+bash "$GLOBAL" PLANNING_CYCLE "1-c" "$TEST_DIR" >/dev/null
 bash "$CYCLE" "$TEST_DIR/.craft/cycles/1-c" CYCLE_STATUS "active" >/dev/null
 assert_eq "global file" "" "$(grep -E '^(CURRENT_STORY|CURRENT_CHUNK|TOTAL_CHUNKS)=' "$TEST_DIR/.craft/.global-state" || true)"
 assert_eq "cycle file" "" "$(grep -E '^(CURRENT_STORY|CURRENT_CHUNK|TOTAL_CHUNKS)=' "$TEST_DIR/.craft/cycles/1-c/.state" || true)"

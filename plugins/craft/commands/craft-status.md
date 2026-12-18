@@ -83,7 +83,7 @@ If found:
 ## Data Sources
 
 Read from:
-- `.craft/.global-state` — active cycle, global config
+- `.craft/.global-state` — global config
 - `.craft/cycles/*/cycle.yaml` — cycle details
 - `.craft/cycles/*/.state` — cycle state
 - `.craft/cycles/*/stories/*.md` — story details
@@ -150,7 +150,7 @@ If a bare `.craft/` exists (cold captures or mockups), count what's in `.craft/n
 
 Otherwise (initialized project):
 
-Use **Read** to read `$PROJECT/.craft/.global-state`. Parse key=value pairs to extract `ACTIVE_CYCLE`, etc.
+Use **Read** to read `$PROJECT/.craft/.global-state`. Parse key=value pairs for global config.
 
 Use **Glob** with pattern `$PROJECT/.craft/cycles/*/cycle.yaml` to find all cycles.
 For each cycle, use **Read** to read `cycle.yaml` for status. Each story's progress is its own frontmatter: a story with `status: active` is in work, shown `◐` with `chunk [chunks_complete + 1]/[chunks_total]`, or `all [chunks_total] chunks built` once every chunk is closed. Several stories can be in work at once; show each.
@@ -161,7 +161,7 @@ Run `bash "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/backlog-waiting.sh" count "$PROJE
 ## Options
 
 - `/craft status` — Full dashboard (default)
-- `/craft status --cycle` — Current cycle only
+- `/craft status --cycle` — Open cycles only
 - `/craft status --backlog` — Backlog list only
 - `/craft status --story` — Details of the stories in work
 
@@ -169,7 +169,7 @@ Run `bash "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/backlog-waiting.sh" count "$PROJE
 
 For convenience, these shortcuts should also work:
 - `/s` — Details of the stories in work
-- `/c` — Current cycle overview
+- `/c` — Open cycles overview
 - `/b` — Backlog list
 
 ## Output

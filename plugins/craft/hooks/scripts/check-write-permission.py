@@ -20,22 +20,6 @@ import subprocess
 import sys
 
 
-def parse_state_file(path):
-    """Parse a shell-style key=value state file into a dict."""
-    data = {}
-    if not os.path.isfile(path):
-        return data
-    with open(path, "r") as f:
-        for line in f:
-            line = line.strip()
-            if not line or line.startswith("#"):
-                continue
-            if "=" in line:
-                name, _, value = line.partition("=")
-                data[name.strip()] = value.strip().strip('"')
-    return data
-
-
 def _git_repo_root():
     """Get the git repo root, or None."""
     try:
@@ -138,47 +122,15 @@ def _extract_frontmatter_field(filepath, field):
     return None
 
 
-def _find_active_sub_project(repo_root):
-    """Find the single active sub-project (has ACTIVE_CYCLE set)."""
-    projects_dir = os.path.join(repo_root, ".craft", "projects")
-    if not os.path.isdir(projects_dir):
-        return None
-
-    active_path = None
-    active_name = None
-    active_count = 0
-
-    for f in os.listdir(projects_dir):
-        if not f.endswith(".md"):
-            continue
-        fpath = os.path.join(projects_dir, f)
-        name = _extract_frontmatter_field(fpath, "name")
-        path_val = _extract_frontmatter_field(fpath, "path")
-        if not name or not path_val:
-            continue
-
-        abs_path = os.path.join(repo_root, path_val)
-        gs = os.path.join(abs_path, ".craft", ".global-state")
-        if os.path.isfile(gs):
-            state = parse_state_file(gs)
-            if state.get("ACTIVE_CYCLE", ""):
-                active_path = abs_path.rstrip("/") + "/"
-                active_name = name
-                active_count += 1
-
-    if active_count == 1:
-        return active_path
-    return None
-
-
-def find_workshop():
+def find_workshop(session_id):
     """Resolve the active Craft project root (monorepo-aware).
 
     Resolution order:
-      1. CRAFT_PROJECT_ROOT env var (set by session-start or /craft:project)
+      1. CRAFT_PROJECT_ROOT env var (set by session-start)
       2. Walk up from cwd looking for .craft/.global-state or .craft/
-      3. If landed on monorepo root with sub-projects, check .pinned-project
-      4. If no pin, auto-select the single active sub-project
+      3. If landed on monorepo root with sub-projects, this terminal's own pick:
+         .craft/.session/<session_id>/pinned-project
+      4. With no pick, the monorepo root (nothing is chosen for the user)
     """
     # 1. Check env var
     env_root = os.environ.get("CRAFT_PROJECT_ROOT", "")
@@ -197,22 +149,17 @@ def find_workshop():
     nearest_dir = nearest.rstrip("/")
 
     if repo_root and nearest_dir == repo_root and _has_sub_projects(repo_root):
-        # Check for persistent project pin
-        pin_file = os.path.join(nearest, ".craft", ".pinned-project")
-        if os.path.isfile(pin_file):
-            with open(pin_file, "r") as f:
-                lines = f.read().strip().splitlines()
-            if lines:
-                pinned_root = lines[0].strip()
-                if pinned_root and os.path.isdir(os.path.join(pinned_root.rstrip("/"), ".craft")):
-                    return pinned_root.rstrip("/") + "/"
+        if isinstance(session_id, str) and SESSION_ID_RE.match(session_id):
+            pin_file = os.path.join(nearest, ".craft", ".session", session_id, "pinned-project")
+            if os.path.isfile(pin_file):
+                with open(pin_file, "r") as f:
+                    lines = f.read().strip().splitlines()
+                if lines:
+                    pinned_root = lines[0].strip()
+                    if pinned_root and os.path.isdir(os.path.join(pinned_root.rstrip("/"), ".craft")):
+                        return pinned_root.rstrip("/") + "/"
 
-        # No pin — try to auto-select the single active sub-project
-        active = _find_active_sub_project(repo_root)
-        if active:
-            return active
-
-        # Multiple active or none — return monorepo root
+        # No pick: the monorepo root
         return nearest
 
     # Found a non-root .craft/ — use it directly
@@ -336,7 +283,7 @@ def main():
         return
 
     # Resolve project root (monorepo-aware)
-    project_root = find_workshop()
+    project_root = find_workshop(input_data.get("session_id"))
 
     # If no .craft directory found, allow (not a craft project)
     if not project_root or not os.path.isdir(os.path.join(project_root, ".craft")):

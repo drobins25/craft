@@ -27,9 +27,10 @@ if [ -n "$SESSION_CWD" ] && [ -d "$SESSION_CWD" ]; then
   cd "$SESSION_CWD" 2>/dev/null || true
 fi
 
-# Every place a gate can sit, from the one lookup: the root the hooks resolve,
-# the git top level, and each sub-project the top level registers.
-PROJECT_ROOT=$(unset PROJECT_ROOT; . "$SCRIPT_DIR/find-workshop.sh" >/dev/null 2>&1; printf '%s' "${PROJECT_ROOT:-}")
+# Every place a gate can sit, from the one lookup: the root the hooks resolve
+# (at a monorepo top, the project this terminal picked, found by its id), the git
+# top level, and each sub-project the top level registers.
+PROJECT_ROOT=$(unset PROJECT_ROOT; CRAFT_SESSION_ID="$SID"; . "$SCRIPT_DIR/find-workshop.sh" >/dev/null 2>&1; printf '%s' "${PROJECT_ROOT:-}")
 # shellcheck source=session-story.sh
 source "$SCRIPT_DIR/session-story.sh"
 # shellcheck source=session-dir.sh

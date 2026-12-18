@@ -335,11 +335,11 @@ The band reads `.craft/.global-state`, story files' frontmatter and `.craft/sett
 | `story-dates.sh` | Sourced: the date a story or cycle file carries (`updated:`, else `created:`) and how Craft shows it ("today", "Dec 14") |
 | `story-cycle.sh` | Sourced: the one answer to which cycle a story is in (its folder is `stories`, under `cycles/<cycle>`), or none for a backlog story; and where its build records live (its cycle folder, or the backlog, where a backlog story is built) |
 | `place-story.sh` | Make a cycle named after a backlog story and move the story there ("Create new cycle"); it places nothing on its own, since a backlog story is built where it is |
-| `start-cycle.sh` | Set active cycle in .global-state and mark the cycle active; with `--for-story` (start-story, a story started in a cycle that is not active) only mark the cycle active |
+| `start-cycle.sh` | Mark the cycle active (cycle.yaml); several cycles can be active. `--for-story` skips the dashboard refresh |
 | `start-story.sh` | Take and record the story's start snapshot, then set the story active and enable writes, for a story in a cycle or in the backlog, where it is built; marks a not-yet-active cycle active; refuses a story already active, and moves nothing when the snapshot cannot be taken or recorded |
 | `complete-chunk.sh` | Close chunk N of a named story in one step: checks the story, the chunk and the gate, takes the chunk's snapshot, then ticks its Done When boxes (with the open-box list), sets the counters and records the event; refuses with nothing moved on a wrong story or N, and a repeat close is idempotent |
 | `complete-story.sh` | Mark story complete, disable writes. With a build's manifest it first asks `check-packet.sh fresh`, and refuses (exit 4 or 5, nothing changed) when the last full run does not cover the files to commit. Craft's runtime files (`.global-state`, `.pinned-project`, commit locks, anything under `.gate/`, `.session/` or `.intake/`, a cycle's `.state`) and build logs (`.events`, and the `.usage` logs older versions wrote) never go in the commit; once the commit is made, the story's own event log is deleted |
-| `complete-cycle.sh` | Complete cycle, trigger learnings |
+| `complete-cycle.sh` | Mark the named cycle complete |
 | `start-workflow-session.sh` | Initialize a workflow session directory and state |
 | `complete-workflow-session.sh` | Mark a workflow session complete |
 | `complete-workflow-stage.sh` | Advance workflow to the next stage |
@@ -358,6 +358,7 @@ The band reads `.craft/.global-state`, story files' frontmatter and `.craft/sett
 | `story-rules.sh` | Print the extra rules a story's sources bring, for the planner or the builder. Each source a story carries (a mockup, decisions in its header, planning sources, a Motion line) gets the facts checked about it and that reader's part of the source's `*-story-rules.md` file. The same script tells the planner when the project is empty and gives the builder the interface rules on a user-interface story. The plan-chunks skill runs it as a third reader before planning, and hears only about a story whose look was settled in a mockup, an annotate run or a dial and whose binding table is missing. A story with none of these prints nothing |
 | `find-workshop.sh` | Locate .craft/ directory. Also owns the shared before-init lookup (`craft_before_init_root`: the set-up project, then the git top level, then the current folder) and the monorepo-top refusal (`craft_refuse_monorepo_top`) that bugs and notebook captures use |
 | `discover-projects.sh` | Find all craft projects |
+| `pin-project.sh` | `/craft:project`'s switch: records the project this terminal picked at a monorepo top, in its own `.craft/.session/<session id>/pinned-project` at the git top, and as the last pick `/craft:project` recommends next time |
 | `count-requests.sh` | Count pending items in requests queue |
 | `process-request.sh` | Route a request to a story or cycle |
 | `read-events.sh` | Read from the event log |
@@ -456,7 +457,7 @@ project-root/
 │   ├── project.md             ← Project DNA
 │   ├── quality.yaml           ← Quality gates
 │   ├── settings.yaml          ← Craft settings
-│   └── .global-state          ← Active cycle, global config
+│   └── .global-state          ← Global config
 └── src/
 ```
 
@@ -467,7 +468,6 @@ When the mockup builder needs material it can't fake (a real typeface, a specifi
 ### .global-state Fields
 
 ```
-ACTIVE_CYCLE="8-token-lifecycle-v3"
 DEFAULT_MODE="creative"
 BACKLOG_COUNT="10"
 PLANNING_CYCLE=""
@@ -478,7 +478,7 @@ Key fields:
 - The write gate is not a `.global-state` field: each session holds its own file, `.craft/.gate/<session id>`, written only through `write-gate.sh`. No file means closed.
 - Neither is the story being built: each session's story is the one line 1 of its own gate file names (`session-story.sh`), and a story's progress is its own `chunks_complete` and `chunks_total`.
 - Nor is the workflow a session runs: it is the one its own gate file names, on line 1, or on line 2 when the workflow opened while a story held the gate (`session_workflow` in `session-story.sh`).
-- `CYCLE_STATUS` - current state of the active cycle.
+- `CYCLE_STATUS` - current state of that cycle.
 
 ### cycle.yaml Schema
 

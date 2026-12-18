@@ -1,49 +1,27 @@
 #!/bin/bash
 # complete-cycle.sh — Transition: Mark a cycle as complete
-# Usage: complete-cycle.sh [cycle-dir]
+# Usage: complete-cycle.sh <cycle-dir>
 #
-# If cycle-dir not provided, uses ACTIVE_CYCLE from global state
-#
-# Updates:
-# - Cycle: CYCLE_STATUS = complete
-# - Global: ACTIVE_CYCLE cleared when it names this cycle (a story is built in
-#   its own cycle, so the cycle completed need not be the active one)
+# Updates the cycle: its .state and cycle.yaml say complete.
 
 set -e
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$SCRIPT_DIR/read-key.sh"
 
-CYCLE_DIR="$1"
-PROJECT_ROOT=""
-
-# If cycle provided, derive PROJECT_ROOT from it
-if [ -n "$CYCLE_DIR" ]; then
-  PROJECT_ROOT=$(echo "$CYCLE_DIR" | sed 's|/.craft/.*||')
-  if [ -d "${PROJECT_ROOT}/.craft" ]; then
-    PROJECT_ROOT="${PROJECT_ROOT}/"
-  else
-    PROJECT_ROOT=""
-  fi
-fi
-
-# If no cycle provided, resolve project root and get from global state
-if [ -z "$CYCLE_DIR" ]; then
-  source "$SCRIPT_DIR/find-workshop.sh" 2>/dev/null || {
-    echo "Error: Could not resolve project root"
-    exit 1
-  }
-  if [ -f "${PROJECT_ROOT}.craft/.global-state" ]; then
-    source "${PROJECT_ROOT}.craft/.global-state"
-    if [ -n "$ACTIVE_CYCLE" ]; then
-      CYCLE_DIR="${PROJECT_ROOT}.craft/cycles/$ACTIVE_CYCLE"
-    fi
-  fi
-fi
+CYCLE_DIR="${1:-}"
 
 if [ -z "$CYCLE_DIR" ] || [ ! -d "$CYCLE_DIR" ]; then
-  echo "Error: No active cycle found"
+  echo "Error: name the cycle to complete"
   exit 1
+fi
+
+# The project, from the cycle's path
+PROJECT_ROOT=$(echo "$CYCLE_DIR" | sed 's|/.craft/.*||')
+if [ -d "${PROJECT_ROOT}/.craft" ]; then
+  PROJECT_ROOT="${PROJECT_ROOT}/"
+else
+  PROJECT_ROOT=""
 fi
 
 CYCLE_NAME=$(basename "$CYCLE_DIR")
@@ -69,15 +47,6 @@ if [ -f "$CYCLE_DIR/cycle.yaml" ]; then
   sed -i.bak "s/^status:.*/status: complete/" "$CYCLE_DIR/cycle.yaml"
   sed -i.bak "s/^updated:.*/updated: $DATE/" "$CYCLE_DIR/cycle.yaml"
   rm -f "$CYCLE_DIR/cycle.yaml.bak"
-fi
-
-# Clear the active cycle only when it is this one.
-_active=$(grep -m1 '^ACTIVE_CYCLE=' "${PROJECT_ROOT}.craft/.global-state" 2>/dev/null || true)
-_active="${_active#ACTIVE_CYCLE=}"
-_active="${_active%$'\r'}"
-_active="${_active//\"/}"
-if [ "$_active" = "$CYCLE_NAME" ]; then
-  "$SCRIPT_DIR/update-global-state.sh" ACTIVE_CYCLE "" "$PROJECT_ROOT"
 fi
 
 # Emit event

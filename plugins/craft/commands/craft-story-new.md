@@ -109,7 +109,7 @@ Read "${CLAUDE_PLUGIN_ROOT}/commands/references/story-from-planning.md"
 Execute the phases (1, 2, 3a, 3b, 4, 5, 6, 7) described in that file against the planning corpus.
 ```
 
-The reference file owns the entire planning-to-story transformation: concept selection, Explore-agent extraction, gap-fill, file write with all canonical sections including `## Reference Materials`, and mandatory forward-linking to active.md + consumed concepts. When it completes Phase 7, the parent flow is DONE.
+The reference file owns the entire planning-to-story transformation: concept selection, Explore-agent extraction, gap-fill, file write with all canonical sections including `## Reference Materials`, and mandatory forward-linking to active.md + consumed concepts. When it completes Phase 7, the parent flow is DONE: a story written into `.craft/backlog/` already went through Step 12 in its Phase 5, before its links were written.
 
 **Do NOT continue to Step 3 (Choose Your Path) or Step 3b (Content Check)** after the From planning branch completes. The story file is fully written with `alignment: pending` - the existing alignment-check fires when `/craft:story-implement` runs later.
 
@@ -597,22 +597,26 @@ After creative-spark logic completes, re-present Step 11 to offer plan-chunks.
 
 ### Step 12: Place Story
 
-Use **AskUserQuestion**:
+Run `bash "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/open-cycles.sh"`. Print every line before its first `row ` line exactly as it reads, as plain text above the card and never inside it; print nothing when it says `none`. The `row` lines are for you: `row <group> <folder> | <title> | <done> | <total>`, where group is `open`, `finished` or `planned`, in the list's order.
+
+The cycle to offer is the one this conversation is working in, else the first `row open` line. Use **AskUserQuestion**, that cycle first:
 ```
 question: "Where should this story go?"
 options:
+  - label: "Add to [cycle title] (Recommended)"
+    description: "[done] of [total] done"
   - label: "Save to backlog"
-    description: "Plan and implement later"
-  - label: "Add to current cycle"
-    description: "Assign to active cycle"
+    description: "Decide later: build it on its own, or group it into a cycle"
   - label: "Create new cycle"
-    description: "Start a new cycle with this story"
+    description: "A new cycle named after this story"
 ```
+When the cycle offered is a `planned` row, its description is `planned, [total] stories`, or `planned, 1 story`. A cycle the user names in their own words is the cycle they mean, as long as it is not complete. With no cycle to offer, leave out the first option and end `Save to backlog`'s label with " (Recommended)".
 
-**If adding to cycle:**
+**If adding to a cycle:**
 ```bash
-${CLAUDE_PLUGIN_ROOT}/hooks/scripts/move-story.sh .craft/backlog/[story].md [cycle-name]
+${CLAUDE_PLUGIN_ROOT}/hooks/scripts/move-story.sh .craft/backlog/[story].md "${CRAFT_PROJECT_ROOT:-.}/.craft/cycles/[folder]"
 ```
+The full folder path, so a name can never match another cycle.
 
 **If "Create new cycle":** make a cycle named after the story and move it there:
 ```bash
@@ -666,9 +670,9 @@ If user has multiple ideas:
 >
 > All stories created and ready."
 
-Use **AskUserQuestion**:
+Print the open-cycles list as Step 12 does, then pick the cycle the same way. With a cycle to offer, use **AskUserQuestion** (with no cycle to offer, skip this card: the stories stay in the backlog):
 ```
-question: "Assign any of these to the current cycle?"
+question: "Assign any of these to [cycle title]?"
 header: "Assign"
 multiSelect: true
 options:

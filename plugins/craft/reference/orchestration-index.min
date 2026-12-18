@@ -33,14 +33,14 @@ adhoc→classify|bug:investigate→confidence→edit→validate|tweak:fit-check�
 !start the next story without a yes - after a story the coordinator offers one next step
 !stack inline offers—max one per turn
 =SCRIPTS
-start-cycle.sh [cycle]|activate,set ACTIVE_CYCLE
-complete-cycle.sh|archive,clear ACTIVE_CYCLE
+start-cycle.sh [cycle]|cycle.yaml status=active (several can be active)
+complete-cycle.sh [cycle]|cycle.yaml status=complete
 start-story.sh [file]|status=active, this session's gate names the story
 complete-story.sh [file]|commit, status=complete, this session's gate gives it up
 complete-chunk.sh [story] [N]|close chunk N: snapshot, boxes, chunks_complete=N
 update-global-state.sh KEY VAL|safe .global-state update
 =STATE
-.craft/.global-state|ACTIVE_CYCLE,PLANNING_CYCLE
+.craft/.global-state|PLANNING_CYCLE
 .craft/.gate/{session}|line 1: the story this session builds (session-story.sh); its chunks are its own chunks_complete/chunks_total
 .craft/cycles/{c}/cycle.yaml|title,goal,status(planning|ready|active|complete)
 Story frontmatter:status|planning→ready→active→complete

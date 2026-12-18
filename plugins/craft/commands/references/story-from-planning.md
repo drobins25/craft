@@ -29,17 +29,16 @@ The auto-resolve branch below fires ONLY when the calling context explicitly inc
 
 > `INVOCATION: cycle-design - planning source already confirmed in cycle.yaml`
 
-Cycle-design mode files (default-mode.md, roadmap-mode.md, detailing-mode.md) set this marker before Reading this protocol. The marker is a deterministic structural signal - if it's not present in the calling context (e.g., the user ran `/craft:story-new` directly while `ACTIVE_CYCLE` happens to point at a planning-sourced cycle), the auto-resolve does NOT fire. Fall through to the corpus-scan path below.
+Cycle-design mode files (default-mode.md, roadmap-mode.md, detailing-mode.md) set this marker before Reading this protocol. The marker is a deterministic structural signal - if it's not present in the calling context (e.g., the user ran `/craft:story-new` directly while some planning-sourced cycle is being built), the auto-resolve does NOT fire. Fall through to the corpus-scan path below.
 
 **Cycle-design invocation - auto-resolve from cycle.yaml (marker present):**
 
 If the marker is present in your invocation context:
 
-1. Read the `cycle.yaml` of the cycle being designed to get the `source_concept` value (list of planning doc paths). That cycle is `PLANNING_CYCLE`, which cycle-design records for the cycle it is writing stories into; it can differ from the active cycle. Use the active cycle only when no planning cycle is recorded:
+1. Read the `cycle.yaml` of the cycle being designed to get the `source_concept` value (list of planning doc paths). That cycle is `PLANNING_CYCLE`, which cycle-design records for the cycle it is writing stories into:
 
    ```bash
    TARGET_CYCLE=$(grep "^PLANNING_CYCLE=" "${CRAFT_PROJECT_ROOT}/.craft/.global-state" | cut -d= -f2 | tr -d '"')
-   [ -n "$TARGET_CYCLE" ] || TARGET_CYCLE=$(grep "^ACTIVE_CYCLE=" "${CRAFT_PROJECT_ROOT}/.craft/.global-state" | cut -d= -f2 | tr -d '"')
    ```
 
    Then read `${CRAFT_PROJECT_ROOT}/.craft/cycles/${TARGET_CYCLE}/cycle.yaml`.
@@ -423,12 +422,10 @@ Read `${CRAFT_PROJECT_ROOT}/.craft/.global-state` via Bash (absolute path, NEVER
 
 ```bash
 PLANNING_CYCLE=$(grep "^PLANNING_CYCLE=" "${CRAFT_PROJECT_ROOT}/.craft/.global-state" | cut -d= -f2 | tr -d '"')
-ACTIVE_CYCLE=$(grep "^ACTIVE_CYCLE=" "${CRAFT_PROJECT_ROOT}/.craft/.global-state" | cut -d= -f2 | tr -d '"')
 ```
 
-- **If the cycle-design marker is present and `PLANNING_CYCLE` set:** place file in `${CRAFT_PROJECT_ROOT}/.craft/cycles/$PLANNING_CYCLE/stories/` - the cycle being designed, which can differ from the active cycle. Number it and write `cycle:` and `story_number:` frontmatter the same way as the active-cycle case below.
-- **Otherwise, if `ACTIVE_CYCLE` set:** place file in `${CRAFT_PROJECT_ROOT}/.craft/cycles/$ACTIVE_CYCLE/stories/`. Story number = highest existing numeric filename prefix in that stories/ directory + 1 (never file count + 1 - a gap from an archived story makes count+1 collide with an existing number). File path: `[N]-[slug].md`. Write `cycle:` and `story_number:` frontmatter.
-- **Otherwise (`ACTIVE_CYCLE` empty):** place file in `${CRAFT_PROJECT_ROOT}/.craft/backlog/`. File path: `[slug].md`. **OMIT `cycle:` and `story_number:` from frontmatter entirely** (do NOT write them as empty strings - existing freeform flow omits them).
+- **If the cycle-design marker is present and `PLANNING_CYCLE` set:** place file in `${CRAFT_PROJECT_ROOT}/.craft/cycles/$PLANNING_CYCLE/stories/` - the cycle being designed. Story number = highest existing numeric filename prefix in that stories/ directory + 1 (never file count + 1 - a gap from an archived story makes count+1 collide with an existing number). File path: `[N]-[slug].md`. Write `cycle:` and `story_number:` frontmatter.
+- **Otherwise:** place file in `${CRAFT_PROJECT_ROOT}/.craft/backlog/`. File path: `[slug].md`. **OMIT `cycle:` and `story_number:` from frontmatter entirely** (do NOT write them as empty strings - existing freeform flow omits them).
 
 ### Frontmatter construction
 
@@ -525,6 +522,10 @@ The `## Reference Materials` section must demonstrate the multi-anchor pattern. 
 
 Use **Write** to create the file at the computed path.
 
+### Place a backlog story
+
+A story written into `.craft/backlog/` is placed now, before any link names it: run story-new's Step 12 for it. From here on, the story's path is the one it ends at: the last line `move-story.sh` or `place-story.sh` printed, or the backlog path when it stays there. Phase 6 links that path and Phase 7 prints it. A story written into the cycle being designed is already in place.
+
 ## Phase 6: Forward-Link Planning Docs (MANDATORY, idempotent)
 
 This step is MANDATORY. Treat story creation as incomplete until forward-links land. All operations check for existing entries before appending - safe to re-run.
@@ -602,7 +603,7 @@ Forward-links:
 Next: Run /craft:plan-chunks when ready to plan chunks. The alignment-check will fire automatically and (per Chunk 6) will receive Reference Materials excerpts so it doesn't re-ask planning-resolved questions.
 ```
 
-The parent command (`/craft:story-new`) is done. Do NOT continue to Step 3 (Choose Your Path) or Step 3b (Content Check) - the file is complete and `alignment: pending` triggers the existing flow when the user plans its chunks.
+The parent command (`/craft:story-new`) is done: a story written into `.craft/backlog/` already went through its Step 12 in Phase 5, before its links were written. Do NOT continue to Step 3 (Choose Your Path) or Step 3b (Content Check) - the file is complete and `alignment: pending` triggers the existing flow when the user plans its chunks.
 
 ## Implementation Notes
 

@@ -17,7 +17,13 @@ Complete and archive a cycle. Ensures learnings are reflected before archiving.
 
 ### Step 1: Verify Cycle State
 
-Set `cycle_dir` to `.craft/cycles/<folder>` for the cycle folder the args name, else to `.craft/cycles/${ACTIVE_CYCLE}`. A story is built in its own cycle, which need not be the active one, so the cycle a caller names is the one to complete.
+**Which cycle.** The cycle folder the args name is the one to complete, and it is never asked again: set `cycle_dir` to `.craft/cycles/<that folder>`. With none named, print the open-cycles list as story-new's Step 12 does, then ask:
+```
+question: "Which cycle do you want to complete?"
+header: "Cycle"
+options: one per cycle, the `finished` rows first, then the `open` rows, each in the list's order, at most four
+```
+Each label is `[cycle title]`; each description is `[total] stories, every one done` for a finished row and `[done] of [total] done` for an open one. End the label of the cycle this conversation is working in with " (Recommended)", else the first `finished` row's, else the first `open` row's. Set `cycle_dir` to `.craft/cycles/<the picked folder>`. With no `finished` or `open` row, say `No cycle is open, so there is nothing to complete.` and stop.
 
 Use **Grep** with pattern `^status: complete`, path `$cycle_dir/stories/`, glob `*.md`, output_mode `files_with_matches` → count results → `stories_complete`.
 
@@ -169,7 +175,6 @@ ${CLAUDE_PLUGIN_ROOT}/hooks/scripts/complete-cycle.sh "$cycle_dir"
 This updates:
 - Cycle: `CYCLE_STATUS = complete`
 - cycle.yaml: `status: complete`, `updated: [date]`
-- Global: `ACTIVE_CYCLE` cleared when it names this cycle
 
 ---
 

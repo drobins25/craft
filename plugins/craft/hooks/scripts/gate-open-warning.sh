@@ -22,17 +22,22 @@ if [ -z "$PROJECT_ROOT" ] || [ ! -d "${PROJECT_ROOT}.craft" ]; then
   exit 0
 fi
 
+# Write gate: this session's own file, .craft/.gate/<session id>. The id comes
+# from the stdin JSON through a parser - the input can quote hook text, so a
+# pattern match on the raw text could pick up a quoted id. At a monorepo top the
+# project this terminal picked is found by its id, so the lookup runs again with it.
+CC_SESSION_ID=$(printf '%s' "$INPUT" | python3 "$SCRIPT_DIR/read-valid-session-id.py" 2>/dev/null) || CC_SESSION_ID=""
+if [ "$CRAFT_MULTI_PROJECT" = "true" ] && [ -n "$CC_SESSION_ID" ]; then
+  unset PROJECT_ROOT CRAFT_MULTI_PROJECT
+  CRAFT_SESSION_ID="$CC_SESSION_ID" source "$SCRIPT_DIR/find-workshop.sh" 2>/dev/null || true
+fi
+
 # Text that goes inside the hand-built JSON below is escaped once: a quote, a
 # backslash or a control character would otherwise break the message a hook
 # must print as valid JSON.
 json_text() { # stdin, less one trailing newline -> escaped for the inside of a JSON string
   python3 "$SCRIPT_DIR/json-escape-stdin.py"
 }
-
-# Write gate: this session's own file, .craft/.gate/<session id>. The id comes
-# from the stdin JSON through a parser - the input can quote hook text, so a
-# pattern match on the raw text could pick up a quoted id.
-CC_SESSION_ID=$(printf '%s' "$INPUT" | python3 "$SCRIPT_DIR/read-valid-session-id.py" 2>/dev/null) || CC_SESSION_ID=""
 
 # This session's gate and the story it names, through the one lookup: the gate
 # file, and the story file when the gate names one (no story when the gate holds

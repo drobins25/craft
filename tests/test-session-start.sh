@@ -408,15 +408,15 @@ set -e
 
 assert_eq "exits 0" "0" "$SESSION_EXIT"
 assert_eq "gate files byte-identical" "$BEFORE" "$(gate_snapshot "$TEST_DIR")"
-assert_eq "live workflow session kept" "$WF_DIR" "$(read_state_key CURRENT_WORKFLOW_SESSION "$TEST_DIR")"
+assert_eq "the old shared workflow pointer is dropped, the session's own folder kept" "|yes" "$(read_state_key CURRENT_WORKFLOW_SESSION "$TEST_DIR")|$([ -f "$WF_DIR/session.md" ] && echo yes)"
 
 rm -f "$ENV_FILE"
 cleanup_test_dir
 echo ""
 
 # Test 14: the old shared workflow pointer is no longer repaired at session start:
-# a stale one is left for the state setter's cleanup, and the gate files stay
-begin_test "a stale workflow pointer is left as it is, and gate files stay"
+# a stale one goes with the other retired keys, and the gate files stay
+begin_test "a stale workflow pointer is dropped, and gate files stay"
 
 TEST_DIR=$(create_minimal_craft)
 ENV_FILE=$(mktemp)
@@ -446,7 +446,7 @@ set -e
 
 assert_eq "exits 0" "0" "$SESSION_EXIT"
 WF_VALUE=$(read_state_key CURRENT_WORKFLOW_SESSION "$TEST_DIR")
-assert_eq "the stale pointer is not repaired here" "$WF_DIR" "$WF_VALUE"
+assert_eq "the stale pointer is dropped" "" "$WF_VALUE"
 assert_eq "gate files byte-identical" "$BEFORE" "$(gate_snapshot "$TEST_DIR")"
 
 rm -f "$ENV_FILE"
@@ -774,6 +774,87 @@ assert_dir_exists "a live session's folder stays, at the git top" "$TOP/.craft/.
 assert_dir_exists "this session's own folder stays, its old owner dead" "$TOP/apps/web/.craft/.session/sessR"
 assert_eq "its owner is this session again" "$FAKE_PID" "$(cat "$TOP/apps/web/.craft/.session/sessR/owner.pid" 2>/dev/null)"
 rm_tmp "$TOP"
+echo ""
+
+# --- A monorepo: each terminal's own project pick ---
+
+# mono_repo - a git top registering two set-up sub-projects, apps/api and apps/web
+mono_repo() {
+  TOP=$(make_tmp)
+  TOP=$(cd "$TOP" && pwd -P)
+  git -C "$TOP" init -q
+  mkdir -p "$TOP/.craft/projects" "$TOP/apps/api/.craft" "$TOP/apps/web/.craft"
+  printf 'PLANNING_CYCLE=""\n' > "$TOP/.craft/.global-state"
+  for p in api web; do
+    printf 'PLANNING_CYCLE=""\n' > "$TOP/apps/$p/.craft/.global-state"
+    printf -- '---\nname: %s\n---\n' "$p" > "$TOP/apps/$p/.craft/project.md"
+    printf -- '---\nname: %s\npath: apps/%s\nstatus: active\n---\n' "$p" "$p" > "$TOP/.craft/projects/$p.md"
+  done
+}
+
+# mono_start <dir> <session id>: a start from <dir> with that id on stdin; sets
+# RESULT and ENV_FILE
+mono_start() {
+  ENV_FILE=$(mktemp)
+  RESULT=$(cd "$1" && env -u PROJECT_ROOT -u CRAFT_PROJECT_ROOT -u CRAFT_PROJECT_NAME -u CRAFT_MULTI_PROJECT \
+    -u CRAFT_SESSION_ID -u CLAUDE_CODE_SESSION_ID CLAUDE_ENV_FILE="$ENV_FILE" \
+    bash -c 'printf "{\"session_id\":\"%s\"}" "$2" | bash "$1" 2>/dev/null' _ "$SESSION_SCRIPT" "$2")
+}
+
+begin_test "a start inside a monorepo's sub-project records that project as this terminal's pick at the top, and no last pick"
+mono_repo
+mono_start "$TOP/apps/api" sessA
+assert_eq "this terminal's pick names the sub-project" "$TOP/apps/api" "$(head -1 "$TOP/.craft/.session/sessA/pinned-project" 2>/dev/null)"
+assert_file_not_exists "no last-pick note" "$TOP/.craft/.session/last-picked-project"
+assert_file_not_exists "no shared pin" "$TOP/.craft/.pinned-project"
+assert_contains "the env file names the sub-project" "CRAFT_PROJECT_ROOT=\"$TOP/apps/api\"" "$(cat "$ENV_FILE")"
+rm -f "$ENV_FILE"; rm_tmp "$TOP"
+echo ""
+
+begin_test "a project from another repository, handed in as CRAFT_PROJECT_ROOT, is never recorded as a pick here"
+mono_repo
+OTHER=$(make_tmp)
+mkdir -p "$OTHER/.craft"
+printf 'PLANNING_CYCLE=""\n' > "$OTHER/.craft/.global-state"
+ENV_FILE=$(mktemp)
+(cd "$TOP/apps/api" && env -u PROJECT_ROOT -u CRAFT_PROJECT_NAME -u CRAFT_MULTI_PROJECT -u CRAFT_SESSION_ID -u CLAUDE_CODE_SESSION_ID \
+  CRAFT_PROJECT_ROOT="$OTHER" CLAUDE_ENV_FILE="$ENV_FILE" \
+  bash -c 'printf "{\"session_id\":\"sessA\"}" | bash "$1" >/dev/null 2>&1' _ "$SESSION_SCRIPT")
+assert_dir_not_exists "no pick at this top" "$TOP/.craft/.session/sessA"
+rm -f "$ENV_FILE"; rm_tmp "$TOP" "$OTHER"
+echo ""
+
+begin_test "a start in a single-project repository writes no pick at all"
+TOP=$(make_tmp)
+git -C "$TOP" init -q
+mkdir -p "$TOP/.craft"
+printf 'PLANNING_CYCLE=""\n' > "$TOP/.craft/.global-state"
+mono_start "$TOP" sessA
+assert_dir_not_exists "no session folder" "$TOP/.craft/.session/sessA"
+assert_file_not_exists "no shared pin" "$TOP/.craft/.pinned-project"
+rm -f "$ENV_FILE"; rm_tmp "$TOP"
+echo ""
+
+begin_test "a start at a monorepo top with no pick exports no project and asks for one"
+mono_repo
+mono_start "$TOP" sessA
+assert_contains "asks for a pick" "Multiple projects detected" "$RESULT"
+assert_not_contains "the env file names no project" "CRAFT_PROJECT_ROOT" "$(cat "$ENV_FILE")"
+assert_dir_not_exists "no session folder is made" "$TOP/.craft/.session/sessA"
+rm -f "$ENV_FILE"; rm_tmp "$TOP"
+echo ""
+
+begin_test "a start at a monorepo top reads its id before resolving: its own pick is used, and not exported"
+mono_repo
+mkdir -p "$TOP/.craft/.session/sessA"
+printf '%s\nweb\n' "$TOP/apps/web" > "$TOP/.craft/.session/sessA/pinned-project"
+mono_start "$TOP" sessA
+assert_not_contains "no pick asked for" "Multiple projects detected" "$RESULT"
+assert_contains_literal "the summary names the picked project" "Craft: [web] " "$RESULT"
+assert_not_contains "the pick is read on every call, never exported" "CRAFT_PROJECT_ROOT" "$(cat "$ENV_FILE")"
+mono_start "$TOP" sessB
+assert_contains "another terminal at the top still asks" "Multiple projects detected" "$RESULT"
+rm -f "$ENV_FILE"; rm_tmp "$TOP"
 echo ""
 
 # start_summary <project> <stdin>: the session-start line's summary, up to the

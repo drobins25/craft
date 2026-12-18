@@ -2,8 +2,7 @@
 # update-global-state.sh — Low-level global state setter
 # Usage: update-global-state.sh <key> <value> [project-root]
 #
-# Valid keys: ACTIVE_CYCLE, PLANNING_CYCLE,
-#             BACKLOG_COUNT, DEFAULT_MODE, VOCAB_GATE
+# Valid keys: PLANNING_CYCLE, BACKLOG_COUNT, DEFAULT_MODE, VOCAB_GATE
 
 set -e
 
@@ -37,6 +36,10 @@ if [ "$STATE_NAME" = "CURRENT_STORY" ]; then
   echo "Error: CURRENT_STORY is no longer a state key - each session's story is the one its write gate names (session-story.sh)"
   exit 1
 fi
+if [ "$STATE_NAME" = "ACTIVE_CYCLE" ]; then
+  echo "Error: ACTIVE_CYCLE is no longer a state key - several cycles can be active; each cycle's cycle.yaml status says whether it is"
+  exit 1
+fi
 
 # Ensure .craft exists
 if [ ! -d "${PROJECT_ROOT}/.craft" ]; then
@@ -49,7 +52,6 @@ fi
 if [ ! -f "$STATE_FILE" ]; then
   cat > "$STATE_FILE" << 'EOF'
 # Craft Global State
-ACTIVE_CYCLE=""
 PLANNING_CYCLE=""
 DEFAULT_MODE="creative"
 BACKLOG_COUNT=0
@@ -77,31 +79,6 @@ if grep -q '^RUN_MODE=' "$STATE_FILE"; then
   rm -f "$STATE_FILE.bak"
 fi
 # END TEMPORARY legacy run mode cleanup
-
-# TEMPORARY - REMOVE ON 2027-03-14 (delete this whole block, and delete
-# tests/test-legacy-current-story-cleanup.sh with it; nothing else depends on either).
-# Craft 3.0.0 and earlier kept the story being built as a CURRENT_STORY line in
-# .global-state. Nothing reads it now, so drop that one line from an older
-# project the next time any state key is set.
-if grep -q '^CURRENT_STORY=' "$STATE_FILE"; then
-  sed -i.bak '/^CURRENT_STORY=/d' "$STATE_FILE"
-  rm -f "$STATE_FILE.bak"
-fi
-# END TEMPORARY legacy current story cleanup
-
-# TEMPORARY - REMOVE ON 2027-03-17 (delete this whole block, and delete the
-# .global-state half of tests/test-legacy-dead-stamps-cleanup.sh with it; nothing
-# else depends on either).
-# Craft 3.1.0 and earlier stamped LAST_ACTIVITY and HARNESS_CHECKED into
-# .global-state, and kept the running workflow as CURRENT_WORKFLOW_SESSION; each
-# session's workflow is now the one its own write gate names. Nothing reads any
-# of them, so drop those lines from an older project the next time any state
-# key is set.
-if grep -qE '^(LAST_ACTIVITY|HARNESS_CHECKED|CURRENT_WORKFLOW_SESSION)=' "$STATE_FILE"; then
-  sed -i.bak -E '/^(LAST_ACTIVITY|HARNESS_CHECKED|CURRENT_WORKFLOW_SESSION)=/d' "$STATE_FILE"
-  rm -f "$STATE_FILE.bak"
-fi
-# END TEMPORARY legacy dead stamps cleanup
 
 # Resolve NOW keyword to current UTC timestamp
 if [ "$VALUE" = "NOW" ]; then

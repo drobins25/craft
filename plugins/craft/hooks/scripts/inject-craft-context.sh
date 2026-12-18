@@ -34,6 +34,19 @@ if [ -z "$PROJECT_ROOT" ] || [ ! -d "${PROJECT_ROOT}.craft" ]; then
   exit 0
 fi
 
+# This session's id arrives on stdin, read once here (never from a terminal),
+# only once a Craft project is found, so other folders never pay for it. At a
+# monorepo top the project this terminal picked is found by its id, so the
+# lookup runs again with it. A missing id means no pick and no story.
+SESSION_ID=""
+if [ ! -t 0 ]; then
+  SESSION_ID=$(python3 "$SCRIPT_DIR/read-valid-session-id.py" 2>/dev/null || true)
+fi
+if [ "$CRAFT_MULTI_PROJECT" = "true" ] && [ -n "$SESSION_ID" ]; then
+  unset PROJECT_ROOT CRAFT_MULTI_PROJECT
+  CRAFT_SESSION_ID="$SESSION_ID" source "$SCRIPT_DIR/find-workshop.sh" 2>/dev/null || true
+fi
+
 # Multi-project ambiguity — remind user to select
 if [ "$CRAFT_MULTI_PROJECT" = "true" ]; then
   echo "[Craft: No project selected — use /craft:project to choose]"
@@ -46,13 +59,8 @@ if [ -f "${PROJECT_ROOT}.craft/project.md" ]; then
   PM=$(grep "^package_manager:" "${PROJECT_ROOT}.craft/project.md" 2>/dev/null | sed 's/package_manager: *//' | tr -d '"' | tr -d "'")
 fi
 
-# This session's id arrives on stdin, read once here (never from a terminal),
-# and its story comes from the one lookup: the story its own gate names, with
-# that story's own cycle and chunk numbers. A missing id means no story.
-SESSION_ID=""
-if [ ! -t 0 ]; then
-  SESSION_ID=$(python3 "$SCRIPT_DIR/read-valid-session-id.py" 2>/dev/null || true)
-fi
+# This session's story comes from the one lookup: the story its own gate names,
+# with that story's own cycle and chunk numbers.
 source "$SCRIPT_DIR/session-story.sh"
 story_tag=""
 story_root=""

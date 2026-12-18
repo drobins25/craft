@@ -763,21 +763,30 @@ function seedMonorepo(files: Files, activeSubs: string[]) {
   }
 }
 
-test('monorepo top follows the pinned project', async ($, on) => {
+test('monorepo top follows the project this terminal picked', async ($, on) => {
   const files: Files = new Map()
   seedMonorepo(files, ['a', 'b'])
-  files.set('/work/mono/.craft/.pinned-project', '/work/mono/apps/b\nb\n')
+  files.set('/work/mono/.craft/.session/session-1/pinned-project', '/work/mono/apps/b\nb\n')
   await open($, on, files, { sessionRoot: '/work/mono' })
 
   expect(texts(await draw($))[TITLE]).toBe(' · Project b')
 })
 
-test('monorepo top with no pin follows the one active sub-project', async ($, on) => {
+test('monorepo top ignores another terminal\'s pick', async ($, on) => {
+  const files: Files = new Map()
+  seedMonorepo(files, ['a', 'b'])
+  files.set('/work/mono/.craft/.session/session-2/pinned-project', '/work/mono/apps/b\nb\n')
+  await open($, on, files, { sessionRoot: '/work/mono' })
+
+  expect(texts(await draw($))).toEqual(ENGINE)
+})
+
+test('monorepo top with no pick draws nothing, even with one sub-project naming a cycle', async ($, on) => {
   const files: Files = new Map()
   seedMonorepo(files, ['a'])
   await open($, on, files, { sessionRoot: '/work/mono' })
 
-  expect(texts(await draw($))[TITLE]).toBe(' · Project a')
+  expect(texts(await draw($))).toEqual(ENGINE)
 })
 
 test('monorepo top with two active sub-projects and no pin draws nothing', async ($, on) => {
@@ -2910,7 +2919,8 @@ test('start runs nothing for a story outside the project root it would run in', 
   await pressInto($, ui, READY, 'story-0')
 
   files.set(`${ROOT}/.craft/projects/sub.md`, '---\npath: sub\n---\n')
-  files.set(`${ROOT}/sub/.craft/.global-state`, 'ACTIVE_CYCLE="c"\n')
+  files.set(`${ROOT}/sub/.craft/.global-state`, 'PLANNING_CYCLE=""\n')
+  files.set(`${ROOT}/.craft/.session/session-1/pinned-project`, `${ROOT}/sub\nsub\n`)
   await world.clock.advance(3000)
   await ui.press({ key: 'start' })
   await world.clock.settle()

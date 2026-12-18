@@ -33,9 +33,7 @@ Set `PROJECT` to `${CRAFT_PROJECT_ROOT:-.}`.
 
 Use **Glob** to check if `$PROJECT/.craft/.global-state` exists. If no match → **Route directly to `/craft:init`. Do NOT present a confirmation AskUserQuestion first** ("Initialize Craft here / Switch project / Just chat" or similar). The user invoked `/craft` — that is already consent to set up the project. Skip straight to init's Phase 0.
 
-Use **Read** to read `$PROJECT/.craft/.global-state`. Parse key=value pairs to extract `ACTIVE_CYCLE`, `PLANNING_CYCLE`, etc.
-
-If the file doesn't exist → See "State Recovery" section.
+Use **Read** to read `$PROJECT/.craft/.global-state`. Parse key=value pairs to extract `PLANNING_CYCLE`, etc.
 
 ### Step 2: Fast Paths
 
@@ -212,11 +210,8 @@ Use **Glob** to check if `$PROJECT/.craft/design/.inspiration-session` exists.
 Only runs when the readiness lines show no build or planning work and no cycle is being planned. This is the "figure out what to do" path.
 
 ```
-# Discover stories in active cycle (stories are .md files, NOT yaml)
-if ACTIVE_CYCLE is set:
-  Glob "$PROJECT/.craft/cycles/$ACTIVE_CYCLE/stories/*.md" → count → stories_total
-  Grep pattern="^status: complete", path="$PROJECT/.craft/cycles/$ACTIVE_CYCLE/stories/", glob="*.md", mode=files_with_matches → count → stories_complete
-  Grep pattern="^status: ready", path="$PROJECT/.craft/cycles/$ACTIVE_CYCLE/stories/", glob="*.md", mode=files_with_matches → count → stories_ready
+# The open cycles (deterministic - a script, not an inline glob/loop)
+Bash: ${CLAUDE_PLUGIN_ROOT}/hooks/scripts/open-cycles.sh → its row lines; the first `row open` line gives the cycle Step 4 names, with its done and total
 
 # Count backlog (also .md files)
 # Count the waiting backlog stories (a finished one stays in the backlog, not counted)
@@ -257,7 +252,7 @@ Use **AskUserQuestion** with options based on state. **Each option maps to a ski
 Cycle [Name] - [N] stories ready. What would you like to do?
 ```
 
-**If no active cycle (or active cycle all-complete) AND planning cycles exist:**
+**If no row open AND planning cycles exist:**
 
 Build options dynamically from the planning cycle scan. **Sort cycles by numeric prefix** (e.g., `1-auth` < `2-dashboard` < `3-api`). The **recommended cycle** is the lowest-numbered cycle.
 
@@ -286,7 +281,7 @@ options:
 - If there are more than 3 planning cycles, show the 3 most recently created and mention "[N] more in planning"
 - If cycles lack numeric prefixes (legacy projects), present in filesystem order without recommendation
 
-**If no active cycle but stories in backlog (and no planning cycles):**
+**If no row open but stories in backlog (and no planning cycles):**
 ```
 question: "No active cycle. [N] stories in backlog. What would you like to do?"
 options:
@@ -474,17 +469,6 @@ options:
 > "All requests processed!"
 
 Return to Step 4 (re-scan state and present options).
-
-## State Recovery
-
-If `.global-state` is missing or corrupt, attempt reconstruction:
-
-1. Scan `.craft/cycles/` for cycle with `status: active`
-2. If found, rebuild state file
-3. If ambiguous (multiple active), use AskUserQuestion:
-   > "Found multiple active cycles. Which is current?"
-4. If unrecoverable, offer fresh start:
-   > "State is corrupted. Reset to clean state?"
 
 ## Phase Summary
 

@@ -2,17 +2,8 @@
 # start-cycle.sh — Transition: Activate a cycle for implementation
 # Usage: start-cycle.sh [--for-story] <cycle-dir-or-name>
 #
-# Updates:
-# - Global: ACTIVE_CYCLE set; PLANNING_CYCLE cleared when it names this cycle
-#   (starting another cycle leaves the cycle being planned alone)
-# - Cycle: CYCLE_STATUS = active, and cycle.yaml status: active
-#
-# --for-story: start-story.sh starting a story in a cycle that is not active
-# yet. The cycle is marked active (its .state and cycle.yaml, PLANNING_CYCLE
-# cleared when it names this cycle, the cycle_started event), but it does not
-# become the shared active cycle, because a build never changes which cycle the
-# user is working in, and the dashboard is not refreshed: start-story refreshes
-# it once, after its own changes.
+# Updates the cycle: its .state and cycle.yaml say active. Several cycles can be active at once. PLANNING_CYCLE is cleared when it names this cycle.
+# --for-story: start-story.sh starting a story in a cycle that is not active yet. The same, without the dashboard refresh: start-story refreshes it once, after its own changes.
 
 set -e
 
@@ -70,8 +61,8 @@ if [ ! -d "$DASHBOARD_ROOT/.craft" ]; then
   DASHBOARD_ROOT=""
 fi
 
-# Update global state
-[ "$FOR_STORY" = 1 ] || "$SCRIPT_DIR/update-global-state.sh" ACTIVE_CYCLE "$CYCLE_NAME" "$PROJECT_ROOT"
+# The cycle being planned stops being planned when it is this one; starting
+# another cycle leaves it alone.
 _planning=$(grep -m1 '^PLANNING_CYCLE=' "${PROJECT_ROOT}.craft/.global-state" 2>/dev/null || true)
 _planning="${_planning#PLANNING_CYCLE=}"
 _planning="${_planning%$'\r'}"

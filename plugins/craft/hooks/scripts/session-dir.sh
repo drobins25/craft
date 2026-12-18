@@ -10,6 +10,9 @@
 #   session_dir_path <root> <sid>  prints the folder's path; returns 1 for an id
 #                                  that is empty, over 128 characters, or holds
 #                                  anything but A-Za-z0-9_- (write-gate.sh's rule)
+#   session_dir_base <root>        makes <root>/.craft/.session/ (the call that
+#                                  creates it seeds its .gitignore), prints its
+#                                  path; returns 1 when it cannot
 #   session_dir_make <root> <sid>  makes the folder, records its owner, prints its
 #                                  path; returns 1 when it cannot
 #   session_dir_own <root> <sid>   records the owner of an existing folder again
@@ -61,16 +64,23 @@ session_dir_own() { # <root> <sid>
   return 0
 }
 
-session_dir_make() { # <root> <sid>
-  local dir parent
-  dir=$(session_dir_path "$1" "$2") || return 1
-  parent="${dir%/*}"
-  if [ ! -d "$parent" ]; then
-    mkdir "$parent" 2>/dev/null || [ -d "$parent" ] || return 1
+session_dir_base() { # <root>
+  local root="${1%/}" base
+  [ -n "$root" ] && [ -d "$root/.craft" ] || return 1
+  base="$root/.craft/.session"
+  if [ ! -d "$base" ]; then
+    mkdir "$base" 2>/dev/null || [ -d "$base" ] || return 1
     # Only the call that creates the folder seeds the ignore file, so deleting it
     # later is a lasting choice.
-    [ -e "$parent/.gitignore" ] || printf '*\n' > "$parent/.gitignore" 2>/dev/null || true
+    [ -e "$base/.gitignore" ] || printf '*\n' > "$base/.gitignore" 2>/dev/null || true
   fi
+  printf '%s\n' "$base"
+}
+
+session_dir_make() { # <root> <sid>
+  local dir
+  dir=$(session_dir_path "$1" "$2") || return 1
+  session_dir_base "$1" >/dev/null || return 1
   mkdir "$dir" 2>/dev/null || [ -d "$dir" ] || return 1
   session_dir_own "$1" "$2"
   printf '%s\n' "$dir"
