@@ -24,7 +24,7 @@ echo ""
 # --- The build's command text ---
 
 # Start: the one Bash call.
-START_CMD="$(grep -F '**Start** a ready story.' "$IMPL" | sed -n 's/.*Then run one Bash call: `\([^`]*\)`.*/\1/p')"
+START_CMD="$(grep -F '**Start** a ready story.' "$IMPL" | sed -n 's/.*Run one Bash call: `\([^`]*\)`.*/\1/p')"
 # Each chunk, step 3: the changed-files call.
 CHANGED_CMD="$(grep -F 'fix-checks.sh" changed' "$IMPL" | grep -F 'git ls-files' | sed 's/^ *//')"
 # Resume step b: the start-snapshot check.
@@ -71,7 +71,7 @@ LOG=".craft/cycles/c/.events/s1.jsonl"
 # Fills the placeholders the way the build would for story s1: chunk 1 closing,
 # or a resume at chunk 2 (so <N-1> is chunk 1).
 fill() {
-  printf '%s\n' "$1" | sed -e 's|<cycle>|c|g' -e 's|<story name>|s1|g' \
+  printf '%s\n' "$1" | sed -e 's|<build dir>|.craft/cycles/c|g' -e 's|<cycle>|c|g' -e 's|<story name>|s1|g' \
     -e "s|<story file>|$STORY_FILE|g" -e 's|<N>|1|g' -e 's|<N-1>|1|g'
 }
 

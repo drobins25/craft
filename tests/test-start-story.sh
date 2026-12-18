@@ -225,10 +225,10 @@ echo ""
 
 # --- A backlog story is in no cycle, so it never starts ---
 
-# backlog_refused <label> <story file>: the start exits 1 and nothing moves: the
-# story keeps its status, no event log or gate file appears, and the cycle's
-# event folder gains nothing.
-backlog_refused() {
+# refused <label> <story file>: the start exits 1 and nothing moves: the story
+# keeps its status, no event log or gate file appears, and neither the cycle's
+# nor the backlog's event folder gains anything.
+refused() {
   local before
   before=$(grep '^status:' "$2")
   set +e
@@ -240,23 +240,50 @@ backlog_refused() {
   assert_file_not_exists "$1: no event log under .craft" "$TEST_DIR/.craft/.events"
   assert_file_not_exists "$1: no gate file" "$TEST_DIR/.craft/.gate/craft-test-session"
   assert_eq "$1: the cycle's events gain nothing" "" "$(ls "$TEST_DIR/.craft/cycles/1-test-cycle/.events" 2>/dev/null || true)"
+  assert_eq "$1: the backlog's events gain nothing" "" "$(ls "$TEST_DIR/.craft/backlog/.events" 2>/dev/null || true)"
 }
 
-begin_test "A backlog story is refused, with nothing moved"
+# started_in_backlog <label> <story file> <name>: the start exits 0, the story is
+# active where it is, its start snapshot is in the backlog's log, and the cycle's
+# event folder and the shared active cycle are untouched.
+started_in_backlog() {
+  local global_before
+  global_before=$(cat "$TEST_DIR/.craft/.global-state")
+  set +e
+  (cd "$TEST_DIR" && bash "$START_SCRIPT" "$2" >/dev/null 2>&1)
+  EXIT_CODE=$?
+  set -e
+  assert_eq "$1: exits 0" "0" "$EXIT_CODE"
+  assert_eq "$1: the story is active where it is" "status: active" "$(grep '^status:' "$2")"
+  assert_contains "$1: its start snapshot is in the backlog's log" '"type":"story_snapshot"' "$(cat "$TEST_DIR/.craft/backlog/.events/$3.jsonl" 2>/dev/null)"
+  assert_eq "$1: the cycle's events gain nothing" "" "$(ls "$TEST_DIR/.craft/cycles/1-test-cycle/.events" 2>/dev/null || true)"
+  assert_eq "$1: the active cycle line is unchanged" "$(grep '^ACTIVE_CYCLE=' <<< "$global_before")" "$(grep '^ACTIVE_CYCLE=' "$TEST_DIR/.craft/.global-state")"
+}
+
+begin_test "A backlog story starts where it is"
 TEST_DIR=$(create_craft_with_cycle "test-cycle" "Test Cycle" "1")
 git -C "$TEST_DIR" init -q
 mkdir -p "$TEST_DIR/.craft/backlog"
 printf -- '---\nname: plain\nstatus: ready\nchunks_total: 2\nchunks_complete: 0\ncurrent_chunk: 0\n---\n' > "$TEST_DIR/.craft/backlog/plain.md"
-backlog_refused "plain backlog story" "$TEST_DIR/.craft/backlog/plain.md"
+started_in_backlog "plain backlog story" "$TEST_DIR/.craft/backlog/plain.md" plain
 cleanup_test_dir
 echo ""
 
-begin_test "A backlog story carrying cycle and story number lines is refused, with nothing moved"
+begin_test "A backlog story carrying cycle and story number lines starts in the backlog, not in that cycle"
 TEST_DIR=$(create_craft_with_cycle "test-cycle" "Test Cycle" "1")
 git -C "$TEST_DIR" init -q
 mkdir -p "$TEST_DIR/.craft/backlog"
 printf -- '---\nname: edited\nstatus: ready\ncycle: test-cycle\nstory_number: 2\nchunks_total: 2\nchunks_complete: 0\ncurrent_chunk: 0\n---\n' > "$TEST_DIR/.craft/backlog/edited.md"
-backlog_refused "edited backlog story" "$TEST_DIR/.craft/backlog/edited.md"
+started_in_backlog "edited backlog story" "$TEST_DIR/.craft/backlog/edited.md" edited
+cleanup_test_dir
+echo ""
+
+begin_test "A backlog story with no current_chunk line is refused, with nothing moved"
+TEST_DIR=$(create_craft_with_cycle "test-cycle" "Test Cycle" "1")
+git -C "$TEST_DIR" init -q
+mkdir -p "$TEST_DIR/.craft/backlog"
+printf -- '---\nname: bare\nstatus: ready\nchunks_total: 2\nchunks_complete: 0\n---\n' > "$TEST_DIR/.craft/backlog/bare.md"
+refused "backlog story missing current_chunk" "$TEST_DIR/.craft/backlog/bare.md"
 cleanup_test_dir
 echo ""
 
@@ -265,7 +292,36 @@ TEST_DIR=$(create_craft_with_cycle "test-cycle" "Test Cycle" "1")
 git -C "$TEST_DIR" init -q
 mkdir -p "$TEST_DIR/.craft/backlog/sub"
 printf -- '---\nname: nested\nstatus: ready\ncycle: test-cycle\nstory_number: 2\nchunks_total: 2\nchunks_complete: 0\ncurrent_chunk: 0\n---\n' > "$TEST_DIR/.craft/backlog/sub/nested.md"
-backlog_refused "backlog sub-folder story" "$TEST_DIR/.craft/backlog/sub/nested.md"
+refused "backlog sub-folder story" "$TEST_DIR/.craft/backlog/sub/nested.md"
+cleanup_test_dir
+echo ""
+
+begin_test "A story started in a cycle that is not active marks that cycle active, and leaves the shared active cycle alone"
+TEST_DIR=$(create_story_repo "test-cycle" "wake" "Wake" "2" "ready")
+CYCLE_DIR="$TEST_DIR/.craft/cycles/1-test-cycle"
+sed -i.bak 's/^status:.*/status: ready/' "$CYCLE_DIR/cycle.yaml"; rm -f "$CYCLE_DIR/cycle.yaml.bak"
+printf 'CYCLE_STATUS="ready"\n' > "$CYCLE_DIR/.state"
+printf 'ACTIVE_CYCLE="9-other"\nPLANNING_CYCLE="1-test-cycle"\nLAST_ACTIVITY=""\n' > "$TEST_DIR/.craft/.global-state"
+set +e
+(cd "$TEST_DIR" && bash "$START_SCRIPT" "$CYCLE_DIR/stories/1-wake.md" >/dev/null 2>&1)
+EXIT_CODE=$?
+set -e
+assert_eq "exits 0" "0" "$EXIT_CODE"
+assert_eq "the cycle is active" "status: active" "$(grep '^status:' "$CYCLE_DIR/cycle.yaml")"
+assert_contains "its .state says so" 'CYCLE_STATUS="active"' "$(cat "$CYCLE_DIR/.state")"
+assert_contains "the shared active cycle is unchanged" 'ACTIVE_CYCLE="9-other"' "$(cat "$TEST_DIR/.craft/.global-state")"
+assert_contains "the cycle being planned, now building, is no longer the planning cycle" 'PLANNING_CYCLE=""' "$(cat "$TEST_DIR/.craft/.global-state")"
+assert_contains "the cycle's start is in its log" '"type":"cycle_started"' "$(cat "$CYCLE_DIR/.events/_cycle.jsonl" 2>/dev/null)"
+cleanup_test_dir
+echo ""
+
+begin_test "A story started in an active cycle leaves the cycle's files as they were"
+TEST_DIR=$(create_story_repo "test-cycle" "calm" "Calm" "2" "ready")
+CYCLE_DIR="$TEST_DIR/.craft/cycles/1-test-cycle"
+BEFORE=$(cat "$CYCLE_DIR/cycle.yaml")
+(cd "$TEST_DIR" && bash "$START_SCRIPT" "$CYCLE_DIR/stories/1-calm.md" >/dev/null 2>&1)
+assert_eq "cycle.yaml unchanged" "$BEFORE" "$(cat "$CYCLE_DIR/cycle.yaml")"
+assert_file_not_exists "no cycle_started event" "$CYCLE_DIR/.events/_cycle.jsonl"
 cleanup_test_dir
 echo ""
 

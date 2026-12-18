@@ -113,19 +113,34 @@ assert_eq "output" "active cycle: 1-a | Alpha
 nothing waiting" "$(run "$P")"
 echo ""
 
-begin_test "a planned backlog story prints place; an unplanned one prints needs a cycle and its chunks planned"
+begin_test "a planned backlog story prints build with its date; an unplanned one prints needs its chunks planned"
 P=$(mkproj "");
 mkstory "$P/.craft/backlog/a.md" ready 2 '"A"'
 mkstory "$P/.craft/backlog/b.md" backlog 0 '"B"'
 assert_eq "lines" "active cycle: none
-place .craft/backlog/a.md | A | 
-not ready .craft/backlog/b.md | B | needs a cycle and its chunks planned" "$(run "$P")"
+build .craft/backlog/a.md | A | 
+not ready .craft/backlog/b.md | B | needs its chunks planned" "$(run "$P")"
 echo ""
 
-begin_test "a backlog story with status: backlog and chunks_total 2 prints needs a cycle and its chunks planned"
+begin_test "a backlog story with status: backlog and chunks_total 2 prints needs its chunks planned"
 P=$(mkproj "")
 mkstory "$P/.craft/backlog/a.md" backlog 2 '"A"'
-assert_eq "line" "not ready .craft/backlog/a.md | A | needs a cycle and its chunks planned" "$(run "$P" | sed -n 2p)"
+assert_eq "line" "not ready .craft/backlog/a.md | A | needs its chunks planned" "$(run "$P" | sed -n 2p)"
+echo ""
+
+begin_test "an active backlog story with chunks prints resume, held by this terminal, another, or none"
+P=$(mkproj "")
+mkstory "$P/.craft/backlog/a-free.md" active 2 '"Free"'
+mkstory "$P/.craft/backlog/b-mine.md" active 2 '"Mine"'
+mkstory "$P/.craft/backlog/c-theirs.md" active 2 '"Theirs"'
+mkstory "$P/.craft/backlog/d-unplanned.md" active 0 '"Unplanned"'
+(cd "$P" && CLAUDE_CODE_SESSION_ID=sessMine bash "$SCRIPTS_DIR/write-gate.sh" open story "$P/.craft/backlog/b-mine.md" >/dev/null)
+(cd "$P" && CLAUDE_CODE_SESSION_ID=sessTheirs bash "$SCRIPTS_DIR/write-gate.sh" open story "$P/.craft/backlog/c-theirs.md" >/dev/null)
+assert_eq "lines" "active cycle: none
+resume .craft/backlog/b-mine.md | Mine | this terminal's story
+resume .craft/backlog/a-free.md | Free
+resume .craft/backlog/c-theirs.md | Theirs | being built in another terminal
+not ready .craft/backlog/d-unplanned.md | Unplanned | needs its chunks planned" "$(cd "$P" && CLAUDE_CODE_SESSION_ID=sessMine bash "$READY" 2>/dev/null)"
 echo ""
 
 begin_test "a backlog file with no frontmatter prints nothing"
@@ -296,7 +311,7 @@ assert_eq "not ready line count" "20" "$(printf '%s\n' "$OUT" | grep -c '^not re
 assert_eq "last line" "not ready: 5 more outside the active cycle" "$(printf '%s\n' "$OUT" | tail -1)"
 echo ""
 
-begin_test "place lines sort after build and before not ready, capped at 20 with their own more line"
+begin_test "backlog build lines sort after the cycles' build lines and before not ready, capped at 20 with their own more line"
 P=$(mkproj "1-a"); mkcycle "$P" 1-a "Alpha" active
 mkstory "$P/.craft/cycles/1-a/stories/1-k.md" ready 1 '"K"'
 mkstory "$P/.craft/cycles/1-a/stories/2-n.md" planning 1 '"N"'
@@ -304,23 +319,23 @@ for i in $(seq 1 22); do mkstory "$P/.craft/backlog/p$(printf '%02d' "$i").md" r
 for i in $(seq 1 22); do mkstory "$P/.craft/backlog/u$(printf '%02d' "$i").md" backlog 0 "\"U$i\""; done
 OUT=$(run "$P")
 assert_eq "build first" "build .craft/cycles/1-a/stories/1-k.md | K" "$(printf '%s\n' "$OUT" | sed -n 2p)"
-assert_eq "then 20 place lines" "20" "$(printf '%s\n' "$OUT" | sed -n '3,22p' | grep -c '^place ')"
-assert_eq "then the place count" "place: 2 more in the backlog" "$(printf '%s\n' "$OUT" | sed -n 23p)"
+assert_eq "then 20 backlog build lines" "20" "$(printf '%s\n' "$OUT" | sed -n '3,22p' | grep -c '^build \.craft/backlog/')"
+assert_eq "then the backlog count" "build: 2 more in the backlog" "$(printf '%s\n' "$OUT" | sed -n 23p)"
 assert_eq "then not ready" "not ready .craft/cycles/1-a/stories/2-n.md | N | needs its chunks planned" "$(printf '%s\n' "$OUT" | sed -n 24p)"
 assert_eq "the not-ready cap keeps its own line" "not ready: 2 more outside the active cycle" "$(printf '%s\n' "$OUT" | tail -1)"
 echo ""
 
-begin_test "place lines come newest first by updated:, else created:, with their date; an undated one last"
+begin_test "backlog build lines come newest first by updated:, else created:, with their date; an undated one last"
 P=$(mkproj "")
 printf -- '---\ntitle: "Old"\nstatus: ready\nchunks_total: 1\nupdated: 2026-04-13\n---\n' > "$P/.craft/backlog/a-old.md"
 printf -- '---\ntitle: "New"\nstatus: ready\nchunks_total: 1\nupdated: 2026-12-15\n---\n' > "$P/.craft/backlog/b-new.md"
 printf -- '---\ntitle: "Made"\nstatus: ready\nchunks_total: 1\ncreated: 2025-06-01\n---\n' > "$P/.craft/backlog/c-made.md"
 printf -- '---\ntitle: "None"\nstatus: ready\nchunks_total: 1\n---\n' > "$P/.craft/backlog/0-none.md"
 assert_eq "the lines" "active cycle: none
-place .craft/backlog/b-new.md | New | yesterday
-place .craft/backlog/a-old.md | Old | Apr 13
-place .craft/backlog/c-made.md | Made | Jun 1, 2025
-place .craft/backlog/0-none.md | None | " "$(cd "$P" && CRAFT_TODAY=2026-12-16 bash "$READY" 2>/dev/null)"
+build .craft/backlog/b-new.md | New | yesterday
+build .craft/backlog/a-old.md | Old | Apr 13
+build .craft/backlog/c-made.md | Made | Jun 1, 2025
+build .craft/backlog/0-none.md | None | " "$(cd "$P" && CRAFT_TODAY=2026-12-16 bash "$READY" 2>/dev/null)"
 echo ""
 
 begin_test "active-cycle not-ready lines are never cut"

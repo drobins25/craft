@@ -55,9 +55,13 @@ fi
 source "$SCRIPT_DIR/session-story.sh"
 story_tag=""
 story_root=""
+story_place=""
 if session_story "$SESSION_ID"; then
   story_tag=", Story '$SS_NAME', $(ss_position 'Chunk %s/%s' "$SS_DONE" "$SS_TOTAL")"
   story_root="$SS_ROOT"
+  # Where the story is built: its own cycle, or the backlog, where a backlog
+  # story is built as it is.
+  if [ -n "$SS_CYCLE_DIR" ]; then story_place="Cycle '$SS_CYCLE_TITLE'"; else story_place="Backlog"; fi
 fi
 
 # Build context string
@@ -90,39 +94,31 @@ if [ -f "${PROJECT_ROOT}.craft/.global-state" ]; then
     # A story this session builds meanwhile gets its own line, in its own cycle.
     if [ -n "$story_tag" ]; then
       context="$context
-[Craft:${story_project_tag}Cycle '$SS_CYCLE_TITLE'${story_tag}]"
+[Craft:${story_project_tag}${story_place}${story_tag}]"
     fi
 
   elif [ -n "$ACTIVE_CYCLE" ] || [ -n "$story_tag" ]; then
-    # The cycle shown is this session's story's own cycle, else the active one.
+    # Where this session's story is built (its own cycle, or the backlog), else
+    # the active cycle.
     if [ -n "$story_tag" ]; then
-      cycle_display="$SS_CYCLE_TITLE"
+      place_display="$story_place"
     else
       cycle_title=""
       if [ -f "${PROJECT_ROOT}.craft/cycles/$ACTIVE_CYCLE/cycle.yaml" ]; then
         cycle_title=$(read_field "${PROJECT_ROOT}.craft/cycles/$ACTIVE_CYCLE/cycle.yaml" title)
       fi
-      cycle_display="${cycle_title:-$ACTIVE_CYCLE}"
+      place_display="Cycle '${cycle_title:-$ACTIVE_CYCLE}'"
     fi
 
     pm_tag=""
     [ -n "$PM" ] && pm_tag=" ($PM)"
     if [ -n "$story_tag" ]; then line_tag="$story_project_tag"; else line_tag="$project_tag"; fi
-    context="[Craft:${line_tag}Cycle '$cycle_display'${pm_tag}${story_tag}]"
+    context="[Craft:${line_tag}${place_display}${pm_tag}${story_tag}]"
 
-    # Unread implementer observations for the active cycle (only when count > 0),
-    # never for planning or backlog contexts. The count helper is pure bash/grep
-    # (hot path - runs every prompt).
-    if [ -n "$ACTIVE_CYCLE" ]; then
-      obs_count=$(bash "$SCRIPT_DIR/observations-count.sh" "${PROJECT_ROOT}.craft/cycles/$ACTIVE_CYCLE" 2>/dev/null || true)
-      if [ -n "$obs_count" ]; then
-        context="$context
-[Craft observations: $obs_count - review at story/cycle complete]"
-      fi
-    fi
   else
     # No active cycle
-    backlog_count=$(ls -1 "${PROJECT_ROOT}.craft/backlog/"*.md 2>/dev/null | wc -l | tr -d ' ')
+    # Waiting backlog stories only: a finished one stays in the backlog, not counted.
+    backlog_count=$(bash "$SCRIPT_DIR/backlog-waiting.sh" count "${PROJECT_ROOT%/}" 2>/dev/null || echo 0)
     pm_tag=""
     [ -n "$PM" ] && pm_tag=" ($PM)"
 

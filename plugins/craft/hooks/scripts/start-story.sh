@@ -7,7 +7,11 @@
 # - Global: LAST_ACTIVITY
 # - This session's write gate names the story: that is how this session, and
 #   only this one, knows which story it builds
-# - Event log: the start snapshot (a story_snapshot event), then story_started
+# - Event log: the start snapshot (a story_snapshot event), then story_started,
+#   in the story's build folder (story-cycle.sh): its cycle's, or the backlog's
+#   for a backlog story, which is built where it is
+# - Cycle: a story in a cycle that is not active yet marks it active
+#   (start-cycle.sh --for-story), after the lock is released
 #
 # In this order, and any failure exits 1 before the status moves, with nothing
 # changed: take the start snapshot (fix-checks.sh snapshot; needs git), take the
@@ -27,6 +31,7 @@ STORY_FILE="$1"
 if [ -z "$STORY_FILE" ]; then
   echo "Usage: start-story.sh <story-file>"
   echo "       start-story.sh .craft/cycles/1-auth/stories/1-login-form.md"
+  echo "       start-story.sh .craft/backlog/login-form.md"
   exit 1
 fi
 
@@ -60,14 +65,18 @@ fi
 # Get story name from filename
 STORY_NAME=$(basename "$STORY_FILE" .md)
 
-# The story's own cycle, from its path. A backlog story is in none, so it is
-# refused here, before anything moves.
+# The story's own cycle and build folder, from its path. A backlog story is in
+# no cycle and is built where it is, its records in the backlog folder. A story
+# in neither is refused here, before anything moves.
 # shellcheck source=story-cycle.sh
 source "$SCRIPT_DIR/story-cycle.sh"
+# shellcheck source=read-key.sh
+source "$SCRIPT_DIR/read-key.sh"
 CYCLE_DIR=$(story_cycle_dir "$STORY_FILE")
+BUILD_DIR=$(story_build_dir "$STORY_FILE")
 
-if [ -z "$CYCLE_DIR" ] || [ ! -d "$CYCLE_DIR" ]; then
-  echo "Error: Story must be in a cycle to start implementation"
+if [ -z "$BUILD_DIR" ] || [ ! -d "$BUILD_DIR" ]; then
+  echo "Error: Story must be in a cycle or the backlog to start implementation"
   exit 1
 fi
 
@@ -76,12 +85,13 @@ CHUNKS_TOTAL=$(grep "^chunks_total:" "$STORY_FILE" 2>/dev/null | sed 's/chunks_t
 CHUNKS_TOTAL="${CHUNKS_TOTAL:-0}"
 
 # Validate required frontmatter fields before starting
-# Stories in cycles must have cycle:, story_number:, and current_chunk:
+# Every story needs current_chunk:; a story in a cycle also needs cycle: and
+# story_number:, which a backlog story does not carry.
 MISSING=""
-if ! grep -q "^cycle:" "$STORY_FILE"; then
+if [ -n "$CYCLE_DIR" ] && ! grep -q "^cycle:" "$STORY_FILE"; then
   MISSING="${MISSING} cycle:"
 fi
-if ! grep -q "^story_number:" "$STORY_FILE"; then
+if [ -n "$CYCLE_DIR" ] && ! grep -q "^story_number:" "$STORY_FILE"; then
   MISSING="${MISSING} story_number:"
 fi
 if ! grep -q "^current_chunk:" "$STORY_FILE"; then
@@ -146,7 +156,7 @@ fi
 # Record the start snapshot in the story's event log, then read it back: the
 # story starts only once its start snapshot is there. append-event.sh never
 # fails its caller, so the read-back is the check.
-EVENTS_DIR="$CYCLE_DIR/.events"
+EVENTS_DIR="$BUILD_DIR/.events"
 "$SCRIPT_DIR/append-event.sh" "$EVENTS_DIR" story_snapshot "$STORY_NAME" snapshot="$SNAP" || true
 if ! tail -n 1 "$EVENTS_DIR/$STORY_NAME.jsonl" 2>/dev/null | grep -qF "\"snapshot\":\"$SNAP\""; then
   echo "Error: the start snapshot did not reach $EVENTS_DIR/$STORY_NAME.jsonl; the story was not started"
@@ -168,6 +178,15 @@ fi
 
 # The start is whole: the next session to look finds the story active.
 lock_release "$START_LOCK"
+
+# A story built in a cycle that is not active yet makes it active: its own
+# cycle.yaml says so, and the shared active cycle is left as it is. After the
+# lock, so a second start never waits on it; its dashboard refresh is the one
+# below.
+if [ -n "$CYCLE_DIR" ] && [ -f "$CYCLE_DIR/cycle.yaml" ] \
+  && [ "$(read_field "$CYCLE_DIR/cycle.yaml" status 2>/dev/null)" != "active" ]; then
+  "$SCRIPT_DIR/start-cycle.sh" --for-story "$(cd "$CYCLE_DIR" && pwd)" >/dev/null 2>&1 || echo "Warning: the story started, but its cycle could not be marked active" >&2
+fi
 
 # Refresh the dashboard graph data. Silenced so callers still read this
 # script's own final line; guarded so a missing wrapper never fails a flow.

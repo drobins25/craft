@@ -24,6 +24,11 @@
 # --no-commit completes the story with no commit and no list (the manual path
 # in CONTRIBUTING). Outside a git repository there is never a commit. Neither
 # reads standard input.
+# A build log is never committed, whatever the list says: the .events and
+# .usage logs in a cycle folder or the backlog are dropped from the list, as the
+# full-run record is. Once the commit is made (or nothing was left to commit),
+# the story's own event log is deleted: nothing reads it after the commit. A
+# refused commit keeps it, so the retry still has the story's start snapshot.
 # Exit 1 is a bad call, or the story is committed but a later step failed (a
 # decision record that could not be flipped, state that could not be written);
 # every later step still runs, and each failure is named.
@@ -184,8 +189,12 @@ else
     case "/$entry/" in
       //*|*/../*|*/./*|*//*) refuse 5 "refused: the commit list line '$entry' is not a plain project-relative path" ;;
     esac
-    # Never committed: the full-run record.
+    # Never committed: the full-run record, and any build log (a story's event
+    # or usage log, its own or another's), which nothing reads from a commit.
     case "$entry" in .craft/.full-run|.craft/.full-run.*) continue ;; esac
+    case "$entry" in
+      .craft/cycles/*/.events/*|.craft/backlog/.events/*|.craft/cycles/*/.usage/*|.craft/backlog/.usage/*) continue ;;
+    esac
     # TEMPORARY - REMOVE ON 2027-03-14 (delete these lines; the test "A leftover
     # commit-manifest or chunk-not-done file named in the list is not committed"
     # in tests/test-complete-story.sh goes with them).
@@ -408,8 +417,10 @@ ${chunk_body}"
 STORY_BACKUP=$(mktemp)
 cp "$STORY_FILE" "$STORY_BACKUP"
 "$SCRIPT_DIR/update-story-status.sh" "$STORY_FILE" complete
+STORY_COMMITTED=0
 if [ "$COMMIT_PLAN" = "commit" ]; then
   if commit_story; then
+    STORY_COMMITTED=1
     rm -f "$FRESH_LIST" 2>/dev/null || true
   else
     rm -f "$FRESH_LIST" 2>/dev/null || true
@@ -434,13 +445,14 @@ finalize() { # <command...>: run one finalization step, warn when it fails
   "$@" || { echo "Warning: committed, but this step failed: ${*##*/}" >&2; FINALIZE_FAILED=1; }
 }
 
-# The story's own cycle, from its path. A backlog story has none.
+# The story's own build folder, from its path (story-cycle.sh): its cycle's, or
+# the backlog's for a backlog story, which is built where it is.
 # shellcheck source=story-cycle.sh
 source "$SCRIPT_DIR/story-cycle.sh"
-cycle_dir=$(story_cycle_dir "$STORY_FILE")
+build_dir=$(story_build_dir "$STORY_FILE")
 
-# Aggregate knowledge-gap failures for reflect pipeline, from the story's cycle
-[ -z "$cycle_dir" ] || python3 "$SCRIPT_DIR/aggregate-failures.py" "$cycle_dir" 2>/dev/null || true
+# Aggregate knowledge-gap failures for reflect pipeline, from the story's own folder
+[ -z "$build_dir" ] || python3 "$SCRIPT_DIR/aggregate-failures.py" "$build_dir" 2>/dev/null || true
 
 # --- The flip: mark every decision record this story carries as crafted ---
 #
@@ -490,11 +502,19 @@ finalize "$SCRIPT_DIR/update-global-state.sh" LAST_ACTIVITY "$(date -u +%Y-%m-%d
 # gate back. A close never fails a story end.
 "$SCRIPT_DIR/write-gate.sh" --root "${PROJECT_ROOT:-.}" close story "$STORY_FILE" >/dev/null || true
 
-# Emit event
-if [ -n "$cycle_dir" ]; then
-  chunks_complete=$(grep "^chunks_complete:" "$STORY_FILE" 2>/dev/null | sed 's/chunks_complete: *//' || echo "0")
-  EVENTS_DIR="$cycle_dir/.events"
-  "$SCRIPT_DIR/append-event.sh" "$EVENTS_DIR" "story_completed" "$STORY_NAME" chunks_complete="$chunks_complete" || true
+# The story is committed: its own event log has no reader now (start-story,
+# story-snapshot, a resume and the readiness script read it only during the
+# build), so it goes. Only this story's file, by its name; one git tracks is left
+# alone, because deleting it would leave a change in the next story's commit.
+if [ "$STORY_COMMITTED" = 1 ] && [ -n "$build_dir" ]; then
+  STORY_LOG="$build_dir/.events/$STORY_NAME.jsonl"
+  case "$STORY_LOG" in
+    */.events/"$STORY_NAME".jsonl)
+      if [ -f "$STORY_LOG" ] && ! git -C "$PROJECT_ROOT" ls-files --error-unmatch -- "$STORY_LOG" >/dev/null 2>&1; then
+        rm -f -- "$STORY_LOG" || echo "Warning: committed, but the story's event log could not be removed: $STORY_LOG" >&2
+      fi
+      ;;
+  esac
 fi
 
 # TEMPORARY - REMOVE ON 2027-03-14 (delete these lines, the "TEMPORARY legacy

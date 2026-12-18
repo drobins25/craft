@@ -138,9 +138,9 @@ if [ -n "$CRAFT_PROJECT_NAME" ]; then
   project_prefix="[$CRAFT_PROJECT_NAME] "
 fi
 
-# This session's own story, in whatever cycle it is (a resume or a compaction
-# keeps its gate), with its own numbers; its cycle is named when it is not the
-# active one.
+# This session's own story, in whatever cycle it is or in the backlog (a resume
+# or a compaction keeps its gate), with its own numbers; its cycle is named when
+# it is not the active one, and a backlog story always says so.
 own_file=""
 own_entry=""
 own_cycle_dir=""
@@ -148,7 +148,11 @@ if session_story "$SESSION_ID"; then
   own_file="$SS_FILE"
   own_cycle_dir="$SS_CYCLE_DIR"
   own_entry="$SS_NAME ($(ss_position 'chunk %s/%s' "$SS_DONE" "$SS_TOTAL"))"
-  [ "$SS_CYCLE" = "$ACTIVE_CYCLE" ] || own_entry="$own_entry in $SS_CYCLE_TITLE"
+  if [ -z "$SS_CYCLE_DIR" ]; then
+    own_entry="$own_entry in the backlog"
+  elif [ "$SS_CYCLE" != "$ACTIVE_CYCLE" ]; then
+    own_entry="$own_entry in $SS_CYCLE_TITLE"
+  fi
 fi
 
 # Active cycle info
@@ -192,7 +196,8 @@ if [ -n "$ACTIVE_CYCLE" ]; then
   fi
 else
   # No active cycle - check backlog
-  backlog_count=$(ls -1 "${PROJECT_ROOT}.craft/backlog/"*.md 2>/dev/null | wc -l | tr -d '[:space:]')
+  # Waiting backlog stories only: a finished one stays in the backlog, not counted.
+  backlog_count=$(bash "$SCRIPT_DIR/backlog-waiting.sh" count "${PROJECT_ROOT%/}" 2>/dev/null || echo 0)
   cycle_count=$(ls -1d "${PROJECT_ROOT}.craft/cycles/"*/ 2>/dev/null | wc -l | tr -d '[:space:]')
 
   if [ "$backlog_count" -gt 0 ] || [ "$cycle_count" -gt 0 ]; then

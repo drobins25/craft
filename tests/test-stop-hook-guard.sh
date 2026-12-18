@@ -69,6 +69,22 @@ clear_chunk_marks
 cleanup_test_dir
 echo ""
 
+begin_test "A backlog story - the stop line says backlog where a cycle would be"
+TEST_DIR=$(create_craft_with_story "test-cycle" "test-story" "Test Story" "3" "active")
+mkdir -p "$TEST_DIR/.craft/backlog"
+BL="$TEST_DIR/.craft/backlog/later.md"
+printf -- '---\nname: later\nstatus: active\nchunks_total: 2\nchunks_complete: 0\ncurrent_chunk: 1\n---\n' > "$BL"
+hold_story "$TEST_DIR" sessL "$BL"
+clear_chunk_marks; rm -f /tmp/craft-chunk-continue-sessL
+JSON='{"stop_hook_active": false,"session_id":"sessL"}'
+FIRST=$(cd "$TEST_DIR" && unset CRAFT_PROJECT_ROOT && echo "$JSON" | bash "$STOP_HOOK_SCRIPT" 2>/dev/null)
+RESULT=$(cd "$TEST_DIR" && unset CRAFT_PROJECT_ROOT && echo "$JSON" | bash "$STOP_HOOK_SCRIPT" 2>/dev/null)
+assert_eq "the first stop stamps the story in the backlog" '{"systemMessage": "◔ Crafting: later · [backlog] · chunk 1 of 2"}' "$FIRST"
+assert_contains_literal "the set-down line says backlog too" "later set down · [backlog] · chunk 1 of 2" "$RESULT"
+rm -f /tmp/craft-chunk-continue-sessL
+cleanup_test_dir
+echo ""
+
 # Test 3: stop_hook_active=true — exits 0 immediately (loop prevention)
 begin_test "stop_hook_active=true — exits 0 immediately"
 

@@ -332,15 +332,15 @@ The band reads `.craft/.global-state`, the active cycle's `.state`, story files'
 | `follow-issue.py` | Tell a planning flow whether a tracker cycle still matches its issue (`commands/references/tracker-follow.md`): `check` records a rewritten title or description in the cycle, and `keep` or `update` answer the card, mark the context README's issue copies `(current)` or `(superseded)`, and clear the record |
 | `question-answers.py` | List which questions Craft posted on the issue now have answers |
 | `delete-story.sh` | Remove a story file |
-| `move-story.sh` | Move story between backlog and cycle |
+| `move-story.sh` | Move story between backlog and cycle; refuses to move a backlog story into a cycle while it is being built |
 | `whats-next.sh` | Whether a cycle being planned and planned backlog stories compete, and the facts for /craft's "What next?" card: the cycle, the newest stories with their dates, the rest counted, and which was touched most recently |
 | `story-dates.sh` | Sourced: the date a story or cycle file carries (`updated:`, else `created:`) and how Craft shows it ("today", "Dec 14") |
-| `story-cycle.sh` | Sourced: the one answer to which cycle a story is in (its folder is `stories`, under `cycles/<cycle>`), or none for a backlog story |
-| `place-story.sh` | Put a backlog story into a cycle: say which case applies (one open cycle, a choice, or none), move it into an open cycle, or make a cycle named after it; never a closed cycle |
-| `start-cycle.sh` | Set active cycle in .global-state |
-| `start-story.sh` | Take and record the story's start snapshot, then set the story active and enable writes; refuses a story already active, and moves nothing when the snapshot cannot be taken or recorded |
+| `story-cycle.sh` | Sourced: the one answer to which cycle a story is in (its folder is `stories`, under `cycles/<cycle>`), or none for a backlog story; and where its build records live (its cycle folder, or the backlog, where a backlog story is built) |
+| `place-story.sh` | Make a cycle named after a backlog story and move the story there ("Create new cycle"); it places nothing on its own, since a backlog story is built where it is |
+| `start-cycle.sh` | Set active cycle in .global-state and mark the cycle active; with `--for-story` (start-story, a story started in a cycle that is not active) only mark the cycle active |
+| `start-story.sh` | Take and record the story's start snapshot, then set the story active and enable writes, for a story in a cycle or in the backlog, where it is built; marks a not-yet-active cycle active; refuses a story already active, and moves nothing when the snapshot cannot be taken or recorded |
 | `complete-chunk.sh` | Close chunk N of a named story in one step: checks the story, the chunk and the gate, takes the chunk's snapshot, then ticks its Done When boxes (with the open-box list), sets the counters and records the event; refuses with nothing moved on a wrong story or N, and a repeat close is idempotent |
-| `complete-story.sh` | Mark story complete, disable writes. With a build's manifest it first asks `check-packet.sh fresh`, and refuses (exit 4 or 5, nothing changed) when the last full run does not cover the files to commit |
+| `complete-story.sh` | Mark story complete, disable writes. With a build's manifest it first asks `check-packet.sh fresh`, and refuses (exit 4 or 5, nothing changed) when the last full run does not cover the files to commit. Build logs (`.events`, `.usage`) never go in the commit; once the commit is made, the story's own event log is deleted |
 | `complete-cycle.sh` | Complete cycle, trigger learnings |
 | `start-workflow-session.sh` | Initialize a workflow session directory and state |
 | `complete-workflow-session.sh` | Mark a workflow session complete |
@@ -364,6 +364,8 @@ The band reads `.craft/.global-state`, the active cycle's `.state`, story files'
 | `read-events.sh` | Read from the event log |
 | `append-event.sh` | Append an entry to the event log |
 | `aggregate-failures.py` | Aggregate failure records for triage |
+| `backlog-waiting.sh` | Count or list the backlog's waiting stories: every backlog story but complete and superseded ones, which stay where they were built |
+| `failure-patterns.sh` | List every cycle's and the backlog's aggregated failure patterns for /craft:reflect, and clear the ones it processed |
 | `gate-signals.sh` | Fingerprint the project's stack signals and report recorded decisions about them |
 | `check-polish.sh` | Check polish requirements |
 | `self-critique.sh` | Self-critique against locked patterns |

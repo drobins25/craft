@@ -325,6 +325,38 @@ assert_eq "line 2 names this session's story in its own cycle" "[Craft:Cycle 'Te
 cleanup_test_dir
 echo ""
 
+begin_test "a session building a backlog story: its line says Backlog, never an empty cycle"
+TEST_DIR=$(create_craft_with_story "test-cycle" "a" "A" "3" "active")
+mkdir -p "$TEST_DIR/.craft/backlog"
+BL="$TEST_DIR/.craft/backlog/later.md"
+printf -- '---\nname: later\nstatus: active\nchunks_total: 2\nchunks_complete: 1\ncurrent_chunk: 2\n---\n' > "$BL"
+hold_story "$TEST_DIR" sessL "$BL"
+LINE=$(cd "$TEST_DIR" && unset CRAFT_PROJECT_ROOT && session_input sessL | bash "$INJECT_CONTEXT_SCRIPT" 2>/dev/null | head -1)
+assert_eq "the backlog line, with the active cycle set" "[Craft:Backlog, Story 'later', Chunk 2/2]" "$LINE"
+printf 'ACTIVE_CYCLE=""\nPLANNING_CYCLE=""\n' > "$TEST_DIR/.craft/.global-state"
+LINE=$(cd "$TEST_DIR" && unset CRAFT_PROJECT_ROOT && session_input sessL | bash "$INJECT_CONTEXT_SCRIPT" 2>/dev/null | head -1)
+assert_eq "the backlog line, with no active cycle" "[Craft:Backlog, Story 'later', Chunk 2/2]" "$LINE"
+printf 'ACTIVE_CYCLE=""\nPLANNING_CYCLE="1-test-cycle"\n' > "$TEST_DIR/.craft/.global-state"
+LINES=$(cd "$TEST_DIR" && unset CRAFT_PROJECT_ROOT && session_input sessL | bash "$INJECT_CONTEXT_SCRIPT" 2>/dev/null | head -2)
+assert_eq "under a planning cycle, line 2 names the backlog story" "[Craft:Backlog, Story 'later', Chunk 2/2]" "$(printf '%s\n' "$LINES" | sed -n 2p)"
+cleanup_test_dir
+echo ""
+
+begin_test "no prompt carries an unread-notes line: notes reach the user through the end report, cycle-complete, or by asking"
+TEST_DIR=$(create_craft_with_story "test-cycle" "a" "A" "3" "active")
+mkdir -p "$TEST_DIR/.craft/backlog"
+A="$TEST_DIR/.craft/cycles/1-test-cycle/stories/1-a.md"
+bash "$SCRIPTS_DIR/observations-append.sh" "$TEST_DIR/.craft/backlog" later confirmed medium 'src/a.ts:3' 'a note' >/dev/null
+bash "$SCRIPTS_DIR/observations-append.sh" "$TEST_DIR/.craft/cycles/1-test-cycle" 1-a confirmed medium 'src/b.ts:1' 'a cycle note' >/dev/null
+lines() { (cd "$TEST_DIR" && unset CRAFT_PROJECT_ROOT && session_input "$1" | bash "$INJECT_CONTEXT_SCRIPT" 2>/dev/null | sed '/^$/,$d'); }
+assert_not_contains "an idle session, with the active cycle set" "unread" "$(lines sessIdle)"
+hold_story "$TEST_DIR" sessA "$A"
+assert_not_contains "a session building a story" "unread" "$(lines sessA)"
+printf 'ACTIVE_CYCLE=""\nPLANNING_CYCLE=""\n' > "$TEST_DIR/.craft/.global-state"
+assert_not_contains "an idle session, with no active cycle" "unread" "$(lines sessIdle)"
+cleanup_test_dir
+echo ""
+
 # A monorepo whose top level registers sub-projects a and b. Session sessB builds
 # story 1-bee of b's cycle 1-d; the hook runs with project a as its own.
 make_mono() {

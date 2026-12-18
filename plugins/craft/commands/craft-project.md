@@ -52,7 +52,7 @@ When the user provides a project name (e.g., `/craft:project craftsman`):
    repo_root=$(git rev-parse --show-toplevel 2>/dev/null)
    printf '%s\n%s\n' "/absolute/path/to/project" "project-name" > "$repo_root/.craft/.pinned-project"
    ```
-5. Show a mini status summary for the new project (backlog count, active cycle, etc.)
+5. Show a mini status summary for the new project (waiting backlog stories from `bash "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/backlog-waiting.sh" count "<project root>"`, active cycle, etc.)
 
 ## Important
 

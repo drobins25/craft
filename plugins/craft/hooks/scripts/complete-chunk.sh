@@ -8,8 +8,9 @@
 # only in its own file, so a close can only ever touch the chunk it names, and
 # two stories of one cycle can each close their own. Nothing moves until every
 # check passes, in this order:
-#   1. Identity: the story file sits in a cycle's stories folder, its status is
-#      active, and N is between 1 and its chunks_total.
+#   1. Identity: the story file sits in a cycle's stories folder or in the
+#      backlog (a backlog story is built where it is; story-cycle.sh), its
+#      status is active, and N is between 1 and its chunks_total.
 #   2. Ownership: refused when another session holds the story's write gate.
 #   3. Where the story stands: chunks_complete must be N-1. When it is already
 #      N, this close ran before: it is "already closed" only when chunk N's
@@ -29,8 +30,9 @@
 #      close can change it. A terminal or an empty input is no list: no box
 #      changes. Without the flag no box changes and standard input is not read.
 #   6. The story's chunks_complete becomes N and current_chunk N+1 (fixed
-#      values, so running the close again writes the same), LAST_VALIDATION and
-#      LAST_ACTIVITY, one chunk_completed event.
+#      values, so running the close again writes the same), LAST_VALIDATION
+#      (a cycle story's only: the backlog has no .state) and LAST_ACTIVITY, one
+#      chunk_completed event in the story's build folder.
 #   A refusal changes nothing, so the same call run again applies the same list.
 # The checks read the log with awk and git, so a close needs no python3; only
 # the box step uses it, and without it no box changes and the close goes on.
@@ -79,13 +81,14 @@ STORY_FILE="$STORY_DIR/$STORY_NAME.md"
 # shellcheck source=story-cycle.sh
 source "$SCRIPT_DIR/story-cycle.sh"
 CYCLE_DIR="$(story_cycle_dir "$STORY_FILE")"
-[ -n "$CYCLE_DIR" ] || refuse "the story file is not in a cycle's stories folder: $STORY_FILE"
-# The project root is the folder above .craft/cycles, so the path must hold it.
-case "$CYCLE_DIR" in
-  */.craft/cycles/*) ;;
-  *) refuse "the story file is not in a cycle's stories folder: $STORY_FILE" ;;
+BUILD_DIR="$(story_build_dir "$STORY_FILE")"
+[ -n "$BUILD_DIR" ] || refuse "the story file is not in a cycle's stories folder or the backlog: $STORY_FILE"
+# The project root is the folder above .craft, so the path must hold it.
+case "$BUILD_DIR" in
+  */.craft/cycles/*) PROJECT_ROOT="${BUILD_DIR%%/.craft/cycles/*}/" ;;
+  */.craft/backlog) PROJECT_ROOT="${BUILD_DIR%/.craft/backlog}/" ;;
+  *) refuse "the story file is not in a cycle's stories folder or the backlog: $STORY_FILE" ;;
 esac
-PROJECT_ROOT="${CYCLE_DIR%%/.craft/cycles/*}/"
 ROOT="${PROJECT_ROOT%/}"
 
 front() { grep -m1 "^$1:" "$STORY_FILE" 2>/dev/null | sed "s/^$1: *//" | tr -d '\r' || true; }
@@ -102,7 +105,7 @@ GATE_ANSWER=$("$SCRIPT_DIR/write-gate.sh" --root "$ROOT" check story "$STORY_FIL
 [ "$GATE_ANSWER" != "other" ] \
   || refuse "another session holds story $STORY_NAME's write gate (it was taken over), so that session closes its chunks; nothing was changed"
 
-LOG="$CYCLE_DIR/.events/$STORY_NAME.jsonl"
+LOG="$BUILD_DIR/.events/$STORY_NAME.jsonl"
 NEXT=$((N + 1))
 
 # The chunk_completed event for chunk N since the story's newest start, or nothing.
@@ -140,7 +143,7 @@ next_line() { # <lead>
 # What a close that got as far as its count still owes: the two timestamps. A
 # close and a retry of one share these lines.
 finish_close() {
-  "$SCRIPT_DIR/update-cycle-state.sh" "$CYCLE_DIR" LAST_VALIDATION "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+  [ -z "$CYCLE_DIR" ] || "$SCRIPT_DIR/update-cycle-state.sh" "$CYCLE_DIR" LAST_VALIDATION "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
   "$SCRIPT_DIR/update-global-state.sh" LAST_ACTIVITY "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$PROJECT_ROOT"
 }
 
@@ -160,7 +163,7 @@ if [ "$DONE" -eq "$N" ]; then
     sed -i.bak "s/^current_chunk:.*/current_chunk: $NEXT/" "$STORY_FILE"; rm -f "$STORY_FILE.bak"; FINISHED=1
   fi
   if [ -z "$(chunk_event)" ]; then
-    "$SCRIPT_DIR/append-event.sh" "$CYCLE_DIR/.events" "chunk_completed" "$STORY_NAME" chunk="$N" total="$CHUNKS_TOTAL" || true
+    "$SCRIPT_DIR/append-event.sh" "$BUILD_DIR/.events" "chunk_completed" "$STORY_NAME" chunk="$N" total="$CHUNKS_TOTAL" || true
     FINISHED=1
   fi
   if [ "$FINISHED" = 1 ]; then
@@ -363,7 +366,7 @@ sed -i.bak \
   -e "s/^updated:.*/updated: $(date +%Y-%m-%d)/" "$STORY_FILE"
 rm -f "$STORY_FILE.bak"
 [ -n "$(chunk_event)" ] \
-  || "$SCRIPT_DIR/append-event.sh" "$CYCLE_DIR/.events" "chunk_completed" "$STORY_NAME" chunk="$N" total="$CHUNKS_TOTAL" || true
+  || "$SCRIPT_DIR/append-event.sh" "$BUILD_DIR/.events" "chunk_completed" "$STORY_NAME" chunk="$N" total="$CHUNKS_TOTAL" || true
 
 # --- The timestamps (by any close that got this far) ---
 finish_close

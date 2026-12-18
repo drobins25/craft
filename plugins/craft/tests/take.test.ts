@@ -428,3 +428,62 @@ test('blockReason: not ready', () => {
   expect(blockReason(c, story('ready'), '/other', CYCLE)).toBe('')
 })
 
+
+// A disk that holds only the files given; a folder exists when a file sits under it.
+const fakeDisk = (files: Record<string, string>, sessionId = 'sessL', root = '/work/p') => ({
+  fs: {
+    text: async (path: string) => {
+      if (!(path in files)) throw new Error(`no file ${path}`)
+      return files[path] ?? ''
+    },
+    entries: async () => [],
+    has: async (path: string) => Object.keys(files).some(f => f === path || f.startsWith(`${path}/`)),
+  },
+  projectRoot: async () => root,
+  home: async () => '/home/u',
+  session: { root: async () => root, id: async () => sessionId },
+})
+const LATER = '---\nstatus: active\nchunks_total: 2\nchunks_complete: 1\ntitle: Later\n---\n### Chunk 1: a\n### Chunk 2: b\n'
+
+test('take: a session building a backlog story draws that story, where it is', async () => {
+  const disk = fakeDisk({
+    '/work/p/.craft/.global-state': 'ACTIVE_CYCLE="1-c"\n',
+    '/work/p/.craft/backlog/later.md': LATER,
+    '/work/p/.craft/.gate/sessL': '/work/p/.craft/backlog/later.md\n',
+  })
+  const facts = await take(disk as never, { held: null, own: [] })
+  expect(facts?.building?.path).toBe('/work/p/.craft/backlog/later.md')
+  expect(facts?.building?.label).toBe('later')
+  expect(facts?.building?.chunks.map(c => c.state)).toEqual(['done', 'building'])
+  expect(facts?.building?.error).toBe('')
+})
+
+test('take: a backlog story named through a linked .craft (no .craft in the gate line) is read under the project', async () => {
+  const disk = fakeDisk({
+    '/work/p/.craft/.global-state': '',
+    '/work/p/.craft/backlog/later.md': LATER,
+    '/work/p/.craft/.gate/sessL': '/store/backlog/later.md\n',
+  })
+  const facts = await take(disk as never, { held: null, own: [] })
+  expect(facts?.building?.path).toBe('/work/p/.craft/backlog/later.md')
+})
+
+test('take: a cycle story named through a linked .craft is still read in its cycle', async () => {
+  const disk = fakeDisk({
+    '/work/p/.craft/.global-state': '',
+    '/work/p/.craft/cycles/2-d/stories/3-x.md': LATER,
+    '/work/p/.craft/.gate/sessL': '/store/cycles/2-d/stories/3-x.md\n',
+  })
+  const facts = await take(disk as never, { held: null, own: [] })
+  expect(facts?.building?.path).toBe('/work/p/.craft/cycles/2-d/stories/3-x.md')
+})
+
+test('take: a gate naming a file in no story folder draws no build', async () => {
+  const disk = fakeDisk({
+    '/work/p/.craft/.global-state': '',
+    '/work/p/docs/later.md': LATER,
+    '/work/p/.craft/.gate/sessL': '/work/p/docs/later.md\n',
+  })
+  const facts = await take(disk as never, { held: null, own: [] })
+  expect(facts?.building).toBe(null)
+})

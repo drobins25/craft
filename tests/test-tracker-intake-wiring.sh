@@ -109,14 +109,13 @@ echo ""
 
 IMPL="$PLUGIN_ROOT/skills/story-build/SKILL.md"
 
-begin_test "Stage check comes before the Status check, and the cycle switch after both"
+begin_test "Stage check comes before the Status check"
 STG_LN=$(grep -n "^[0-9][0-9]*\. \*\*The cycle's stage\.\*\*" "$IMPL" | head -1 | cut -d: -f1)
 STA_LN=$(grep -n "^[0-9][0-9]*\. \*\*The story's status\*\*" "$IMPL" | head -1 | cut -d: -f1)
-SW_LN=$(grep -n '^\*\*The cycle switch\.\*\*' "$IMPL" | head -1 | cut -d: -f1)
-if [ -n "$STG_LN" ] && [ -n "$STA_LN" ] && [ -n "$SW_LN" ] && [ "$STG_LN" -lt "$STA_LN" ] && [ "$STA_LN" -lt "$SW_LN" ]; then
-  echo "  PASS: stage ($STG_LN) < status ($STA_LN) < cycle switch ($SW_LN)"; PASS=$((PASS + 1))
+if [ -n "$STG_LN" ] && [ -n "$STA_LN" ] && [ "$STG_LN" -lt "$STA_LN" ]; then
+  echo "  PASS: stage ($STG_LN) < status ($STA_LN)"; PASS=$((PASS + 1))
 else
-  echo "  FAIL: order stage='$STG_LN' status='$STA_LN' cycle switch='$SW_LN'"; FAIL=$((FAIL + 1))
+  echo "  FAIL: order stage='$STG_LN' status='$STA_LN'"; FAIL=$((FAIL + 1))
 fi
 echo ""
 

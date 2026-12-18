@@ -1,12 +1,20 @@
 #!/bin/bash
-# story-cycle.sh - The one shell answer to "which cycle is this story in, or none".
-# Sourced; it defines story_cycle_dir (and the two path steps it uses) and runs
-# nothing on source.
+# story-cycle.sh - The one shell answer to "which cycle is this story in, or
+# none", and to "where do this story's build records live".
+# Sourced; it defines story_cycle_dir and story_build_dir (and the two path
+# steps they use) and runs nothing on source.
 #
 # story_cycle_dir <story file>
 #   Prints the folder of the cycle the story is in, or nothing when the story
 #   is in no cycle (a backlog story, or any path outside the layout below).
 #   Always exits 0, so `x=$(story_cycle_dir "$f")` is safe under `set -e`.
+#
+# story_build_dir <story file>
+#   Prints the folder that holds the story's build records (.events, .usage,
+#   .failures, .observations): its cycle folder, the same answer as
+#   story_cycle_dir, for a story in a cycle; for a story whose own folder is
+#   named `backlog`, that folder, because a backlog story is built where it is.
+#   Nothing for any other path. Always exits 0.
 #
 # A story is in a cycle when its own folder is named `stories` and the folder
 # above its cycle folder is named `cycles`: the path ends
@@ -50,8 +58,11 @@ _story_cycle_name() {
   esac
 }
 
-story_cycle_dir() { # <story file>
+# _story_cycle_set <story file>: sets _STORY_CYCLE_DIR to story_cycle_dir's
+# answer, or to nothing, with no subshell.
+_story_cycle_set() {
   local f="${1:-}" abs stories cycle
+  _STORY_CYCLE_DIR=""
   [ -n "$f" ] || return 0
   case "$f" in
     /*) abs="$f" ;;
@@ -70,5 +81,30 @@ story_cycle_dir() { # <story file>
   [ "$_STORY_CYCLE_NAME" = cycles ] || return 0
   _story_cycle_up "$f"
   _story_cycle_up "$_STORY_CYCLE_UP"
+  _STORY_CYCLE_DIR="$_STORY_CYCLE_UP"
+}
+
+story_cycle_dir() { # <story file>
+  _story_cycle_set "${1:-}"
+  [ -z "$_STORY_CYCLE_DIR" ] || printf '%s\n' "$_STORY_CYCLE_DIR"
+  return 0
+}
+
+story_build_dir() { # <story file>
+  local f="${1:-}" abs
+  _story_cycle_set "$f"
+  if [ -n "$_STORY_CYCLE_DIR" ]; then
+    printf '%s\n' "$_STORY_CYCLE_DIR"
+    return 0
+  fi
+  [ -n "$f" ] || return 0
+  case "$f" in
+    /*) abs="$f" ;;
+    *) abs="$PWD/$f" ;;
+  esac
+  _story_cycle_up "$abs"
+  _story_cycle_name "$_STORY_CYCLE_UP"
+  [ "$_STORY_CYCLE_NAME" = backlog ] || return 0
+  _story_cycle_up "$f"
   printf '%s\n' "$_STORY_CYCLE_UP"
 }

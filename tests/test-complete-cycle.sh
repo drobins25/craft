@@ -100,5 +100,18 @@ assert_eq "exits 1 with no cycle" "1" "$EXIT_CODE"
 rm -rf "$TEST_DIR"
 echo ""
 
+begin_test "Completing a cycle that is not the active one leaves the active cycle as it is"
+TEST_DIR=$(create_craft_with_cycle "test-cycle" "Test Cycle" "1")
+mkdir -p "$TEST_DIR/.craft/cycles/2-other/stories"
+printf "title: 'Other'\nstatus: active\n" > "$TEST_DIR/.craft/cycles/2-other/cycle.yaml"
+printf 'ACTIVE_CYCLE="1-test-cycle"\nPLANNING_CYCLE=""\n' > "$TEST_DIR/.craft/.global-state"
+(cd "$TEST_DIR" && env -u CRAFT_PROJECT_ROOT bash "$COMPLETE_CYCLE_SCRIPT" "$TEST_DIR/.craft/cycles/2-other" >/dev/null 2>&1)
+assert_eq "the other cycle is complete" "status: complete" "$(grep '^status:' "$TEST_DIR/.craft/cycles/2-other/cycle.yaml")"
+assert_eq "the active cycle is unchanged" 'ACTIVE_CYCLE="1-test-cycle"' "$(grep '^ACTIVE_CYCLE=' "$TEST_DIR/.craft/.global-state")"
+(cd "$TEST_DIR" && env -u CRAFT_PROJECT_ROOT bash "$COMPLETE_CYCLE_SCRIPT" "$TEST_DIR/.craft/cycles/1-test-cycle" >/dev/null 2>&1)
+assert_eq "completing the active cycle still clears it" 'ACTIVE_CYCLE=""' "$(grep '^ACTIVE_CYCLE=' "$TEST_DIR/.craft/.global-state")"
+rm_tmp "$TEST_DIR"
+echo ""
+
 # --- Summary ---
 finish_tests

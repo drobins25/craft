@@ -174,7 +174,7 @@ ${CLAUDE_PLUGIN_ROOT}/hooks/scripts/update-story-status.sh [story-file] ready
 
 **Hand-back rule.** If cycle-start, story-new or `craft:story-implement` is anywhere up the current call chain, that flow is waiting to resume: on "start implementing", say `"[title]" is ready, and the build comes next.` and return. Never invoke the coordinator from inside a flow that is waiting on you; it would run twice.
 
-With nothing waiting, a "start implementing" answer hands the story over wherever it is: the coordinator puts a backlog story into a cycle before it builds it.
+With nothing waiting, a "start implementing" answer hands the story over wherever it is: the coordinator builds a backlog story where it is.
 - `Mark ready and start implementing now` invokes the Skill tool with `skill: "craft:story-implement"`, `args: "[story-file-path]"`. Never implement directly.
 - `Yes, mark ready` asks (AskUserQuestion): `Yes, implement now` (same Skill invocation, or the hand-back rule), `Plan another story` or `Come back later`.
 

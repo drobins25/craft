@@ -10,10 +10,10 @@ flowchart TD
     START["/craft invoked"] --> CHECK_CRAFT{".craft/ exists?"}
 
     CHECK_CRAFT -->|No| INIT["Route to /craft:init"]
-    CHECK_CRAFT -->|Yes| CHECK_STORY_FP{"Fast path 1:<br/>readiness lines: a resume or build line?<br/>(only planning left → craft:plan-chunks)"}
+    CHECK_CRAFT -->|Yes| CHECK_STORY_FP{"Fast path 1:<br/>readiness lines: a resume or build line<br/>in the active cycle?<br/>(only planning left → craft:plan-chunks)"}
 
     CHECK_STORY_FP -->|Yes| FP1["Hand the build work to the coordinator<br/>→ craft:story-implement"]
-    CHECK_STORY_FP -->|No| CHECK_PLACE_FP{"A planned backlog story<br/>(place line)?"}
+    CHECK_STORY_FP -->|No| CHECK_PLACE_FP{"A backlog story to build<br/>(resume or build line in the backlog)?"}
     CHECK_PLACE_FP -->|"Yes, and a cycle is being planned<br/>(whats-next.sh: choose)"| WHAT_NEXT["What next? card:<br/>keep planning or build a story,<br/>the most recently touched recommended"]
     CHECK_PLACE_FP -->|"Yes, nothing being planned"| FP1
     CHECK_PLACE_FP -->|No| CHECK_PLANNING_FP{"Fast path 2:<br/>PLANNING_CYCLE set?"}
@@ -152,7 +152,7 @@ flowchart TD
 ```mermaid
 %%{init: {'theme': 'dark'}}%%
 flowchart TD
-    IMPL["/craft:story-implement<br/>(the coordinator)"] --> READY["Readiness script lines<br/>resume / build / place / not ready"]
+    IMPL["/craft:story-implement<br/>(the coordinator)"] --> READY["Readiness script lines<br/>resume / build / not ready<br/>(a backlog story is built where it is)"]
 
     READY --> ASK_WHICH{"Which stories?"}
     ASK_WHICH -->|"Named, a cycle's ready stories,<br/>or one answer"| PICKED["Stories to build, in order"]
@@ -160,18 +160,11 @@ flowchart TD
     ONE_Q --> PICKED
     ASK_WHICH -->|"Not ready"| HAND_BACK["One-line hand-back:<br/>what the story needs"]
 
-    PICKED -->|"place line"| PLACE_IT{"place-story.sh:<br/>one / choose / none"}
-    PLACE_IT -->|"one"| PLACED["Moved into that cycle"]
-    PLACE_IT -->|"choose"| ASK_CYCLE["One question card:<br/>which cycle? (active recommended)"]
-    ASK_CYCLE --> PLACED
-    PLACE_IT -->|"none"| PLACED_NEW["A cycle named after the story<br/>is made; the story moves there"]
-    PLACED_NEW --> PLACED
-    PLACED --> LAUNCH
-    PICKED -->|"resume or build line"| LAUNCH["Launch one background Wright<br/>Reply: Building in the background"]
+    PICKED --> LAUNCH["Launch one background Wright<br/>Reply: Building in the background"]
     LAUNCH --> BUILD["Wright runs the builder skill<br/>on the story's path"]
 
     BUILD --> GUARD{"Story guard"}
-    GUARD -->|"No path, backlog,<br/>no chunks, complete"| ONE_LINE["One line, the build ends"]
+    GUARD -->|"No path, no chunks,<br/>complete"| ONE_LINE["One line, the build ends"]
     GUARD -->|"Another session holds the story"| TAKEOVER["Take-over question<br/>sent up to the coordinator"]
     TAKEOVER --> BUILD
     GUARD -->|"Ready or active"| LOOP["CHUNK LOOP"]
@@ -366,7 +359,7 @@ Reflect does the work itself. Cycle-complete only offers it.
 ```mermaid
 %%{init: {'theme': 'dark'}}%%
 flowchart TD
-    REFLECT["/craft:reflect"] --> LOAD["Step 1: Load pending learnings,<br/>failure patterns from the active cycle,<br/>and ungraduated fix records"]
+    REFLECT["/craft:reflect"] --> LOAD["Step 1: Load pending learnings,<br/>failure patterns from every cycle<br/>and the backlog,<br/>and ungraduated fix records"]
 
     LOAD --> ACTIONABLE{"Anything actionable?<br/>(fix queue counts only when<br/>FIX_COUNT >= rule_pass_threshold, default 10)"}
 

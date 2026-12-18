@@ -43,6 +43,7 @@ name=3-s
 cycle=2-c
 cycle_dir=$TEST_DIR/.craft/cycles/2-c
 cycle_title=Cee
+build_dir=$TEST_DIR/.craft/cycles/2-c
 done=1
 total=4" "$(as sessA --describe)"
 echo ""

@@ -125,7 +125,7 @@ has "every message means the agent ended its turn" "$SC" 'Every message from the
 has "anything else is reported as a stop" "$SC" 'A message with no `Ready to commit:` line, no question and no final report is the agent'"'"'s stop: tell the user in the Stopped form above'
 lacks "no message is kept back as still building" "$SC" 'means it is still building'
 has "the Stopped form it points to is there" "$SC" 'Stopped: "Sort the invoice table" is not finished.'
-has "a resume with every chunk built opens with the cycle-switch and resume lines" "$(cat "$IMPL")" 'A resume that finds every chunk built launches nothing: the first message you send with no tool call opens with the cycle-switch line'
+has "a resume with every chunk built opens with the resume line" "$(cat "$IMPL")" 'A resume that finds every chunk built launches nothing: the first message you send with no tool call opens with the resume line'
 has "Wright's own reply form gives way to the command's for every reply in a job" "$(cat "$REPO/agents/wright.md")" 'When the job is a command or skill, every reply I send during it, its report included, whether it finished or stopped, takes the form the command or brief gives it'
 echo ""
 
@@ -231,7 +231,7 @@ echo ""
 
 begin_test "Start is one call to start-story.sh, and a second session cannot start a story already active"
 START_LINE="$(grep -F '**Start** a ready story' "$IMPL")"
-has "Start is the script call" "$START_LINE" 'Then run one Bash call: `bash "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/start-story.sh" "<story file>"`'
+has "Start is the script call" "$START_LINE" 'Run one Bash call: `bash "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/start-story.sh" "<story file>"`'
 lacks "the prompt takes no snapshot of its own" "$START_LINE" 'fix-checks.sh'
 lacks "and appends no event of its own" "$START_LINE" 'append-event.sh'
 has "already active goes to Resume, whose gate asks" "$START_LINE" 'except a line that says `already active`: another session started the story first, so go to Resume, whose gate asks before taking it over, and start nothing'
@@ -242,7 +242,7 @@ printf 'ACTIVE_CYCLE="c1"\n' > "$SP/.craft/.global-state"
 printf 'CURRENT_STORY="s1"\nCURRENT_CHUNK="3"\n' > "$SP/.craft/cycles/c1/.state"
 printf -- '---\nstatus: active\ncycle: c1\nstory_number: 1\ncurrent_chunk: 3\nchunks_total: 4\n---\n' > "$SP/.craft/cycles/c1/stories/s1.md"
 printf '{"type":"story_snapshot","story":"s1","data":{"snapshot":"0123456789abcdef0123456789abcdef01234567"}}\n' > "$SP/.craft/cycles/c1/.events/s1.jsonl"
-RUN_START="$(printf '%s\n' "$START_LINE" | sed -n 's/.*Then run one Bash call: `\([^`]*\)`.*/\1/p' | sed -e 's|<story file>|.craft/cycles/c1/stories/s1.md|g')"
+RUN_START="$(printf '%s\n' "$START_LINE" | sed -n 's/.*Run one Bash call: `\([^`]*\)`.*/\1/p' | sed -e 's|<story file>|.craft/cycles/c1/stories/s1.md|g')"
 RC=0; OUT="$(cd "$SP" && CLAUDE_PLUGIN_ROOT="$REPO" CRAFT_PROJECT_ROOT="$SP" bash -c "$RUN_START" 2>&1)" || RC=$?
 assert_eq "the Start call refuses an active story" "1" "$RC"
 has "and says it is already active" "$OUT" 'already active'

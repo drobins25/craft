@@ -12,9 +12,11 @@
 # under .craft/ - the story file, rule files, state, anything - is listed or
 # put in the diff, whether the project tracks .craft/ in git or ignores it.
 #
-# Paths. The story file is <project-root>/.craft/cycles/<cycle>/stories/<story>.md.
-# Its event log is <cycle>/.events/<story>.jsonl, in the story's own cycle
-# (story-cycle.sh); a story in no cycle is refused.
+# Paths. The story file is <project-root>/.craft/cycles/<cycle>/stories/<story>.md,
+# or <project-root>/.craft/backlog/<story>.md for a backlog story built where it is.
+# Its event log is <build folder>/.events/<story>.jsonl, the story's own cycle
+# folder or the backlog (story_build_dir in story-cycle.sh); a story in neither
+# is refused.
 # start-story.sh writes the "start" snapshot there when the story starts, as the event
 #   {"timestamp":"...","type":"story_snapshot","story":"<story>","data":{"snapshot":"<tree id>"}}
 # "start" means the LAST line of the log that carries "snapshot":"<hex>" (the
@@ -119,9 +121,9 @@ git rev-parse --is-inside-work-tree >/dev/null 2>&1 \
 
 # shellcheck source=story-cycle.sh
 source "$SCRIPT_DIR/story-cycle.sh"
-STORY_CYCLE="$(story_cycle_dir "$STORY_FILE")"
-[ -n "$STORY_CYCLE" ] || fail "the story file is not in a cycle's stories folder: $STORY_FILE"
-EVENTS_DIR="$STORY_CYCLE/.events"
+BUILD_DIR="$(story_build_dir "$STORY_FILE")"
+[ -n "$BUILD_DIR" ] || fail "the story file is not in a cycle's stories folder or the backlog: $STORY_FILE"
+EVENTS_DIR="$BUILD_DIR/.events"
 LOG="$EVENTS_DIR/$STORY_NAME.jsonl"
 
 TREE_RX='^[0-9a-f]{40,64}$'

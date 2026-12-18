@@ -575,7 +575,7 @@ This hands off to `plan-chunks` which reads the story file (including wireframe,
 
 When complete, update story: `status: ready`, add chunks, set `chunks_total`
 
-When plan-chunks returns saying `"[title]" is ready, and the build comes next.` (the user chose to start implementing), skip Step 12 and invoke Skill `craft:story-implement` with the story's path: the coordinator puts it into a cycle and builds it. Otherwise Step 12 runs as today.
+When plan-chunks returns saying `"[title]" is ready, and the build comes next.` (the user chose to start implementing), skip Step 12 and invoke Skill `craft:story-implement` with the story's path: the coordinator builds it where it is. Otherwise Step 12 runs as today.
 
 **If "Explore creatively first":**
 

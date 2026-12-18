@@ -10,13 +10,14 @@
 #   resume <path> | <title> | this terminal's story
 #   resume <path> | <title> | being built in another terminal
 #   build <path> | <title>
-#   place <path> | <title> | <date>
+#   build <path> | <title> | <date>      a planned story in the backlog
 #   not ready <path> | <title> | <need>
-# A place line is a planned story in the backlog: place-story.sh puts it in a
-# cycle, and then it can be built. Its date is the story's updated: (else its
+# A backlog story is built where it is, never moved into a cycle first. A
+# planned one's build line ends with its date: the story's updated: (else its
 # created:) as story-dates.sh shows it ("today", "Dec 14"), empty when it has
-# neither. Place lines come newest first, at most 20, then
-# `place: N more in the backlog`. Resume lines come first: the one this session's own write gate holds, then the
+# neither. These lines follow the cycles' build lines, newest first, at most 20,
+# then `build: N more in the backlog`. A backlog story being built is a resume
+# line like any other. Resume lines come first: the one this session's own write gate holds, then the
 # ones no session holds, then the ones another session's gate holds (marked, never
 # hidden: that gate may be live or left by a crash). write-gate.sh check answers
 # mine, other or free; with no session id it fails, and that counts as free.
@@ -127,12 +128,12 @@ read_front() {
 
 has_chunks() { [[ "$1" =~ ^[0-9]+$ ]] && [[ ! "$1" =~ ^0+$ ]]; }
 
-# The timestamp of a story's last event, from its cycle's .events/<story>.jsonl,
-# or 0 when it has none or is in no cycle. The timestamps are UTC, so they sort
-# as text.
+# The timestamp of a story's last event, from its build folder's
+# .events/<story>.jsonl (its cycle's, or the backlog's), or 0 when it has none.
+# The timestamps are UTC, so they sort as text.
 last_event() {
   local log t cyc
-  cyc=$(story_cycle_dir "$1")
+  cyc=$(story_build_dir "$1")
   [ -n "$cyc" ] || { printf '0'; return; }
   log="$cyc/.events/$(basename "$1" .md).jsonl"
   [ -f "$log" ] || { printf '0'; return; }
@@ -197,8 +198,9 @@ add_story() {
   else
     case "$st" in
       complete|superseded) ;;
-      ready) if [ "$_c" = 1 ]; then verdict=place; else verdict="not ready"; need="needs a cycle and its chunks planned"; fi ;;
-      *) verdict="not ready"; need="needs a cycle and its chunks planned" ;;
+      active) if [ "$_c" = 1 ]; then verdict=resume; else verdict="not ready"; need="needs its chunks planned"; fi ;;
+      ready) if [ "$_c" = 1 ]; then verdict=backlog-build; else verdict="not ready"; need="needs its chunks planned"; fi ;;
+      *) verdict="not ready"; need="needs its chunks planned" ;;
     esac
   fi
 
@@ -219,7 +221,7 @@ add_story() {
       last=$(last_event "$file")
       ;;
     build) group=1; line="build $rel | $title" ;;
-    place) group=2; line="place $rel | $title"; last="${date:-0}" ;;
+    backlog-build) group=2; line="build $rel | $title"; last="${date:-0}" ;;
     *) group=3; line="not ready $rel | $title | $need" ;;
   esac
   RECORDS="${RECORDS}${group}${TAB}${holder}${TAB}${cyc}${TAB}${last}${TAB}${num}${TAB}${name}${TAB}${act}${TAB}${line}${NL}"
@@ -257,17 +259,17 @@ if [ -z "$RECORDS" ]; then
   exit 0
 fi
 
-# Resume lines (this session's first, another session's last), then build, then
-# place, then not ready; within that the active cycle, the other open cycles newest first,
-# then the backlog; then a resume or place line's date, newest first (a place line's
-# is its story's date); stories by number, then name.
+# Resume lines (this session's first, another session's last), then the cycles'
+# build lines, then the backlog's, then not ready; within that the active cycle,
+# the other open cycles newest first, then the backlog; then a resume line's last
+# event or a backlog build line's date, newest first; stories by number, then name.
 printf '%s' "$RECORDS" | LC_ALL=C sort -t "$TAB" -k1,1n -k2,2n -k3,3n -k4,4r -k5,5n -k6,6 | LC_ALL=C awk -F "\t" -v today="$(craft_today)" "$CRAFT_DATE_AWK"'
   $1 == 2 { if (pshown >= 20) { pmore++; next } pshown++; print $8 " | " date_label($4, today); next }
-  pmore > 0 && !pdone { print "place: " pmore " more in the backlog"; pdone = 1 }
+  pmore > 0 && !pdone { print "build: " pmore " more in the backlog"; pdone = 1 }
   $1 == 3 && $7 == 0 { if (shown >= 20) { more++; next } shown++ }
   { print $8 }
   END {
-    if (pmore > 0 && !pdone) print "place: " pmore " more in the backlog"
+    if (pmore > 0 && !pdone) print "build: " pmore " more in the backlog"
     if (more > 0) print "not ready: " more " more outside the active cycle"
   }
 '

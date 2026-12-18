@@ -1178,7 +1178,7 @@ echo "$FLIP_STDERR" | grep -q -- "- continuing$" && pass "unresolvable slug: war
 echo "$FLIP_STDOUT" | grep -q "^Crafted: Resolvable$" && pass "unresolvable slug: the resolvable record still flips" || fail "unresolvable slug: the resolvable record still flips" "Crafted: Resolvable" "$FLIP_STDOUT"
 rm -rf "$ROOT"
 
-echo "-- Test: after an unresolvable slug the global state and event log are still written --"
+echo "-- Test: after an unresolvable slug the global state is still written --"
 fresh_root
 write_flip_story "2026-01-01-does-not-exist" 1
 run_flip
@@ -1186,7 +1186,6 @@ run_flip
 LAST_ACTIVITY=""
 source "$ROOT/.craft/.global-state"
 [ -n "$LAST_ACTIVITY" ] && pass "unresolvable slug: global LAST_ACTIVITY written" || fail "unresolvable slug: global LAST_ACTIVITY written" "a time" "empty"
-[ -f "$ROOT/.craft/cycles/1-flip-cycle/.events/1-flip-story.jsonl" ] && pass "unresolvable slug: event log written" || fail "unresolvable slug: event log written" "present" "missing"
 rm -rf "$ROOT"
 
 echo "-- Test: the flip-failure error message is distinct from the commit-abort message --"

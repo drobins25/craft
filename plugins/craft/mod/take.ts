@@ -274,23 +274,30 @@ async function holdFinished(
 
 // The story this session's own write gate holds: its gate file, named by the
 // session id, has the story file's absolute path on its first or second line.
-// The story's cycle is the one its own path names. A suffix match on the
-// cycles folder, then the cycle, then its stories folder, so a project reached
-// through a symlinked folder still matches. Returns the cycle folder and the story file's name, or
-// null when there is no session id or gate file, it cannot be read, or it names
-// no cycle's story.
-async function ownGateStory(disk: Disk, root: string): Promise<{ cycle: string; file: string } | null> {
-  const marker = '/.craft/cycles/'
+// Where the story is built comes from its own path, by story-cycle.sh's rule: a
+// file in cycles/<cycle>/stories/ is in that cycle, and a file whose own folder
+// is backlog is a backlog story, built where it is. `.craft` is not part of the
+// check, so a project reached through a symlinked folder still matches; the
+// story is then read under the project's own .craft. Returns the story's folder
+// under .craft and its file name, or null when there is no session id or gate
+// file, it cannot be read, or it names no story in a cycle or the backlog.
+async function ownGateStory(disk: Disk, root: string): Promise<{ dir: string; file: string } | null> {
   try {
     const id = await disk.session.id()
     if (!id || id.includes('/')) return null
     const lines = (await disk.fs.text(`${root}/.craft/.gate/${id}`)).split('\n').slice(0, 2)
     for (const raw of lines) {
       const line = raw.trimEnd()
-      const at = line.lastIndexOf(marker)
-      if (at < 0 || !line.endsWith('.md')) continue
-      const [cycle, stories, file, ...rest] = line.slice(at + marker.length).split('/')
-      if (cycle && stories === 'stories' && file && rest.length === 0) return { cycle, file }
+      if (!line.startsWith('/') || !line.endsWith('.md')) continue
+      const parts = line.split('/').filter(part => part !== '')
+      const file = parts[parts.length - 1]
+      const folder = parts[parts.length - 2]
+      if (!file) continue
+      if (folder === 'stories' && parts[parts.length - 4] === 'cycles') {
+        const cycle = parts[parts.length - 3]
+        if (cycle && cycle !== '.' && cycle !== '..') return { dir: `.craft/cycles/${cycle}/stories`, file }
+      }
+      if (folder === 'backlog') return { dir: '.craft/backlog', file }
     }
   } catch {
     // An unreadable gate file is no gate.
@@ -410,11 +417,11 @@ export async function take(
   facts.heldReady = await readOwnReady(disk, input.own.filter(path => path.startsWith(`${root}/.craft/`)))
 
   // The build draws the story this session's own gate file names, in that
-  // story's own cycle, at the chunk its own count says; a session whose gate
-  // names no story shows what it would with no build running.
+  // story's own cycle or the backlog, at the chunk its own count says; a session
+  // whose gate names no story shows what it would with no build running.
   const own = await ownGateStory(disk, root)
   if (own) {
-    const path = `${root}/.craft/cycles/${own.cycle}/stories/${own.file}`
+    const path = `${root}/${own.dir}/${own.file}`
     const text = await readOr(disk, path)
     const meta = frontmatter(text)
     facts.stopped = field(meta, 'build_stopped') === 'true'

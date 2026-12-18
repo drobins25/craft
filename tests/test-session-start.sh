@@ -737,4 +737,16 @@ assert_eq "one story stays singular whatever its cycle title holds" "Story in pr
 cleanup_test_dir
 echo ""
 
+begin_test "this session's backlog story is named in the backlog, whether or not a cycle is active"
+TEST_DIR=$(create_craft_with_story "test-cycle" "alpha" "Alpha" "3" "active")
+mkdir -p "$TEST_DIR/.craft/backlog"
+BL="$TEST_DIR/.craft/backlog/later.md"
+printf -- '---\nname: later\nstatus: active\nchunks_total: 2\nchunks_complete: 1\ncurrent_chunk: 2\n---\n' > "$BL"
+hold_story "$TEST_DIR" sessL "$BL"
+assert_contains "under an active cycle" "later (chunk 2/2) in the backlog" "$(start_line "$(session_input sessL)")"
+printf 'ACTIVE_CYCLE=""\nPLANNING_CYCLE=""\n' > "$TEST_DIR/.craft/.global-state"
+assert_eq "with no active cycle" "Story in progress: later (chunk 2/2) in the backlog" "$(start_line "$(session_input sessL)")"
+cleanup_test_dir
+echo ""
+
 finish_tests

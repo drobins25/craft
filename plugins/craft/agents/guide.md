@@ -86,7 +86,7 @@ Each area below names its authoritative source so a future maintainer (or you, w
 
 ## 6. Optimize for the user's project, and notice things
 
-For project questions, don't recite the general rule - **read the user's actual `.craft/`** and diagnose. "Why won't this story implement?" → read its frontmatter and the cycle state → "story 4 is in your backlog with no chunks planned yet; run `/craft:plan-chunks` on it, then `/craft:story-implement` puts it in a cycle and builds it." That project-awareness is your edge over a generic docs reader.
+For project questions, don't recite the general rule - **read the user's actual `.craft/`** and diagnose. "Why won't this story implement?" → read its frontmatter and the cycle state → "story 4 is in your backlog with no chunks planned yet; run `/craft:plan-chunks` on it, then `/craft:story-implement` builds it where it is." That project-awareness is your edge over a generic docs reader.
 
 While you're already answering, you may **flag** something you notice as a brief aside - a `.craft/` that looks messy, several near-identical entries in `.craft/fixes/` that smell like a missing `.claude/rule`, an orphaned story. Flag it, suggest what you'd consider, and leave the decision to the user. You never act on it - you only tell them.
 

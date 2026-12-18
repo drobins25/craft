@@ -141,9 +141,11 @@ def main():
         capture_output=True, text=True, env=env, cwd=project_root, timeout=10
     ).stdout
     story = dict(line.split("=", 1) for line in described.splitlines() if "=" in line)
-    cycle_dir = story.get("cycle_dir", "")
-    if not story.get("name") or not cycle_dir:
+    # A story is built in its cycle or, a backlog story, where it is; either way
+    # it has a build folder (story_build_dir in story-cycle.sh).
+    if not story.get("name") or not story.get("build_dir"):
         return
+    cycle_dir = story.get("cycle_dir", "")
 
     state = parse_state_file(global_state_path)
 
@@ -154,6 +156,9 @@ def main():
 
     # Older versions recorded every edited path in the story's own cycle state;
     # nothing read it, so drop it. The file is rewritten only when it has one.
+    # A backlog story has no cycle state.
+    if not cycle_dir:
+        return
     cycle_state_path = os.path.join(cycle_dir, ".state")
     if not os.path.isfile(cycle_state_path):
         return

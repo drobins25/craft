@@ -100,13 +100,15 @@ def main():
     ).stdout
     story = dict(line.split("=", 1) for line in described.splitlines() if "=" in line)
     current_story = story.get("name", "")
-    cycle_dir = story.get("cycle_dir", "")
-    if not current_story or not cycle_dir:
+    # The story's own build folder: its cycle's, or the backlog's for a backlog
+    # story built where it is (story_build_dir in story-cycle.sh).
+    build_dir = story.get("build_dir", "")
+    if not current_story or not build_dir:
         return
     current_chunk = str(int(story.get("done", "0") or 0) + 1)
 
-    # Log the failure for potential learning capture, in the story's own cycle
-    failure_log = os.path.join(cycle_dir, ".failures")
+    # Log the failure for potential learning capture, in the story's own folder
+    failure_log = os.path.join(build_dir, ".failures")
     timestamp = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
 
     # Classify before writing so category/pattern land in the log entry
@@ -126,7 +128,7 @@ error: |
 """)
 
     # Emit event (dual-write alongside .failures)
-    events_dir = os.path.join(cycle_dir, ".events")
+    events_dir = os.path.join(build_dir, ".events")
     error_first_line = error.split("\n")[0][:200] if error else "unknown"
     try:
         result = subprocess.run(

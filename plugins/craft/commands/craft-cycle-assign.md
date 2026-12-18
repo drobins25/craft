@@ -39,7 +39,9 @@ If no story specified:
 
 > "Which story do you want to assign?"
 
-Use **AskUserQuestion** (options based on actual backlog):
+Run `bash "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/backlog-waiting.sh" list`: the backlog stories still waiting, one path a line. A finished backlog story stays in the backlog where it was built and is never offered.
+
+Use **AskUserQuestion** (options from that list):
 ```
 question: "Which story do you want to assign?"
 header: "Story"

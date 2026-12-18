@@ -61,11 +61,11 @@ Claude Code also worked out whether a cycle being planned and planned backlog st
 
 When no line `none` or `choose` sits right above, the line did not run: run that same command as an ordinary Bash call first.
 
-A line is in the active cycle when its path is under `.craft/cycles/<the active cycle>/`. Those, and a `resume` line marked `this terminal's story` wherever it is, are the lines `craft:story-implement` answers with no story named; when none of them can be built, so are its `place` lines (planned stories in the backlog).
+A line is in the active cycle when its path is under `.craft/cycles/<the active cycle>/`. Those, and a `resume` line marked `this terminal's story` wherever it is, are the lines `craft:story-implement` answers with no story named; when none of them can be built, so are its `resume` and `build` lines in the backlog (paths under `.craft/backlog/`), which are built where they are.
 
 - **A `resume` line marked `this terminal's story`, or a `resume` or `build` line in the active cycle:** ask nothing. Print the Also waiting line (above), then invoke `craft:story-implement` with no args: it picks the story, or asks which one. **Done. No further scanning.**
-- **No such line, a `place` line, and the script above printed `choose`:** show the What next card (below) and route the pick; no Also waiting line. Once the user has picked on this card in this conversation, a later /craft acts on that pick again, without asking, only while the picked work is still open: that cycle still being planned, or that story still ready or active, as the lines read now. Once it is done or gone, follow the lines as they read now, and show the card again only when the script prints `choose`. Never ask twice for the same open choice. **Done.**
-- **No such line, and a `place` line:** ask nothing. Print the Also waiting line, then invoke `craft:story-implement` with no args: it puts the story in a cycle and builds it, or asks which one. **Done.**
+- **No such line, a `resume` or `build` line in the backlog, and the script above printed `choose`:** show the What next card (below) and route the pick; no Also waiting line. Once the user has picked on this card in this conversation, a later /craft acts on that pick again, without asking, only while the picked work is still open: that cycle still being planned, or that story still ready or active, as the lines read now. Once it is done or gone, follow the lines as they read now, and show the card again only when the script prints `choose`. Never ask twice for the same open choice. **Done.**
+- **No such line, and a `resume` or `build` line in the backlog:** ask nothing. Print the Also waiting line, then invoke `craft:story-implement` with no args: it builds the story where it is, or asks which one. **Done.**
 - **None of these, and `not ready` lines in the active cycle that need their chunks planned:** ask nothing. Print the Also waiting line, then invoke Skill `craft:plan-chunks` with no args: it picks the story, or asks which one. **Done.**
 - **Otherwise:** fall through to Step 2.5 (request gate).
 
@@ -219,7 +219,8 @@ if ACTIVE_CYCLE is set:
   Grep pattern="^status: ready", path="$PROJECT/.craft/cycles/$ACTIVE_CYCLE/stories/", glob="*.md", mode=files_with_matches → count → stories_ready
 
 # Count backlog (also .md files)
-Glob "$PROJECT/.craft/backlog/*.md" → count → backlog_count
+# Count the waiting backlog stories (a finished one stays in the backlog, not counted)
+Bash: ${CLAUDE_PLUGIN_ROOT}/hooks/scripts/backlog-waiting.sh count "$PROJECT" → backlog_count
 
 # Check the most recent cycle (deterministic — runs a script, not inline glob/loop)
 Bash: ${CLAUDE_PLUGIN_ROOT}/hooks/scripts/get-latest-cycle.sh "$PROJECT"

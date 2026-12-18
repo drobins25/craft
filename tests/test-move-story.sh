@@ -377,5 +377,36 @@ move_status_case "a ready backlog story with chunks_total 0 becomes planning" re
 move_status_case "a planning backlog story with chunks_total 2 becomes planning" planning 2 planning
 move_status_case "a status: backlog story with chunks_total 2 becomes planning in the cycle" backlog 2 planning
 
+# A backlog story is built where it is, and its build names the file by its path
+# (the write gate, the event log in .craft/backlog/.events). Moving it into a
+# cycle while it is being built renames it, so that one move is refused.
+begin_test "a backlog story being built is not moved into a cycle; nothing changes"
+TEST_DIR=$(create_craft_with_cycle "test-cycle" "Test Cycle" "1")
+printf -- '---\nname: busy\ntitle: "Busy"\nstatus: active\nchunks_total: 2\nchunks_complete: 1\ncurrent_chunk: 2\n---\nbody\n' > "$TEST_DIR/.craft/backlog/busy.md"
+BEFORE=$(cat "$TEST_DIR/.craft/backlog/busy.md")
+set +e
+OUT=$(cd "$TEST_DIR" && "$SCRIPTS_DIR/move-story.sh" "$TEST_DIR/.craft/backlog/busy.md" "test-cycle" 2>&1)
+RC=$?
+set -e
+assert_eq "exit 1" "1" "$RC"
+assert_contains "says why" "is being built in the backlog: finish or stop building it first" "$OUT"
+assert_eq "the story is unchanged where it was" "$BEFORE" "$(cat "$TEST_DIR/.craft/backlog/busy.md")"
+assert_eq "nothing went into the cycle" "" "$(ls "$TEST_DIR/.craft/cycles/1-test-cycle/stories" 2>/dev/null)"
+cleanup_test_dir
+echo ""
+
+begin_test "a half-built story in a cycle still moves back to the backlog"
+TEST_DIR=$(create_craft_with_cycle "test-cycle" "Test Cycle" "1")
+mkdir -p "$TEST_DIR/.craft/cycles/1-test-cycle/stories"
+printf -- '---\nname: half\ntitle: "Half"\nstatus: active\ncycle: test-cycle\nstory_number: 1\nchunks_total: 4\nchunks_complete: 1\ncurrent_chunk: 2\n---\nbody\n' > "$TEST_DIR/.craft/cycles/1-test-cycle/stories/1-half.md"
+set +e
+OUT=$(cd "$TEST_DIR" && "$SCRIPTS_DIR/move-story.sh" "$TEST_DIR/.craft/cycles/1-test-cycle/stories/1-half.md" backlog 2>&1)
+RC=$?
+set -e
+assert_eq "exit 0" "0" "$RC"
+assert_file_exists "it is in the backlog" "$TEST_DIR/.craft/backlog/half.md"
+cleanup_test_dir
+echo ""
+
 # --- Summary ---
 finish_tests

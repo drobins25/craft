@@ -82,6 +82,15 @@ if [ "$DESTINATION" = "backlog" ]; then
 else
   # === MOVE TO CYCLE ===
 
+  # A backlog story is built where it is: its write gate and its event log in
+  # .craft/backlog/.events name this file. A move renames it, so a backlog story
+  # being built stays put until its build finishes or stops.
+  if [ "$(basename "$(dirname "$STORY_FILE")")" = "backlog" ] \
+     && [ "$(grep -m1 '^status:' "$STORY_FILE" | sed 's/^status: *//' | tr -d '\r')" = "active" ]; then
+    echo "Error: $(basename "$STORY_FILE" .md) is being built in the backlog: finish or stop building it first"
+    exit 1
+  fi
+
   # A cycle folder given as a path is taken exactly; a name is matched as before.
   if [ -d "$DESTINATION" ] && [ "$(dirname "${DESTINATION%/}")" -ef "${PROJECT_ROOT}.craft/cycles" ]; then
     cycle_dir="${DESTINATION%/}"

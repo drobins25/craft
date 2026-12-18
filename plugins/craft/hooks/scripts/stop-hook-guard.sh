@@ -71,7 +71,8 @@ CC_SESSION_ID=$(printf '%s' "$INPUT" | python3 "$SCRIPT_DIR/read-valid-session-i
 
 # This session's gate and the story it names, through the one lookup.
 # One lookup gives both: the gate file, and the story it names with its own
-# cycle and position (no story when the gate holds anything else).
+# cycle and position (no story when the gate holds anything else). A backlog
+# story, built where it is, shows "backlog" where its cycle would be.
 source "$SCRIPT_DIR/session-story.sh"
 STORY=""; CYCLE_TITLE=""; POSITION=""
 if session_story "$CC_SESSION_ID"; then
@@ -80,7 +81,7 @@ if session_story "$CC_SESSION_ID"; then
   { IFS= read -r STORY; IFS= read -r CYCLE_TITLE; } < <(python3 -c '
 import json, sys
 for value in sys.argv[1:]:
-    print(json.dumps(value, ensure_ascii=False)[1:-1])' "$SS_NAME" "$SS_CYCLE_TITLE")
+    print(json.dumps(value, ensure_ascii=False)[1:-1])' "$SS_NAME" "${SS_CYCLE_TITLE:-backlog}")
   POSITION=$(ss_position 'chunk %s of %s' "$SS_DONE" "$SS_TOTAL")
 fi
 GATE_FILE="$SS_GATE_FILE"

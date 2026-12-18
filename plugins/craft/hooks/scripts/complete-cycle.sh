@@ -6,7 +6,8 @@
 #
 # Updates:
 # - Cycle: CYCLE_STATUS = complete
-# - Global: ACTIVE_CYCLE cleared
+# - Global: ACTIVE_CYCLE cleared when it names this cycle (a story is built in
+#   its own cycle, so the cycle completed need not be the active one)
 
 set -e
 
@@ -70,8 +71,14 @@ if [ -f "$CYCLE_DIR/cycle.yaml" ]; then
   rm -f "$CYCLE_DIR/cycle.yaml.bak"
 fi
 
-# Clear global state
-"$SCRIPT_DIR/update-global-state.sh" ACTIVE_CYCLE "" "$PROJECT_ROOT"
+# Clear the active cycle only when it is this one.
+_active=$(grep -m1 '^ACTIVE_CYCLE=' "${PROJECT_ROOT}.craft/.global-state" 2>/dev/null || true)
+_active="${_active#ACTIVE_CYCLE=}"
+_active="${_active%$'\r'}"
+_active="${_active//\"/}"
+if [ "$_active" = "$CYCLE_NAME" ]; then
+  "$SCRIPT_DIR/update-global-state.sh" ACTIVE_CYCLE "" "$PROJECT_ROOT"
+fi
 "$SCRIPT_DIR/update-global-state.sh" LAST_ACTIVITY "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$PROJECT_ROOT"
 
 # Emit event

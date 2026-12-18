@@ -5,7 +5,8 @@
 # Run it:
 #   session-story.sh [--root <dir>]              the story file's path, or nothing
 #   session-story.sh [--root <dir>] --describe   file=, name=, cycle=, cycle_dir=,
-#                                 cycle_title=, done=, total= lines, or nothing
+#                                 cycle_title=, build_dir=, done=, total= lines,
+#                                 or nothing
 # --root names the project when the caller already found it.
 # The session id is CLAUDE_CODE_SESSION_ID, which Claude Code sets for a Bash call
 # and for a skill's or command's load-time ! line. A hook gets the id on stdin
@@ -21,10 +22,12 @@
 #                                 "<root><tab><name>" line per sub-project
 #   ss_project_name <root>        the registry's name for that root, or nothing
 #   session_story <sid>           sets SS_FILE, SS_NAME, SS_CYCLE, SS_CYCLE_DIR,
-#                                 SS_CYCLE_TITLE, SS_DONE and SS_TOTAL, or returns 1
-#                                 when the gate names no story file; the three
-#                                 cycle values are empty for a story in no cycle
-#                                 (story-cycle.sh)
+#                                 SS_CYCLE_TITLE, SS_BUILD_DIR, SS_DONE and
+#                                 SS_TOTAL, or returns 1 when the gate names no
+#                                 story file; the three cycle values are empty
+#                                 for a story in no cycle, and SS_BUILD_DIR is
+#                                 the folder its build records live in: its
+#                                 cycle's, or the backlog's (story-cycle.sh)
 #   story_counts <story file>     sets SC_DONE and SC_TOTAL from any story file
 #   ss_position <format> <done> <total>
 #                                 the chunk in progress through the caller's
@@ -116,7 +119,7 @@ story_counts() { # <story file>
 }
 
 session_story() { # <sid>
-  SS_FILE=""; SS_NAME=""; SS_CYCLE=""; SS_CYCLE_DIR=""; SS_CYCLE_TITLE=""; SS_DONE=0; SS_TOTAL=0
+  SS_FILE=""; SS_NAME=""; SS_CYCLE=""; SS_CYCLE_DIR=""; SS_CYCLE_TITLE=""; SS_BUILD_DIR=""; SS_DONE=0; SS_TOTAL=0
   session_gate "$1" || return 1
   case "$SS_GATE_LINE" in
     /*) ;;
@@ -126,8 +129,10 @@ session_story() { # <sid>
   [ -f "$SS_GATE_LINE" ] || return 1
   SS_FILE="$SS_GATE_LINE"
   SS_NAME=$(basename "$SS_FILE" .md)
-  # A story in no cycle (a backlog story) keeps its cycle fields empty.
+  # A story in no cycle (a backlog story) keeps its cycle fields empty; its
+  # build folder is the backlog.
   SS_CYCLE_DIR=$(story_cycle_dir "$SS_FILE")
+  SS_BUILD_DIR=$(story_build_dir "$SS_FILE")
   if [ -n "$SS_CYCLE_DIR" ]; then
     SS_CYCLE=$(basename "$SS_CYCLE_DIR")
     SS_CYCLE_TITLE=$(read_field "$SS_CYCLE_DIR/cycle.yaml" title)
@@ -160,8 +165,8 @@ if [ "${BASH_SOURCE[0]}" = "$0" ]; then
   fi
   session_story "${CLAUDE_CODE_SESSION_ID:-}" || exit 0
   if [ "${1:-}" = "--describe" ]; then
-    printf 'file=%s\nname=%s\ncycle=%s\ncycle_dir=%s\ncycle_title=%s\ndone=%s\ntotal=%s\n' \
-      "$SS_FILE" "$SS_NAME" "$SS_CYCLE" "$SS_CYCLE_DIR" "$SS_CYCLE_TITLE" "$SS_DONE" "$SS_TOTAL"
+    printf 'file=%s\nname=%s\ncycle=%s\ncycle_dir=%s\ncycle_title=%s\nbuild_dir=%s\ndone=%s\ntotal=%s\n' \
+      "$SS_FILE" "$SS_NAME" "$SS_CYCLE" "$SS_CYCLE_DIR" "$SS_CYCLE_TITLE" "$SS_BUILD_DIR" "$SS_DONE" "$SS_TOTAL"
   else
     printf '%s\n' "$SS_FILE"
   fi
