@@ -3,8 +3,8 @@
 # with an awkward title and target becomes a cycle (create-cycle.sh --values),
 # a rewritten awkward ticket updates it (follow-issue.py check, then update
 # --values), and after each write every reader prints the text exactly - the
-# shell hooks, the stop hook's JSON, get-latest-cycle, the dashboard, and a
-# strict YAML reader.
+# shell hooks (this session's story line among them), get-latest-cycle, the
+# dashboard, and a strict YAML reader.
 
 set -e
 
@@ -78,8 +78,6 @@ fields = frontmatter.parse_mapping(open(sys.argv[2], encoding="utf-8").read().sp
 sys.stdout.write(fields[sys.argv[3]])
 ' "$DASH_ROOT" "$1" "$2"
 }
-json_message() { printf '%s' "$1" | python3 -c 'import json,sys; sys.stdout.write(json.load(sys.stdin)["systemMessage"])'; }
-
 has_line() { printf '%s\n' "$1" | grep -Fxq -- "$2"; }
 check_line() { # check_line <desc> <output> <line>
   if has_line "$2" "$3"; then
@@ -111,7 +109,7 @@ set_state() {
 # runs on a copy of the project so the readers that change state cannot
 # disturb the next one.
 readers() {
-  local label="$1" src="$2" c="$3" t="$4" g="$5" p out msg yaml
+  local label="$1" src="$2" c="$3" t="$4" g="$5" p out yaml
   yaml="$src/.craft/cycles/$c/cycle.yaml"
 
   p=$(mktemp -d "$TMP/copy.XXXXXX"); cp -R "$src/." "$p/"; set_state "$p" "$c" active
@@ -126,17 +124,8 @@ readers() {
   mkdir -p "$p/.craft/cycles/$c/stories"
   printf -- '---\nstatus: active\nchunks_total: 3\nchunks_complete: 0\n---\n' > "$p/.craft/cycles/$c/stories/s.md"
   (cd "$p" && unset CRAFT_PROJECT_ROOT PROJECT_ROOT && CLAUDE_CODE_SESSION_ID=sessT bash "$SCRIPTS_DIR/write-gate.sh" open story ".craft/cycles/$c/stories/s.md" >/dev/null)
-  printf 'ACTION: Continue\nSKILL: craft:workflow-run\n' > "$p/.craft/.continuation"
-  out=$(cd "$p" && unset CRAFT_PROJECT_ROOT PROJECT_ROOT && echo '{"stop_hook_active": false,"session_id":"sessT"}' | bash "$SCRIPTS_DIR/stop-hook-guard.sh" 2>/dev/null) || true
-  set +e
-  msg=$(json_message "$out" 2>/dev/null)
-  local rc=$?
-  set -e
-  if [ "$rc" != 0 ]; then
-    echo "  FAIL: $label stop-hook JSON is not valid"; echo "    output: '$out'"; FAIL=$((FAIL + 1))
-  else
-    check_text "$label stop-hook message" "$msg" "[$t]"
-  fi
+  out=$(cd "$p" && unset CRAFT_PROJECT_ROOT PROJECT_ROOT && echo '{"session_id":"sessT"}' | bash "$SCRIPTS_DIR/inject-craft-context.sh" 2>/dev/null) || true
+  check_text "$label inject-craft-context (this session's story)" "$out" "Cycle '$t', Story 's', Chunk 1/3"
 
   out=$(bash "$SCRIPTS_DIR/complete-cycle.sh" "$p/.craft/cycles/$c" 2>/dev/null) || true
   check_line "$label complete-cycle" "$out" "Cycle completed: $t"

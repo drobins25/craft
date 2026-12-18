@@ -1,7 +1,8 @@
 #!/bin/bash
 # test-cycle-text-readers.sh - Every script that shows a cycle's title reads it
 # through the shared read_key, prints it exactly (awkward text and old forms),
-# keeps the stop hook's JSON valid, and no script keeps a private title reader
+# including through this session's own story, and no script keeps a private
+# title reader
 
 set -e
 
@@ -108,36 +109,18 @@ run_readers 'Self-Improvement' 'Self-Improvement'
 run_readers '"Cycle 01: Login fails: "Remember me" box"' 'Cycle 01: Login fails: "Remember me" box'
 echo ""
 
-json_message() { # json_message <json text>: the systemMessage, or fails
-  printf '%s' "$1" | python3 -c 'import json,sys; sys.stdout.write(json.load(sys.stdin)["systemMessage"])'
-}
-
-check_stop_json() { # check_stop_json <desc> <output> <expected title>
-  local msg rc
-  set +e
-  msg=$(json_message "$2" 2>/dev/null)
-  rc=$?
-  set -e
-  if [ "$rc" != 0 ]; then
-    echo "  FAIL: $1 - not valid JSON"; echo "    output: '$2'"; FAIL=$((FAIL + 1))
-  else
-    check_text "$1" "$msg" "[$3]"
-  fi
-}
-
-begin_test "stop-hook output is valid JSON with the exact title"
+begin_test "this session's story line shows its cycle's exact title"
 for v in "${AWKWARD[@]}"; do
   t="Cycle 01: $v"
   inner=${t//$Q/$DQ}
   echo " value: $v"
   p=$(mk_project "'$inner'" active)
-  # This session builds story s of the cycle, and a skill left a hand-off note:
-  # the stop's hand-off line names the story's cycle by its title.
+  # This session builds story s of the cycle: the line naming its story names
+  # the story's own cycle, read through session-story.sh.
   printf -- '---\nstatus: active\nchunks_total: 3\nchunks_complete: 0\n---\n' > "$p/.craft/cycles/1-c/stories/s.md"
   (cd "$p" && unset CRAFT_PROJECT_ROOT PROJECT_ROOT && CLAUDE_CODE_SESSION_ID=sessT bash "$SCRIPTS_DIR/write-gate.sh" open story .craft/cycles/1-c/stories/s.md >/dev/null)
-  printf 'ACTION: Continue\nSKILL: craft:workflow-run\n' > "$p/.craft/.continuation"
-  out=$(cd "$p" && unset CRAFT_PROJECT_ROOT PROJECT_ROOT && echo '{"stop_hook_active": false,"session_id":"sessT"}' | bash "$SCRIPTS_DIR/stop-hook-guard.sh" 2>/dev/null) || true
-  check_stop_json "hand-off message" "$out" "$t"
+  out=$(cd "$p" && unset CRAFT_PROJECT_ROOT PROJECT_ROOT && echo '{"session_id":"sessT"}' | bash "$SCRIPTS_DIR/inject-craft-context.sh" 2>/dev/null) || true
+  check_text "inject-craft-context (this session's story) shows it" "$out" "Cycle '$t', Story 's', Chunk 1/3"
 done
 echo ""
 

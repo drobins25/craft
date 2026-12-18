@@ -1367,12 +1367,27 @@ assert_not_contains "and not the old open-box list" ".chunk-not-done.txt" "$COMM
 cleanup_test_dir
 echo ""
 
+# TEMPORARY - REMOVE ON 2027-03-18 (with complete-story.sh's "TEMPORARY legacy
+# hand-off note skip"): a hand-off note an older version left
+begin_test "A hand-off note an older Craft left, named in the list, is not committed"
+new_commit_case
+printf 'ACTION: Continue\nSKILL: craft:workflow-run\n' > "$TEST_DIR/.craft/.continuation"
+printf 'story: 1-login-form\nf1.txt\n.craft/.continuation\n' > "$(list_file)"
+set +e
+OUT=$(cd "$TEST_DIR" && complete_story "$STORY_FILE" 2>&1); EXIT_CODE=$?
+set -e
+assert_eq "exits 0" "0" "$EXIT_CODE"
+COMMITTED=$(cd "$TEST_DIR" && git show --name-only --format= HEAD)
+assert_contains "the commit holds the story's file" "f1.txt" "$COMMITTED"
+assert_not_contains "and not the hand-off note" ".continuation" "$COMMITTED"
+cleanup_test_dir
+echo ""
+
 # Craft's runtime files are shared by every session, or belong to one session or
 # one story's working state: none is this story's work, so none is committed,
 # whatever the list says.
 RUNTIME_PATHS=".craft/.global-state
 .craft/.pinned-project
-.craft/.continuation
 .craft/.commit-lock.1-login-form
 .craft/.gate/some-session
 .craft/.session/some-session/pinned-project

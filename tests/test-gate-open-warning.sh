@@ -1,7 +1,6 @@
 #!/bin/bash
-# test-stop-hook-guard.sh — Tests for stop-hook-guard.sh
-# Validates Stop hook: the gate rail, the stopped-story gate warning, and the
-# hand-off note
+# test-gate-open-warning.sh - Tests for gate-open-warning.sh, the Stop hook
+# Validates the gate rail and the stopped-story gate warning
 
 set -e
 
@@ -9,11 +8,11 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$SCRIPT_DIR/test_helper.sh"
 source "$SCRIPT_DIR/fixtures/with-story.sh"
 
-STOP_HOOK_SCRIPT="$SCRIPTS_DIR/stop-hook-guard.sh"
+STOP_HOOK_SCRIPT="$SCRIPTS_DIR/gate-open-warning.sh"
 
 # --- Tests ---
 
-echo "=== test-stop-hook-guard.sh ==="
+echo "=== test-gate-open-warning.sh ==="
 echo ""
 
 # Test 1: No active story — exits 0 quietly
@@ -385,28 +384,19 @@ assert_eq "B sees nothing" "" "$RESULT"
 rm -rf "$TOP"
 echo ""
 
-# Test 11: a backslash in a hand-off note still gives a valid JSON message,
-# and the note's text reads back exactly
-begin_test "Hand-off note with a backslash stays valid JSON"
+# Test 11: a stopped story whose name holds a quote and a backslash still gives
+# a valid JSON message, and the name reads back exactly
+begin_test "Stopped story named with a quote and a backslash stays valid JSON"
 
-TEST_DIR=$(create_craft_with_story "test-cycle" "test-story" "Test Story" "3" "active")
+TEST_DIR=$(no_story_project)
 BS='\'
-printf 'ACTION: Continue workflow session "dir%sx" from stage 2\nSKILL: craft:workflow-run\n' "$BS" > "$TEST_DIR/.craft/.continuation"
-
-JSON='{"stop_hook_active": false}'
-set +e
-RESULT=$(cd "$TEST_DIR" && unset CRAFT_PROJECT_ROOT && echo "$JSON" | bash "$STOP_HOOK_SCRIPT" 2>/dev/null)
-EXIT_CODE=$?
-set -e
-
-assert_eq "exits 0" "0" "$EXIT_CODE"
-# Exact comparisons: grep would read the backslash as a pattern character
+NASTY="we\"ird${BS}name"
+mkdir -p "$TEST_DIR/.craft/backlog"
+printf -- '---\nname: x\nstatus: active\nchunks_total: 2\nchunks_complete: 0\nbuild_stopped: true\n---\n' > "$TEST_DIR/.craft/backlog/$NASTY.md"
+hold_story "$TEST_DIR" "$SESS_A" "$TEST_DIR/.craft/backlog/$NASTY.md"
+RESULT=$(run_stop "$TEST_DIR" "$(stop_json $SESS_A)")
 MESSAGE=$(printf '%s' "$RESULT" | python3 -c 'import json,sys; sys.stdout.write(json.loads(sys.stdin.read())["systemMessage"])' 2>/dev/null || echo "INVALID JSON")
-assert_eq "note reads back with its backslash" "Continue workflow session dir${BS}x from stage 2" "${MESSAGE##* · }"
-case "$MESSAGE" in *"handing off → craft:workflow-run · "*) SKILL_SHOWN=yes ;; *) SKILL_SHOWN=no ;; esac
-assert_eq "skill named" "yes" "$SKILL_SHOWN"
-LINE_BREAKS=$(printf '%s' "$RESULT" | python3 -c 'import json,sys; print(json.loads(sys.stdin.read())["systemMessage"].count("\n"))' 2>/dev/null || echo "INVALID JSON")
-assert_eq "no stray line break in the message" "0" "$LINE_BREAKS"
+assert_eq "parses and names the story" "⚠ write gate open · ${NASTY} stopped" "$MESSAGE"
 
 rm -rf "$TEST_DIR"
 echo ""

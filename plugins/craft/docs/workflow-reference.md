@@ -145,7 +145,7 @@ Use when: there's a human review step, an external action required (stakeholder 
 
 ### command
 
-The orchestrator invokes a craft command via the Skill tool. A breadcrumb is written before invocation to prevent the orchestrator from stopping after the skill returns.
+The orchestrator invokes a craft command via the Skill tool. When the command returns, the orchestrator carries on in the same turn with the stage transition, as for any other stage.
 
 ```yaml
 execution: command
@@ -210,24 +210,6 @@ archive workflow  → moved to .craft/workflows/.archived/ (data preserved)
 `/craft:workflow-run batch {name}` creates multiple sessions at once from a list of variable sets. Useful for running the same workflow against multiple subjects (research on 5 topics, documentation for 8 commands).
 
 Sessions created in batch mode start as `draft` and can be marked `ready` via `/craft:workflow-run ready {name}`, or run sequentially with `/craft:workflow-run run-all {name}`.
-
----
-
-## Breadcrumb Pattern for Command Stages
-
-When a `command`-type stage invokes a craft skill via the Skill tool, the orchestrator writes a breadcrumb before invocation. Without it, the orchestrator stops after the skill returns instead of continuing to the next stage.
-
-```bash
-cat > "${CRAFT_PROJECT_ROOT:-.}/.craft/.continuation" << CRUMB
-ACTION: Continue workflow session "{session-name}" from stage {N+1}
-SKILL: craft:craft-workflow-run
-ARGS: continue
-WRITTEN_BY: craft-workflow-run
-TIMESTAMP: $(date -u +%Y-%m-%dT%H:%M:%S)
-CRUMB
-```
-
-The Stop hook reads this file, injects a "DO NOT STOP" continuation instruction, and deletes the file (one-shot). The breadcrumb has a 30-minute TTL and is cleaned up on session start.
 
 ---
 

@@ -24,7 +24,7 @@
 # in CONTRIBUTING). Outside a git repository there is never a commit. Neither
 # reads standard input.
 # Craft's runtime files and build logs are never committed, whatever the list
-# says: .global-state, .pinned-project, .continuation, the commit locks, anything
+# says: .global-state, .pinned-project, the commit locks, anything
 # under .gate/, .session/ or .intake/, a cycle's .state, the full-run record, and
 # the .events logs in a cycle folder or the backlog (and the .usage logs older
 # versions wrote there) are dropped from the list. Once the commit is made (or nothing was left to commit),
@@ -205,7 +205,7 @@ else
     # build log (a story's event or usage log, its own or another's). None of
     # them is this story's work, and nothing reads one from a commit.
     case "$entry" in
-      .craft/.global-state|.craft/.pinned-project|.craft/.continuation|.craft/.commit-lock.*) continue ;;
+      .craft/.global-state|.craft/.pinned-project|.craft/.commit-lock.*) continue ;;
       .craft/.gate/*|.craft/.session/*|.craft/.intake/*|.craft/cycles/*/.state|.craft/backlog/.state) continue ;;
       .craft/.full-run|.craft/.full-run.*) continue ;;
       .craft/cycles/*/.events/*|.craft/backlog/.events/*|.craft/cycles/*/.usage/*|.craft/backlog/.usage/*) continue ;;
@@ -218,6 +218,15 @@ else
     # still sit in .craft/ and reach the commit list through the changed-files call.
     case "$entry" in .craft/.commit-manifest|.craft/.chunk-not-done.txt) continue ;; esac
     # END TEMPORARY legacy list files skip
+    # TEMPORARY - REMOVE ON 2027-03-18 (delete these lines with session-start.sh's
+    # "TEMPORARY legacy hand-off note cleanup" block; the test "A hand-off note an
+    # older Craft left, named in the list, is not committed" in
+    # tests/test-complete-story.sh goes with them).
+    # Craft 3.1.0 and earlier wrote .craft/.continuation. /reload-plugins moves a
+    # running session to this version with no session start, so a leftover can
+    # still sit in .craft/ and be named in the list.
+    case "$entry" in .craft/.continuation) continue ;; esac
+    # END TEMPORARY legacy hand-off note skip
     if git -C "$PROJECT_ROOT" check-ignore -q -- "$entry" 2>/dev/null; then
       echo "Warning: skipping gitignored commit list entry: $entry" >&2
       continue

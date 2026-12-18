@@ -133,7 +133,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "\"${CLAUDE_PLUGIN_ROOT}/hooks/scripts/stop-hook-guard.sh\"",
+            "command": "\"${CLAUDE_PLUGIN_ROOT}/hooks/scripts/gate-open-warning.sh\"",
             "timeout": 10
           }
         ]

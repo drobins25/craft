@@ -812,8 +812,7 @@ After initialization, your project will have:
 ├── project.md            # Project DNA
 ├── quality.yaml          # Quality gates
 ├── settings.yaml         # Craft settings
-├── .global-state         # Current state
-└── .continuation         # Breadcrumb for skill continuation (transient)
+└── .global-state         # Current state
 ```
 
 ## Hooks

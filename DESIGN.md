@@ -296,7 +296,7 @@ All hooks defined in `hooks/hooks.json`. Scripts in `hooks/scripts/`.
 - **`annotate-external-gate.sh prompt`** - Lifts the external-page boundary for one turn when the user types a message: records that turn's `prompt_id`, and a tool call is lifted only when its own `prompt_id` matches. Prompts that open with a task notification or another session's message, or carry an `EXTERNAL ADDED` / `EXTERNAL EDITED` line, never lift and remove any lift. Prints nothing. `annotate-run.sh` also removes the lift before it prints or sends any external pin, so a pin never rides an earlier yes.
 
 ### Stop
-- **`stop-hook-guard.sh`** - Guards against unclean session stops, ensures state consistency
+- **`gate-open-warning.sh`** - At every stop, says when this session's write gate is open: always for anything but a story, and for a story only once its build has stopped. Prints nothing while a story is being built
 
 ### Hooks module
 `mod/register.tsx`, listed under `modules` in `mod/modules.json` (which `plugin.json` names under `hooks`), runs on Claude Code 2.1.287 and later; older versions skip it and the rest of craft is unaffected (the ready row's button needs 2.1.295). It draws one progress band above the prompt with two views, planning and building, and registers one command. The module is split three ways along the I/O line: `register.tsx` wires the hooks and holds the session state, `take.ts` reads craft's files and decides what the band shows, and `draw.tsx` turns that into the two lines.
@@ -337,7 +337,7 @@ The band reads `.craft/.global-state`, the active cycle's `.state`, story files'
 | `start-cycle.sh` | Set active cycle in .global-state and mark the cycle active; with `--for-story` (start-story, a story started in a cycle that is not active) only mark the cycle active |
 | `start-story.sh` | Take and record the story's start snapshot, then set the story active and enable writes, for a story in a cycle or in the backlog, where it is built; marks a not-yet-active cycle active; refuses a story already active, and moves nothing when the snapshot cannot be taken or recorded |
 | `complete-chunk.sh` | Close chunk N of a named story in one step: checks the story, the chunk and the gate, takes the chunk's snapshot, then ticks its Done When boxes (with the open-box list), sets the counters and records the event; refuses with nothing moved on a wrong story or N, and a repeat close is idempotent |
-| `complete-story.sh` | Mark story complete, disable writes. With a build's manifest it first asks `check-packet.sh fresh`, and refuses (exit 4 or 5, nothing changed) when the last full run does not cover the files to commit. Craft's runtime files (`.global-state`, `.pinned-project`, `.continuation`, commit locks, anything under `.gate/`, `.session/` or `.intake/`, a cycle's `.state`) and build logs (`.events`, and the `.usage` logs older versions wrote) never go in the commit; once the commit is made, the story's own event log is deleted |
+| `complete-story.sh` | Mark story complete, disable writes. With a build's manifest it first asks `check-packet.sh fresh`, and refuses (exit 4 or 5, nothing changed) when the last full run does not cover the files to commit. Craft's runtime files (`.global-state`, `.pinned-project`, commit locks, anything under `.gate/`, `.session/` or `.intake/`, a cycle's `.state`) and build logs (`.events`, and the `.usage` logs older versions wrote) never go in the commit; once the commit is made, the story's own event log is deleted |
 | `complete-cycle.sh` | Complete cycle, trigger learnings |
 | `start-workflow-session.sh` | Initialize a workflow session directory and state |
 | `complete-workflow-session.sh` | Mark a workflow session complete |
@@ -454,8 +454,7 @@ project-root/
 │   ├── project.md             ← Project DNA
 │   ├── quality.yaml           ← Quality gates
 │   ├── settings.yaml          ← Craft settings
-│   ├── .global-state          ← Active cycle, global config
-│   └── .continuation          ← Breadcrumb for skill continuation (transient, 30-min TTL)
+│   └── .global-state          ← Active cycle, global config
 └── src/
 ```
 

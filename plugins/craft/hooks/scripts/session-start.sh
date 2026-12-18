@@ -25,8 +25,15 @@ if [ -z "$PROJECT_ROOT" ] || [ ! -d "${PROJECT_ROOT}.craft" ]; then
   exit 0
 fi
 
-# Clean up stale breadcrumbs from crashed sessions
+# TEMPORARY - REMOVE ON 2027-03-18 (delete this whole block, the "TEMPORARY legacy
+# hand-off note skip" lines in complete-story.sh, and
+# tests/test-legacy-hand-off-note-cleanup.sh with them; nothing else depends on them).
+# Craft 3.1.0 and earlier wrote a hand-off note, .craft/.continuation, before
+# handing off to an agent or a skill, and the stop hook deleted it. A session that
+# was interrupted mid-hand-off when Craft was updated leaves one behind; nothing
+# reads it now, so remove it.
 rm -f "${PROJECT_ROOT}.craft/.continuation"
+# END TEMPORARY legacy hand-off note cleanup
 
 # TEMPORARY - REMOVE ON 2027-03-14 (delete this whole block, the "TEMPORARY legacy
 # build stopped line" block in build-stopped.sh, and
