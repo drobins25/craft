@@ -414,8 +414,9 @@ rm -f "$ENV_FILE"
 cleanup_test_dir
 echo ""
 
-# Test 14: a stale workflow session still clears its key, and the gate files stay
-begin_test "stale workflow session clears its key and leaves gate files alone"
+# Test 14: the old shared workflow pointer is no longer repaired at session start:
+# a stale one is left for the state setter's cleanup, and the gate files stay
+begin_test "a stale workflow pointer is left as it is, and gate files stay"
 
 TEST_DIR=$(create_minimal_craft)
 ENV_FILE=$(mktemp)
@@ -445,7 +446,7 @@ set -e
 
 assert_eq "exits 0" "0" "$SESSION_EXIT"
 WF_VALUE=$(read_state_key CURRENT_WORKFLOW_SESSION "$TEST_DIR")
-assert_eq "stale workflow session cleared" "" "$WF_VALUE"
+assert_eq "the stale pointer is not repaired here" "$WF_DIR" "$WF_VALUE"
 assert_eq "gate files byte-identical" "$BEFORE" "$(gate_snapshot "$TEST_DIR")"
 
 rm -f "$ENV_FILE"

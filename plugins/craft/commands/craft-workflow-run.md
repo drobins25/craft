@@ -19,7 +19,7 @@ For every state transition, invoke the appropriate script via the Bash tool. Nev
 - `complete-workflow-stage.sh <session-dir> <stage-num> [notes]` - mark a stage complete and advance
 - `complete-workflow-session.sh <session-dir>` - finalize a session with validation
 
-The scripts contain guards (sibling-active check, format integrity, sentinel updates) that direct edits bypass. Bypassing the scripts is how parallel sessions and corrupt state happen.
+The scripts contain guards (sibling-active check, format integrity) that direct edits bypass. Bypassing the scripts is how parallel sessions and corrupt state happen.
 
 ---
 
@@ -496,7 +496,6 @@ The script:
 - Verifies artifacts exist for all non-manual stages with `produces:` declared
 - Writes a `## Validation` section to session.md with `status: clean` or `passed-with-issues`
 - Updates frontmatter: `status: complete`, `completed: {today}`
-- Clears `CURRENT_WORKFLOW_SESSION` from `.global-state`
 
 Read the script's stdout to see the validation report.
 

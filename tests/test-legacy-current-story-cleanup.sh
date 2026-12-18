@@ -23,11 +23,11 @@ echo ""
 begin_test "setting any global key drops a leftover CURRENT_STORY line and leaves every other line"
 TEST_DIR=$(make_tmp)
 mkdir -p "$TEST_DIR/.craft"
-printf 'ACTIVE_CYCLE="c"\nCURRENT_STORY="s"\nPLANNING_CYCLE=""\nLAST_ACTIVITY=""\n' > "$TEST_DIR/.craft/.global-state"
+printf 'ACTIVE_CYCLE="c"\nCURRENT_STORY="s"\nPLANNING_CYCLE=""\nDEFAULT_MODE=""\n' > "$TEST_DIR/.craft/.global-state"
 bash "$GLOBAL" PLANNING_CYCLE "p" "$TEST_DIR"
 assert_eq "only the old line went and the key changed" 'ACTIVE_CYCLE="c"
 PLANNING_CYCLE="p"
-LAST_ACTIVITY=""' "$(cat "$TEST_DIR/.craft/.global-state")"
+DEFAULT_MODE=""' "$(cat "$TEST_DIR/.craft/.global-state")"
 assert_file_not_exists "no backup file left" "$TEST_DIR/.craft/.global-state.bak"
 rm_tmp "$TEST_DIR"
 echo ""
@@ -35,11 +35,11 @@ echo ""
 begin_test "setting any cycle key drops the three old lines and leaves every other line"
 TEST_DIR=$(make_tmp)
 mkdir -p "$TEST_DIR/.craft/cycles/1-c"
-printf 'CYCLE_NAME="c"\nCYCLE_STATUS="active"\nCURRENT_STORY="s"\nCURRENT_CHUNK="2"\nTOTAL_CHUNKS="3"\nLAST_VALIDATION=""\n' > "$TEST_DIR/.craft/cycles/1-c/.state"
-bash "$CYCLE" "$TEST_DIR/.craft/cycles/1-c" LAST_VALIDATION "x"
+printf 'CYCLE_NAME="c"\nCYCLE_STATUS="active"\nCURRENT_STORY="s"\nCURRENT_CHUNK="2"\nTOTAL_CHUNKS="3"\nOTHER=""\n' > "$TEST_DIR/.craft/cycles/1-c/.state"
+bash "$CYCLE" "$TEST_DIR/.craft/cycles/1-c" CYCLE_STATUS "complete"
 assert_eq "only the old lines went and the key changed" 'CYCLE_NAME="c"
-CYCLE_STATUS="active"
-LAST_VALIDATION="x"' "$(cat "$TEST_DIR/.craft/cycles/1-c/.state")"
+CYCLE_STATUS="complete"
+OTHER=""' "$(cat "$TEST_DIR/.craft/cycles/1-c/.state")"
 assert_file_not_exists "no backup file left" "$TEST_DIR/.craft/cycles/1-c/.state.bak"
 rm_tmp "$TEST_DIR"
 echo ""
@@ -54,7 +54,7 @@ OUT=$(bash "$GLOBAL" CURRENT_STORY "s" "$TEST_DIR" 2>&1); RC=$?
 set -e
 assert_eq "global CURRENT_STORY: exit 1" "1" "$RC"
 assert_contains "and says it is no longer a key" "CURRENT_STORY is no longer a state key" "$OUT"
-for KEY in CURRENT_STORY CURRENT_CHUNK TOTAL_CHUNKS BUILD_STOPPED; do
+for KEY in CURRENT_STORY CURRENT_CHUNK TOTAL_CHUNKS BUILD_STOPPED LAST_VALIDATION; do
   set +e
   OUT=$(bash "$CYCLE" "$TEST_DIR/.craft/cycles/1-c" "$KEY" "1" 2>&1); RC=$?
   set -e

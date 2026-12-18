@@ -21,6 +21,7 @@ begin_test "Deletes story file"
 TEST_DIR=$(create_craft_with_story "test-cycle" "test-story" "Test Story" "3" "active")
 trap cleanup_test_dir EXIT
 STORY_FILE="$TEST_DIR/.craft/cycles/1-test-cycle/stories/1-test-story.md"
+GLOBAL_BEFORE=$(cat "$TEST_DIR/.craft/.global-state")
 
 assert_file_exists "story file exists before delete" "$STORY_FILE"
 
@@ -31,6 +32,7 @@ set -e
 
 assert_eq "exits 0" "0" "$EXIT_CODE"
 assert_file_not_exists "story file deleted" "$STORY_FILE"
+assert_eq "delete-story writes no LAST_ACTIVITY: .global-state is unchanged" "$GLOBAL_BEFORE" "$(cat "$TEST_DIR/.craft/.global-state")"
 
 cleanup_test_dir
 echo ""

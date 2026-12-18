@@ -1,7 +1,9 @@
 #!/bin/bash
 # Guard script for Stop hook
 # Layer 0: Block stops when a skill breadcrumb (.craft/.continuation) is active (30-min TTL)
-# Layer 1: Status stamp while this session's story is being built (2-min retry window)
+# Then: say when this session's write gate is open - every stop for anything but
+# a story; for a story only once its build has stopped (build_stopped: true).
+# While a story is being built, a stop prints nothing.
 
 set -e
 
@@ -41,8 +43,7 @@ json_text() { # stdin, less one trailing newline -> escaped for the inside of a 
 }
 
 # Progress dial: quarter-rounded closed chunks of this session's story. ◔ floor
-# while work is in motion - the dial never shows empty on an active story; ○ is
-# reserved for set-down.
+# while work is in motion - the dial never shows empty on an active story.
 dial_glyph() {
   local done=$SS_DONE total=$SS_TOTAL q
   if ! [ "$total" -gt 0 ] 2>/dev/null; then printf '◔'; return; fi
@@ -86,11 +87,6 @@ for value in sys.argv[1:]:
 fi
 GATE_FILE="$SS_GATE_FILE"
 gate_open() { [ -n "$GATE_FILE" ]; }
-
-# Set-down lines carry the forgotten-gate warning only while this session holds
-# the gate
-GATE_SUFFIX=""
-gate_open && GATE_SUFFIX=" · ⚠ write gate open"
 
 # What holds the gate, from line 1 of the file only (at most 4096 bytes). Prints
 # the rail line, or nothing for a blank, unreadable or unrecognized file.
@@ -148,8 +144,7 @@ if [ -f "$BREADCRUMB" ]; then
 fi
 
 # Gate rail: a gate this session holds for anything but a story stamps every
-# stop - the rail must never be suppressed. A gate that names a story falls
-# through to the story lines below.
+# stop - the rail must never be suppressed.
 if gate_open && [ -z "$STORY" ]; then
   RAIL=$(gate_rail)
   [ -n "$RAIL" ] || RAIL="⚠ write gate open · unclaimed"
@@ -157,23 +152,18 @@ if gate_open && [ -z "$STORY" ]; then
   exit 0
 fi
 
-# --- Layer 1: this session's story is being built ---
-# Every chunk until the story is committed, Story Final included: the first stop
-# stamps the status line; a second stop within 2 minutes is the set-down. The
-# marker is this session's own, so another terminal's stop never counts here.
+# A story gate: nothing while the story is being built. A stopped build keeps its
+# gate, so once the story's own front matter says build_stopped: true (a resume
+# clears it), every stop says the gate is still open.
 if [ -n "$STORY" ]; then
-  CHUNK_MARKER="/tmp/craft-chunk-continue-${CC_SESSION_ID}"
-  if [ -f "$CHUNK_MARKER" ]; then
-    MARKER_AGE=$(($(date +%s) - $(mtime_of "$CHUNK_MARKER")))
-    if [ "$MARKER_AGE" -lt 120 ]; then
-      rm -f "$CHUNK_MARKER"
-      echo "{\"systemMessage\": \"○ ${STORY} set down · [${CYCLE_TITLE}] · ${POSITION} · /craft:story-implement${GATE_SUFFIX}\"}"
-      exit 0
-    fi
+  STOPPED=$(awk '
+    NR == 1 { if ($0 !~ /^---[[:space:]]*$/) exit; next }
+    /^---[[:space:]]*$/ { exit }
+    /^build_stopped:/ { v = $0; sub(/^build_stopped:[[:space:]]*/, "", v); gsub(/["\047[:space:]]/, "", v); print v; exit }
+  ' "$SS_FILE" 2>/dev/null) || STOPPED=""
+  if [ "$STOPPED" = "true" ]; then
+    echo "{\"systemMessage\": \"⚠ write gate open · ${STORY} stopped\"}"
   fi
-  touch "$CHUNK_MARKER"
-  echo "{\"systemMessage\": \"$(crafting_prefix)\"}"
-  exit 0
 fi
 
 exit 0

@@ -150,28 +150,46 @@ assert_contains "mentions backlog" "backlog" "$RESULT"
 cleanup_test_dir
 echo ""
 
-# Workflow line: "writes allowed" shows only in the session whose gate names the workflow
-begin_test "Active workflow session - writes allowed only in the holding session"
+# Workflow line: it comes from this session's own write gate, so only the session
+# running the workflow sees it, always with "writes allowed"
+begin_test "Active workflow session - the line shows only in the session whose gate names it"
 
 TEST_DIR=$(create_minimal_craft)
 WF="$(cd "$TEST_DIR" && pwd -P)/.craft/workflows/wf/sessions/s1"
-mkdir -p "$WF" "$TEST_DIR/.craft/.gate"
+mkdir -p "$WF" "$TEST_DIR/.craft/.gate" "$TEST_DIR/.craft/cycles/1-c/stories"
 printf -- '---\nname: One\nworkflow: wf\nstatus: active\ncurrent_stage: 1\n---\n| 1 | A | active |\n| 2 | B | pending |\n' > "$WF/session.md"
-printf 'ACTIVE_CYCLE=""\nCURRENT_STORY=""\nPLANNING_CYCLE=""\nCURRENT_WORKFLOW_SESSION="%s"\n' "$WF" > "$TEST_DIR/.craft/.global-state"
+printf 'ACTIVE_CYCLE=""\nPLANNING_CYCLE=""\n' > "$TEST_DIR/.craft/.global-state"
+WF_LINE="[Craft:Workflow 'wf' session 'One' - stage 1/2 - writes allowed (active session)]"
+inject_as() { # <stdin session id> [environment id]: sets OUT and RC
+  set +e
+  OUT=$(cd "$TEST_DIR" && printf '{"session_id":"%s"}' "$1" | env -u CRAFT_PROJECT_ROOT CLAUDE_CODE_SESSION_ID="${2-}" bash "$INJECT_CONTEXT_SCRIPT" 2>/dev/null); RC=$?
+  set -e
+}
+
 printf 'workflow %s\n' "$WF" > "$TEST_DIR/.craft/.gate/holder-session"
+inject_as holder-session other-session
+assert_contains "a gate whose line 1 names the workflow prints the line with writes allowed" "$WF_LINE" "$OUT"
+
+STORY="$(cd "$TEST_DIR" && pwd -P)/.craft/cycles/1-c/stories/s.md"
+printf -- '---\nstatus: active\nchunks_total: 2\nchunks_complete: 0\n---\n' > "$STORY"
+printf '%s\nworkflow %s\n' "$STORY" "$WF" > "$TEST_DIR/.craft/.gate/story-session"
+inject_as story-session
+assert_contains "a story on line 1 with the workflow on line 2 prints it too" "$WF_LINE" "$OUT"
+
+inject_as other-session holder-session
+assert_not_contains "another session's workflow gate prints nothing here" "Craft:Workflow" "$OUT"
+
+rm -f "$TEST_DIR/.craft/.gate/holder-session" "$TEST_DIR/.craft/.gate/story-session"
+printf 'ACTIVE_CYCLE=""\nPLANNING_CYCLE=""\nCURRENT_WORKFLOW_SESSION="%s"\n' "$WF" > "$TEST_DIR/.craft/.global-state"
+inject_as holder-session
+assert_not_contains "a .global-state that still names the workflow prints nothing" "Craft:Workflow" "$OUT"
 
 set +e
-HOLDER=$(cd "$TEST_DIR" && printf '{"session_id":"holder-session"}' | env -u CRAFT_PROJECT_ROOT CLAUDE_CODE_SESSION_ID=other-session bash "$INJECT_CONTEXT_SCRIPT" 2>/dev/null)
-OTHER=$(cd "$TEST_DIR" && printf '{"session_id":"other-session"}' | env -u CRAFT_PROJECT_ROOT CLAUDE_CODE_SESSION_ID=holder-session bash "$INJECT_CONTEXT_SCRIPT" 2>/dev/null)
 NOSTDIN=$(cd "$TEST_DIR" && env -u CRAFT_PROJECT_ROOT CLAUDE_CODE_SESSION_ID=holder-session bash "$INJECT_CONTEXT_SCRIPT" 2>/dev/null </dev/null)
 NOSTDIN_RC=$?
 set -e
-
-assert_contains "holder sees writes allowed" "stage 1/2 - writes allowed (active session)]" "$HOLDER"
-assert_contains "another session sees the stage line" "stage 1/2]" "$OTHER"
-assert_not_contains "another session has no writes-allowed phrase" "writes allowed" "$OTHER"
 assert_eq "no stdin exits 0" "0" "$NOSTDIN_RC"
-assert_not_contains "no stdin never borrows the environment's id" "writes allowed" "$NOSTDIN"
+assert_not_contains "no stdin never borrows the environment's id" "Craft:Workflow" "$NOSTDIN"
 
 cleanup_test_dir
 rm -rf "$TEST_DIR"
@@ -263,26 +281,16 @@ fi
 
 echo ""
 
-# Test 10: Orchestration index — all 6 sections present
-begin_test "Orchestration index — all 6 sections present"
+# Test 10: Orchestration index — all 5 sections present
+begin_test "Orchestration index — all 5 sections present"
 
 INDEX_FILE="$PLUGIN_ROOT/reference/orchestration-index.min"
 
 assert_file_contains "has =ROUTING" "=ROUTING" "$INDEX_FILE"
-assert_file_contains "has =LOOP" "=LOOP" "$INDEX_FILE"
 assert_file_contains "has =CHAINS" "=CHAINS" "$INDEX_FILE"
 assert_file_contains "has =RULES" "=RULES" "$INDEX_FILE"
 assert_file_contains "has =SCRIPTS" "=SCRIPTS" "$INDEX_FILE"
 assert_file_contains "has =STATE" "=STATE" "$INDEX_FILE"
-
-echo ""
-
-# Test 11: Orchestration index — implement loop continuation rule present
-begin_test "Orchestration index — implement loop continuation rule"
-
-INDEX_FILE="$PLUGIN_ROOT/reference/orchestration-index.min"
-
-assert_file_contains "has continuation rule" "!stop after a chunk completes—continue to the next chunk; after a story the coordinator offers one next step" "$INDEX_FILE"
 
 echo ""
 

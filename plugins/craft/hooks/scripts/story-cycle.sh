@@ -10,8 +10,8 @@
 #   Always exits 0, so `x=$(story_cycle_dir "$f")` is safe under `set -e`.
 #
 # story_build_dir <story file>
-#   Prints the folder that holds the story's build records (.events, .usage,
-#   .failures, .observations): its cycle folder, the same answer as
+#   Prints the folder that holds the story's build records (.events, .failures,
+#   .observations): its cycle folder, the same answer as
 #   story_cycle_dir, for a story in a cycle; for a story whose own folder is
 #   named `backlog`, that folder, because a backlog story is built where it is.
 #   Nothing for any other path. Always exits 0.

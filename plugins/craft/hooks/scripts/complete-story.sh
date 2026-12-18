@@ -4,7 +4,6 @@
 #
 # Updates:
 # - Story: status = complete (via frontmatter)
-# - Global: LAST_ACTIVITY
 # - This session's write gate gives the story up; no other story's state moves
 #
 # In a git repository the story is committed first, from the commit list on
@@ -24,14 +23,16 @@
 # --no-commit completes the story with no commit and no list (the manual path
 # in CONTRIBUTING). Outside a git repository there is never a commit. Neither
 # reads standard input.
-# A build log is never committed, whatever the list says: the .events and
-# .usage logs in a cycle folder or the backlog are dropped from the list, as the
-# full-run record is. Once the commit is made (or nothing was left to commit),
+# Craft's runtime files and build logs are never committed, whatever the list
+# says: .global-state, .pinned-project, .continuation, the commit locks, anything
+# under .gate/, .session/ or .intake/, a cycle's .state, the full-run record, and
+# the .events logs in a cycle folder or the backlog (and the .usage logs older
+# versions wrote there) are dropped from the list. Once the commit is made (or nothing was left to commit),
 # the story's own event log is deleted: nothing reads it after the commit. A
 # refused commit keeps it, so the retry still has the story's start snapshot.
 # Exit 1 is a bad call, or the story is committed but a later step failed (a
-# decision record that could not be flipped, state that could not be written);
-# every later step still runs, and each failure is named.
+# decision record that could not be flipped, or the story's commit lock that
+# could not be removed); every later step still runs, and each failure is named.
 
 set -e
 
@@ -122,12 +123,22 @@ release_index_lock() { # drop git's index.lock if this run still holds it
   [ -z "$INDEX_LOCK" ] || rm -f "$INDEX_LOCK"
   INDEX_LOCK=""
 }
+release_locks() { # on exit: both locks go; a commit lock that cannot be removed is named
+  local rc=$? lock_rc=0
+  if [ -n "$COMMIT_LOCK" ] && ! lock_release "$COMMIT_LOCK"; then
+    echo "Error: the story's commit lock could not be removed: $COMMIT_LOCK" >&2
+    lock_rc=1
+  fi
+  release_index_lock
+  # A run that would have exited 0 exits 1 instead; any other exit keeps its code.
+  if [ "$rc" = 0 ] && [ "$lock_rc" != 0 ]; then exit 1; fi
+}
 take_commit_lock() { # holds the story's commit lock, or refuses
   local lock="${PROJECT_ROOT}.craft/.commit-lock.${STORY_NAME}" tries=0 rc
   while :; do
     rc=0; lock_try "$lock" || rc=$?
     case "$rc" in
-      0) COMMIT_LOCK="$lock"; trap 'lock_release "$COMMIT_LOCK"; release_index_lock' EXIT; return 0 ;;
+      0) COMMIT_LOCK="$lock"; trap release_locks EXIT; return 0 ;;
       2) refuse 5 "refused: could not take the story's commit lock ($lock)" ;;
       3) ;;
       1) sleep 0.5 ;;
@@ -189,10 +200,14 @@ else
     case "/$entry/" in
       //*|*/../*|*/./*|*//*) refuse 5 "refused: the commit list line '$entry' is not a plain project-relative path" ;;
     esac
-    # Never committed: the full-run record, and any build log (a story's event
-    # or usage log, its own or another's), which nothing reads from a commit.
-    case "$entry" in .craft/.full-run|.craft/.full-run.*) continue ;; esac
+    # Never committed: Craft's own runtime state (files every session writes,
+    # and per-session or per-story working files), the full-run record, and any
+    # build log (a story's event or usage log, its own or another's). None of
+    # them is this story's work, and nothing reads one from a commit.
     case "$entry" in
+      .craft/.global-state|.craft/.pinned-project|.craft/.continuation|.craft/.commit-lock.*) continue ;;
+      .craft/.gate/*|.craft/.session/*|.craft/.intake/*|.craft/cycles/*/.state|.craft/backlog/.state) continue ;;
+      .craft/.full-run|.craft/.full-run.*) continue ;;
       .craft/cycles/*/.events/*|.craft/backlog/.events/*|.craft/cycles/*/.usage/*|.craft/backlog/.usage/*) continue ;;
     esac
     # TEMPORARY - REMOVE ON 2027-03-14 (delete these lines; the test "A leftover
@@ -438,12 +453,7 @@ fi
 rm -f "$STORY_BACKUP" 2>/dev/null || true
 
 # From here on the story is committed. A step that fails after that point warns
-# and the rest still run, so one unwritable file never strands the others; the
-# exit at the end reports it.
-FINALIZE_FAILED=0
-finalize() { # <command...>: run one finalization step, warn when it fails
-  "$@" || { echo "Warning: committed, but this step failed: ${*##*/}" >&2; FINALIZE_FAILED=1; }
-}
+# and the rest still run, so one unwritable file never strands the others.
 
 # The story's own build folder, from its path (story-cycle.sh): its cycle's, or
 # the backlog's for a backlog story, which is built where it is.
@@ -497,7 +507,6 @@ if [ -n "$DECISIONS_RAW" ]; then
   done
 fi
 
-finalize "$SCRIPT_DIR/update-global-state.sh" LAST_ACTIVITY "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$PROJECT_ROOT"
 # Give up only this session's hold on the story; a holder it replaced gets the
 # gate back. A close never fails a story end.
 "$SCRIPT_DIR/write-gate.sh" --root "${PROJECT_ROOT:-.}" close story "$STORY_FILE" >/dev/null || true
@@ -539,13 +548,8 @@ printf '%s' "$CRAFTED_LINES"
 
 # Deferred exit: the story is committed, so what failed after the commit is
 # reported last, each failure with its own message.
-if [ "${DECISIONS_FLIP_FAILED:-0}" = "1" ] || [ "$FINALIZE_FAILED" = "1" ]; then
-  if [ "${DECISIONS_FLIP_FAILED:-0}" = "1" ]; then
-    echo "Error: story state transitions completed, but ${DECISIONS_FAIL_COUNT} decision record(s) could not be flipped to crafted - see messages above" >&2
-  fi
-  if [ "$FINALIZE_FAILED" = "1" ]; then
-    echo "Error: the story is committed, but some of its state could not be updated - see the warnings above" >&2
-  fi
+if [ "${DECISIONS_FLIP_FAILED:-0}" = "1" ]; then
+  echo "Error: story state transitions completed, but ${DECISIONS_FAIL_COUNT} decision record(s) could not be flipped to crafted - see messages above" >&2
   exit 1
 fi
 

@@ -134,8 +134,8 @@ fi
 rm -rf "$TEST_DIR"
 echo ""
 
-# Test 7: track-usage — creates usage log
-begin_test "track-usage — creates usage log"
+# Test 7: track-usage — the event holds the numbers; no .usage log
+begin_test "track-usage — writes no .usage folder; the event holds tokens, tools and duration"
 
 TEST_DIR=$(create_craft_with_story "test-cycle" "test-story" "Test Story" "3" "active")
 STORY_FILE="$TEST_DIR/.craft/cycles/1-test-cycle/stories/1-test-story.md"
@@ -147,13 +147,13 @@ set -e
 
 assert_eq "exits 0" "0" "$EXIT_CODE"
 
-USAGE_FILE="$TEST_DIR/.craft/cycles/1-test-cycle/.usage/1-test-story.log"
-assert_file_exists "usage log created" "$USAGE_FILE"
-if [ -f "$USAGE_FILE" ]; then
-  assert_file_contains "has chunk number" "chunk:1" "$USAGE_FILE"
-  assert_file_contains "has agent type" "implementer" "$USAGE_FILE"
-  assert_file_contains "has token count" "5000" "$USAGE_FILE"
-fi
+assert_file_not_exists "no .usage folder" "$TEST_DIR/.craft/cycles/1-test-cycle/.usage"
+EVENT=$(grep '"usage_recorded"' "$TEST_DIR/.craft/cycles/1-test-cycle/.events/1-test-story.jsonl" 2>/dev/null || true)
+assert_contains "the event names the chunk" '"chunk":"1"' "$EVENT"
+assert_contains "the event names the agent" '"agent":"implementer"' "$EVENT"
+assert_contains "the event holds the tokens" '"tokens":"5000"' "$EVENT"
+assert_contains "the event holds the tool uses" '"tools":"12"' "$EVENT"
+assert_contains "the event holds the duration" '"duration":"30000"' "$EVENT"
 
 cleanup_test_dir
 echo ""

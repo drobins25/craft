@@ -142,9 +142,10 @@ if [ -f "${PROJECT_ROOT}.craft/.global-state" ]; then
   fi
 fi
 
-# Active workflow session (can coexist with cycle context)
-if [ -n "$CURRENT_WORKFLOW_SESSION" ] && [ -d "$CURRENT_WORKFLOW_SESSION" ]; then
-  wf_session_file="$CURRENT_WORKFLOW_SESSION/session.md"
+# This session's active workflow (can coexist with cycle context): the one its
+# own write gate names, so no other terminal's workflow shows here.
+if session_workflow "$SESSION_ID" && [ -d "$SS_WORKFLOW_DIR" ]; then
+  wf_session_file="$SS_WORKFLOW_DIR/session.md"
   if [ -f "$wf_session_file" ]; then
     wf_status=$(awk '/^---$/{n++; next} n==1 && /^status:/{print $2; exit}' "$wf_session_file")
     if [ "$wf_status" = "active" ]; then
@@ -154,13 +155,9 @@ if [ -n "$CURRENT_WORKFLOW_SESSION" ] && [ -d "$CURRENT_WORKFLOW_SESSION" ]; the
       # Count stages from Progress table (stages-v1 format)
       wf_total=$(awk '/^\| [0-9]/' "$wf_session_file" 2>/dev/null | wc -l | tr -d ' ')
       [ -z "$wf_total" ] || [ "$wf_total" = "0" ] && wf_total="?"
-      # "writes allowed" is true only in the session whose gate names this workflow;
-      # a missing or unusable session id counts as not holding the gate.
-      wf_hold=$(CLAUDE_CODE_SESSION_ID="$SESSION_ID" "$SCRIPT_DIR/write-gate.sh" --root "$PROJECT_ROOT" check workflow "$CURRENT_WORKFLOW_SESSION" 2>/dev/null || true)
-      wf_writes=""
-      [ "$wf_hold" = "mine" ] && wf_writes=" - writes allowed (active session)"
+      # The gate is this session's own, so its writes are allowed.
       context="${context:+$context
-}[Craft:Workflow '$wf_workflow' session '$wf_name' - stage $wf_stage/$wf_total${wf_writes}]"
+}[Craft:Workflow '$wf_workflow' session '$wf_name' - stage $wf_stage/$wf_total - writes allowed (active session)]"
     fi
   fi
 fi

@@ -37,10 +37,10 @@ TEST_DIR=$(mktemp -d)
 mkdir -p "$TEST_DIR/.craft"
 printf 'ACTIVE_CYCLE="c"\nCRAFT_WRITE_ENABLED=""\nPLANNING_CYCLE=""\n' > "$TEST_DIR/.craft/.global-state"
 
-bash "$UPDATE_GLOBAL_STATE_SCRIPT" LAST_ACTIVITY "NOW" "$TEST_DIR"
+bash "$UPDATE_GLOBAL_STATE_SCRIPT" PLANNING_CYCLE "p" "$TEST_DIR"
 
 assert_file_not_contains "the old line is gone" "CRAFT_WRITE_ENABLED" "$TEST_DIR/.craft/.global-state"
-assert_file_contains "the other lines stay" 'PLANNING_CYCLE=""' "$TEST_DIR/.craft/.global-state"
+assert_file_contains "the other lines stay" 'ACTIVE_CYCLE="c"' "$TEST_DIR/.craft/.global-state"
 
 rm -rf "$TEST_DIR"
 echo ""

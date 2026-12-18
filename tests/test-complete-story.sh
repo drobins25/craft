@@ -1153,7 +1153,7 @@ set -e
 chmod u+w "$TEST_DIR/.craft"
 assert_eq "exits 1" "1" "$EXIT_CODE"
 assert_contains "warns the full-run record could not be removed" ".full-run.1-login-form could not be removed" "$OUT"
-assert_contains "says the story is committed" "the story is committed, but some of its state could not be updated" "$OUT"
+assert_contains "names the commit lock left behind" "Error: the story's commit lock could not be removed: $TEST_DIR/.craft/.commit-lock.1-login-form" "$OUT"
 assert_eq "the story commit was made" "2" "$(cd "$TEST_DIR" && git log --oneline | wc -l | tr -d ' ')"
 assert_file_not_exists "the gate was still closed" "$TEST_DIR/.craft/.gate/craft-test-session"
 rm -rf "$SHIM"; cleanup_test_dir
@@ -1364,6 +1364,72 @@ COMMITTED=$(cd "$TEST_DIR" && git show --name-only --format= HEAD)
 assert_contains "the commit holds the story's file" "f1.txt" "$COMMITTED"
 assert_not_contains "and not the old commit list" ".commit-manifest" "$COMMITTED"
 assert_not_contains "and not the old open-box list" ".chunk-not-done.txt" "$COMMITTED"
+cleanup_test_dir
+echo ""
+
+# Craft's runtime files are shared by every session, or belong to one session or
+# one story's working state: none is this story's work, so none is committed,
+# whatever the list says.
+RUNTIME_PATHS=".craft/.global-state
+.craft/.pinned-project
+.craft/.continuation
+.craft/.commit-lock.1-login-form
+.craft/.gate/some-session
+.craft/.session/some-session/pinned-project
+.craft/.intake/cycle-values.txt
+.craft/.intake/issue-1/issue.md
+.craft/cycles/1-test-cycle/.state
+.craft/backlog/.state"
+
+begin_test "Craft's runtime files named in the list are not committed; the story's own files are"
+new_commit_case
+while IFS= read -r p; do
+  mkdir -p "$TEST_DIR/$(dirname "$p")"; echo "before" > "$TEST_DIR/$p"
+done <<< "$RUNTIME_PATHS"
+(cd "$TEST_DIR" && git add -f -- $(tr '\n' ' ' <<< "$RUNTIME_PATHS") && git commit -q -m "runtime files tracked" --no-verify)
+while IFS= read -r p; do echo "changed by another session" >> "$TEST_DIR/$p"; done <<< "$RUNTIME_PATHS"
+mkdir -p "$TEST_DIR/.craft/cycles/1-test-cycle/stories"
+echo "a story planned beside it" > "$TEST_DIR/.craft/cycles/1-test-cycle/stories/2-next.md"
+printf 'story: 1-login-form\nf1.txt\n%s\n.craft/cycles/1-test-cycle/stories/2-next.md\n' "$RUNTIME_PATHS" > "$(list_file)"
+record_full_run "$TEST_DIR" "$STORY_FILE"
+set +e
+OUT=$(cd "$TEST_DIR" && complete_story "$STORY_FILE" 2>&1); EXIT_CODE=$?
+set -e
+assert_eq "exits 0" "0" "$EXIT_CODE"
+COMMITTED=$(cd "$TEST_DIR" && git show --name-only --format= HEAD)
+assert_contains "the commit holds the product file" "f1.txt" "$COMMITTED"
+assert_contains "the commit holds the story file" ".craft/cycles/1-test-cycle/stories/1-login-form.md" "$COMMITTED"
+assert_contains "the commit holds a story file listed beside the runtime files" ".craft/cycles/1-test-cycle/stories/2-next.md" "$COMMITTED"
+while IFS= read -r p; do
+  assert_not_contains "the commit leaves out $p" "$p" "$COMMITTED"
+  assert_contains "$p is still changed in git status" "$p" "$(cd "$TEST_DIR" && git status --porcelain -- "$p")"
+done <<< "$RUNTIME_PATHS"
+assert_not_contains "the skip is silent" "skipping" "$OUT"
+cleanup_test_dir
+echo ""
+
+# The build reads `git status` for the list's own paths to tell a committed story
+# from one that was not. With nothing left to commit and a runtime file changed,
+# a list that leaves the runtime file off still reads as committed.
+begin_test "Nothing left to commit, a runtime file changed and left off the list - git status for the list's paths is empty"
+TEST_DIR=$(create_craft_with_story "test-cycle" "login-form" "Login Form" "3" "active")
+STORY_FILE="$TEST_DIR/.craft/cycles/1-test-cycle/stories/1-login-form.md"
+printf '.craft/cycles/\n' > "$TEST_DIR/.gitignore"
+echo "# before" >> "$TEST_DIR/.craft/.global-state"
+echo "story work" >> "$TEST_DIR/f1.txt"
+git_init_repo "$TEST_DIR"
+echo "LAST_ACTIVITY=\"by another session\"" >> "$TEST_DIR/.craft/.global-state"
+printf 'story: 1-login-form\nf1.txt\n' > "$(list_file)"
+record_full_run "$TEST_DIR" "$STORY_FILE"
+HEAD_BEFORE=$(cd "$TEST_DIR" && git rev-parse HEAD)
+set +e
+OUT=$(cd "$TEST_DIR" && complete_story "$STORY_FILE" 2>&1); EXIT_CODE=$?
+set -e
+assert_eq "exits 0" "0" "$EXIT_CODE"
+assert_eq "nothing was left to commit: HEAD did not move" "$HEAD_BEFORE" "$(cd "$TEST_DIR" && git rev-parse HEAD)"
+assert_eq "git status for the list's paths prints nothing" "" "$(cd "$TEST_DIR" && git status --porcelain -- 'f1.txt')"
+assert_contains "while the runtime file is still changed" ".craft/.global-state" "$(cd "$TEST_DIR" && git status --porcelain)"
+assert_eq "the story is complete" "complete" "$(grep "^status:" "$STORY_FILE" | sed 's/status: *//')"
 cleanup_test_dir
 echo ""
 

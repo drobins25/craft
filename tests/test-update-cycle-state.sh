@@ -30,16 +30,20 @@ assert_eq "CYCLE_STATUS is active" "active" "$CYCLE_STATUS"
 cleanup_test_dir
 echo ""
 
-# Test 2: Updates a key that holds a number
-begin_test "Updates a key that holds a number"
+# Test 2: LAST_VALIDATION is no longer a cycle key: refused, nothing written
+begin_test "LAST_VALIDATION is refused"
 
 TEST_DIR=$(create_craft_with_cycle "test-cycle" "Test Cycle" "1")
 CYCLE_DIR="$TEST_DIR/.craft/cycles/1-test-cycle"
+BEFORE=$(cat "$CYCLE_DIR/.state")
 
-bash "$UPDATE_CYCLE_STATE_SCRIPT" "$CYCLE_DIR" LAST_VALIDATION "3"
+set +e
+OUT=$(bash "$UPDATE_CYCLE_STATE_SCRIPT" "$CYCLE_DIR" LAST_VALIDATION "3" 2>&1); RC=$?
+set -e
 
-source "$CYCLE_DIR/.state"
-assert_eq "LAST_VALIDATION is 3" "3" "$LAST_VALIDATION"
+assert_eq "exits 1" "1" "$RC"
+assert_contains "says it is not a cycle key" "LAST_VALIDATION is not a cycle state key (CYCLE_STATUS)" "$OUT"
+assert_eq "the .state file is unchanged" "$BEFORE" "$(cat "$CYCLE_DIR/.state")"
 
 cleanup_test_dir
 echo ""
@@ -50,11 +54,11 @@ begin_test "Clears a key"
 TEST_DIR=$(create_craft_with_cycle "test-cycle" "Test Cycle" "1")
 CYCLE_DIR="$TEST_DIR/.craft/cycles/1-test-cycle"
 
-bash "$UPDATE_CYCLE_STATE_SCRIPT" "$CYCLE_DIR" LAST_VALIDATION "some-time"
-bash "$UPDATE_CYCLE_STATE_SCRIPT" "$CYCLE_DIR" LAST_VALIDATION ""
+bash "$UPDATE_CYCLE_STATE_SCRIPT" "$CYCLE_DIR" CYCLE_STATUS "active"
+bash "$UPDATE_CYCLE_STATE_SCRIPT" "$CYCLE_DIR" CYCLE_STATUS ""
 
 source "$CYCLE_DIR/.state"
-assert_eq "LAST_VALIDATION cleared" "" "$LAST_VALIDATION"
+assert_eq "CYCLE_STATUS cleared" "" "$CYCLE_STATUS"
 
 cleanup_test_dir
 echo ""
@@ -72,6 +76,7 @@ bash "$UPDATE_CYCLE_STATE_SCRIPT" "$CYCLE_DIR" CYCLE_STATUS "active"
 assert_file_exists ".state created" "$CYCLE_DIR/.state"
 source "$CYCLE_DIR/.state"
 assert_eq "CYCLE_STATUS is active" "active" "$CYCLE_STATUS"
+assert_file_not_contains "a new .state carries no LAST_VALIDATION" "LAST_VALIDATION" "$CYCLE_DIR/.state"
 
 rm -rf "$TEST_DIR"
 echo ""
@@ -114,12 +119,13 @@ begin_test "Multiple sequential updates — all preserved"
 TEST_DIR=$(create_craft_with_cycle "test-cycle" "Test Cycle" "1")
 CYCLE_DIR="$TEST_DIR/.craft/cycles/1-test-cycle"
 
+printf 'OTHER_LINE="kept"\n' >> "$CYCLE_DIR/.state"
 bash "$UPDATE_CYCLE_STATE_SCRIPT" "$CYCLE_DIR" CYCLE_STATUS "active"
-bash "$UPDATE_CYCLE_STATE_SCRIPT" "$CYCLE_DIR" LAST_VALIDATION "5"
+bash "$UPDATE_CYCLE_STATE_SCRIPT" "$CYCLE_DIR" CYCLE_STATUS "complete"
 
 source "$CYCLE_DIR/.state"
-assert_eq "CYCLE_STATUS is active" "active" "$CYCLE_STATUS"
-assert_eq "LAST_VALIDATION is 5" "5" "$LAST_VALIDATION"
+assert_eq "CYCLE_STATUS is complete" "complete" "$CYCLE_STATUS"
+assert_eq "the other line is kept" "kept" "$OTHER_LINE"
 
 cleanup_test_dir
 echo ""

@@ -3,7 +3,7 @@
 # Usage: update-global-state.sh <key> <value> [project-root]
 #
 # Valid keys: ACTIVE_CYCLE, PLANNING_CYCLE,
-#             BACKLOG_COUNT, DEFAULT_MODE, LAST_ACTIVITY, VOCAB_GATE
+#             BACKLOG_COUNT, DEFAULT_MODE, VOCAB_GATE
 
 set -e
 
@@ -53,7 +53,6 @@ ACTIVE_CYCLE=""
 PLANNING_CYCLE=""
 DEFAULT_MODE="creative"
 BACKLOG_COUNT=0
-LAST_ACTIVITY=""
 EOF
 fi
 
@@ -89,6 +88,20 @@ if grep -q '^CURRENT_STORY=' "$STATE_FILE"; then
   rm -f "$STATE_FILE.bak"
 fi
 # END TEMPORARY legacy current story cleanup
+
+# TEMPORARY - REMOVE ON 2027-03-17 (delete this whole block, and delete the
+# .global-state half of tests/test-legacy-dead-stamps-cleanup.sh with it; nothing
+# else depends on either).
+# Craft 3.1.0 and earlier stamped LAST_ACTIVITY and HARNESS_CHECKED into
+# .global-state, and kept the running workflow as CURRENT_WORKFLOW_SESSION; each
+# session's workflow is now the one its own write gate names. Nothing reads any
+# of them, so drop those lines from an older project the next time any state
+# key is set.
+if grep -qE '^(LAST_ACTIVITY|HARNESS_CHECKED|CURRENT_WORKFLOW_SESSION)=' "$STATE_FILE"; then
+  sed -i.bak -E '/^(LAST_ACTIVITY|HARNESS_CHECKED|CURRENT_WORKFLOW_SESSION)=/d' "$STATE_FILE"
+  rm -f "$STATE_FILE.bak"
+fi
+# END TEMPORARY legacy dead stamps cleanup
 
 # Resolve NOW keyword to current UTC timestamp
 if [ "$VALUE" = "NOW" ]; then

@@ -47,10 +47,6 @@ else
   PROJECT_ROOT=""
 fi
 
-if [ -f "${PROJECT_ROOT}.craft/.global-state" ]; then
-  "$SCRIPT_DIR/update-global-state.sh" LAST_ACTIVITY "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$PROJECT_ROOT"
-fi
-
 # Give up this session's hold on the story before its file goes; a holder the
 # story replaced gets the gate back.
 "$SCRIPT_DIR/write-gate.sh" --root "${PROJECT_ROOT:-.}" close story "$STORY_FILE" >/dev/null || true

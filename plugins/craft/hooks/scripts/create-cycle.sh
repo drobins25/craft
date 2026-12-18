@@ -236,7 +236,6 @@ else
 # Cycle State
 CYCLE_NAME="$CYCLE_NAME"
 CYCLE_STATUS="planning"
-LAST_VALIDATION=""
 EOF
 fi
 

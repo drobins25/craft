@@ -72,12 +72,11 @@ assert_eq "changes exits 0" "0" "$RC"
 assert_contains "chunk 2's look holds chunk 2's file" "src/two.txt" "$OUT"
 run track-usage.sh "$STORY" 2 implementer 5000 12 30000
 assert_eq "usage exits 0" "0" "$RC"
-assert_contains "the usage log is in the backlog" "chunk:2" "$(cat "$TEST_DIR/.craft/backlog/.usage/later.log" 2>/dev/null)"
+assert_contains "the usage event is in the backlog" '"type":"usage_recorded"' "$(cat "$LOG")"
+assert_file_not_exists "no usage log is written" "$TEST_DIR/.craft/backlog/.usage"
 (cd "$TEST_DIR" && python3 "$SCRIPTS_DIR/handle-tool-failure.py" <<< '{"session_id":"craft-test-session","tool_name":"Bash","error":"boom"}' >/dev/null 2>&1 || true)
 assert_contains "the failure is in the backlog" 'story: "later"' "$(cat "$TEST_DIR/.craft/backlog/.failures" 2>/dev/null)"
 assert_contains "and its event" '"type":"tool_failure"' "$(cat "$LOG")"
-(cd "$TEST_DIR" && python3 "$SCRIPTS_DIR/update-progress.py" <<< "{\"session_id\":\"craft-test-session\",\"tool_name\":\"Edit\",\"tool_input\":{\"file_path\":\"$TEST_DIR/src/two.txt\"}}" >/dev/null 2>&1 || true)
-assert_not_contains "an edit during the build stamps the last activity" 'LAST_ACTIVITY=""' "$(cat "$TEST_DIR/.craft/.global-state")"
 echo ""
 
 begin_test "the story commits where it is, with its own files"
@@ -98,7 +97,7 @@ assert_file_not_exists "the gate is given up" "$TEST_DIR/.craft/.gate/craft-test
 echo ""
 
 begin_test "nothing of the backlog build reached a cycle, .craft itself, or the shared active cycle"
-assert_eq "the global state's cycle lines are unchanged" "$(grep -v '^LAST_ACTIVITY=' <<< "$GLOBAL_BEFORE")" "$(grep -v '^LAST_ACTIVITY=' "$TEST_DIR/.craft/.global-state")"
+assert_eq "the global state is unchanged" "$GLOBAL_BEFORE" "$(cat "$TEST_DIR/.craft/.global-state")"
 assert_eq "the active cycle's files are unchanged" "$CYCLE_BEFORE" "$(cd "$TEST_DIR/.craft/cycles/1-c" && find . -type f | sort | xargs cksum)"
 for d in .events .usage .failures .observations; do
   assert_file_not_exists "no $d under .craft" "$TEST_DIR/.craft/$d"

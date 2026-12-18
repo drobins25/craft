@@ -79,7 +79,6 @@ _planning="${_planning//\"/}"
 if [ "$_planning" = "$CYCLE_NAME" ]; then
   "$SCRIPT_DIR/update-global-state.sh" PLANNING_CYCLE "" "$PROJECT_ROOT"
 fi
-"$SCRIPT_DIR/update-global-state.sh" LAST_ACTIVITY "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$PROJECT_ROOT"
 
 # Update cycle state
 "$SCRIPT_DIR/update-cycle-state.sh" "$CYCLE_DIR" CYCLE_STATUS "active"

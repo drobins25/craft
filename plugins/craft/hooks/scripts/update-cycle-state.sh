@@ -2,7 +2,7 @@
 # update-cycle-state.sh — Low-level cycle state setter
 # Usage: update-cycle-state.sh <cycle-dir> <key> <value>
 #
-# Valid keys: CYCLE_STATUS, LAST_VALIDATION
+# Valid key: CYCLE_STATUS
 # Note: STORIES_TOTAL/COMPLETE removed - derived from directory scan
 
 set -e
@@ -22,9 +22,9 @@ fi
 # Only the cycle's own keys. Which story a session builds is its own write gate's,
 # and a story's chunks and stop are its own file's, so no key here names either.
 case "$STATE_NAME" in
-  CYCLE_STATUS|LAST_VALIDATION) ;;
+  CYCLE_STATUS) ;;
   *)
-    echo "Error: $STATE_NAME is not a cycle state key (CYCLE_STATUS, LAST_VALIDATION) - each session's story is the one its write gate names, and a story's chunks and stop are in its own file"
+    echo "Error: $STATE_NAME is not a cycle state key (CYCLE_STATUS) - each session's story is the one its write gate names, and a story's chunks and stop are in its own file"
     exit 1
     ;;
 esac
@@ -70,7 +70,6 @@ if [ ! -f "$STATE_FILE" ]; then
 # Runtime state for active implementation session
 CYCLE_NAME="$cycle_name"
 CYCLE_STATUS="planning"
-LAST_VALIDATION=""
 EOF
 fi
 

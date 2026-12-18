@@ -126,9 +126,8 @@ readers() {
   mkdir -p "$p/.craft/cycles/$c/stories"
   printf -- '---\nstatus: active\nchunks_total: 3\nchunks_complete: 0\n---\n' > "$p/.craft/cycles/$c/stories/s.md"
   (cd "$p" && unset CRAFT_PROJECT_ROOT PROJECT_ROOT && CLAUDE_CODE_SESSION_ID=sessT bash "$SCRIPTS_DIR/write-gate.sh" open story ".craft/cycles/$c/stories/s.md" >/dev/null)
-  rm -f "/tmp/craft-chunk-continue-sessT"
+  printf 'ACTION: Continue\nSKILL: craft:workflow-run\n' > "$p/.craft/.continuation"
   out=$(cd "$p" && unset CRAFT_PROJECT_ROOT PROJECT_ROOT && echo '{"stop_hook_active": false,"session_id":"sessT"}' | bash "$SCRIPTS_DIR/stop-hook-guard.sh" 2>/dev/null) || true
-  rm -f "/tmp/craft-chunk-continue-sessT"
   set +e
   msg=$(json_message "$out" 2>/dev/null)
   local rc=$?

@@ -4,7 +4,6 @@
 #
 # Updates:
 # - Story: status = active (its own chunks_complete says where the build is)
-# - Global: LAST_ACTIVITY
 # - This session's write gate names the story: that is how this session, and
 #   only this one, knows which story it builds
 # - Event log: the start snapshot (a story_snapshot event), then story_started,
@@ -166,8 +165,6 @@ fi
 # Update story status to active. The dashboard refresh waits until the lock is
 # released (below), so a second start never waits on it.
 "$SCRIPT_DIR/update-story-status.sh" --no-dashboard "$STORY_FILE" active
-
-"$SCRIPT_DIR/update-global-state.sh" LAST_ACTIVITY "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$PROJECT_ROOT"
 
 # Last state change: an earlier failure exits under set -e before this, so a
 # failed start leaves no gate file and a gate the session held stays as it was.

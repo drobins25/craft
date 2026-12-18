@@ -288,9 +288,6 @@ All hooks defined in `hooks/hooks.json`. Scripts in `hooks/scripts/`.
 ### PreToolUse (all tools)
 - **`annotate-external-gate.sh pre-tool`** - Deny-only boundary for annotate sessions on a page outside the project. While `annotate-run.sh` has marked a session external (`external.json` plus a pointer in `~/.cache/craft/annotate-boundary/` keyed by the conversation's pid, found by walking the hook's ancestors), every tool call outside a closed allowlist is denied, unless the user typed a message this turn (see `annotate-external-gate.sh prompt` below). The allowlist: `ToolSearch`, `TaskOutput` and `TaskStop`; `Read` of an absolute path inside the plugin; `Bash` or `Monitor` running exactly `bash <plugin>/hooks/scripts/annotate-run.sh <verb>` with one of `arm`, `listen`, `ready`, `status`, `ensure`, `begin`, `watch`, `wait`, `sheet`, `apply`, `stamp`, `loader`, `kind`, `send`, `announce`, `review-clear` or `style`, or `annotate-resolve.sh where`, on one line with arguments holding no shell syntax beyond words and double quotes (one quoted heredoc may follow), and any `--root` or `--owner-pid` naming the owner's own session project or the owner's own pid; and from the chrome-devtools browser tools: `list_pages`, `wait_for`, `take_snapshot` / `take_screenshot` only when they return their result inline (a call that saves to a `filePath` is denied), and `evaluate_script` only when it returns its result inline (a call that saves to a `filePath` is denied, even for craft's own page script) and only for craft's own page scripts (a line `loader`, `stamp`, `sheet`, `apply`, `style`, `review-clear` or `annotate-resolve.sh probe` printed, each data slot holding exactly one value of its kind, or a snippet fence from the annotate references pasted as the body of `() => { ... }`; any other script waits for a typed yes). Never answers allow or ask. If the process list cannot be read while any conversation's boundary is live, the call cannot be matched to its owner and is held; any other error while checking a call also holds it. A pointer 12 hours past its last refresh, or whose session folder is gone, is removed with a visible message. Costs one bash glob per call when no boundary exists. Calls from subagents abstain.
 
-### PostToolUse (Write|Edit)
-- **`update-progress.py`** (async) - Tracks which files were modified, updates story progress counts
-
 ### PostToolUseFailure
 - **`handle-tool-failure.py`** (async) - Logs tool failures to the cycle's `.failures` file
 
@@ -340,7 +337,7 @@ The band reads `.craft/.global-state`, the active cycle's `.state`, story files'
 | `start-cycle.sh` | Set active cycle in .global-state and mark the cycle active; with `--for-story` (start-story, a story started in a cycle that is not active) only mark the cycle active |
 | `start-story.sh` | Take and record the story's start snapshot, then set the story active and enable writes, for a story in a cycle or in the backlog, where it is built; marks a not-yet-active cycle active; refuses a story already active, and moves nothing when the snapshot cannot be taken or recorded |
 | `complete-chunk.sh` | Close chunk N of a named story in one step: checks the story, the chunk and the gate, takes the chunk's snapshot, then ticks its Done When boxes (with the open-box list), sets the counters and records the event; refuses with nothing moved on a wrong story or N, and a repeat close is idempotent |
-| `complete-story.sh` | Mark story complete, disable writes. With a build's manifest it first asks `check-packet.sh fresh`, and refuses (exit 4 or 5, nothing changed) when the last full run does not cover the files to commit. Build logs (`.events`, `.usage`) never go in the commit; once the commit is made, the story's own event log is deleted |
+| `complete-story.sh` | Mark story complete, disable writes. With a build's manifest it first asks `check-packet.sh fresh`, and refuses (exit 4 or 5, nothing changed) when the last full run does not cover the files to commit. Craft's runtime files (`.global-state`, `.pinned-project`, `.continuation`, commit locks, anything under `.gate/`, `.session/` or `.intake/`, a cycle's `.state`) and build logs (`.events`, and the `.usage` logs older versions wrote) never go in the commit; once the commit is made, the story's own event log is deleted |
 | `complete-cycle.sh` | Complete cycle, trigger learnings |
 | `start-workflow-session.sh` | Initialize a workflow session directory and state |
 | `complete-workflow-session.sh` | Mark a workflow session complete |
@@ -469,19 +466,17 @@ When the mockup builder needs material it can't fake (a real typeface, a specifi
 ### .global-state Fields
 
 ```
-LAST_ACTIVITY="2026-04-14T00:11:52Z"
 ACTIVE_CYCLE="8-token-lifecycle-v3"
 DEFAULT_MODE="creative"
 BACKLOG_COUNT="10"
 PLANNING_CYCLE=""
 CYCLE_STATUS=""
-CURRENT_WORKFLOW_SESSION=""
 ```
 
 Key fields:
 - The write gate is not a `.global-state` field: each session holds its own file, `.craft/.gate/<session id>`, written only through `write-gate.sh`. No file means closed.
 - Neither is the story being built: each session's story is the one line 1 of its own gate file names (`session-story.sh`), and a story's progress is its own `chunks_complete` and `chunks_total`.
-- `CURRENT_WORKFLOW_SESSION` - active workflow session path (set when a workflow session is running).
+- Nor is the workflow a session runs: it is the one its own gate file names, on line 1, or on line 2 when the workflow opened while a story held the gate (`session_workflow` in `session-story.sh`).
 - `CYCLE_STATUS` - current state of the active cycle.
 
 ### cycle.yaml Schema

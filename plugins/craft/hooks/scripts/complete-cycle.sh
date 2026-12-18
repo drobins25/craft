@@ -79,7 +79,6 @@ _active="${_active//\"/}"
 if [ "$_active" = "$CYCLE_NAME" ]; then
   "$SCRIPT_DIR/update-global-state.sh" ACTIVE_CYCLE "" "$PROJECT_ROOT"
 fi
-"$SCRIPT_DIR/update-global-state.sh" LAST_ACTIVITY "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$PROJECT_ROOT"
 
 # Emit event
 stories_complete=$(ls "$CYCLE_DIR/stories/"*.md 2>/dev/null | xargs grep -l "^status: complete" 2>/dev/null | wc -l | tr -d ' ')

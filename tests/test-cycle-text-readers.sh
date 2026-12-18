@@ -131,16 +131,13 @@ for v in "${AWKWARD[@]}"; do
   inner=${t//$Q/$DQ}
   echo " value: $v"
   p=$(mk_project "'$inner'" active)
-  # This session builds story s of the cycle: the first stop stamps, the second sets down
+  # This session builds story s of the cycle, and a skill left a hand-off note:
+  # the stop's hand-off line names the story's cycle by its title.
   printf -- '---\nstatus: active\nchunks_total: 3\nchunks_complete: 0\n---\n' > "$p/.craft/cycles/1-c/stories/s.md"
   (cd "$p" && unset CRAFT_PROJECT_ROOT PROJECT_ROOT && CLAUDE_CODE_SESSION_ID=sessT bash "$SCRIPTS_DIR/write-gate.sh" open story .craft/cycles/1-c/stories/s.md >/dev/null)
-  mark="/tmp/craft-chunk-continue-sessT"
-  rm -f "$mark"
+  printf 'ACTION: Continue\nSKILL: craft:workflow-run\n' > "$p/.craft/.continuation"
   out=$(cd "$p" && unset CRAFT_PROJECT_ROOT PROJECT_ROOT && echo '{"stop_hook_active": false,"session_id":"sessT"}' | bash "$SCRIPTS_DIR/stop-hook-guard.sh" 2>/dev/null) || true
-  check_stop_json "first stop message" "$out" "$t"
-  out=$(cd "$p" && unset CRAFT_PROJECT_ROOT PROJECT_ROOT && echo '{"stop_hook_active": false,"session_id":"sessT"}' | bash "$SCRIPTS_DIR/stop-hook-guard.sh" 2>/dev/null) || true
-  check_stop_json "set-down message" "$out" "$t"
-  rm -f "$mark"
+  check_stop_json "hand-off message" "$out" "$t"
 done
 echo ""
 

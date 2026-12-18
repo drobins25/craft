@@ -30,8 +30,7 @@
 #      close can change it. A terminal or an empty input is no list: no box
 #      changes. Without the flag no box changes and standard input is not read.
 #   6. The story's chunks_complete becomes N and current_chunk N+1 (fixed
-#      values, so running the close again writes the same), LAST_VALIDATION
-#      (a cycle story's only: the backlog has no .state) and LAST_ACTIVITY, one
+#      values, so running the close again writes the same), and one
 #      chunk_completed event in the story's build folder.
 #   A refusal changes nothing, so the same call run again applies the same list.
 # The checks read the log with awk and git, so a close needs no python3; only
@@ -80,7 +79,6 @@ STORY_NAME="$(basename "$STORY_FILE" .md)"
 STORY_FILE="$STORY_DIR/$STORY_NAME.md"
 # shellcheck source=story-cycle.sh
 source "$SCRIPT_DIR/story-cycle.sh"
-CYCLE_DIR="$(story_cycle_dir "$STORY_FILE")"
 BUILD_DIR="$(story_build_dir "$STORY_FILE")"
 [ -n "$BUILD_DIR" ] || refuse "the story file is not in a cycle's stories folder or the backlog: $STORY_FILE"
 # The project root is the folder above .craft, so the path must hold it.
@@ -140,13 +138,6 @@ next_line() { # <lead>
   fi
 }
 
-# What a close that got as far as its count still owes: the two timestamps. A
-# close and a retry of one share these lines.
-finish_close() {
-  [ -z "$CYCLE_DIR" ] || "$SCRIPT_DIR/update-cycle-state.sh" "$CYCLE_DIR" LAST_VALIDATION "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
-  "$SCRIPT_DIR/update-global-state.sh" LAST_ACTIVITY "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$PROJECT_ROOT"
-}
-
 # --- 3. Where the story stands ---
 if [ "$DONE" -eq "$N" ]; then
   # This close ran before. Its snapshot came first, so without it nothing here
@@ -167,7 +158,6 @@ if [ "$DONE" -eq "$N" ]; then
     FINISHED=1
   fi
   if [ "$FINISHED" = 1 ]; then
-    finish_close
     next_line "Chunk $N already closed; finished what an earlier attempt left undone."
   else
     next_line "Chunk $N already closed; nothing was redone."
@@ -367,9 +357,6 @@ sed -i.bak \
 rm -f "$STORY_FILE.bak"
 [ -n "$(chunk_event)" ] \
   || "$SCRIPT_DIR/append-event.sh" "$BUILD_DIR/.events" "chunk_completed" "$STORY_NAME" chunk="$N" total="$CHUNKS_TOTAL" || true
-
-# --- The timestamps (by any close that got this far) ---
-finish_close
 
 # Refresh the dashboard graph data. Silenced so callers still read this
 # script's own final line; guarded so a missing wrapper never fails a flow.

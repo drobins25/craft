@@ -70,10 +70,7 @@ has "step 3 names Story Final as the judge" "$EACH" 'Only Story Final decides wh
 lacks "the chunk-validator judge line is gone" "$EACH" 'Only chunk-validator agent results'
 echo ""
 
-begin_test "the index's per-chunk loop has no checker"
-LOOP_LINES="$(index_section '=LOOP' | awk '/^After all/ { exit } { print }')"
-lacks "the =LOOP per-chunk lines name no chunk-validator" "$LOOP_LINES" 'chunk-validator'
-has "the =LOOP per-chunk lines keep complete-chunk.sh" "$LOOP_LINES" 'complete-chunk.sh'
+begin_test "the index's chain has no per-chunk checker"
 CHAIN="$(index_section '=CHAINS' | grep 'story-build→\[' || true)"
 lacks "the chain's per-chunk part names no chunk-validator" "$CHAIN" 'chunk-validator'
 echo ""
@@ -139,11 +136,6 @@ begin_test "resume clears the stop record, and a start leaves it alone"
 CLEAR='build-stopped.sh" "<story file>" clear'
 lacks "the Start call writes no stop record" "$(grep -F '**Start** a ready story' "$IMPL")" 'build-stopped.sh'
 has "Resume step b clears it" "$(grep -F '   b. The chunk to build, N' "$IMPL")" "$CLEAR"
-echo ""
-
-begin_test "the index names no stop key in the cycle's state"
-lacks "the .state line has no BUILD_STOPPED" "$(grep -F '.craft/cycles/{c}/.state|' "$INDEX")" 'BUILD_STOPPED'
-lacks "the .state line names no current story or chunk" "$(grep -F '.craft/cycles/{c}/.state|' "$INDEX")" 'CURRENT_'
 echo ""
 
 # =====================================================================

@@ -51,6 +51,23 @@ for _state in "${PROJECT_ROOT}".craft/cycles/*/.state; do
 done
 # END TEMPORARY legacy build stopped carry
 
+# TEMPORARY - REMOVE ON 2027-03-17 (delete this whole block, and delete the cycle
+# half of tests/test-legacy-dead-stamps-cleanup.sh with it; nothing else depends
+# on either).
+# Craft 3.1.0 and earlier wrote TOUCHED_FILES (every path a session edited),
+# LAST_CHECKPOINT and LAST_VALIDATION into a cycle's .state. Nothing reads them,
+# and a cycle that never starts again would keep them forever, so drop them at
+# session start. A file is rewritten only when it holds one of them.
+for _state in "${PROJECT_ROOT}".craft/cycles/*/.state; do
+  [ -f "$_state" ] && grep -qE '^(TOUCHED_FILES|LAST_CHECKPOINT|LAST_VALIDATION)=' "$_state" 2>/dev/null || continue
+  # Each start writes its own copy, so two sessions starting at once never share one.
+  _tmp=$(mktemp "${_state}.XXXXXX" 2>/dev/null) || continue
+  _rc=0; grep -vE '^(TOUCHED_FILES|LAST_CHECKPOINT|LAST_VALIDATION)=' "$_state" > "$_tmp" 2>/dev/null || _rc=$?
+  if [ "$_rc" -le 1 ]; then mv -f "$_tmp" "$_state" 2>/dev/null || true; fi
+  rm -f "$_tmp"
+done
+# END TEMPORARY legacy dead stamps cleanup
+
 # TEMPORARY - REMOVE ON 2027-03-14 (delete this whole block, and delete
 # tests/test-legacy-list-files-cleanup.sh with it; nothing else depends on either).
 # Craft 3.0.0 and earlier wrote a chunk's open-box list and a story's commit list
@@ -61,20 +78,6 @@ rm -f "${PROJECT_ROOT}.craft/.commit-manifest" "${PROJECT_ROOT}.craft/.chunk-not
 
 # Reap annotation listeners whose owning session has ended
 "$SCRIPT_DIR/annotate-run.sh" sweep 2>/dev/null || true
-
-# Clear stale CURRENT_WORKFLOW_SESSION if the session is no longer active
-if [ -f "${PROJECT_ROOT}.craft/.global-state" ]; then
-  WF_SESSION_PATH=$(grep "^CURRENT_WORKFLOW_SESSION=" "${PROJECT_ROOT}.craft/.global-state" 2>/dev/null | sed 's/CURRENT_WORKFLOW_SESSION="\(.*\)"/\1/')
-  if [ -n "$WF_SESSION_PATH" ] && [ -f "$WF_SESSION_PATH/session.md" ]; then
-    WF_STATUS=$(awk '/^---$/{n++; next} n==1 && /^status:/{print $2; exit}' "$WF_SESSION_PATH/session.md")
-    if [ "$WF_STATUS" != "active" ]; then
-      "$SCRIPT_DIR/update-global-state.sh" CURRENT_WORKFLOW_SESSION "" "${PROJECT_ROOT%/}"
-    fi
-  elif [ -n "$WF_SESSION_PATH" ]; then
-    # Session directory gone - clear the stale reference
-    "$SCRIPT_DIR/update-global-state.sh" CURRENT_WORKFLOW_SESSION "" "${PROJECT_ROOT%/}"
-  fi
-fi
 
 # Persist project root for this session
 if [ -n "$CLAUDE_ENV_FILE" ] && [ -n "$PROJECT_ROOT" ]; then
@@ -106,8 +109,6 @@ if [ ! -f "${PROJECT_ROOT}.craft/.global-state" ] && [ -f "${PROJECT_ROOT}.craft
   cat > "${PROJECT_ROOT}.craft/.global-state" << 'EOF'
 ACTIVE_CYCLE=""
 PLANNING_CYCLE=""
-HARNESS_CHECKED="true"
-LAST_ACTIVITY=""
 EOF
 fi
 

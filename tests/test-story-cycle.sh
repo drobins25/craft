@@ -95,14 +95,14 @@ backlog_project() {
   printf -- '---\nname: later\nstatus: active\nchunks_total: 2\nchunks_complete: 0\ncurrent_chunk: 0\nbuild_stopped: true\n---\nbody\n' > "$BL"
 }
 
-begin_test "track-usage.sh: a backlog story's usage and event go to the backlog"
+begin_test "track-usage.sh: a backlog story's usage event goes to the backlog, and no .usage log is written"
 backlog_project
 set +e
 OUT=$(cd "$TEST_DIR" && bash "$SCRIPTS_DIR/track-usage.sh" "$BL" 1 implementer 5000 12 30000 2>&1)
 RC=$?
 set -e
 assert_eq "exit 0" "0" "$RC"
-assert_contains "the usage log" "chunk:1" "$(cat "$TEST_DIR/.craft/backlog/.usage/later.log" 2>/dev/null)"
+assert_file_not_exists "no usage folder in the backlog" "$TEST_DIR/.craft/backlog/.usage"
 assert_contains "the event" '"type":"usage_recorded"' "$(cat "$TEST_DIR/.craft/backlog/.events/later.jsonl" 2>/dev/null)"
 assert_file_not_exists "no usage folder under .craft" "$TEST_DIR/.craft/.usage"
 assert_file_not_exists "no event folder under .craft" "$TEST_DIR/.craft/.events"
@@ -190,13 +190,10 @@ total=2" "$DESCRIBED"
 
 printf 'ACTIVE_CYCLE="1-test-cycle"\nLAST_ACTIVITY="before"\n' > "$TEST_DIR/.craft/.global-state"
 (cd "$TEST_DIR" && python3 "$SCRIPTS_DIR/handle-tool-failure.py" <<< '{"session_id":"sessB","tool_name":"Bash","error":"boom"}' >/dev/null 2>&1 || true)
-(cd "$TEST_DIR" && python3 "$SCRIPTS_DIR/update-progress.py" <<< "{\"session_id\":\"sessB\",\"tool_name\":\"Edit\",\"tool_input\":{\"file_path\":\"$TEST_DIR/src/a.ts\"}}" >/dev/null 2>&1 || true)
 assert_contains "handle-tool-failure.py: the failure is in the backlog" 'story: "later"' "$(cat "$TEST_DIR/.craft/backlog/.failures" 2>/dev/null)"
 assert_contains "handle-tool-failure.py: and its event" '"type":"tool_failure"' "$(cat "$TEST_DIR/.craft/backlog/.events/later.jsonl" 2>/dev/null)"
 assert_file_not_exists "handle-tool-failure.py: no .failures under .craft" "$TEST_DIR/.craft/.failures"
 assert_file_not_exists "handle-tool-failure.py: no event folder under .craft" "$TEST_DIR/.craft/.events"
-assert_contains "update-progress.py: the active cycle is untouched" 'ACTIVE_CYCLE="1-test-cycle"' "$(cat "$TEST_DIR/.craft/.global-state")"
-assert_not_contains "update-progress.py: the last activity is stamped" 'LAST_ACTIVITY="before"' "$(cat "$TEST_DIR/.craft/.global-state")"
 cleanup_test_dir
 echo ""
 

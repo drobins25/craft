@@ -6,7 +6,6 @@ pending requests|AskUser: Review? → /craft Step 5b
 status:planning (no chunks)|plan-chunks first
 status:ready (with chunks)|craft:story-implement
 ready in backlog (with chunks)|craft:story-implement (builds it where it is)
-story active, chunks_complete<chunks_total|Continue implement loop
 all stories complete|cycle-complete
 post-cycle|analyze (QA,UX,Creative,Style)
 known bug or small tweak to shipped work (no active story)|craft:adhoc (no story needed)
@@ -17,21 +16,13 @@ unsettled visual direction (visual change circling, no committed look / directio
 about to send a turn that says a lot at once on an undecided direction (2+ questions the clearest tell; main loop only, never inside another flow's gate)|append ignorable riff offer; on accept → craft:riff
 visual complaint in adjectives about a rendered surface, no target value named|inline-mention dial offer naming the candidates (NOT AskUserQuestion); on accept → craft:dial
 DASHBOARD_OFFER=1 in complete-story.sh output|inline-mention: "Your project's graph just grew - /craft:dashboard to see its whole life" (NOT AskUserQuestion)
-=LOOP
-Per chunk 1..N:
-1.write-gate.sh claim story [file] (this session holds the story)
-2.INVOKE implementer via Task (NEVER implement directly)
-3.Look at the chunk's changes (story-snapshot.sh changes); a leftover goes back to its builder
-4.complete-chunk.sh --not-done <story file> <N> (snapshot, boxes, counters, event; refuses a wrong story or N)
-5.Loop to 1
-After all: story-final.md→complete-story.sh
 =CHAINS
 story-implement→readiness script→Wright→story-build→[gate→implementer(Task)→look at the chunk→complete-chunk.sh]×N→story-final.md→complete-story.sh
 cycle-design→content-spark(per story)→creative-spark(opt)→design-vibe→plan-chunks MODE=batch
 story-new→content-spark→creative-spark(opt)→plan-chunks
 adhoc→classify|bug:investigate→confidence→edit→validate|tweak:fit-check→edit→validate→AUQ(record open until user accepts)|unsure:ask user
 =RULES
-!implement chunks directly—ALWAYS invoke implementer via Task
+!implement a story's chunks yourself - craft:story-implement hands a story to Wright, whose own flow launches its implementers
 !edit .state/.global-state directly—use transition scripts
 !run_in_background for test/typecheck/lint/build—must be synchronous
 !override a failed command—it stands
@@ -41,7 +32,7 @@ adhoc→classify|bug:investigate→confidence→edit→validate|tweak:fit-check�
 +transition scripts for state changes
 +breadcrumb before nested skill invocation
 +clean up breadcrumb on ALL exit paths
-!stop after a chunk completes—continue to the next chunk; after a story the coordinator offers one next step and nothing starts without a yes
+!start the next story without a yes - after a story the coordinator offers one next step
 !stack inline offers—max one per turn
 =SCRIPTS
 start-cycle.sh [cycle]|activate,set ACTIVE_CYCLE
@@ -53,7 +44,6 @@ update-global-state.sh KEY VAL|safe .global-state update
 =STATE
 .craft/.global-state|ACTIVE_CYCLE,PLANNING_CYCLE
 .craft/.gate/{session}|line 1: the story this session builds (session-story.sh); its chunks are its own chunks_complete/chunks_total
-.craft/cycles/{c}/.state|CYCLE_STATUS,LAST_VALIDATION
 .craft/cycles/{c}/cycle.yaml|title,goal,status(planning|ready|active|complete)
 Story frontmatter:status|planning→ready→active→complete
 .craft/.continuation|breadcrumb for nested skills(30min TTL,one-shot)

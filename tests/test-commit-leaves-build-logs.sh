@@ -18,7 +18,8 @@ LIST_DIR=$(make_tmp)
 trap 'cleanup_test_dir; rm_tmp "$LIST_DIR"' EXIT
 
 # build <story file> <name>: a project whose .craft is tracked by git, the story
-# started and both chunks closed, with a product file per chunk and its usage.
+# started and both chunks closed, with a product file per chunk and its usage,
+# plus a .usage log as older versions wrote one (old logs stay on disk).
 build() {
   STORY="$1"; NAME="$2"
   (cd "$TEST_DIR" && bash "$SCRIPTS_DIR/start-story.sh" "$STORY" >/dev/null 2>&1)
@@ -27,6 +28,10 @@ build() {
   echo two > "$TEST_DIR/src/two.txt"
   (cd "$TEST_DIR" && bash "$SCRIPTS_DIR/complete-chunk.sh" "$STORY" 2 </dev/null >/dev/null 2>&1)
   (cd "$TEST_DIR" && bash "$SCRIPTS_DIR/track-usage.sh" "$STORY" 2 implementer 5000 12 30000 >/dev/null 2>&1)
+  local usage_dir="${STORY%/*}"   # the backlog, or for a cycle story its cycle folder
+  case "$STORY" in */stories/*) usage_dir="${STORY%/stories/*}" ;; esac
+  mkdir -p "$usage_dir/.usage"
+  echo "2026-12-01 00:00:00 | chunk:2 | agent:implementer | tokens:5000 | tools:12 | duration:30000ms" > "$usage_dir/.usage/$NAME.log"
 }
 
 # commit <list lines...>: complete-story with that commit list; sets OUT and RC.

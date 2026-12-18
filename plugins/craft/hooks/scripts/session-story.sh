@@ -28,6 +28,10 @@
 #                                 for a story in no cycle, and SS_BUILD_DIR is
 #                                 the folder its build records live in: its
 #                                 cycle's, or the backlog's (story-cycle.sh)
+#   session_workflow <sid>        sets SS_WORKFLOW_DIR, the workflow session
+#                                 folder this session's gate names (line 1, or
+#                                 line 2 when the workflow opened under a story),
+#                                 or returns 1 when the gate names no workflow
 #   story_counts <story file>     sets SC_DONE and SC_TOTAL from any story file
 #   ss_position <format> <done> <total>
 #                                 the chunk in progress through the caller's
@@ -94,8 +98,26 @@ session_gate() { # <sid>
   SS_GATE_FILE="$root/.craft/.gate/$sid"
   # Line 1, as write-gate.sh holder reads it: nothing when blank or unreadable.
   { IFS= read -r SS_GATE_LINE < "$SS_GATE_FILE"; } 2>/dev/null || [ -n "$SS_GATE_LINE" ] || SS_GATE_LINE=""
+  # A hand-edited file can end its lines with CRLF; the path never holds the \r.
+  SS_GATE_LINE="${SS_GATE_LINE%$'\r'}"
   case "$SS_GATE_LINE" in *[![:space:]]*) ;; *) SS_GATE_LINE="" ;; esac
   return 0
+}
+
+session_workflow() { # <sid>
+  local first="" second=""
+  SS_WORKFLOW_DIR=""
+  session_gate "$1" || return 1
+  case "$SS_GATE_LINE" in
+    "workflow "*) SS_WORKFLOW_DIR="${SS_GATE_LINE#workflow }" ;;
+    *)
+      # A workflow opened while a story held the gate waits on line 2 (write-gate.sh).
+      { IFS= read -r first; IFS= read -r second || [ -n "$second" ]; } < "$SS_GATE_FILE" 2>/dev/null || true
+      second="${second%$'\r'}"
+      case "$second" in "workflow "*) SS_WORKFLOW_DIR="${second#workflow }" ;; esac
+      ;;
+  esac
+  [ -n "$SS_WORKFLOW_DIR" ]
 }
 
 # A story's own counts, the first chunks_complete and chunks_total lines as

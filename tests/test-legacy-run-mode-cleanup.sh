@@ -23,14 +23,14 @@ begin_test "setting any key drops a leftover RUN_MODE line and leaves every othe
 
 TEST_DIR=$(mktemp -d)
 mkdir -p "$TEST_DIR/.craft"
-printf 'ACTIVE_CYCLE="c"\nRUN_MODE="autonomous"\nPLANNING_CYCLE="p"\nLAST_ACTIVITY=""\n' > "$TEST_DIR/.craft/.global-state"
+printf 'ACTIVE_CYCLE="c"\nRUN_MODE="autonomous"\nPLANNING_CYCLE="p"\nDEFAULT_MODE=""\n' > "$TEST_DIR/.craft/.global-state"
 
-bash "$UPDATE_GLOBAL_STATE_SCRIPT" LAST_ACTIVITY NOW "$TEST_DIR"
+bash "$UPDATE_GLOBAL_STATE_SCRIPT" PLANNING_CYCLE NOW "$TEST_DIR"
 
 assert_file_not_contains "the RUN_MODE line is gone" "RUN_MODE" "$TEST_DIR/.craft/.global-state"
 assert_eq "the other lines are unchanged" 'ACTIVE_CYCLE="c"
-PLANNING_CYCLE="p"' "$(grep -v '^LAST_ACTIVITY=' "$TEST_DIR/.craft/.global-state")"
-assert_eq "the key set is the only other change" "1" "$(grep -c '^LAST_ACTIVITY="20' "$TEST_DIR/.craft/.global-state")"
+DEFAULT_MODE=""' "$(grep -v '^PLANNING_CYCLE=' "$TEST_DIR/.craft/.global-state")"
+assert_eq "the key set is the only other change" "1" "$(grep -c '^PLANNING_CYCLE="20' "$TEST_DIR/.craft/.global-state")"
 assert_file_not_exists "no backup file left" "$TEST_DIR/.craft/.global-state.bak"
 
 rm -rf "$TEST_DIR"
@@ -40,13 +40,13 @@ begin_test "setting a key on a .global-state with no RUN_MODE line changes only 
 
 TEST_DIR=$(mktemp -d)
 mkdir -p "$TEST_DIR/.craft"
-printf 'ACTIVE_CYCLE="c"\nPLANNING_CYCLE="s"\nLAST_ACTIVITY=""\n' > "$TEST_DIR/.craft/.global-state"
+printf 'ACTIVE_CYCLE="c"\nPLANNING_CYCLE="s"\nDEFAULT_MODE=""\n' > "$TEST_DIR/.craft/.global-state"
 
 bash "$UPDATE_GLOBAL_STATE_SCRIPT" PLANNING_CYCLE "t" "$TEST_DIR"
 
 assert_eq "only the key changed" 'ACTIVE_CYCLE="c"
 PLANNING_CYCLE="t"
-LAST_ACTIVITY=""' "$(cat "$TEST_DIR/.craft/.global-state")"
+DEFAULT_MODE=""' "$(cat "$TEST_DIR/.craft/.global-state")"
 
 rm -rf "$TEST_DIR"
 echo ""

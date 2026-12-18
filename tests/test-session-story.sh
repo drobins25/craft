@@ -78,6 +78,34 @@ assert_eq "--root finds the story without looking the project up" "$S" "$(cd / &
 rm_tmp "$TEST_DIR"
 echo ""
 
+begin_test "session_workflow: the workflow on line 1, on line 2 under a story, and none for a story-only gate or no gate"
+new_project
+WF="$TEST_DIR/.craft/workflows/wf/sessions/s1"
+mkdir -p "$WF"
+WFOF() { (cd "$TEST_DIR" && bash -c 'PROJECT_ROOT="$1/"; source "$2"; session_workflow "$3" && printf "%s" "$SS_WORKFLOW_DIR"' _ "$TEST_DIR" "$LOOKUP" "$1"); }
+(cd "$TEST_DIR" && unset CRAFT_PROJECT_ROOT && CLAUDE_CODE_SESSION_ID=sessW bash "$GATE" open workflow "$WF" >/dev/null)
+assert_eq "line 1" "$WF" "$(WFOF sessW)"
+open_story sessS "$S"
+(cd "$TEST_DIR" && unset CRAFT_PROJECT_ROOT && CLAUDE_CODE_SESSION_ID=sessS bash "$GATE" open workflow "$WF" >/dev/null)
+assert_eq "the gate keeps the story on line 1" "$S" "$(as sessS)"
+assert_eq "line 2, under a story" "$WF" "$(WFOF sessS)"
+open_story sessO "$S"
+assert_eq "a story-only gate: none" "" "$(WFOF sessO)"
+assert_eq "no gate: none" "" "$(WFOF sessNone)"
+rm_tmp "$TEST_DIR"
+echo ""
+
+begin_test "a gate line 1 ending in CRLF still names its story or its workflow"
+new_project
+WF="$TEST_DIR/.craft/workflows/wf/sessions/s1"
+mkdir -p "$WF" "$TEST_DIR/.craft/.gate"
+printf '%s\r\n' "$S" > "$TEST_DIR/.craft/.gate/sessCRS"
+printf 'workflow %s\r\n' "$WF" > "$TEST_DIR/.craft/.gate/sessCRW"
+assert_eq "the story" "$S" "$(as sessCRS)"
+assert_eq "the workflow" "$WF" "$(cd "$TEST_DIR" && bash -c 'PROJECT_ROOT="$1/"; source "$2"; session_workflow sessCRW && printf "%s" "$SS_WORKFLOW_DIR"' _ "$TEST_DIR" "$LOOKUP")"
+rm_tmp "$TEST_DIR"
+echo ""
+
 begin_test "the position: the chunk in progress, then every chunk built at Story Final"
 new_project
 open_story sessA "$S"
