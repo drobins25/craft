@@ -576,3 +576,66 @@ test('findRoot: an id that is not a session id never reaches a file, and the old
   expect(await findRoot(monoDisk(stray, '../x') as never)).toBe('/work/mono')
   expect(await findRoot(monoDisk(stray, '') as never)).toBe('/work/mono')
 })
+
+// The layouts tests/test-project-lookups.sh runs through find-workshop.sh and
+// check-write-permission.py: the band's lookup gives the same project.
+const layoutDisk = (paths: string[], start: string, home = '/home/u') => {
+  const files: Record<string, string> = Object.fromEntries(paths.map(p => [p, '']))
+  return {
+    fs: {
+      text: async (path: string) => {
+        if (!(path in files)) throw new Error(`no file ${path}`)
+        return files[path] ?? ''
+      },
+      entries: async (path: string) =>
+        Object.keys(files)
+          .filter(f => f.startsWith(`${path}/`) && !f.slice(path.length + 1).includes('/'))
+          .map(f => ({ name: f.slice(path.length + 1) })),
+      has: async (path: string) => Object.keys(files).some(f => f === path || f.startsWith(`${path}/`)),
+    },
+    projectRoot: async () => '',
+    home: async () => home,
+    session: { root: async () => start, id: async () => 'sess-1' },
+  }
+}
+
+test('findRoot: a sub-folder whose .craft holds stories, inside a set-up repository: the set-up project wins', async () => {
+  const disk = layoutDisk(['/r/.git/HEAD', '/r/.craft/.global-state', '/r/.craft/project.md', '/r/pkg/.craft/cycles/1-x/stories/.keep'], '/r/pkg')
+  expect(await findRoot(disk as never)).toBe('/r')
+})
+
+test('findRoot: a registered sub-project with stories but no markers: the top with no pick, the sub-project once picked', async () => {
+  const paths = ['/m/.git/HEAD', '/m/.craft/.global-state', '/m/w/.craft/cycles/1-c/stories/.keep']
+  const withRegistry = (extra: Record<string, string>) => {
+    const disk = layoutDisk(paths, '/m/w')
+    const base = disk.fs.text
+    const files: Record<string, string> = { '/m/.craft/projects/w.md': '---\nname: w\npath: w\n---\n', ...extra }
+    return {
+      ...disk,
+      fs: {
+        text: async (p: string) => (p in files ? files[p] ?? '' : base(p)),
+        entries: async (p: string) => [
+          ...(await disk.fs.entries(p)),
+          ...Object.keys(files).filter(f => f.startsWith(`${p}/`) && !f.slice(p.length + 1).includes('/')).map(f => ({ name: f.slice(p.length + 1) })),
+        ],
+        has: async (p: string) => (await disk.fs.has(p)) || Object.keys(files).some(f => f === p || f.startsWith(`${p}/`)),
+      },
+    }
+  }
+  expect(await findRoot(withRegistry({}) as never)).toBe('/m')
+  expect(await findRoot(withRegistry({ '/m/.craft/.session/sess-1/pinned-project': '/m/w\nw\n' }) as never)).toBe('/m/w')
+})
+
+test('findRoot: a set-up project, entered from a sub-folder; and one described by project.md only', async () => {
+  expect(await findRoot(layoutDisk(['/p/.git/HEAD', '/p/.craft/.global-state', '/p/src/.keep'], '/p/src') as never)).toBe('/p')
+  expect(await findRoot(layoutDisk(['/q/.git/HEAD', '/q/.craft/project.md'], '/q') as never)).toBe('/q')
+})
+
+test('findRoot: a repository whose .craft holds stories but was never set up', async () => {
+  expect(await findRoot(layoutDisk(['/s/.git/HEAD', '/s/.craft/backlog/.keep'], '/s') as never)).toBe('/s')
+})
+
+test('findRoot: a stray .craft in the home folder, and no .craft at all, are no project', async () => {
+  expect(await findRoot(layoutDisk(['/home/u/.craft/.global-state', '/home/u/.craft/cycles/.keep', '/home/u/work/.keep'], '/home/u/work') as never)).toBe('')
+  expect(await findRoot(layoutDisk(['/n/.git/HEAD'], '/n') as never)).toBe('')
+})

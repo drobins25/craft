@@ -101,6 +101,23 @@ fi
 
 STORY_NAME=$(basename "$STORY_FILE" .md)
 
+# Whether a project-relative path sits behind a link inside the project. Git
+# addresses nothing under a linked folder ("beyond a symbolic link"), so such a
+# path can never be staged from this repository: a .craft/ linked from another
+# checkout keeps its files in the repository the link points to.
+beyond_link() { # <project-relative path>
+  local d
+  d=$(dirname "$1")
+  while [ "$d" != "." ] && [ "$d" != "/" ]; do
+    [ -L "${PROJECT_ROOT%/}/$d" ] && return 0
+    d=$(dirname "$d")
+  done
+  return 1
+}
+link_warning() { # <path>
+  echo "Warning: skipping commit list entry behind a link: $1 (it belongs to the repository the link points to)" >&2
+}
+
 refuse() { # <exit> <line>...: print why, say nothing changed, exit
   local code="$1"
   shift
@@ -227,6 +244,10 @@ else
     # still sit in .craft/ and be named in the list.
     case "$entry" in .craft/.continuation) continue ;; esac
     # END TEMPORARY legacy hand-off note skip
+    # Craft's own files behind a link are committed where the link points. A
+    # product file behind one is not skipped: staging it fails and refuses, so the
+    # user's work is never left out unnoticed.
+    case "$entry" in .craft/*) if beyond_link "$entry"; then link_warning "$entry"; continue; fi ;; esac
     if git -C "$PROJECT_ROOT" check-ignore -q -- "$entry" 2>/dev/null; then
       echo "Warning: skipping gitignored commit list entry: $entry" >&2
       continue
@@ -240,8 +261,11 @@ else
   # just before the commit, so it goes in whatever the list says. A path the list
   # already holds is staged once.
   STORY_REL="${STORY_FILE#"${PROJECT_ROOT%/}"/}"
-  git -C "$PROJECT_ROOT" check-ignore -q -- "$STORY_REL" 2>/dev/null \
-    || COMMIT_PATHS="${COMMIT_PATHS}${STORY_REL}"$'\n'
+  if beyond_link "$STORY_REL"; then
+    link_warning "$STORY_REL"
+  elif ! git -C "$PROJECT_ROOT" check-ignore -q -- "$STORY_REL" 2>/dev/null; then
+    COMMIT_PATHS="${COMMIT_PATHS}${STORY_REL}"$'\n'
+  fi
 
   # The full run must cover every one of those paths: check-packet.sh fresh
   # compares the record the last full run left with them now.
@@ -523,8 +547,10 @@ fi
 # The story is committed: its own event log has no reader now (start-story,
 # story-snapshot, a resume and the readiness script read it only during the
 # build), so it goes. Only this story's file, by its name; one git tracks is left
-# alone, because deleting it would leave a change in the next story's commit.
-if [ "$STORY_COMMITTED" = 1 ] && [ -n "$build_dir" ]; then
+# alone, because deleting it would leave a change in the next story's commit. So is
+# one behind a link: this repository cannot tell whether the one the link points to
+# tracks it.
+if [ "$STORY_COMMITTED" = 1 ] && [ -n "$build_dir" ] && ! beyond_link "${STORY_REL:-}"; then
   STORY_LOG="$build_dir/.events/$STORY_NAME.jsonl"
   case "$STORY_LOG" in
     */.events/"$STORY_NAME".jsonl)

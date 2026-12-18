@@ -1542,5 +1542,57 @@ assert_eq "no story commit" "1" "$(cd "$TEST_DIR" && git log --oneline | wc -l |
 cleanup_test_dir
 echo ""
 
+begin_test "A .craft linked from another checkout: Craft's own files are skipped with a warning, the work is committed"
+TEST_DIR=$(create_craft_with_story "test-cycle" "login-form" "Login Form" "3" "active")
+MAIN=$(make_tmp)
+mv "$TEST_DIR/.craft" "$MAIN/.craft" && ln -s "$MAIN/.craft" "$TEST_DIR/.craft"
+STORY_FILE="$TEST_DIR/.craft/cycles/1-test-cycle/stories/1-login-form.md"
+git_init_repo "$TEST_DIR"
+echo "story work" >> "$TEST_DIR/f1.txt"
+mkdir -p "$TEST_DIR/.craft/cycles/1-test-cycle/.events"
+printf '{"type":"x"}\n' > "$TEST_DIR/.craft/cycles/1-test-cycle/.events/1-login-form.jsonl"
+printf 'story: 1-login-form\nf1.txt\n.craft/cycles/1-test-cycle/stories/1-login-form.md\n' > "$(list_file)"
+record_full_run "$TEST_DIR" "$STORY_FILE"
+set +e
+OUT=$(cd "$TEST_DIR" && complete_story "$STORY_FILE" 2>&1); EXIT_CODE=$?
+set -e
+assert_eq "exits 0" "0" "$EXIT_CODE"
+assert_contains "the story file is named in the warning" "skipping commit list entry behind a link: .craft/cycles/1-test-cycle/stories/1-login-form.md" "$OUT"
+COMMITTED=$(cd "$TEST_DIR" && git show --name-only --format= HEAD)
+assert_eq "the commit holds the work only" "f1.txt" "$COMMITTED"
+assert_eq "the story is complete, where it lives" "status: complete" "$(grep '^status:' "$MAIN/.craft/cycles/1-test-cycle/stories/1-login-form.md")"
+assert_file_exists "its event log is left for the repository the link points to" "$MAIN/.craft/cycles/1-test-cycle/.events/1-login-form.jsonl"
+rm_tmp "$MAIN"
+cleanup_test_dir
+echo ""
+
+begin_test "A product file behind a link is still refused, with nothing committed"
+new_commit_case
+ELSEWHERE=$(make_tmp)
+mkdir -p "$ELSEWHERE/lib" && echo "v1" > "$ELSEWHERE/lib/x.txt"
+ln -s "$ELSEWHERE/lib" "$TEST_DIR/lib"
+printf 'story: 1-login-form\nf1.txt\nlib/x.txt\n' > "$(list_file)"
+record_full_run "$TEST_DIR" "$STORY_FILE"
+set +e
+OUT=$(cd "$TEST_DIR" && complete_story "$STORY_FILE" 2>&1); EXIT_CODE=$?
+set -e
+assert_eq "exits 5" "5" "$EXIT_CODE"
+assert_not_contains "no link warning for product work" "behind a link" "$OUT"
+assert_still_active "product behind a link" "$TEST_DIR" "$STORY_FILE" "1"
+rm_tmp "$ELSEWHERE"
+cleanup_test_dir
+echo ""
+
+begin_test "With GIT_LITERAL_PATHSPECS=1 in the shell, the work is still committed"
+new_commit_case
+set +e
+OUT=$(cd "$TEST_DIR" && GIT_LITERAL_PATHSPECS=1 complete_story "$STORY_FILE" 2>&1); EXIT_CODE=$?
+set -e
+assert_eq "exits 0" "0" "$EXIT_CODE"
+assert_contains "f1.txt is committed" "f1.txt" "$(cd "$TEST_DIR" && git show --name-only --format= HEAD)"
+assert_not_contains "nothing is skipped as behind a link" "behind a link" "$OUT"
+cleanup_test_dir
+echo ""
+
 # --- Summary ---
 finish_tests

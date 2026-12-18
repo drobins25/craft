@@ -3,7 +3,9 @@
 
 PreToolUse hook — allows writes if:
   1. File is in .craft/ or .claude/ directory
-  2. File is outside the project workspace
+  2. File is outside the project workspace, or the project was never set up
+     (neither .craft/.global-state nor .craft/project.md: write-gate.sh opens
+     no gate there)
   3. dev_mode: true in .craft/settings.yaml
   4. The writing session holds a gate file, .craft/.gate/<session_id>
      (a workflow session's writes clear here too, on the gate of the session
@@ -64,23 +66,33 @@ def _walk_up(start, top):
 
 
 def _find_nearest_craft():
-    """Walk up from cwd looking for .craft/.global-state, else .craft/project.md,
-    never past the git repository's top or to the home folder."""
+    """The project for cwd, by find-workshop.sh's rule: walk up from cwd looking
+    for .craft/.global-state, else .craft/project.md, never past the git
+    repository's top or to the home folder; with none, cwd itself when its
+    .craft/ holds stories (cycles/ or backlog/), a project init never set up. A
+    set-up project above wins, so a hand-made .craft/ in a sub-folder never takes
+    a folder out from under that project's gate."""
+    start = os.getcwd()
     top = _git_repo_root()
     # Prefer .craft/.global-state (fully initialized project)
-    for d in _walk_up(os.getcwd(), top):
+    for d in _walk_up(start, top):
         if os.path.isfile(os.path.join(d, ".craft", ".global-state")):
             return d.rstrip("/") + "/"
 
-    # Fallback: .craft/ with project.md but no .global-state (mirrors
-    # find-workshop.sh). A bare .craft/ — e.g. only mockups/ in a
-    # never-inited project — is not a project root; treating it as one
-    # would arm the write gate against every source edit there.
-    for d in _walk_up(os.getcwd(), top):
+    # Then .craft/ with project.md but no .global-state. A bare .craft/ — e.g.
+    # only mockups/ in a never-inited project — is not a project root; treating
+    # it as one would arm the write gate against every source edit there.
+    for d in _walk_up(start, top):
         if os.path.isdir(os.path.join(d, ".craft")) and os.path.isfile(
             os.path.join(d, ".craft", "project.md")
         ):
             return d.rstrip("/") + "/"
+
+    if _may_be_project(start) and (
+        os.path.isdir(os.path.join(start, ".craft", "cycles"))
+        or os.path.isdir(os.path.join(start, ".craft", "backlog"))
+    ):
+        return start.rstrip("/") + "/"
 
     return None
 
@@ -127,7 +139,8 @@ def find_workshop(session_id):
 
     Resolution order:
       1. CRAFT_PROJECT_ROOT env var (set by session-start)
-      2. Walk up from cwd looking for .craft/.global-state or .craft/
+      2. Walk up from cwd looking for .craft/.global-state, else
+         .craft/project.md; with none, cwd when its .craft/ holds stories
       3. If landed on monorepo root with sub-projects, this terminal's own pick:
          .craft/.session/<session_id>/pinned-project
       4. With no pick, the monorepo root (nothing is chosen for the user)
@@ -285,8 +298,10 @@ def main():
     # Resolve project root (monorepo-aware)
     project_root = find_workshop(input_data.get("session_id"))
 
-    # If no .craft directory found, allow (not a craft project)
-    if not project_root or not os.path.isdir(os.path.join(project_root, ".craft")):
+    # No project, or one init never set up (neither .global-state nor project.md):
+    # allow. write-gate.sh opens no gate there either, so arming it would block
+    # every write a build makes in it.
+    if not project_root or not _is_craft_project(project_root.rstrip("/")):
         return
 
     # Check 2: Is the file outside the project? Always allow

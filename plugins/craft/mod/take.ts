@@ -117,17 +117,16 @@ export function parseStageLines(stdout: string): { set: string[]; cleared: strin
 const parentOf = (dir: string): string => dir.slice(0, dir.lastIndexOf('/'))
 
 // The folder holding craft's state for `start`, the way find-workshop.sh finds
-// it: `start` itself when its .craft folder holds stories (cycles or backlog),
-// set up or not; else the
-// nearest folder up with an initialized project, then one with a project
+// it: the nearest folder up with an initialized project, then one with a project
 // description, climbing no further than the repository's top (the nearest
-// folder up holding .git). The home folder and the folders above it never count.
+// folder up holding .git); with none, `start` itself when its .craft folder holds
+// stories (cycles or backlog), a project init never set up. The home folder and
+// the folders above it never count.
 async function nearestCraftFolder(disk: Disk, start: string): Promise<string> {
   const home = trimSlashes((await disk.home()) ?? '')
   const allowed = (dir: string): boolean =>
     dir !== '' && dir !== '/' && dir !== home && !`${home}/`.startsWith(`${dir}/`)
   if (!allowed(start)) return ''
-  if ((await disk.fs.has(`${start}/.craft/cycles`)) || (await disk.fs.has(`${start}/.craft/backlog`))) return start
   let top = ''
   for (let dir = start; allowed(dir); dir = parentOf(dir)) {
     if (await disk.fs.has(`${dir}/.git`)) {
@@ -141,6 +140,7 @@ async function nearestCraftFolder(disk: Disk, start: string): Promise<string> {
       if (dir === top) break
     }
   }
+  if ((await disk.fs.has(`${start}/.craft/cycles`)) || (await disk.fs.has(`${start}/.craft/backlog`))) return start
   return ''
 }
 

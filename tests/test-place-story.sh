@@ -97,4 +97,39 @@ assert_eq "planning in its new cycle" "status: planning" "$(grep -m1 '^status:' 
 assert_contains_literal "not ready to build" "not ready .craft/cycles/1-title-case/stories/1-title-case.md" "$(cd "$P" && env -u CRAFT_PROJECT_ROOT bash "$READY")"
 echo ""
 
+begin_test "a backlog story being built is refused before anything is made"
+P=$(mkproj); TMPS+=("$P")
+sed -i.bak 's/^status: ready/status: active/' "$P/$STORY_REL" && rm -f "$P/$STORY_REL.bak"
+run "$P" "$STORY_REL" --new
+assert_eq "exit 1" "1" "$RC"
+assert_eq "the refusal" "place-story: title-case is being built in the backlog: finish or stop building it first" "$OUT"
+assert_eq "no cycle is made" "" "$(ls -A "$P/.craft/cycles")"
+assert_file_exists "the story stays in the backlog" "$P/$STORY_REL"
+echo ""
+
+begin_test "a move that fails before the story moves removes the cycle it made"
+if [ "$(id -u)" = 0 ]; then
+  echo "  PASS: skipped as root, where a folder cannot be made unwritable"; PASS=$((PASS + 1))
+else
+  P=$(mkproj); TMPS+=("$P")
+  chmod 555 "$P/.craft/backlog"
+  run "$P" "$STORY_REL" --new
+  chmod 755 "$P/.craft/backlog"
+  assert_eq "exit 1" "1" "$RC"
+  assert_contains "the refusal names the move" "^place-story: could not move title-case into 1-title-case: " "$OUT"
+  assert_eq "the cycle it made is gone" "" "$(ls -A "$P/.craft/cycles")"
+  assert_file_exists "the story stays in the backlog" "$P/$STORY_REL"
+fi
+echo ""
+
+begin_test "a story move-story.sh refuses (no front matter at all): the cycle it made is removed, and its words are shown"
+P=$(mkproj); TMPS+=("$P")
+printf 'no front matter at all\n' > "$P/.craft/backlog/bare.md"
+run "$P" ".craft/backlog/bare.md" --new
+assert_eq "exit 1" "1" "$RC"
+assert_contains "the refusal carries the move's own line" "^place-story: could not move bare into 1-bare: Error: Failed to insert cycle field" "$OUT"
+assert_dir_not_exists "the cycle it made is gone" "$P/.craft/cycles/1-bare"
+assert_file_exists "the story stays in the backlog" "$P/.craft/backlog/bare.md"
+echo ""
+
 finish_tests

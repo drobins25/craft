@@ -253,6 +253,11 @@ for f in "$CMD/craft-cycle-design.md" "$CMD/references/tracker-follow.md" "$CMD/
 done
 echo ""
 
+begin_test "/craft names the mark story-readiness.sh prints for a story another terminal holds"
+assert_contains_literal "story-readiness.sh prints the mark" '| being built in another terminal"' "$(cat "$PLUGIN_ROOT/skills/story-implement/scripts/story-readiness.sh")"
+assert_contains_literal "fast path 1 names that mark" '`being built in another terminal`' "$(section "$CRAFT" '**Fast path 1: Build work waiting' '### Step 2.5')"
+echo ""
+
 begin_test "the two README copies are identical"
 assert_eq "the two README copies are identical" "same" "$(cmp -s "$REPO_ROOT/README.md" "$PLUGIN_ROOT/README.md" && echo same || echo differ)"
 echo ""

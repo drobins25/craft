@@ -7,11 +7,14 @@
 # Resolution order:
 #   1. CRAFT_PROJECT_ROOT env var (set by session-start for a project its folder
 #      resolved)
-#   2. The folder Claude is in, when its .craft/ holds stories (a cycles/ or
-#      backlog/ folder), set up by init or not. A .craft/ holding only what a
-#      capture before init writes (notebook, annotations) is not a project yet.
-#   3. Walk up from PWD to a .craft/ with .global-state, else with project.md,
+#   2. Walk up from PWD to a .craft/ with .global-state, else with project.md,
 #      never past the top of the git repository PWD is in
+#   3. With no set-up project found that way, the folder Claude is in, when its
+#      .craft/ holds stories (a cycles/ or backlog/ folder): a project init never
+#      set up. A .craft/ holding only what a capture before init writes
+#      (notebook, annotations) is not a project yet. A set-up project above it in
+#      the same repository wins, so a hand-made .craft/ in a sub-folder never
+#      takes a folder out from under that project's write gate.
 #   4. If walk-up finds a monorepo top, this terminal's own pick
 #      (.craft/.session/<id>/pinned-project)
 #   5. With no pick, the top is reported as several projects (CRAFT_MULTI_PROJECT)
@@ -39,17 +42,13 @@ _fw_allowed() { # <folder>
   return 0
 }
 
-# The project for the folder Claude is in: that folder when its .craft/ holds
-# stories; else the nearest folder up with .craft/.global-state, else with
-# .craft/project.md, climbing no further than the top of the git repository the
-# folder is in. Prints it with a trailing slash, or returns 1.
+# The project for the folder Claude is in: the nearest folder up with
+# .craft/.global-state, else with .craft/project.md, climbing no further than the
+# top of the git repository the folder is in; with none, that folder itself when
+# its .craft/ holds stories. Prints it with a trailing slash, or returns 1.
 _find_nearest_craft() {
   local start dir top="" marker
   start="$(pwd)"
-  if { [ -d "$start/.craft/cycles" ] || [ -d "$start/.craft/backlog" ]; } && _fw_allowed "$start"; then
-    echo "$start/"
-    return 0
-  fi
   top=$(git rev-parse --show-toplevel 2>/dev/null) || top=""
   for marker in .global-state project.md; do
     dir="$start"
@@ -62,6 +61,10 @@ _find_nearest_craft() {
       dir=$(dirname "$dir")
     done
   done
+  if { [ -d "$start/.craft/cycles" ] || [ -d "$start/.craft/backlog" ]; } && _fw_allowed "$start"; then
+    echo "$start/"
+    return 0
+  fi
   return 1
 }
 

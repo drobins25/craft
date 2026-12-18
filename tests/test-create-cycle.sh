@@ -541,9 +541,10 @@ assert_dir_exists "the top, named outright, gets it" "$M/.craft/cycles/1-mono"
 rm_tmp "$M"
 echo ""
 
-# cycle-design Step 1's block, run as the prompt writes it, placeholders filled.
+# cycle-design Step 1's block, run as the prompt writes it (from its
+# create-cycle.sh call to the line that prints the result), placeholders filled.
 # run_step1 <dir> <session id>: sets OUT (stdout and stderr together) and RC
-STEP1=$(awk '/^# Create cycle directory with proper auto-numbering/,/^printf .%s\\n. "\$cycle_dir"$/' "$PLUGIN_ROOT/commands/craft-cycle-design.md" \
+STEP1=$(awk '/create-cycle\.sh --values - /,/^printf .%s\\n. "\$cycle_dir"$/' "$PLUGIN_ROOT/commands/craft-cycle-design.md" \
   | sed -e 's/VALUES_\[random\]/VALUES_t4Kq9Wz2Lm7c/g' -e 's/\[cycle-slug\]/step1/' -e 's/"\[[a-z-]*\]"/""/g' \
         -e 's/^title: \[cycle name\]/title: Step One/' -e 's/^target: \[goal\]/target: A goal/')
 run_step1() {

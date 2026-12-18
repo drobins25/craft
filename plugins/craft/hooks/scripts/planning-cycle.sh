@@ -10,8 +10,18 @@
 #   planning-cycle.sh clear [<cycle dir>]  remove the record; with a cycle dir,
 #                                          only when the record names that cycle
 #
-# The cycle dir may be relative (create-cycle.sh prints ./.craft/cycles/<N>-<slug>
-# when . resolves to no project).
+# Who calls it: cycle-design sets the record in Step 1, only once create-cycle.sh
+# has made the cycle (the call is chained on its success), and when its dispatch
+# sends a ready cycle with stories still planning to Step 8; detailing sets it in
+# its pre-check. Each flow clears it with its own cycle dir when it ends (all
+# stories ready, kept for later, a roadmap's cycle shell done, detailing done), and
+# start-cycle.sh clears it when this terminal starts that cycle. No flow runs the
+# form without a cycle dir; it is kept for a hand run. Session end removes the
+# terminal's folder, and the record with it.
+#
+# The cycle dir may be relative: create-cycle.sh prints ./.craft/cycles/<N>-<slug>
+# when its project argument . resolves to no project and the current folder holds
+# .craft/.
 # The record goes in the project that holds the cycle. The session id is
 # CLAUDE_CODE_SESSION_ID, which Claude Code sets for a Bash call.
 # `clear` with no record, or a record naming another cycle, exits 0 and prints
