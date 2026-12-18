@@ -51,8 +51,8 @@ check_text() { # check_text <desc> <output> <text>
 }
 
 # mk_project <raw title line value> <state>: a project holding cycle 1-c whose
-# cycle.yaml carries the raw (already encoded) title; state is the cycle status
-# kept in .global-state (planning or active)
+# cycle.yaml carries the raw (already encoded) title; state is the cycle status,
+# in its cycle.yaml (planning or active), and the old shared value
 mk_project() {
   local raw="$1" mode="$2" p
   p=$(mktemp -d "$TMP/p.XXXXXX")
@@ -73,10 +73,8 @@ run_readers() {
   p=$(mk_project "$raw" active)
   # session-start
   out=$(cd "$p" && unset PROJECT_ROOT CRAFT_PROJECT_ROOT CRAFT_MULTI_PROJECT && CLAUDE_ENV_FILE="$p/env" bash "$SCRIPTS_DIR/session-start.sh" 2>/dev/null)
-  check_text "session-start shows it" "$out" "Active cycle: $t |"
-  # inject-craft-context, active
-  out=$(cd "$p" && unset PROJECT_ROOT CRAFT_PROJECT_ROOT && bash "$SCRIPTS_DIR/inject-craft-context.sh" 2>/dev/null)
-  check_text "inject-craft-context (active) shows it" "$out" "Cycle '$t'"
+  # The open-cycles list removes control characters, so a tab is gone there.
+  check_text "session-start shows it" "$out" "Open cycles: 1, newest ${t//[[:cntrl:]]/} ("
   # get-latest-cycle
   out=$(bash "$SCRIPTS_DIR/get-latest-cycle.sh" "$p" 2>/dev/null)
   check_line "get-latest-cycle prints it verbatim" "$out" "CYCLE_TITLE=$t"

@@ -2464,7 +2464,7 @@ async function backlogOwnRow($: Engine, on: On, files: Files) {
   return { world, runs, box }
 }
 
-test("with no active cycle the list is the row's own story", async ($, on) => {
+test("a backlog row with no ready story beside it lists its own story only", async ($, on) => {
   const files: Files = new Map()
   await backlogOwnRow($, on, files)
   const ui = await mountBand($)
@@ -2739,8 +2739,11 @@ test('the chooser stays open while files, the slot and the snapshot change', asy
 
 // Holds start's file re-check open on the cycle's global state, so the test can
 // do what the engine does meanwhile and then press start again.
+// Start's check reads the chosen story (story-1 is a.md, Story 2); the latch
+// holds that read until the returned function frees it.
 async function startHeld($: Engine, world: World, ui: Awaited<ReturnType<typeof mountBand>>) {
   await pressInto($, ui, READY, 'story-1')
+  world.latch.file = '/stories/a.md'
   let release = () => {}
   world.latch.gate = new Promise<void>(resolve => {
     release = resolve
@@ -3040,7 +3043,7 @@ test("a story that stopped being ready: nothing runs, the list re-reads, line 1 
   expect(buttons).not.toContain('Story 2')
 })
 
-test("a story moved out of the active cycle: line 1 says it isn't in the active cycle anymore", async ($, on) => {
+test("a story moved away from the row's own story: line 1 says it isn't there anymore", async ($, on) => {
   const files: Files = new Map()
   const { world, runs } = await chooserRow($, on, files)
   const ui = await mountBand($)
@@ -3053,7 +3056,7 @@ test("a story moved out of the active cycle: line 1 says it isn't in the active 
   await ui.unmount()
 
   expect(runs).toEqual([])
-  expect(text).toContain("Story 2 isn't in the active cycle anymore")
+  expect(text).toContain("Story 2 isn't there anymore")
 })
 
 test('the own story no longer ready drops from the refreshed list', async ($, on) => {

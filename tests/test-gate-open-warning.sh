@@ -401,6 +401,28 @@ assert_eq "parses and names the story" "⚠ write gate open · ${NASTY} stopped"
 rm -rf "$TEST_DIR"
 echo ""
 
+# A stopped story whose file name is not UTF-8 (Linux file systems allow one):
+# the stop hook still exits 0 and prints valid JSON. A file system that refuses
+# the name (macOS) skips the case.
+begin_test "Stopped story whose file name is not UTF-8 - exits 0 with valid JSON"
+TEST_DIR=$(no_story_project)
+mkdir -p "$TEST_DIR/.craft/cycles/1-c/stories"
+BADNAME=$(printf 'a\xff')
+if { printf -- '---\nname: a\nstatus: active\nchunks_total: 2\nchunks_complete: 0\nbuild_stopped: true\n---\n' > "$TEST_DIR/.craft/cycles/1-c/stories/$BADNAME.md"; } 2>/dev/null; then
+  hold_gate "$TEST_DIR" "$SESS_A" "$TEST_DIR/.craft/cycles/1-c/stories/$BADNAME.md"
+  set +e
+  RESULT=$(run_stop "$TEST_DIR" "$(stop_json $SESS_A)")
+  EXIT_CODE=$?
+  set -e
+  assert_eq "exits 0" "0" "$EXIT_CODE"
+  assert_eq "prints one line" "1" "$(printf '%s\n' "$RESULT" | grep -c .)"
+  assert_eq "the line is valid JSON" "ok" "$(printf '%s' "$RESULT" | python3 -c 'import json,sys; json.loads(sys.stdin.read()); print("ok")' 2>/dev/null || echo "INVALID JSON")"
+else
+  echo "  SKIP: this file system refuses a file name that is not UTF-8"
+fi
+rm -rf "$TEST_DIR"
+echo ""
+
 # Two terminals in one folder, one story stopped and one being built: each reads
 # only its own story
 begin_test "Two sessions in one folder: A's stopped story warns only A; B, building, sees nothing"

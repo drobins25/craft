@@ -93,9 +93,11 @@ check_text() { # check_text <desc> <output> <text>
   esac
 }
 
-# set_state <project> <cycle-dir-name> <active|planning>
+# set_state <project> <cycle-dir-name> <active|planning>: the cycle's status in
+# its cycle.yaml, and the old shared values a reader may still hold
 set_state() {
   local p="$1" c="$2" mode="$3"
+  sed -i.bak "s/^status:.*/status: $mode/" "$p/.craft/cycles/$c/cycle.yaml" && rm -f "$p/.craft/cycles/$c/cycle.yaml.bak"
   printf 'CYCLE_STATUS="%s"\nCURRENT_STORY=""\nCURRENT_CHUNK="0"\nTOTAL_CHUNKS="0"\n' "$mode" > "$p/.craft/cycles/$c/.state"
   if [ "$mode" = planning ]; then
     printf 'ACTIVE_CYCLE=""\nPLANNING_CYCLE="%s"\nCURRENT_STORY=""\n' "$c" > "$p/.craft/.global-state"
@@ -114,9 +116,7 @@ readers() {
 
   p=$(mktemp -d "$TMP/copy.XXXXXX"); cp -R "$src/." "$p/"; set_state "$p" "$c" active
   out=$(cd "$p" && unset PROJECT_ROOT CRAFT_PROJECT_ROOT CRAFT_MULTI_PROJECT && CLAUDE_ENV_FILE="$p/env" bash "$SCRIPTS_DIR/session-start.sh" 2>/dev/null)
-  check_text "$label session-start" "$out" "Active cycle: $t |"
-  out=$(cd "$p" && unset PROJECT_ROOT CRAFT_PROJECT_ROOT && bash "$SCRIPTS_DIR/inject-craft-context.sh" 2>/dev/null)
-  check_text "$label inject-craft-context (active)" "$out" "Cycle '$t'"
+  check_text "$label session-start" "$out" "Open cycles: 1, newest $t ("
   out=$(bash "$SCRIPTS_DIR/get-latest-cycle.sh" "$p" 2>/dev/null)
   check_line "$label get-latest-cycle" "$out" "CYCLE_TITLE=$t"
 

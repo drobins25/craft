@@ -714,12 +714,12 @@ assert_eq "one story in work keeps today's form" "Story in progress: 1-a (chunk 
 sed -e 's/^chunks_total:.*/chunks_total: 2/' "$CYC/stories/1-a.md" > "$CYC/stories/2-b.md"
 chunks_done "$CYC/stories/2-b.md" 2
 hold_story "$TEST_DIR" sessB "$CYC/stories/2-b.md"
-assert_eq "this session's own story first, then the other" "Stories in progress: 2-b (all 2 chunks built), 1-a (chunk 2/3)" "$(start_line "$(session_input sessB)")"
+assert_eq "this session's own story first, naming its cycle, then the other" "Stories in progress: 2-b (all 2 chunks built) in Test Cycle, 1-a (chunk 2/3)" "$(start_line "$(session_input sessB)")"
 assert_eq "another session: each story in work, in file order" "Stories in progress: 1-a (chunk 2/3), 2-b (all 2 chunks built)" "$(start_line "$(session_input sessZ)")"
 cleanup_test_dir
 echo ""
 
-begin_test "this session's story in another cycle is named with its own cycle, and shows when no cycle is active"
+begin_test "this session's story is always named with its own cycle, active or not"
 TEST_DIR=$(create_craft_with_story "test-cycle" "alpha" "Alpha" "3" "active")
 mkdir -p "$TEST_DIR/.craft/cycles/2-b/stories"
 printf 'title: "Cycle B"\n' > "$TEST_DIR/.craft/cycles/2-b/cycle.yaml"
@@ -731,7 +731,7 @@ assert_eq "named with its own cycle, under another active cycle" "Story in progr
 printf 'ACTIVE_CYCLE=""\nPLANNING_CYCLE=""\n' > "$TEST_DIR/.craft/.global-state"
 assert_eq "shown with no active cycle" "Story in progress: 1-alpha (chunk 2/3) in Test Cycle" "$(start_line "$(session_input sessA)")"
 printf 'ACTIVE_CYCLE="1-test-cycle"\nPLANNING_CYCLE=""\n' > "$TEST_DIR/.craft/.global-state"
-assert_eq "in the active cycle, no cycle is added" "Story in progress: 1-alpha (chunk 2/3)" "$(start_line "$(session_input sessA)")"
+assert_eq "in an active cycle, its cycle is named too" "Story in progress: 1-alpha (chunk 2/3) in Test Cycle" "$(start_line "$(session_input sessA)")"
 printf 'ACTIVE_CYCLE="2-b"\nPLANNING_CYCLE=""\n' > "$TEST_DIR/.craft/.global-state"
 printf 'title: "Fix, polish"\n' > "$TEST_DIR/.craft/cycles/1-test-cycle/cycle.yaml"
 assert_eq "one story stays singular whatever its cycle title holds" "Story in progress: 1-alpha (chunk 2/3) in Fix, polish" "$(start_line "$(session_input sessA)")"
@@ -745,9 +745,73 @@ BL="$TEST_DIR/.craft/backlog/later.md"
 printf -- '---\nname: later\nstatus: active\nchunks_total: 2\nchunks_complete: 1\ncurrent_chunk: 2\n---\n' > "$BL"
 hold_story "$TEST_DIR" sessL "$BL"
 assert_contains "under an active cycle" "later (chunk 2/2) in the backlog" "$(start_line "$(session_input sessL)")"
-printf 'ACTIVE_CYCLE=""\nPLANNING_CYCLE=""\n' > "$TEST_DIR/.craft/.global-state"
+sed -i.bak 's/^status: active$/status: ready/' "$TEST_DIR/.craft/cycles/1-test-cycle/cycle.yaml"; rm -f "$TEST_DIR/.craft/cycles/1-test-cycle/cycle.yaml.bak"
 assert_eq "with no active cycle" "Story in progress: later (chunk 2/2) in the backlog" "$(start_line "$(session_input sessL)")"
 cleanup_test_dir
+echo ""
+
+begin_test "a start removes ended sessions' folders under the project and the git top, and records itself as its own folder's owner again"
+TOP=$(make_tmp)
+git -C "$TOP" init -q
+mkdir -p "$TOP/.craft" "$TOP/apps/web/.craft"
+printf 'ACTIVE_CYCLE=""\nPLANNING_CYCLE=""\n' > "$TOP/.craft/.global-state"
+printf 'ACTIVE_CYCLE=""\nPLANNING_CYCLE=""\n' > "$TOP/apps/web/.craft/.global-state"
+sleep 0 & DEAD=$!; wait "$DEAD" 2>/dev/null || true
+for r in "$TOP" "$TOP/apps/web"; do
+  mkdir -p "$r/.craft/.session/gone" "$r/.craft/.session/other"
+  printf '%s\n' "$DEAD" > "$r/.craft/.session/gone/owner.pid"
+  printf '%s\n' "$$" > "$r/.craft/.session/other/owner.pid"
+done
+mkdir -p "$TOP/apps/web/.craft/.session/sessR"
+printf '%s\n' "$DEAD" > "$TOP/apps/web/.craft/.session/sessR/owner.pid"
+# The start runs under a process named like Claude Code, as the hook does.
+FAKE_OUT="$( ( cd "$TOP/apps/web" && unset PROJECT_ROOT CRAFT_PROJECT_ROOT CRAFT_MULTI_PROJECT CLAUDE_ENV_FILE && exec -a claude-max bash -c 'echo "FAKEPID $$"; printf "{\"session_id\":\"sessR\"}" | bash "$1" >/dev/null 2>&1' claude-max "$SESSION_SCRIPT" ) )"
+FAKE_PID="${FAKE_OUT#FAKEPID }"
+assert_dir_not_exists "an ended session's folder goes, in the project" "$TOP/apps/web/.craft/.session/gone"
+assert_dir_not_exists "an ended session's folder goes, at the git top" "$TOP/.craft/.session/gone"
+assert_dir_exists "a live session's folder stays, in the project" "$TOP/apps/web/.craft/.session/other"
+assert_dir_exists "a live session's folder stays, at the git top" "$TOP/.craft/.session/other"
+assert_dir_exists "this session's own folder stays, its old owner dead" "$TOP/apps/web/.craft/.session/sessR"
+assert_eq "its owner is this session again" "$FAKE_PID" "$(cat "$TOP/apps/web/.craft/.session/sessR/owner.pid" 2>/dev/null)"
+rm_tmp "$TOP"
+echo ""
+
+# start_summary <project> <stdin>: the session-start line's summary, up to the
+# package manager.
+start_summary() {
+  local env_file out
+  env_file=$(mktemp)
+  out=$(cd "$1" && unset PROJECT_ROOT CRAFT_PROJECT_ROOT CRAFT_MULTI_PROJECT && export CLAUDE_ENV_FILE="$env_file" && printf '%s' "$2" | bash "$SESSION_SCRIPT" 2>/dev/null)
+  rm -f "$env_file"
+  printf '%s\n' "$out" | grep '^Craft: ' | sed -e 's/^Craft: //' -e 's/ | Routing index.*//' -e 's/ | Package manager.*//'
+}
+
+begin_test "the summary counts the open cycles and names the newest, then every story in progress across active cycles and the backlog, this session's first"
+TEST_DIR=$(make_tmp)
+mkdir -p "$TEST_DIR/.craft/cycles/1-old/stories" "$TEST_DIR/.craft/cycles/2-new/stories" "$TEST_DIR/.craft/cycles/3-plan/stories" "$TEST_DIR/.craft/backlog"
+printf 'ACTIVE_CYCLE="3-plan"\nPLANNING_CYCLE=""\n' > "$TEST_DIR/.craft/.global-state"
+printf 'title: "Old"\nstatus: active\nupdated: 2026-01-01\n' > "$TEST_DIR/.craft/cycles/1-old/cycle.yaml"
+printf 'title: "New"\nstatus: active\nupdated: 2026-06-01\n' > "$TEST_DIR/.craft/cycles/2-new/cycle.yaml"
+printf 'title: "Plan"\nstatus: planning\nupdated: 2026-12-01\n' > "$TEST_DIR/.craft/cycles/3-plan/cycle.yaml"
+printf -- '---\nstatus: complete\nchunks_total: 2\nchunks_complete: 2\n---\n' > "$TEST_DIR/.craft/cycles/2-new/stories/1-done.md"
+printf -- '---\nstatus: active\nchunks_total: 3\nchunks_complete: 1\n---\n' > "$TEST_DIR/.craft/cycles/2-new/stories/2-mine.md"
+printf -- '---\nstatus: active\nchunks_total: 2\nchunks_complete: 0\n---\n' > "$TEST_DIR/.craft/cycles/1-old/stories/1-old-work.md"
+printf -- '---\nstatus: active\nchunks_total: 4\nchunks_complete: 2\n---\n' > "$TEST_DIR/.craft/backlog/bl-work.md"
+printf -- '---\nstatus: active\nchunks_total: 4\nchunks_complete: 2\n---\n' > "$TEST_DIR/.craft/cycles/3-plan/stories/1-not-counted.md"
+hold_story "$TEST_DIR" sessM "$TEST_DIR/.craft/cycles/2-new/stories/2-mine.md"
+assert_eq "the summary" "Open cycles: 2, newest New (1 of 2 done) | Stories in progress: 2-mine (chunk 2/3) in New, 1-old-work (chunk 1/2), bl-work (chunk 3/4)" "$(start_summary "$TEST_DIR" "$(session_input sessM)")"
+assert_eq "another session: no own story first" "Open cycles: 2, newest New (1 of 2 done) | Stories in progress: 2-mine (chunk 2/3), 1-old-work (chunk 1/2), bl-work (chunk 3/4)" "$(start_summary "$TEST_DIR" "$(session_input sessZ)")"
+rm_tmp "$TEST_DIR"
+echo ""
+
+begin_test "with no open cycle, the summary counts the backlog and the cycles, whatever ACTIVE_CYCLE names"
+TEST_DIR=$(make_tmp)
+mkdir -p "$TEST_DIR/.craft/cycles/1-p/stories" "$TEST_DIR/.craft/backlog"
+printf 'ACTIVE_CYCLE="1-p"\nPLANNING_CYCLE=""\n' > "$TEST_DIR/.craft/.global-state"
+printf 'title: "Planned"\nstatus: planning\n' > "$TEST_DIR/.craft/cycles/1-p/cycle.yaml"
+printf -- '---\nstatus: ready\nchunks_total: 2\n---\n' > "$TEST_DIR/.craft/backlog/one.md"
+assert_eq "the summary" "No open cycle | Backlog: 1 stories | Cycles: 1" "$(start_summary "$TEST_DIR" "$(session_input sessZ)")"
+rm_tmp "$TEST_DIR"
 echo ""
 
 finish_tests

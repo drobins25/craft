@@ -25,6 +25,12 @@ if [ -z "$PROJECT_ROOT" ] || [ ! -d "${PROJECT_ROOT}.craft" ]; then
   exit 0
 fi
 
+# This session's id arrives on stdin, read once here (never from a terminal).
+SESSION_ID=""
+if [ ! -t 0 ]; then
+  SESSION_ID=$(python3 "$SCRIPT_DIR/read-valid-session-id.py" 2>/dev/null || true)
+fi
+
 # TEMPORARY - REMOVE ON 2027-03-18 (delete this whole block, the "TEMPORARY legacy
 # hand-off note skip" lines in complete-story.sh, and
 # tests/test-legacy-hand-off-note-cleanup.sh with them; nothing else depends on them).
@@ -86,6 +92,21 @@ rm -f "${PROJECT_ROOT}.craft/.commit-manifest" "${PROJECT_ROOT}.craft/.chunk-not
 # Reap annotation listeners whose owning session has ended
 "$SCRIPT_DIR/annotate-run.sh" sweep 2>/dev/null || true
 
+# Each terminal's own folder, .craft/.session/<session id>/, under this project
+# and the git top: remove the ones whose owner has ended (a crash leaves its
+# folder behind), then record this session as the owner of its own folder again,
+# so a resume or a compaction keeps it.
+# shellcheck source=session-dir.sh
+source "$SCRIPT_DIR/session-dir.sh"
+_session_roots="${PROJECT_ROOT%/}"
+_top=$(git rev-parse --show-toplevel 2>/dev/null) || _top=""
+[ -z "$_top" ] || [ "$_top" = "${PROJECT_ROOT%/}" ] || _session_roots="$_session_roots
+$_top"
+while IFS= read -r _r; do
+  session_dir_sweep "$_r" "$SESSION_ID"
+  session_dir_own "$_r" "$SESSION_ID"
+done <<< "$_session_roots"
+
 # Persist project root for this session
 if [ -n "$CLAUDE_ENV_FILE" ] && [ -n "$PROJECT_ROOT" ]; then
   echo "export CRAFT_PROJECT_ROOT=\"${PROJECT_ROOT%/}\"" >> "$CLAUDE_ENV_FILE"
@@ -123,12 +144,7 @@ ACTIVE_CYCLE=""
 PLANNING_CYCLE=""
 [ ! -f "${PROJECT_ROOT}.craft/.global-state" ] || source "${PROJECT_ROOT}.craft/.global-state"
 
-# This session's id arrives on stdin (never read from a terminal); its story
-# comes from the one lookup.
-SESSION_ID=""
-if [ ! -t 0 ]; then
-  SESSION_ID=$(python3 "$SCRIPT_DIR/read-valid-session-id.py" 2>/dev/null || true)
-fi
+# This session's story comes from the one lookup.
 source "$SCRIPT_DIR/session-story.sh"
 
 # Detect package manager from project.md
@@ -147,8 +163,8 @@ if [ -n "$CRAFT_PROJECT_NAME" ]; then
 fi
 
 # This session's own story, in whatever cycle it is or in the backlog (a resume
-# or a compaction keeps its gate), with its own numbers; its cycle is named when
-# it is not the active one, and a backlog story always says so.
+# or a compaction keeps its gate), with its own numbers and its place: its
+# cycle's title, or the backlog.
 own_file=""
 own_entry=""
 own_cycle_dir=""
@@ -158,58 +174,66 @@ if session_story "$SESSION_ID"; then
   own_entry="$SS_NAME ($(ss_position 'chunk %s/%s' "$SS_DONE" "$SS_TOTAL"))"
   if [ -z "$SS_CYCLE_DIR" ]; then
     own_entry="$own_entry in the backlog"
-  elif [ "$SS_CYCLE" != "$ACTIVE_CYCLE" ]; then
+  else
     own_entry="$own_entry in $SS_CYCLE_TITLE"
   fi
 fi
 
-# Active cycle info
-if [ -n "$ACTIVE_CYCLE" ]; then
-  cycle_title=""
-  if [ -f "${PROJECT_ROOT}.craft/cycles/$ACTIVE_CYCLE/cycle.yaml" ]; then
-    cycle_title=$(read_field "${PROJECT_ROOT}.craft/cycles/$ACTIVE_CYCLE/cycle.yaml" title)
-  fi
-  cycle_display="${cycle_title:-$ACTIVE_CYCLE}"
-  context="${project_prefix}Active cycle: $cycle_display"
+# Every cycle that is not complete, from the one list (open-cycles.sh). Rows are
+# read with a separator that is not whitespace: a row's touched field can be empty.
+# shellcheck source=open-cycles.sh
+source "$SCRIPT_DIR/open-cycles.sh"
+US=$'\037'
+CYCLE_ROWS=$(craft_cycle_rows "${PROJECT_ROOT}.craft" | tr '\t' "$US")
+open_count=0
+newest_open=""
+active_dirs=()
+while IFS="$US" read -r _g _t _folder _done _total _planning _status _title; do
+  case "$_g" in
+    open)
+      open_count=$((open_count + 1))
+      [ -n "$newest_open" ] || newest_open="$_title ($_done of $_total done)"
+      active_dirs+=("${PROJECT_ROOT}.craft/cycles/$_folder/stories")
+      ;;
+    finished) active_dirs+=("${PROJECT_ROOT}.craft/cycles/$_folder/stories") ;;
+  esac
+done <<< "$CYCLE_ROWS"
+active_dirs+=("${PROJECT_ROOT}.craft/backlog")
 
-  # Stories in work, each with its own numbers: this session's own first, then
-  # every other story the active cycle has at status: active.
-  in_work="$own_entry"
-  in_work_count=0
-  [ -z "$own_entry" ] || in_work_count=1
-  add_in_work() { # <name> <done> <total>
-    in_work="${in_work:+$in_work, }$1 ($(ss_position 'chunk %s/%s' "$2" "$3"))"
-    in_work_count=$((in_work_count + 1))
-  }
-  # The stories folder once, resolved the way a gate line names it.
-  stories_dir=$(cd "${PROJECT_ROOT}.craft/cycles/$ACTIVE_CYCLE/stories" 2>/dev/null && pwd -P) || stories_dir=""
-  for story_file in "$stories_dir"/*.md; do
-    [ -n "$stories_dir" ] && [ -f "$story_file" ] || continue
+# Stories in progress, each with its own numbers: this session's own first, then
+# every other story at status: active in a cycle whose cycle.yaml says active, or
+# in the backlog.
+in_work="$own_entry"
+in_work_count=0
+[ -z "$own_entry" ] || in_work_count=1
+for _dir in "${active_dirs[@]}"; do
+  # Resolved the way a gate line names it, so the own story is recognized.
+  _dir=$(cd "$_dir" 2>/dev/null && pwd -P) || continue
+  for story_file in "$_dir"/*.md; do
+    [ -f "$story_file" ] || continue
     [ "$story_file" = "$own_file" ] && continue
     [ "$(read_field "$story_file" status)" = "active" ] || continue
     story_counts "$story_file"
-    add_in_work "$(basename "$story_file" .md)" "$SC_DONE" "$SC_TOTAL"
+    in_work="${in_work:+$in_work, }$(basename "$story_file" .md) ($(ss_position 'chunk %s/%s' "$SC_DONE" "$SC_TOTAL"))"
+    in_work_count=$((in_work_count + 1))
   done
+done
+
+if [ "$open_count" -gt 0 ]; then
+  context="${project_prefix}Open cycles: $open_count, newest $newest_open"
   if [ "$in_work_count" -gt 1 ]; then
     context="$context | Stories in progress: $in_work"
   elif [ "$in_work_count" -eq 1 ]; then
     context="$context | Story in progress: $in_work"
-  else
-    # Count stories in cycle by status
-    story_count=$(ls -1 "${PROJECT_ROOT}.craft/cycles/$ACTIVE_CYCLE/stories/"*.md 2>/dev/null | wc -l | tr -d ' ')
-    complete_count=$(grep -l "^status: complete" "${PROJECT_ROOT}.craft/cycles/$ACTIVE_CYCLE/stories/"*.md 2>/dev/null | wc -l | tr -d ' ')
-    ready_count=$(grep -l "^status: ready" "${PROJECT_ROOT}.craft/cycles/$ACTIVE_CYCLE/stories/"*.md 2>/dev/null | wc -l | tr -d ' ')
-    planning_count=$(grep -l "^status: planning" "${PROJECT_ROOT}.craft/cycles/$ACTIVE_CYCLE/stories/"*.md 2>/dev/null | wc -l | tr -d ' ')
-    context="$context | Stories: $complete_count done, $ready_count ready, $planning_count planning ($story_count total)"
   fi
 else
-  # No active cycle - check backlog
-  # Waiting backlog stories only: a finished one stays in the backlog, not counted.
+  # No open cycle: the waiting backlog stories (a finished one stays in the
+  # backlog, not counted) and the cycle folders.
   backlog_count=$(bash "$SCRIPT_DIR/backlog-waiting.sh" count "${PROJECT_ROOT%/}" 2>/dev/null || echo 0)
   cycle_count=$(ls -1d "${PROJECT_ROOT}.craft/cycles/"*/ 2>/dev/null | wc -l | tr -d '[:space:]')
 
   if [ "$backlog_count" -gt 0 ] || [ "$cycle_count" -gt 0 ]; then
-    context="${project_prefix}No active cycle"
+    context="${project_prefix}No open cycle"
     [ "$backlog_count" -gt 0 ] && context="$context | Backlog: $backlog_count stories"
     [ "$cycle_count" -gt 0 ] && context="$context | Cycles: $cycle_count"
     [ -n "$own_entry" ] && context="$context | Story in progress: $own_entry"
@@ -378,23 +402,31 @@ fi
 # fires after compaction), and a later manual session on the same cycle must not
 # adopt it, hence the conditional wording. The cycle is this session's own
 # story's when its gate names one (a build keeps its Go while another cycle is
-# being planned); otherwise the cycle being planned, then the active one.
-GO_CYCLE_DIR="$own_cycle_dir"
-if [ -z "$GO_CYCLE_DIR" ]; then
-  GO_CYCLE="${PLANNING_CYCLE:-$ACTIVE_CYCLE}"
-  [ -z "$GO_CYCLE" ] || GO_CYCLE_DIR="${PROJECT_ROOT}.craft/cycles/$GO_CYCLE"
-fi
-if [ -n "$GO_CYCLE_DIR" ]; then
-  GO_VERDICT=$(python3 "$SCRIPT_DIR/go-brief.py" "$GO_CYCLE_DIR" 2>/dev/null | sed -n 's/^prompts=//p' || true)
-  if [ "$GO_VERDICT" = "answer" ]; then
-    GO_STAGE_OUT=$(bash "$SCRIPT_DIR/cycle-stage.sh" "$GO_CYCLE_DIR" 2>/dev/null || true)
-    GO_STAGE=$(printf '%s\n' "$GO_STAGE_OUT" | sed -n 's/^stage=//p')
-    GO_ISSUE_REF=$(printf '%s\n' "$GO_STAGE_OUT" | sed -n 's/^source_issue=//p')
-    if [ -n "$GO_ISSUE_REF" ] && [ -n "$GO_STAGE" ]; then
-      GO_RUN_MD="${SCRIPT_DIR%/hooks/scripts}/commands/references/go-run.md"
-      echo "Go on $GO_ISSUE_REF: its run rules say Craft answers its own prompts up to stage $GO_STAGE. If this conversation was running that Go, re-read $GO_RUN_MD before the next prompt."
-    fi
+# being planned), and nothing else when that story is in the backlog. With no
+# story of its own, it is every cycle being planned, ready or active whose
+# cycle.yaml names a tracker issue (source_issue); the check for that runs first,
+# so python3 runs only for tracker cycles.
+go_line() { # <cycle dir>
+  local verdict stage_out stage issue_ref
+  verdict=$(python3 "$SCRIPT_DIR/go-brief.py" "$1" 2>/dev/null | sed -n 's/^prompts=//p' || true)
+  [ "$verdict" = "answer" ] || return 0
+  stage_out=$(bash "$SCRIPT_DIR/cycle-stage.sh" "$1" 2>/dev/null || true)
+  stage=$(printf '%s\n' "$stage_out" | sed -n 's/^stage=//p')
+  issue_ref=$(printf '%s\n' "$stage_out" | sed -n 's/^source_issue=//p')
+  if [ -n "$issue_ref" ] && [ -n "$stage" ]; then
+    echo "Go on $issue_ref: its run rules say Craft answers its own prompts up to stage $stage. If this conversation was running that Go, re-read ${SCRIPT_DIR%/hooks/scripts}/commands/references/go-run.md before the next prompt."
   fi
+  return 0
+}
+if [ -n "$own_file" ]; then
+  [ -z "$own_cycle_dir" ] || go_line "$own_cycle_dir"
+else
+  while IFS="$US" read -r _g _t _folder _done _total _planning _status _title; do
+    case "$_status" in planning|ready|active) ;; *) continue ;; esac
+    _cy="${PROJECT_ROOT}.craft/cycles/$_folder"
+    [ -n "$(read_field "$_cy/cycle.yaml" source_issue)" ] || continue
+    go_line "$_cy"
+  done <<< "$CYCLE_ROWS"
 fi
 
 # Surface the durable-notes index (the "index in" half of hybrid recall).

@@ -336,21 +336,20 @@ export function orderChoices(own: Choice | null, others: Choice[]): Choice[] {
   return own ? [own, ...rest] : rest
 }
 
-async function activeCycle(disk: Disk, root: string): Promise<string> {
-  return stateField(await readOr(disk,`${root}/.craft/.global-state`), 'ACTIVE_CYCLE')
-}
-
-async function cycleStoriesDir(disk: Disk, root: string): Promise<string> {
-  const cycle = await activeCycle(disk,root)
-  return cycle ? `${root}/.craft/cycles/${cycle}/stories` : ''
+// The folder the row's own story sits in, its cycle's stories folder or the
+// backlog folder. The chooser offers that folder's ready stories.
+function storyFolder(ownPath: string): string {
+  const cut = ownPath.lastIndexOf('/')
+  return cut > 0 ? ownPath.slice(0, cut) : ''
 }
 
 // The stories the chooser offers: the row's own story when it still reads ready,
-// then every ready story in the active cycle. Read only when the person asks.
+// then every ready story beside it, in its cycle or the backlog. Read only when
+// the person asks.
 export async function readChoices(disk: Disk, root: string, ownPath: string): Promise<Choice[]> {
   const ownText = await readOr(disk,ownPath)
   const own = ownText && readyToStart(ownText) ? describeChoice(ownPath, ownText) : null
-  const dir = await cycleStoriesDir(disk,root)
+  const dir = storyFolder(ownPath)
   const others: Choice[] = []
   if (dir) {
     const listing = await disk.fs.entries(dir).catch(() => [])
@@ -364,33 +363,32 @@ export async function readChoices(disk: Disk, root: string, ownPath: string): Pr
   return orderChoices(own, others)
 }
 
-// Why a chosen story cannot start now; '' when it can: first the cycle (the
-// row's own story may live outside it), then readiness. Another story being
-// built is never a reason.
+// Why a chosen story cannot start now; '' when it can: first whether it is still
+// beside the row's own story (that story itself always is), then readiness.
+// Another story being built is never a reason.
 export function blockReason(
   choice: Choice,
   text: string,
   ownPath: string,
-  cycleStories: string,
+  folder: string,
 ): string {
-  if (choice.path !== ownPath && (!cycleStories || !choice.path.startsWith(`${cycleStories}/`) || !text)) {
-    return `${choice.label} isn't in the active cycle anymore`
+  if (choice.path !== ownPath && (!folder || !choice.path.startsWith(`${folder}/`) || !text)) {
+    return `${choice.label} isn't there anymore`
   }
   if (!text || !readyToStart(text)) return `${choice.label} isn't ready anymore`
   return ''
 }
 
 export async function whyNotStart(disk: Disk, root: string, ownPath: string, choice: Choice): Promise<string> {
-  const cycleStories = await cycleStoriesDir(disk,root)
   const text = await readOr(disk,choice.path)
-  return blockReason(choice, text, ownPath, cycleStories)
+  return blockReason(choice, text, ownPath, storyFolder(ownPath))
 }
 
 // What the project's files say about this terminal's own work, read lazily in
 // precedence order: the stories this session is planning, then the story its own
 // gate builds, then its held rows (the ready row, else the story it finished). A
 // tier is not read once a higher one is found. Another terminal's planning or
-// build is never read, and no tier needs the active cycle, so a story planned
+// build is never read, and no tier needs a cycle to be active, so a story planned
 // from the backlog or built in another cycle still draws. Only a gate's story
 // whose file cannot be read draws an error.
 export async function take(

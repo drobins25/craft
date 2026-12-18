@@ -8,10 +8,12 @@ import {
   motionOn,
   orderChoices,
   parseStageLines,
+  readChoices,
   readyToStart,
   stageOf,
   stateField,
   take,
+  whyNotStart,
 } from '../mod/take'
 import type { BuildingFacts, DiskFacts, SessionFlags, StagedStory } from '../mod/take'
 import type { Choice, ProgressSnapshot } from '../types'
@@ -408,12 +410,12 @@ test('describeChoice falls back to the file name as label', () => {
 
 const CYCLE = '/work/p/.craft/cycles/c/stories'
 
-test('blockReason: a cycle story outside the active cycle or unreadable is out of the cycle', () => {
+test('blockReason: a story no longer beside the row\'s own, or unreadable, isn\'t there anymore', () => {
   const moved = choice('2-a.md', '2', '/work/p/.craft/cycles/d/stories')
-  expect(blockReason(moved, story('ready'), '/other', CYCLE)).toBe('Story 2 isn\'t in the active cycle anymore')
+  expect(blockReason(moved, story('ready'), '/other', CYCLE)).toBe('Story 2 isn\'t there anymore')
   const gone = choice('2-a.md', '2')
-  expect(blockReason(gone, '', '/other', CYCLE)).toBe('Story 2 isn\'t in the active cycle anymore')
-  expect(blockReason(gone, story('ready'), '/other', '')).toBe('Story 2 isn\'t in the active cycle anymore')
+  expect(blockReason(gone, '', '/other', CYCLE)).toBe('Story 2 isn\'t there anymore')
+  expect(blockReason(gone, story('ready'), '/other', '')).toBe('Story 2 isn\'t there anymore')
 })
 
 test('blockReason: the row\'s own story is exempt from the cycle check', () => {
@@ -428,6 +430,47 @@ test('blockReason: not ready', () => {
   expect(blockReason(c, story('ready'), '/other', CYCLE)).toBe('')
 })
 
+
+// A disk whose folders list the files directly under them.
+const listingDisk = (files: Record<string, string>) => ({
+  fs: {
+    text: async (path: string) => {
+      if (!(path in files)) throw new Error(`no file ${path}`)
+      return files[path] ?? ''
+    },
+    entries: async (dir: string) => Object.keys(files)
+      .filter(f => f.startsWith(`${dir}/`) && !f.slice(dir.length + 1).includes('/'))
+      .map(f => ({ name: f.slice(dir.length + 1), kind: 'file' as const })),
+  },
+})
+
+test('readChoices: a backlog row offers its own story, then the ready stories beside it in the backlog', async () => {
+  const B = '/work/p/.craft/backlog'
+  const disk = listingDisk({
+    '/work/p/.craft/.global-state': 'ACTIVE_CYCLE="1-c"\n',
+    [`${B}/own.md`]: story('ready', 'title: Own\n'),
+    [`${B}/next.md`]: story('ready', 'title: Next\n'),
+    [`${B}/later.md`]: story('planning', 'title: Later\n'),
+    '/work/p/.craft/cycles/1-c/stories/1-x.md': story('ready', 'story_number: 1\n'),
+  })
+  const choices = await readChoices(disk as never, '/work/p', `${B}/own.md`)
+  expect(choices.map(c => c.path)).toEqual([`${B}/own.md`, `${B}/next.md`])
+})
+
+test('readChoices: a cycle row offers its own cycle only, never the cycle an old ACTIVE_CYCLE names', async () => {
+  const MINE = '/work/p/.craft/cycles/2-d/stories'
+  const disk = listingDisk({
+    '/work/p/.craft/.global-state': 'ACTIVE_CYCLE="1-c"\n',
+    [`${MINE}/1-a.md`]: story('ready', 'story_number: 1\n'),
+    [`${MINE}/2-b.md`]: story('ready', 'story_number: 2\n'),
+    '/work/p/.craft/cycles/1-c/stories/1-x.md': story('ready', 'story_number: 1\n'),
+  })
+  const choices = await readChoices(disk as never, '/work/p', `${MINE}/1-a.md`)
+  expect(choices.map(c => c.path)).toEqual([`${MINE}/1-a.md`, `${MINE}/2-b.md`])
+  expect(await whyNotStart(disk as never, '/work/p', `${MINE}/1-a.md`, choices[1]!)).toBe('')
+  const elsewhere = describeChoice('/work/p/.craft/cycles/1-c/stories/1-x.md', story('ready', 'story_number: 1\n'))
+  expect(await whyNotStart(disk as never, '/work/p', `${MINE}/1-a.md`, elsewhere)).toBe('Story 1 isn\'t there anymore')
+})
 
 // A disk that holds only the files given; a folder exists when a file sits under it.
 const fakeDisk = (files: Record<string, string>, sessionId = 'sessL', root = '/work/p') => ({

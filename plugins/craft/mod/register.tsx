@@ -153,7 +153,7 @@ function stop(ticker: Ticker): void {
 }
 
 // The ready row's control: turns the band into the story chooser, listing the
-// row's own story first and then the active cycle's ready stories. It runs
+// row's own story first and then the ready stories beside it. It runs
 // nothing; the list is read here, on the press, never on the band's refresh.
 async function openChooser($: EngineInterface): Promise<void> {
   try {

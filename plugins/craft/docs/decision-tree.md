@@ -10,7 +10,7 @@ flowchart TD
     START["/craft invoked"] --> CHECK_CRAFT{".craft/ exists?"}
 
     CHECK_CRAFT -->|No| INIT["Route to /craft:init"]
-    CHECK_CRAFT -->|Yes| CHECK_STORY_FP{"Fast path 1:<br/>readiness lines: a resume or build line<br/>in the active cycle?<br/>(only planning left → craft:plan-chunks)"}
+    CHECK_CRAFT -->|Yes| CHECK_STORY_FP{"Fast path 1:<br/>readiness lines: a resume or build line<br/>in an active cycle?<br/>(only planning left → craft:plan-chunks)"}
 
     CHECK_STORY_FP -->|Yes| FP1["Hand the build work to the coordinator<br/>→ craft:story-implement"]
     CHECK_STORY_FP -->|No| CHECK_PLACE_FP{"A backlog story to build<br/>(resume or build line in the backlog)?"}

@@ -40,7 +40,6 @@ assert_contains_literal "fast path 1 invokes the coordinator" 'craft:story-imple
 assert_not_contains "fast path 1 asks no question" 'question:' "$FAST1"
 assert_not_contains "fast path 1 shows no Continue card" 'Continue (Recommended)' "$FAST1"
 assert_contains_literal "only planning left goes to plan-chunks" 'craft:plan-chunks' "$FAST1"
-assert_contains_literal "fast path 1 counts only the active cycle's lines" '.craft/cycles/<the active cycle>/' "$FAST1"
 # Each load-time line is pre-approved: craft.md's allowed-tools list holds that exact call.
 CRAFT_RULES=$(awk 'NR==1 && /^---/ {fm=1; next} fm && /^---/ {exit} fm && /^allowed-tools:/' "$CRAFT")
 CRAFT_LOADS=$(grep -E '^!`.*`$' "$CRAFT" | sed -e 's/^!`//' -e 's/`$//')
@@ -108,7 +107,7 @@ assert_not_contains "no cruise banner" 'Cruise mode' "$(cat "$START")"
 assert_not_contains "no Ready to start question" 'Ready to start?' "$STEP3"
 assert_not_contains "no Ready to implement question" 'Ready to implement this story?' "$STEP4"
 assert_contains_literal "activation is one line" '[cycle title] is now the active cycle.' "$STEP3"
-assert_contains_literal "the Go paragraph hands the coordinator the cycle's ready stories" 'skip Step 4, and invoke `craft:story-implement` with args `the cycle'"'"'s ready stories`' "$STEP3"
+assert_contains_literal "the Go paragraph hands the coordinator the ready stories in the cycle" 'skip Step 4, and invoke `craft:story-implement` with args `the ready stories in [cycle-name]`' "$STEP3"
 assert_eq "the file never names the builder by its skill name" "0" "$(bare_builder_refs "$START")"
 assert_not_contains "no story-implement arrival" 'story-implement called cycle-start' "$STEP3"
 echo ""
@@ -130,9 +129,9 @@ assert_contains_literal "step 12 keeps its question" 'Where should this story go
 echo ""
 
 begin_test "tracker refresh's active cycle invokes craft:story-implement"
-assert_contains_literal "active hands the cycle to the coordinator" '- **active:** invoke `craft:story-implement` with no args.' "$(cat "$REFRESH")"
+assert_contains_literal "active hands the cycle to the coordinator" '- **active:** invoke `craft:story-implement` with args `cycle <cycle-dir>`.' "$(cat "$REFRESH")"
 assert_eq "no bare builder name" "0" "$(bare_builder_refs "$REFRESH")"
-assert_contains_literal "its Go-run line hands the coordinator the cycle's ready stories" 'that invokes `craft:story-implement` with `the cycle'"'"'s ready stories` directly' "$(cat "$REFRESH")"
+assert_contains_literal "its Go-run line hands the coordinator the ready stories in the cycle" 'that invokes `craft:story-implement` with `the ready stories in <cycle-dir>` directly' "$(cat "$REFRESH")"
 echo ""
 
 begin_test "no file under plugins/craft names story-coordinate or craft:craft-story-implement, and neither do DESIGN.md or CONTRIBUTING.md"
@@ -209,9 +208,9 @@ assert_contains_literal "before the build means before the first chunk's builder
   "before the first chunk's builder is launched" "$(cat "$COORD")"
 echo ""
 
-begin_test "go-run's build stage hands craft:story-implement the cycle's ready stories, and the coordinator is told how a Go run answers"
+begin_test "go-run's build stage hands craft:story-implement the ready stories in the cycle, and the coordinator is told how a Go run answers"
 CEILING="$(section "$CMD/references/go-run.md" '## At the stage ceiling' '## After compaction')"
-assert_contains_literal "the build stage hands the coordinator the cycle's ready stories" 'hands `craft:story-implement` the args `the cycle'"'"'s ready stories`' "$CEILING"
+assert_contains_literal "the build stage hands the coordinator the ready stories in the cycle" 'hands `craft:story-implement` the args `the ready stories in <cycle-dir-name>`' "$CEILING"
 echo ""
 
 begin_test "no file under plugins/craft names the retired unattended command or its gate offer file, and RUN_MODE survives only in the cleanup block"

@@ -58,11 +58,11 @@ begin_test "a root given on the command line wins"
 assert_eq "count" "4" "$(cd / && env -u CRAFT_PROJECT_ROOT bash "$BW" count "$P")"
 echo ""
 
-begin_test "the session start and prompt lines count only waiting backlog stories"
+begin_test "the session start line counts only waiting backlog stories; the prompt line counts none"
 SS_OUT=$(cd "$P" && env -u CRAFT_PROJECT_ROOT CLAUDE_ENV_FILE="$P/env" bash "$SCRIPTS_DIR/session-start.sh" </dev/null 2>/dev/null)
 assert_contains "session start says 4" "Backlog: 4 stories" "$SS_OUT"
 IN_OUT=$(cd "$P" && env -u CRAFT_PROJECT_ROOT bash "$SCRIPTS_DIR/inject-craft-context.sh" </dev/null 2>/dev/null | head -1)
-assert_eq "the prompt line says 4" "[Craft:4 stories in backlog]" "$IN_OUT"
+assert_eq "the prompt line says no story is in progress" "[Craft:No story in progress]" "$IN_OUT"
 echo ""
 
 begin_test "the commands that count or list waiting backlog work run the script"

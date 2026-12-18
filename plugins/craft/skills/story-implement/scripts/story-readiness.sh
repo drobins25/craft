@@ -5,7 +5,9 @@
 # whole skill on any non-zero exit. So it exits 0 in every case, prints only to
 # stdout, writes no file and needs no python3. It reads story files only.
 #
-# Output: line 1 names the active cycle, then one line per waiting story:
+# Output: one `active cycle: <folder> | <title>` line per cycle whose cycle.yaml
+# says active (open-cycles.sh's open rows, then its finished rows, each touched
+# most recently first), or `active cycle: none`; then one line per waiting story:
 #   resume <path> | <title>
 #   resume <path> | <title> | this terminal's story
 #   resume <path> | <title> | being built in another terminal
@@ -21,11 +23,11 @@
 # ones no session holds, then the ones another session's gate holds (marked, never
 # hidden: that gate may be live or left by a crash). write-gate.sh check answers
 # mine, other or free; with no session id it fails, and that counts as free.
-# Within that, by cycle: the active cycle, then the other open cycles newest
-# (highest number) first, so the cycles being worked in are never the ones the
-# not-ready cap cuts; then by each story's last event in its own log, newest
-# first, so the story worked on most recently comes first; stories with no log
-# follow, by number.
+# Within that, by cycle: the active cycles in the order their lines print, then
+# the other cycles that are not complete, newest (highest number) first, so the
+# cycles being worked in are never the ones the not-ready cap cuts; then by each
+# story's last event in its own log, newest first, so the story worked on most
+# recently comes first; stories with no log follow, by number.
 # Arguments are ignored: user text never reaches a pre-approved shell command.
 
 exec 2>/dev/null
@@ -47,6 +49,8 @@ source "$READY_DIR/../../../hooks/scripts/read-key.sh" >/dev/null 2>&1
 source "$READY_DIR/../../../hooks/scripts/story-dates.sh" >/dev/null 2>&1
 # shellcheck disable=SC1091
 source "$READY_DIR/../../../hooks/scripts/story-cycle.sh" >/dev/null 2>&1
+# shellcheck disable=SC1091
+source "$READY_DIR/../../../hooks/scripts/open-cycles.sh" >/dev/null 2>&1
 
 ROOT="${PROJECT_ROOT%/}"
 CYCLES="$ROOT/.craft/cycles"
@@ -141,30 +145,29 @@ last_event() {
   printf '%s' "${t:-0}"
 }
 
-# --- active cycle ---
-ACTIVE=""
-if [ -f "$ROOT/.craft/.global-state" ]; then
-  ACTIVE=$(grep -m1 '^ACTIVE_CYCLE=' "$ROOT/.craft/.global-state" 2>/dev/null)
-  ACTIVE="${ACTIVE#ACTIVE_CYCLE=}"
-  ACTIVE="${ACTIVE%$'\r'}"
-  case "$ACTIVE" in
-    \"*\") ACTIVE="${ACTIVE#\"}"; ACTIVE="${ACTIVE%\"}" ;;
-    "'"*"'") ACTIVE="${ACTIVE#\'}"; ACTIVE="${ACTIVE%\'}" ;;
-  esac
-fi
+# --- the active cycles: every cycle whose cycle.yaml says active ---
+# Rows are read with a separator that is not whitespace: a row's touched field
+# can be empty.
+US=$'\037'
+ACTIVE_LIST=()
+while IFS="$US" read -r _g _t _folder _rest; do
+  case "$_g" in open|finished) ;; *) continue ;; esac
+  _title="${_rest##*"$US"}"
+  echo "active cycle: $(safe_name "$_folder") | $(clean "$_title")"
+  ACTIVE_LIST+=("$_folder")
+done < <(craft_cycle_rows "$ROOT/.craft" | tr '\t' "$US")
+ACTIVE_COUNT=${#ACTIVE_LIST[@]}
+[ "$ACTIVE_COUNT" -gt 0 ] || echo "active cycle: none"
 
-ACTIVE_OK=0
-if [ -z "$ACTIVE" ]; then
-  echo "active cycle: none"
-elif [[ "$ACTIVE" == */* ]] || [ ! -d "$CYCLES/$ACTIVE" ]; then
-  echo "active cycle: none ($(safe_name "$ACTIVE") has no folder)"
-else
-  ACTIVE_OK=1
-  _title=$(read_field "$CYCLES/$ACTIVE/cycle.yaml" title)
-  _title=$(clean "$_title")
-  [ -z "$_title" ] && _title="$ACTIVE"
-  echo "active cycle: $(safe_name "$ACTIVE") | $_title"
-fi
+# active_rank <folder>: its place among the active cycles (0 first), or nothing.
+active_rank() {
+  local i=0
+  while [ "$i" -lt "$ACTIVE_COUNT" ]; do
+    if [ "${ACTIVE_LIST[$i]}" = "$1" ]; then printf '%s' "$i"; return 0; fi
+    i=$((i + 1))
+  done
+  return 0
+}
 
 RECORDS=""
 
@@ -227,31 +230,30 @@ add_story() {
   RECORDS="${RECORDS}${group}${TAB}${holder}${TAB}${cyc}${TAB}${last}${TAB}${num}${TAB}${name}${TAB}${act}${TAB}${line}${NL}"
 }
 
-# --- the active cycle, then every other open cycle ---
-if [ "$ACTIVE_OK" = 1 ]; then
-  for f in "$CYCLES/$ACTIVE"/stories/*.md; do
-    add_story "$f" cycle 0 1
-  done
-fi
-
+# --- the active cycles, then every other cycle that is not complete ---
+# Ranks: the active cycles 0 to k-1 in printed order; the others from k by falling
+# number, then k + BIG + 1 for a cycle with no number; the backlog is k + BIG + 2.
 for d in "$CYCLES"/*/; do
   [ -d "$d" ] || continue
   folder="${d%/}"
   folder="${folder##*/}"
-  [ "$ACTIVE_OK" = 1 ] && [ "$folder" = "$ACTIVE" ] && continue
-  cstatus=$(read_field "$d/cycle.yaml" status)
-  [ "$cstatus" = "complete" ] && continue
-  # Newest first: ranks 1 to BIG + 1 by falling number, then BIG + 2 for a
-  # cycle with no number; the backlog is BIG + 3.
-  rank=$(lead_num "$folder")
-  if [ "$rank" = "$BIG" ]; then rank=$((BIG + 2)); else rank=$((BIG - rank + 1)); fi
+  rank=$(active_rank "$folder")
+  if [ -n "$rank" ]; then
+    act=1
+  else
+    act=0
+    cstatus=$(read_field "$d/cycle.yaml" status)
+    [ "$cstatus" = "complete" ] && continue
+    rank=$(lead_num "$folder")
+    if [ "$rank" = "$BIG" ]; then rank=$((ACTIVE_COUNT + BIG + 1)); else rank=$((ACTIVE_COUNT + BIG - rank)); fi
+  fi
   for f in "$d"stories/*.md; do
-    add_story "$f" cycle "$rank" 0
+    add_story "$f" cycle "$rank" "$act"
   done
 done
 
 for f in "$ROOT"/.craft/backlog/*.md; do
-  add_story "$f" backlog "$((BIG + 3))" 0
+  add_story "$f" backlog "$((ACTIVE_COUNT + BIG + 2))" 0
 done
 
 if [ -z "$RECORDS" ]; then
@@ -260,8 +262,8 @@ if [ -z "$RECORDS" ]; then
 fi
 
 # Resume lines (this session's first, another session's last), then the cycles'
-# build lines, then the backlog's, then not ready; within that the active cycle,
-# the other open cycles newest first, then the backlog; then a resume line's last
+# build lines, then the backlog's, then not ready; within that the active cycles,
+# the other cycles newest first, then the backlog; then a resume line's last
 # event or a backlog build line's date, newest first; stories by number, then name.
 printf '%s' "$RECORDS" | LC_ALL=C sort -t "$TAB" -k1,1n -k2,2n -k3,3n -k4,4r -k5,5n -k6,6 | LC_ALL=C awk -F "\t" -v today="$(craft_today)" "$CRAFT_DATE_AWK"'
   $1 == 2 { if (pshown >= 20) { pmore++; next } pshown++; print $8 " | " date_label($4, today); next }
@@ -270,7 +272,7 @@ printf '%s' "$RECORDS" | LC_ALL=C sort -t "$TAB" -k1,1n -k2,2n -k3,3n -k4,4r -k5
   { print $8 }
   END {
     if (pmore > 0 && !pdone) print "build: " pmore " more in the backlog"
-    if (more > 0) print "not ready: " more " more outside the active cycle"
+    if (more > 0) print "not ready: " more " more outside the active cycles"
   }
 '
 exit 0

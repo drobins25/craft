@@ -16,7 +16,9 @@ TMPS=()
 cleanup_all() { for d in "${TMPS[@]}"; do rm -rf "$d"; done; }
 trap cleanup_all EXIT
 
-# mkproj <active-cycle-folder or ""> - an initialized project with no stories
+# mkproj <ACTIVE_CYCLE value or ""> - an initialized project with no stories. The
+# value is an old shared one the script ignores: a cycle is active when its
+# cycle.yaml says so.
 mkproj() {
   local d
   d=$(mktemp -d)
@@ -168,15 +170,37 @@ assert_eq "output" "active cycle: 1-a | Alpha
 nothing waiting" "$(run "$P")"
 echo ""
 
-begin_test "the active cycle comes from .global-state, not cycle.yaml"
-P=$(mkproj "2-b")
-mkcycle "$P" 1-a "Alpha" active
-mkcycle "$P" 2-b "Beta" active
+begin_test "every cycle whose cycle.yaml says active has a line, touched most recently first, and its build lines come in that order"
+P=$(mkproj "")
+mkcycle "$P" 1-a "Alpha" active; printf 'updated: 2026-12-10\n' >> "$P/.craft/cycles/1-a/cycle.yaml"
+mkcycle "$P" 2-b "Beta" active; printf 'updated: 2026-11-01\n' >> "$P/.craft/cycles/2-b/cycle.yaml"
 mkstory "$P/.craft/cycles/1-a/stories/1-a1.md" ready 1 '"A1"'
 mkstory "$P/.craft/cycles/2-b/stories/1-b1.md" ready 1 '"B1"'
+assert_eq "output" "active cycle: 1-a | Alpha
+active cycle: 2-b | Beta
+build .craft/cycles/1-a/stories/1-a1.md | A1
+build .craft/cycles/2-b/stories/1-b1.md | B1" "$(run "$P")"
+echo ""
+
+begin_test "an active cycle whose every story is done is listed after the open ones, whatever its date"
+P=$(mkproj "")
+mkcycle "$P" 1-a "Alpha" active; printf 'updated: 2026-12-10\n' >> "$P/.craft/cycles/1-a/cycle.yaml"
+mkstory "$P/.craft/cycles/1-a/stories/1-a1.md" complete 1 '"A1"'
+mkcycle "$P" 2-b "Beta" active; printf 'updated: 2026-01-01\n' >> "$P/.craft/cycles/2-b/cycle.yaml"
+mkstory "$P/.craft/cycles/2-b/stories/1-b1.md" ready 1 '"B1"'
+assert_eq "open first, then finished" "active cycle: 2-b | Beta
+active cycle: 1-a | Alpha" "$(run "$P" | sed -n 1,2p)"
+echo ""
+
+begin_test "an old ACTIVE_CYCLE in .global-state naming a planning cycle changes nothing"
+P=$(mkproj "3-p")
+mkcycle "$P" 2-b "Beta" active
+mkcycle "$P" 3-p "Planned" planning
+mkstory "$P/.craft/cycles/2-b/stories/1-b1.md" ready 1 '"B1"'
+mkstory "$P/.craft/cycles/3-p/stories/1-p1.md" ready 1 '"P1"'
 assert_eq "output" "active cycle: 2-b | Beta
 build .craft/cycles/2-b/stories/1-b1.md | B1
-build .craft/cycles/1-a/stories/1-a1.md | A1" "$(run "$P")"
+build .craft/cycles/3-p/stories/1-p1.md | P1" "$(run "$P")"
 echo ""
 
 begin_test "a complete cycle's ready story prints nothing; an open cycle's ready story prints build after the active cycle's"
@@ -273,7 +297,7 @@ assert_eq "no resume or build line is in the active cycle" "0" "$(printf '%s\n' 
 echo ""
 
 begin_test "this session's own stopped story in a cycle that is no longer active comes first and says it is this terminal's"
-P=$(mkproj "2-d"); mkcycle "$P" 1-c "C" active; mkcycle "$P" 2-d "D" active
+P=$(mkproj "2-d"); mkcycle "$P" 1-c "C" ready; mkcycle "$P" 2-d "D" active
 mkstory "$P/.craft/cycles/1-c/stories/1-a.md" active 2 '"A"'
 mkstory "$P/.craft/cycles/2-d/stories/1-e.md" ready 2 '"E"'
 gate_for "$P" craft-test-session "$P/.craft/cycles/1-c/stories/1-a.md"
@@ -282,18 +306,19 @@ resume .craft/cycles/1-c/stories/1-a.md | A | this terminal's story
 build .craft/cycles/2-d/stories/1-e.md | E" "$(run "$P")"
 echo ""
 
-begin_test "no ACTIVE_CYCLE prints active cycle: none; a missing folder prints active cycle: none (9-gone has no folder)"
+begin_test "no cycle whose cycle.yaml says active prints active cycle: none, whatever ACTIVE_CYCLE names"
 P=$(mkproj "")
 assert_eq "none" "active cycle: none" "$(run "$P" | sed -n 1p)"
 P=$(mkproj "9-gone")
-assert_eq "missing folder" "active cycle: none (9-gone has no folder)" "$(run "$P" | sed -n 1p)"
+assert_eq "an old value naming a missing folder" "active cycle: none" "$(run "$P" | sed -n 1p)"
 echo ""
 
-begin_test "a cycle with no cycle.yaml title prints the folder name; a missing cycle.yaml counts as open"
+begin_test "an active cycle with no title prints the folder name; a folder with no cycle.yaml is not active, and its stories still print"
 P=$(mkproj "1-a")
-mkdir -p "$P/.craft/cycles/1-a/stories" "$P/.craft/cycles/2-b/stories"
+mkdir -p "$P/.craft/cycles/1-a/stories" "$P/.craft/cycles/2-b/stories" "$P/.craft/cycles/3-c/stories"
+printf 'status: active\n' > "$P/.craft/cycles/3-c/cycle.yaml"
 mkstory "$P/.craft/cycles/2-b/stories/1-q.md" ready 1 '"Q"'
-assert_eq "output" "active cycle: 1-a | 1-a
+assert_eq "output" "active cycle: 3-c | 3-c
 build .craft/cycles/2-b/stories/1-q.md | Q" "$(run "$P")"
 echo ""
 
@@ -303,12 +328,12 @@ assert_eq "output" "readiness: no Craft project found" "$(cd "$OUT_DIR" && bash 
 check_exit "outside" "$OUT_DIR"
 echo ""
 
-begin_test "25 unplanned backlog stories print 20 not-ready lines and not ready: 5 more outside the active cycle"
+begin_test "25 unplanned backlog stories print 20 not-ready lines and not ready: 5 more outside the active cycles"
 P=$(mkproj "")
 for i in $(seq 1 25); do mkstory "$P/.craft/backlog/s$(printf '%02d' "$i").md" backlog 0 "\"S$i\""; done
 OUT=$(run "$P")
 assert_eq "not ready line count" "20" "$(printf '%s\n' "$OUT" | grep -c '^not ready \.craft')"
-assert_eq "last line" "not ready: 5 more outside the active cycle" "$(printf '%s\n' "$OUT" | tail -1)"
+assert_eq "last line" "not ready: 5 more outside the active cycles" "$(printf '%s\n' "$OUT" | tail -1)"
 echo ""
 
 begin_test "backlog build lines sort after the cycles' build lines and before not ready, capped at 20 with their own more line"
@@ -322,7 +347,7 @@ assert_eq "build first" "build .craft/cycles/1-a/stories/1-k.md | K" "$(printf '
 assert_eq "then 20 backlog build lines" "20" "$(printf '%s\n' "$OUT" | sed -n '3,22p' | grep -c '^build \.craft/backlog/')"
 assert_eq "then the backlog count" "build: 2 more in the backlog" "$(printf '%s\n' "$OUT" | sed -n 23p)"
 assert_eq "then not ready" "not ready .craft/cycles/1-a/stories/2-n.md | N | needs its chunks planned" "$(printf '%s\n' "$OUT" | sed -n 24p)"
-assert_eq "the not-ready cap keeps its own line" "not ready: 2 more outside the active cycle" "$(printf '%s\n' "$OUT" | tail -1)"
+assert_eq "the not-ready cap keeps its own line" "not ready: 2 more outside the active cycles" "$(printf '%s\n' "$OUT" | tail -1)"
 echo ""
 
 begin_test "backlog build lines come newest first by updated:, else created:, with their date; an undated one last"
@@ -365,7 +390,7 @@ assert_eq "the cycles in order" "2-b
 3-c
 1-a" "$(printf '%s\n' "$OUT" | sed -n 's|^not ready \.craft/cycles/\([^/]*\)/.*|\1|p' | uniq)"
 assert_eq "two of Alpha's four are shown" "2" "$(printf '%s\n' "$OUT" | grep -c '^not ready \.craft/cycles/1-a/')"
-assert_eq "the rest are counted" "not ready: 4 more outside the active cycle" "$(printf '%s\n' "$OUT" | tail -1)"
+assert_eq "the rest are counted" "not ready: 4 more outside the active cycles" "$(printf '%s\n' "$OUT" | tail -1)"
 echo ""
 
 begin_test "a project with no waiting story ends with nothing waiting"

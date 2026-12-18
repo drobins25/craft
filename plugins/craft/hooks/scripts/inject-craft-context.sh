@@ -1,6 +1,7 @@
 #!/bin/bash
 # Inject-craft-context: Add Craft state to user prompts
-# Gives Claude awareness of current story/cycle without user typing it
+# Gives Claude awareness of this terminal's story (or that none is in progress)
+# without the user typing it
 
 set -e
 
@@ -97,48 +98,15 @@ if [ -f "${PROJECT_ROOT}.craft/.global-state" ]; then
 [Craft:${story_project_tag}${story_place}${story_tag}]"
     fi
 
-  elif [ -n "$ACTIVE_CYCLE" ] || [ -n "$story_tag" ]; then
-    # Where this session's story is built (its own cycle, or the backlog), else
-    # the active cycle.
-    if [ -n "$story_tag" ]; then
-      place_display="$story_place"
-    else
-      cycle_title=""
-      if [ -f "${PROJECT_ROOT}.craft/cycles/$ACTIVE_CYCLE/cycle.yaml" ]; then
-        cycle_title=$(read_field "${PROJECT_ROOT}.craft/cycles/$ACTIVE_CYCLE/cycle.yaml" title)
-      fi
-      place_display="Cycle '${cycle_title:-$ACTIVE_CYCLE}'"
-    fi
-
+  elif [ -n "$story_tag" ]; then
+    # This session's story, where it is built: its own cycle, or the backlog.
     pm_tag=""
     [ -n "$PM" ] && pm_tag=" ($PM)"
-    if [ -n "$story_tag" ]; then line_tag="$story_project_tag"; else line_tag="$project_tag"; fi
-    context="[Craft:${line_tag}${place_display}${pm_tag}${story_tag}]"
-
+    context="[Craft:${story_project_tag}${story_place}${pm_tag}${story_tag}]"
   else
-    # No active cycle
-    # Waiting backlog stories only: a finished one stays in the backlog, not counted.
-    backlog_count=$(bash "$SCRIPT_DIR/backlog-waiting.sh" count "${PROJECT_ROOT%/}" 2>/dev/null || echo 0)
     pm_tag=""
     [ -n "$PM" ] && pm_tag=" ($PM)"
-
-    # Check for cycles with ready stories that could be activated
-    ready_cycle=""
-    for cycle_dir in "${PROJECT_ROOT}.craft/cycles"/*/; do
-      if [ -d "$cycle_dir" ] && [ -f "$cycle_dir/cycle.yaml" ]; then
-        ready_stories=$(grep -l "^status: ready" "$cycle_dir/stories/"*.md 2>/dev/null | wc -l | tr -d ' ')
-        if [ "$ready_stories" -gt 0 ]; then
-          ready_cycle=$(basename "$cycle_dir")
-          break
-        fi
-      fi
-    done
-
-    if [ -n "$ready_cycle" ]; then
-      context="[Craft:${project_tag}No active cycle${pm_tag} — use /craft:cycle-start to activate '$ready_cycle']"
-    elif [ "$backlog_count" -gt 0 ]; then
-      context="[Craft:${project_tag}$backlog_count stories in backlog${pm_tag}]"
-    fi
+    context="[Craft:${project_tag}No story in progress${pm_tag}]"
   fi
 fi
 

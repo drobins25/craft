@@ -50,7 +50,7 @@ assert_contains "shows chunk progress" "2/3" "$RESULT"
 
 # Another session in the same project names no story; this one names its own.
 OTHER=$(cd "$TEST_DIR" && unset CRAFT_PROJECT_ROOT && session_input sessB | bash "$INJECT_CONTEXT_SCRIPT" 2>/dev/null | head -1)
-assert_eq "a session whose gate names no story shows no story" "[Craft:Cycle 'Test Cycle']" "$OTHER"
+assert_eq "a session whose gate names no story shows no story" "[Craft:No story in progress]" "$OTHER"
 
 # After the last chunk (Story Final), the real total, never 4/3.
 chunks_done "$STORY" 3
@@ -100,52 +100,40 @@ assert_not_contains "no full orchestration index" "v1|craft-orchestration-index"
 rm -rf "$TEST_DIR"
 echo ""
 
-# Test 4: Active cycle, no story — shows cycle only
-begin_test "Active cycle, no story — shows cycle only"
+# Test 4: no story and no planning - the line says so, with the package manager
+begin_test "No story and no planning - No story in progress, with the package manager when there is one"
 
 TEST_DIR=$(create_craft_with_cycle "test-cycle" "Test Cycle" "1")
-
 cat > "$TEST_DIR/.craft/.global-state" << 'EOF'
 ACTIVE_CYCLE="1-test-cycle"
-CURRENT_STORY=""
 PLANNING_CYCLE=""
 EOF
-
-echo 'title: "Test Cycle"' > "$TEST_DIR/.craft/cycles/1-test-cycle/cycle.yaml"
-
-set +e
-RESULT=$(cd "$TEST_DIR" && unset CRAFT_PROJECT_ROOT && bash "$INJECT_CONTEXT_SCRIPT" 2>/dev/null)
-set -e
-
-# Check just the breadcrumb line (first line), not the full output (which includes orchestration index)
-BREADCRUMB=$(echo "$RESULT" | head -1)
-assert_contains "shows cycle name" "Test Cycle" "$BREADCRUMB"
-assert_not_contains "no story shown" "Story" "$BREADCRUMB"
+BREADCRUMB=$(cd "$TEST_DIR" && unset CRAFT_PROJECT_ROOT && bash "$INJECT_CONTEXT_SCRIPT" 2>/dev/null </dev/null | head -1)
+assert_eq "no package manager" "[Craft:No story in progress]" "$BREADCRUMB"
+printf -- '---\npackage_manager: pnpm\n---\n' > "$TEST_DIR/.craft/project.md"
+BREADCRUMB=$(cd "$TEST_DIR" && unset CRAFT_PROJECT_ROOT && bash "$INJECT_CONTEXT_SCRIPT" 2>/dev/null </dev/null | head -1)
+assert_eq "with a package manager" "[Craft:No story in progress (pnpm)]" "$BREADCRUMB"
 
 cleanup_test_dir
 echo ""
 
-# Test 5: No active cycle, stories in backlog — shows backlog count
-begin_test "No active cycle, backlog — shows backlog count"
+# Test 5: an old ACTIVE_CYCLE never names a cycle, and backlog stories are not counted
+begin_test "An old ACTIVE_CYCLE never names its cycle; backlog stories are not counted on the line"
 
 TEST_DIR=$(create_minimal_craft)
+mkdir -p "$TEST_DIR/.craft/cycles/1-c/stories" "$TEST_DIR/.craft/backlog"
+printf 'title: "Cycle One"\nstatus: active\n' > "$TEST_DIR/.craft/cycles/1-c/cycle.yaml"
+printf -- '---\nstatus: ready\n---\n' > "$TEST_DIR/.craft/cycles/1-c/stories/1-s.md"
+printf -- '---\nstatus: ready\n---\n' > "$TEST_DIR/.craft/backlog/story-1.md"
+printf -- '---\nstatus: ready\n---\n' > "$TEST_DIR/.craft/backlog/story-2.md"
 cat > "$TEST_DIR/.craft/.global-state" << 'EOF'
-ACTIVE_CYCLE=""
-CURRENT_STORY=""
+ACTIVE_CYCLE="1-c"
 PLANNING_CYCLE=""
 EOF
 
-# Create backlog stories
-mkdir -p "$TEST_DIR/.craft/backlog"
-echo "---" > "$TEST_DIR/.craft/backlog/story-1.md"
-echo "---" > "$TEST_DIR/.craft/backlog/story-2.md"
-
-set +e
-RESULT=$(cd "$TEST_DIR" && unset CRAFT_PROJECT_ROOT && bash "$INJECT_CONTEXT_SCRIPT" 2>/dev/null)
-set -e
-
-assert_contains "shows backlog count" "2" "$RESULT"
-assert_contains "mentions backlog" "backlog" "$RESULT"
+BREADCRUMB=$(cd "$TEST_DIR" && unset CRAFT_PROJECT_ROOT && bash "$INJECT_CONTEXT_SCRIPT" 2>/dev/null </dev/null | head -1)
+assert_eq "the line" "[Craft:No story in progress]" "$BREADCRUMB"
+assert_not_contains "no cycle named" "Cycle One" "$BREADCRUMB"
 
 cleanup_test_dir
 echo ""
@@ -389,7 +377,7 @@ make_mono
 LINE=$(cd "$TOP/A" && CRAFT_PROJECT_ROOT="$TOP/A" CRAFT_PROJECT_NAME=a bash "$INJECT_CONTEXT_SCRIPT" <<< '{"session_id":"sessB"}' 2>/dev/null | head -1)
 assert_eq "b's story carries b's name" "[Craft:b Cycle 'D', Story '1-bee', Chunk 1/2]" "$LINE"
 LINE=$(cd "$TOP/A" && CRAFT_PROJECT_ROOT="$TOP/A" CRAFT_PROJECT_NAME=a bash "$INJECT_CONTEXT_SCRIPT" <<< '{"session_id":"sessNone"}' 2>/dev/null | head -1)
-assert_eq "a session with no story keeps a's tag" "[Craft:a Cycle 'C']" "$LINE"
+assert_eq "a session with no story keeps a's tag" "[Craft:a No story in progress]" "$LINE"
 rm_tmp "$TOP"
 echo ""
 
