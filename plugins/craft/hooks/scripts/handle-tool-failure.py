@@ -105,7 +105,11 @@ def main():
     build_dir = story.get("build_dir", "")
     if not current_story or not build_dir:
         return
-    current_chunk = str(int(story.get("done", "0") or 0) + 1)
+    # The chunk being built; once every chunk is closed, the failure is Story
+    # Final's, so it is labelled "final" rather than a chunk that does not exist.
+    done = int(story.get("done", "0") or 0)
+    total = int(story.get("total", "0") or 0)
+    current_chunk = "final" if total > 0 and done >= total else str(done + 1)
 
     # Log the failure for potential learning capture, in the story's own folder
     failure_log = os.path.join(build_dir, ".failures")

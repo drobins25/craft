@@ -444,6 +444,18 @@ assert_eq "no session-C entry anywhere" "" "$(grep -rl 'command not found: c' "$
 cleanup_test_dir
 echo ""
 
+# Every chunk closed: the failure belongs to Story Final, never a chunk past the last
+begin_test "After the last chunk closes, a failure is logged as chunk final"
+TEST_DIR=$(create_craft_with_story "test-cycle" "a" "A" "3" "active")
+A="$TEST_DIR/.craft/cycles/1-test-cycle/stories/1-a.md"
+hold_story "$TEST_DIR" sessF "$A"
+chunks_done "$A" 3
+(cd "$TEST_DIR" && unset CRAFT_PROJECT_ROOT && run_handle_failure '{"session_id":"sessF","tool_name":"Bash","error":"command not found: f"}')
+assert_file_contains "labelled final" 'chunk: "final"' "$TEST_DIR/.craft/cycles/1-test-cycle/.failures"
+assert_eq "no chunk past the last" "0" "$(grep -c 'chunk: "4"' "$TEST_DIR/.craft/cycles/1-test-cycle/.failures")"
+cleanup_test_dir
+echo ""
+
 # A monorepo whose top level registers sub-projects a and b. Session sessB builds
 # story 1-bee of b's cycle 1-d; the hook runs with project a as its own.
 make_mono() {
