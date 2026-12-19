@@ -61,18 +61,11 @@ if [ -z "$STORY_FILE" ]; then
   exit 1
 fi
 
-# Convert relative paths to absolute — walk up to find actual file
+# A relative path is this terminal's project's story (story-root.sh, the one rule
+# for that): never a story found by climbing past the project.
 if [[ "$STORY_FILE" != /* ]]; then
-  _dir="$(pwd)"
-  _found=""
-  while [ "$_dir" != "/" ]; do
-    if [ -f "$_dir/$STORY_FILE" ]; then
-      _found="$_dir/"
-      break
-    fi
-    _dir=$(dirname "$_dir")
-  done
-  STORY_FILE="${_found:-$(pwd)/}${STORY_FILE}"
+  _where=$(bash "$SCRIPT_DIR/story-root.sh" "$STORY_FILE") || { printf '%s\n' "$_where"; exit 1; }
+  STORY_FILE="${_where%%$'\n'*}"
 fi
 
 if [ ! -f "$STORY_FILE" ]; then

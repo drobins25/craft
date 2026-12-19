@@ -1102,6 +1102,13 @@ case "$mode" in
     story="$2"
     [ -f "$story" ] || { echo "STOP: no such story file: $story"; exit 2; }
     [ -d "$3" ] || { echo "STOP: no such project folder: $3"; exit 2; }
+    # shellcheck source=story-cycle.sh
+    source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/story-cycle.sh"
+    _own="$(story_project_dir "$2")"
+    if [ -n "$_own" ] && [ -d "$_own" ] && [ "$(cd "$_own" && pwd -P)" != "$(cd "$3" && pwd -P)" ]; then
+      echo "STOP: the story's project root is $_own, and this was run for $3: run it for the story's own project root"
+      exit 2
+    fi
     work="$(cd "$3" && pwd)"
     mkdir -p "$4/scratch" || { echo "STOP: cannot create $4"; exit 2; }
     out="$(cd "$4" && pwd)"
@@ -1191,6 +1198,13 @@ case "$mode" in
     { [ "$#" -eq 4 ] || [ "$#" -eq 5 ]; } || { usage; exit 2; }
     [ -f "$2" ] || { echo "STOP: no such story file: $2"; exit 2; }
     [ -d "$3" ] || { echo "STOP: no such project folder: $3"; exit 2; }
+    # shellcheck source=story-cycle.sh
+    source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/story-cycle.sh"
+    _own="$(story_project_dir "$2")"
+    if [ -n "$_own" ] && [ -d "$_own" ] && [ "$(cd "$_own" && pwd -P)" != "$(cd "$3" && pwd -P)" ]; then
+      echo "STOP: the story's project root is $_own, and this was run for $3: run it for the story's own project root"
+      exit 2
+    fi
     [ -f "$4" ] || { echo "STOP: no such commit list: $4"; exit 2; }
     [ "$#" -eq 4 ] || [ -f "$5" ] || { echo "STOP: no such index: $5"; exit 2; }
     work="$(cd "$3" && pwd)"

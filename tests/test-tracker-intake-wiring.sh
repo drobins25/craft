@@ -121,7 +121,7 @@ echo ""
 
 begin_test "Stage check names cycle-stage.sh and says no question"
 STAGE_BLOCK=$(sed -n "/^[0-9][0-9]*\. \*\*The cycle's stage\.\*\*/,/^[0-9][0-9]*\. \*\*The story's status\*\*/p" "$IMPL")
-assert_contains_literal "runs cycle-stage.sh" 'hooks/scripts/cycle-stage.sh" "${CRAFT_PROJECT_ROOT:-.}/.craft/cycles/<cycle>"' "$STAGE_BLOCK"
+assert_contains_literal "runs cycle-stage.sh" 'hooks/scripts/cycle-stage.sh" "<project root>/.craft/cycles/<cycle>"' "$STAGE_BLOCK"
 assert_contains_literal "no question on a stop" 'print the `say=` value and end: no question' "$STAGE_BLOCK"
 assert_contains_literal "names how to lift" 'newer Go' "$STAGE_BLOCK"
 if printf '%s' "$STAGE_BLOCK" | grep -qE 'hooks/scripts/complete-story.sh'; then

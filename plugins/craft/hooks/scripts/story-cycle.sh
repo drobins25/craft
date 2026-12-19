@@ -108,3 +108,31 @@ story_build_dir() { # <story file>
   _story_cycle_up "$f"
   printf '%s\n' "$_STORY_CYCLE_UP"
 }
+
+# story_project_dir <story file>
+#   Prints the project root of the story: the folder that holds the .craft the
+#   story is in. In the form the path was given, nothing resolved. Nothing for a
+#   path that is in no folder of stories and not in the backlog.
+story_project_dir() { # <story file>
+  local f="${1:-}" abs
+  [ -n "$f" ] || return 0
+  _story_cycle_set "$f"
+  if [ -n "$_STORY_CYCLE_DIR" ]; then
+    _story_cycle_up "$_STORY_CYCLE_DIR"
+    _story_cycle_up "$_STORY_CYCLE_UP"
+    _story_cycle_up "$_STORY_CYCLE_UP"
+    printf '%s\n' "$_STORY_CYCLE_UP"
+    return 0
+  fi
+  case "$f" in
+    /*) abs="$f" ;;
+    *) abs="$PWD/$f" ;;
+  esac
+  _story_cycle_up "$abs"
+  _story_cycle_name "$_STORY_CYCLE_UP"
+  [ "$_STORY_CYCLE_NAME" = backlog ] || return 0
+  _story_cycle_up "$f"
+  _story_cycle_up "$_STORY_CYCLE_UP"
+  _story_cycle_up "$_STORY_CYCLE_UP"
+  printf '%s\n' "$_STORY_CYCLE_UP"
+}

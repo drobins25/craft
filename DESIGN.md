@@ -358,6 +358,7 @@ The band reads `.craft/.global-state`, story files' frontmatter and `.craft/sett
 | `discover-projects.sh` | Find all craft projects |
 | `pin-project.sh` | `/craft:project`'s switch: records the project this terminal picked at a monorepo top, in its own `.craft/.session/<session id>/pinned-project` at the git top, and as the last pick `/craft:project` recommends next time |
 | `planning-cycle.sh` | The cycle this terminal is designing: cycle-design records it in its own `.craft/.session/<session id>/planning-cycle` and clears it when the design ends or the cycle starts. Only the every-prompt PLANNING line reads it; the design flow keeps its own cycle folder |
+| `story-root.sh` | A story's full path and its project root, for a build that may run from another folder (a monorepo top after a pick). A relative path is looked up only in this terminal's project, never by climbing past it; start-story and complete-story resolve one through it |
 | `count-requests.sh` | Count pending items in requests queue |
 | `process-request.sh` | Route a request to a story or cycle |
 | `read-events.sh` | Read from the event log |

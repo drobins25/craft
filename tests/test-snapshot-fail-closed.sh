@@ -26,12 +26,12 @@ echo ""
 # Start: the one Bash call.
 START_CMD="$(grep -F '**Start** a ready story.' "$IMPL" | sed -n 's/.*Run one Bash call: `\([^`]*\)`.*/\1/p')"
 # Each chunk, step 3: the changed-files call.
-CHANGED_CMD="$(grep -F 'fix-checks.sh" changed' "$IMPL" | grep -F 'git ls-files' | sed 's/^ *//')"
+CHANGED_CMD="$(grep -F 'fix-checks.sh" changed' "$IMPL" | grep -F 'ls-files --others' | sed 's/^ *//')"
 # Resume step b: the start-snapshot check.
 RESUME_CMD="$(grep -F "Then check the story's start snapshot" "$IMPL" \
   | sed -n 's/.*Then check the story.s start snapshot[^`]*`\([^`]*\)`.*/\1/p')"
 # Finish step 1: the whole story's changes for Story Final.
-FINAL_CMD="$(grep -F 'story-snapshot.sh" changes "<story file>" "${CRAFT_PROJECT_ROOT:-.}" start' "$IMPL" | sed 's/^ *//')"
+FINAL_CMD="$(grep -F 'story-snapshot.sh" changes "<story file>" "<project root>" start' "$IMPL" | sed 's/^ *//')"
 # Each chunk, step 4: the close call, its last line standing in for whatever runs next.
 CLOSE_CMD="$(awk '/Then this Bash call\./ { on = 1; next }
   on && /```bash/ { inside = 1; next }
@@ -109,7 +109,7 @@ fm() { grep -m1 "^$1:" "$STORY_FILE" | sed "s/^$1: *//"; }
 run_cmd() {
   RC=0
   CLAUDE_PLUGIN_ROOT="$PLUGIN" CRAFT_PROJECT_ROOT="$PROJ" \
-    bash -c "$1" >"$TMP_ROOT/out" 2>"$TMP_ROOT/err" || RC=$?
+    bash -c "${1//<project root>/$PROJ}" >"$TMP_ROOT/out" 2>"$TMP_ROOT/err" || RC=$?
   OUT="$(cat "$TMP_ROOT/out")"
   ERR="$(cat "$TMP_ROOT/err")"
 }

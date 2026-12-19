@@ -114,6 +114,12 @@ case "$STORY_FILE" in
   "$ROOT"/*) ;;
   *) fail "the story file is not inside the project root: $STORY_FILE" ;;
 esac
+# shellcheck source=story-cycle.sh
+source "$SCRIPT_DIR/story-cycle.sh"
+_own="$(story_project_dir "$STORY_ARG")"
+if [ -n "$_own" ] && [ -d "$_own" ] && [ "$(cd "$_own" && pwd -P)" != "$ROOT" ]; then
+  fail "the story's project root is $_own, and this was run for $ROOT_ARG: run it for the story's own project root"
+fi
 
 cd "$ROOT"
 git rev-parse --is-inside-work-tree >/dev/null 2>&1 \

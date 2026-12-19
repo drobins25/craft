@@ -243,9 +243,9 @@ options:
     → routes to: craft:craft-cycle-design
   - label: "Take over [title]"
     description: "Held by another terminal. Pick only if that terminal is closed or crashed."
-    → routes to: craft:story-implement with args "[title]"
+    → routes to: craft:story-implement with args "[path]"
 ```
-One "Take over" option per story marked `being built in another terminal`, in the readiness lines' order (the story worked on most recently first), at most two, so the card holds four options at most.
+One "Take over" option per story marked `being built in another terminal`, routed by that line's path, in the readiness lines' order (the story worked on most recently first), at most two, so the card holds four options at most.
 
 **If nothing exists:**
 ```
