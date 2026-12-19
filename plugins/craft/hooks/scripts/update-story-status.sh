@@ -1,14 +1,22 @@
 #!/bin/bash
 # Update-story-status: Change a story's status in frontmatter
-# Usage: update-story-status.sh <story-file> <new-status>
+# Usage: update-story-status.sh [--no-dashboard] <story-file> <new-status>
 # Statuses: backlog, planning, ready, active, complete
 #
 # Updates story frontmatter only. No cycle.yaml manipulation.
 # Story counts are derived from directory scan, not stored.
+# --no-dashboard leaves the dashboard refresh to the caller: start-story.sh,
+# which changes the status inside the story lock and refreshes once it is out.
 
 set -e
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+
+REFRESH=1
+if [ "${1:-}" = "--no-dashboard" ]; then
+  REFRESH=0
+  shift
+fi
 
 STORY_FILE="$1"
 NEW_STATUS="$2"
@@ -40,14 +48,19 @@ case "$NEW_STATUS" in
     ;;
 esac
 
-# Leaving planning for ready, active or complete removes the progress band's stage
-# marker first, so a death between the two edits never leaves a stage beside the new
-# status. Silenced so callers still read this script's own final line.
+# Both clears go first, so a death between the edits never leaves a marker beside
+# the new status. Silenced so callers still read this script's own final line.
+# shellcheck source=story-field.sh
+source "$SCRIPT_DIR/story-field.sh"
+# Leaving planning for ready, active or complete removes the progress band's stage marker.
 case "$NEW_STATUS" in
   ready|active|complete)
-    "$SCRIPT_DIR/planning-stage.sh" "$STORY_FILE" clear >/dev/null 2>&1 || true
+    story_field "$STORY_FILE" planning_stage >/dev/null 2>&1 || true
     ;;
 esac
+# Any status change ends a stopped build: finished with --no-commit, moved, or
+# started over, the story no longer carries a stop for the band or the commit.
+story_field "$STORY_FILE" build_stopped >/dev/null 2>&1 || true
 
 DATE=$(date +%Y-%m-%d)
 
@@ -70,6 +83,6 @@ if [ ! -d "$DASHBOARD_ROOT/.craft" ]; then
 fi
 # Refresh the dashboard graph data. Silenced so callers still read this
 # script's own final line; guarded so a missing wrapper never fails a flow.
-bash "${SCRIPT_DIR%/hooks/scripts}/scripts/dashboard/dashboard-run.sh" --root "$DASHBOARD_ROOT" >/dev/null 2>&1 || true
+[ "$REFRESH" = 0 ] || bash "${SCRIPT_DIR%/hooks/scripts}/scripts/dashboard/dashboard-run.sh" --root "$DASHBOARD_ROOT" >/dev/null 2>&1 || true
 
 echo "Story status updated to '$NEW_STATUS': $STORY_FILE"

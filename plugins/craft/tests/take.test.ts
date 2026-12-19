@@ -4,15 +4,16 @@ import {
   compose,
   describeChoice,
   field,
+  findRoot,
   frontmatter,
   motionOn,
   orderChoices,
   parseStageLines,
+  readChoices,
   readyToStart,
   stageOf,
-  stateField,
   take,
-  whoHolds,
+  whyNotStart,
 } from '../mod/take'
 import type { BuildingFacts, DiskFacts, SessionFlags, StagedStory } from '../mod/take'
 import type { Choice, ProgressSnapshot } from '../types'
@@ -37,10 +38,8 @@ const facts = (over: Partial<DiskFacts> = {}): DiskFacts => ({
   root: '/work/p',
   own: [],
   building: null,
-  staged: [],
   heldComplete: null,
   heldReady: null,
-  slot: '',
   stopped: false,
   motion: true,
   ...over,
@@ -61,7 +60,7 @@ test('compose: a project with nothing running draws nothing', () => {
 
 test('compose: the building view carries the story and the session flags', () => {
   const snap = compose(
-    facts({ building: building(), slot: 's', motion: false }),
+    facts({ building: building(), motion: false }),
     { waiting: 2 },
     null,
     0,
@@ -79,8 +78,6 @@ test('compose: the building view carries the story and the session flags', () =>
     ],
     stage: '',
     stages: [],
-    owned: false,
-    slotHolder: 's',
     validating: false,
     stopped: false,
     waitingOnUser: true,
@@ -96,7 +93,7 @@ const built = (n: number, done: number): BuildingFacts['chunks'] =>
 
 test('compose sets validating only when every chunk is done and the story is not complete', () => {
   const validating = (shown: Partial<BuildingFacts>, over: Partial<DiskFacts> = {}) =>
-    compose(facts({ building: building(shown), slot: 's', ...over }), IDLE, null, 0)?.validating
+    compose(facts({ building: building(shown), ...over }), IDLE, null, 0)?.validating
 
   expect(validating({ chunks: built(3, 3) })).toBe(true)
   expect(validating({ chunks: built(3, 2) })).toBe(false)
@@ -105,21 +102,19 @@ test('compose sets validating only when every chunk is done and the story is not
   expect(validating({ chunks: built(3, 3) }, { stopped: true })).toBe(false)
   // The planning views never read validating.
   const staged: StagedStory = { path: T_PATH, label: 'Story 6', title: 'T', stage: 'planner' }
-  expect(compose(facts({ staged: [staged] }), IDLE, null, 0)?.validating).toBe(false)
   expect(compose(facts({ own: [staged] }), IDLE, null, 0)?.validating).toBe(false)
   expect(compose(facts({ heldReady: { path: T_PATH, label: 'Story 6', title: 'T' } }), IDLE, null, 0)?.validating).toBe(false)
 })
 
 test('compose sets stopped only in the building view of a story that is not complete', () => {
   const stopped = (shown: Partial<BuildingFacts>) =>
-    compose(facts({ building: building(shown), slot: 's', stopped: true }), IDLE, null, 0)?.stopped
+    compose(facts({ building: building(shown), stopped: true }), IDLE, null, 0)?.stopped
 
   expect(stopped({})).toBe(true)
   expect(stopped({ chunks: built(3, 3) })).toBe(true)
   expect(stopped({ storyStatus: 'complete', chunks: built(3, 3) })).toBe(false)
-  expect(compose(facts({ building: building(), slot: 's' }), IDLE, null, 0)?.stopped).toBe(false)
+  expect(compose(facts({ building: building() }), IDLE, null, 0)?.stopped).toBe(false)
   const staged: StagedStory = { path: T_PATH, label: 'Story 6', title: 'T', stage: 'planner' }
-  expect(compose(facts({ staged: [staged], stopped: true }), IDLE, null, 0)?.stopped).toBe(false)
   expect(compose(facts({ own: [staged], stopped: true }), IDLE, null, 0)?.stopped).toBe(false)
   const finished = building({ storyStatus: 'complete', chunks: built(3, 3) })
   expect(compose(facts({ heldComplete: finished, stopped: true }), IDLE, null, 0)?.stopped).toBe(false)
@@ -143,14 +138,19 @@ test('compose: a read error draws the error line and nothing else', () => {
   expect(snap?.chunks).toEqual([])
 })
 
-test('compose: with the story slot free, the finished story keeps its complete row', () => {
+test('compose: with no story built here, the finished story keeps its complete row', () => {
   const done = building({ storyStatus: 'complete', chunks: [{ n: 1, state: 'done' }] })
 
   const snap = compose(facts({ heldComplete: done }), IDLE, null, 0)
 
   expect(snap?.view).toBe('building')
   expect(snap?.storyStatus).toBe('complete')
-  expect(snap?.slotHolder).toBe('')
+})
+
+test('compose: the ready row wins over the finished row', () => {
+  const done = building({ storyStatus: 'complete', chunks: [{ n: 1, state: 'done' }] })
+
+  expect(compose(facts({ heldReady: readyRow, heldComplete: done }), IDLE, null, 0)).toMatchObject({ stage: 'ready' })
 })
 
 test('compose: a story that is running wins over a held complete row', () => {
@@ -178,12 +178,6 @@ test('frontmatter reads the leading block only', () => {
 test('field strips quotes and control characters', () => {
   expect(field('title: "Hello\u001b there"', 'title')).toBe('Hello there')
   expect(field('title: x', 'missing')).toBe('')
-})
-
-test('stateField reads a shell assignment', () => {
-  expect(stateField('A="1"\nCURRENT_STORY="s"\n', 'CURRENT_STORY')).toBe('s')
-  expect(stateField('CURRENT_STORY=""\n', 'CURRENT_STORY')).toBe('')
-  expect(stateField('', 'CURRENT_STORY')).toBe('')
 })
 
 test('motionOn: only a first key of exactly false turns motion off', () => {
@@ -222,8 +216,6 @@ const heldOwn = (over: Partial<ProgressSnapshot> = {}): ProgressSnapshot => ({
   chunks: [],
   stage: 'triage',
   stages: ['triage'],
-  owned: true,
-  slotHolder: '',
   validating: false,
   stopped: false,
   waitingOnUser: false,
@@ -261,7 +253,7 @@ test('stageOf: only the six stage values are a stage', () => {
   expect(stageOf('---\nstatus: ready\n---\n')).toBeNull()
 })
 
-test('compose: one own story draws its planning view, owned', () => {
+test('compose: one own story draws its planning view', () => {
   const snap = compose(facts({ own: [staged('t', 'triage')] }), IDLE, null, 500)
 
   expect(snap).toMatchObject({
@@ -271,14 +263,13 @@ test('compose: one own story draws its planning view, owned', () => {
     title: 'Title t',
     stage: 'triage',
     stages: ['triage'],
-    owned: true,
     chunks: [],
     since: 500,
     minutes: 0,
   })
 })
 
-test('compose: several own stories draw the many view over them, owned, in file order', () => {
+test('compose: several own stories draw the many view over them, in file order', () => {
   const snap = compose(facts({ own: [staged('b', 'triage'), staged('a')] }), IDLE, null, 0)
 
   expect(snap).toMatchObject({
@@ -288,47 +279,19 @@ test('compose: several own stories draw the many view over them, owned, in file 
     path: '',
     stage: '',
     stages: ['planner', 'triage'],
-    owned: true,
   })
 })
 
 test('compose: this session\'s story wins over the build', () => {
-  const snap = compose(facts({ own: [staged('t')], building: building(), slot: 's' }), IDLE, null, 0)
+  const snap = compose(facts({ own: [staged('t')], building: building() }), IDLE, null, 0)
 
   expect(snap?.view).toBe('planning')
-  expect(snap?.owned).toBe(true)
-  expect(snap?.slotHolder).toBe('s')
-})
-
-test('compose: the build wins over another session\'s planning', () => {
-  const snap = compose(facts({ building: building(), staged: [staged('t')], slot: 's' }), IDLE, null, 0)
-
-  expect(snap?.view).toBe('building')
-})
-
-test('compose: one staged story draws planning, not owned', () => {
-  const snap = compose(facts({ staged: [staged('t', 'direction')] }), IDLE, null, 0)
-
-  expect(snap).toMatchObject({ view: 'planning', stage: 'direction', owned: false })
-})
-
-test('compose: several staged stories with none owned draw Planning N stories, not owned', () => {
-  const snap = compose(facts({ staged: [staged('b'), staged('a', 'triage')] }), IDLE, null, 0)
-
-  expect(snap).toMatchObject({ view: 'planning-many', label: '2 stories', owned: false, stages: ['triage', 'planner'] })
-})
-
-test('compose: planning replaces the held complete row', () => {
-  const done = building({ storyStatus: 'complete', chunks: [{ n: 1, state: 'done' }] })
-
-  expect(compose(facts({ heldComplete: done }), IDLE, null, 0)?.view).toBe('building')
-  expect(compose(facts({ heldComplete: done, staged: [staged('t')] }), IDLE, null, 0)?.view).toBe('planning')
 })
 
 test('compose: the clock restarts when the story shown changes and carries when it does not', () => {
-  const first = compose(facts({ staged: [staged('t')] }), IDLE, null, 1000)
-  const sameStory = compose(facts({ staged: [staged('t', 'triage')] }), IDLE, first, 1000 + 5 * 60000 + 59999)
-  const otherStory = compose(facts({ staged: [staged('u')] }), IDLE, sameStory, 1000 + 5 * 60000 + 59999)
+  const first = compose(facts({ own: [staged('t')] }), IDLE, null, 1000)
+  const sameStory = compose(facts({ own: [staged('t', 'triage')] }), IDLE, first, 1000 + 5 * 60000 + 59999)
+  const otherStory = compose(facts({ own: [staged('u')] }), IDLE, sameStory, 1000 + 5 * 60000 + 59999)
 
   expect(first).toMatchObject({ since: 1000, minutes: 0 })
   expect(sameStory).toMatchObject({ since: 1000, minutes: 5 })
@@ -336,57 +299,44 @@ test('compose: the clock restarts when the story shown changes and carries when 
 })
 
 test('compose: the many view keys its clock on the group, not a story', () => {
-  const first = compose(facts({ staged: [staged('a'), staged('b')] }), IDLE, null, 1000)
-  const again = compose(facts({ staged: [staged('a'), staged('c')] }), IDLE, first, 61000)
+  const first = compose(facts({ own: [staged('a'), staged('b')] }), IDLE, null, 1000)
+  const again = compose(facts({ own: [staged('a'), staged('c')] }), IDLE, first, 61000)
 
   expect(again).toMatchObject({ view: 'planning-many', since: 1000, minutes: 1 })
 })
 
 test('compose: the building view starts no clock', () => {
-  const snap = compose(facts({ building: building(), slot: 's' }), IDLE, heldOwn(), 999)
+  const snap = compose(facts({ building: building() }), IDLE, heldOwn(), 999)
 
   expect(snap).toMatchObject({ view: 'building', since: 0, minutes: 0 })
 })
 
-test('compose: the held ready row, from a live own step, with the slot free', () => {
+test('compose: the held ready row, from a live own step, with nothing built here', () => {
   const snap = compose(facts({ heldReady: readyRow }), IDLE, heldOwn(), 900)
 
   expect(snap).toMatchObject({
     view: 'planning',
     stage: 'ready',
-    owned: true,
     path: T_PATH,
     label: 'Story 6',
     title: 'Ready title',
-    slotHolder: '',
     chunks: [],
     since: 100,
   })
 })
 
 test('compose: the building terminal shows its build over the ready row, and the row returns after', () => {
-  const running = compose(facts({ heldReady: readyRow, building: building(), slot: '29-x' }), IDLE, heldOwn(), 0)
+  const running = compose(facts({ heldReady: readyRow, building: building() }), IDLE, heldOwn(), 0)
   expect(running?.view).toBe('building')
 
-  const finished = compose(facts({ heldReady: readyRow, slot: '' }), IDLE, running, 0)
-  expect(finished).toMatchObject({ view: 'planning', stage: 'ready', slotHolder: '' })
+  const finished = compose(facts({ heldReady: readyRow }), IDLE, running, 0)
+  expect(finished).toMatchObject({ view: 'planning', stage: 'ready' })
 })
 
 test('compose: the ready row stays while another story is current and nothing here builds it', () => {
-  const snap = compose(facts({ heldReady: readyRow, slot: '29-x' }), IDLE, null, 0)
+  const snap = compose(facts({ heldReady: readyRow }), IDLE, null, 0)
 
-  expect(snap).toMatchObject({ view: 'planning', stage: 'ready', path: T_PATH, slotHolder: '29-x' })
-})
-
-test('compose: planning starting elsewhere replaces the ready row', () => {
-  const snap = compose(
-    facts({ heldReady: readyRow, staged: [staged('u')] }),
-    IDLE,
-    heldOwn({ stage: 'ready', stages: [] }),
-    0,
-  )
-
-  expect(snap).toMatchObject({ view: 'planning', owned: false, path: staged('u').path })
+  expect(snap).toMatchObject({ view: 'planning', stage: 'ready', path: T_PATH })
 })
 
 test('compose: an own story that plans again wins over its ready row', () => {
@@ -397,7 +347,7 @@ test('compose: an own story that plans again wins over its ready row', () => {
     0,
   )
 
-  expect(snap).toMatchObject({ stage: 'planner', owned: true })
+  expect(snap).toMatchObject({ stage: 'planner' })
 })
 
 const story = (status: string, extra = ''): string => `---\nstatus: ${status}\n${extra}---\nbody\n`
@@ -454,37 +404,238 @@ test('describeChoice falls back to the file name as label', () => {
 
 const CYCLE = '/work/p/.craft/cycles/c/stories'
 
-test('blockReason: a held slot wins over every other reason', () => {
-  const c = choice('2-a.md', '2')
-  expect(blockReason(c, '', '/other', '', '7-next')).toBe('Story 7 is building')
-})
-
-test('blockReason: a held slot whose stop note names it reads stopped', () => {
-  const c = choice('2-a.md', '2')
-  expect(blockReason(c, '', '/other', '', '7-next', true)).toBe('Story 7 is stopped')
-})
-
-test('blockReason: a cycle story outside the active cycle or unreadable is out of the cycle', () => {
+test('blockReason: a story no longer beside the row\'s own, or unreadable, isn\'t there anymore', () => {
   const moved = choice('2-a.md', '2', '/work/p/.craft/cycles/d/stories')
-  expect(blockReason(moved, story('ready'), '/other', CYCLE, '')).toBe('Story 2 isn\'t in the active cycle anymore')
+  expect(blockReason(moved, story('ready'), '/other', CYCLE)).toBe('Story 2 isn\'t there anymore')
   const gone = choice('2-a.md', '2')
-  expect(blockReason(gone, '', '/other', CYCLE, '')).toBe('Story 2 isn\'t in the active cycle anymore')
-  expect(blockReason(gone, story('ready'), '/other', '', '')).toBe('Story 2 isn\'t in the active cycle anymore')
+  expect(blockReason(gone, '', '/other', CYCLE)).toBe('Story 2 isn\'t there anymore')
+  expect(blockReason(gone, story('ready'), '/other', '')).toBe('Story 2 isn\'t there anymore')
 })
 
 test('blockReason: the row\'s own story is exempt from the cycle check', () => {
   const own = choice('x.md', '', '/work/p/.craft/backlog')
-  expect(blockReason(own, story('ready'), own.path, '', '')).toBe('')
-  expect(blockReason(own, story('ready'), own.path, CYCLE, '')).toBe('')
+  expect(blockReason(own, story('ready'), own.path, '')).toBe('')
+  expect(blockReason(own, story('ready'), own.path, CYCLE)).toBe('')
 })
 
 test('blockReason: not ready', () => {
   const c = choice('2-a.md', '2')
-  expect(blockReason(c, story('active'), '/other', CYCLE, '')).toBe('Story 2 isn\'t ready anymore')
-  expect(blockReason(c, story('ready'), '/other', CYCLE, '')).toBe('')
+  expect(blockReason(c, story('active'), '/other', CYCLE)).toBe('Story 2 isn\'t ready anymore')
+  expect(blockReason(c, story('ready'), '/other', CYCLE)).toBe('')
 })
 
-test('whoHolds still renders `Story 29` for `29-build-progress-band` and the raw name otherwise', () => {
-  expect(whoHolds('29-build-progress-band')).toBe('Story 29')
-  expect(whoHolds('build-it')).toBe('build-it')
+
+// A disk whose folders list the files directly under them.
+const listingDisk = (files: Record<string, string>) => ({
+  fs: {
+    text: async (path: string) => {
+      if (!(path in files)) throw new Error(`no file ${path}`)
+      return files[path] ?? ''
+    },
+    entries: async (dir: string) => Object.keys(files)
+      .filter(f => f.startsWith(`${dir}/`) && !f.slice(dir.length + 1).includes('/'))
+      .map(f => ({ name: f.slice(dir.length + 1), kind: 'file' as const })),
+  },
+})
+
+test('readChoices: a backlog row offers its own story, then the ready stories beside it in the backlog', async () => {
+  const B = '/work/p/.craft/backlog'
+  const disk = listingDisk({
+    '/work/p/.craft/.global-state': 'ACTIVE_CYCLE="1-c"\n',
+    [`${B}/own.md`]: story('ready', 'title: Own\n'),
+    [`${B}/next.md`]: story('ready', 'title: Next\n'),
+    [`${B}/later.md`]: story('planning', 'title: Later\n'),
+    '/work/p/.craft/cycles/1-c/stories/1-x.md': story('ready', 'story_number: 1\n'),
+  })
+  const choices = await readChoices(disk as never, '/work/p', `${B}/own.md`)
+  expect(choices.map(c => c.path)).toEqual([`${B}/own.md`, `${B}/next.md`])
+})
+
+test('readChoices: a cycle row offers its own cycle only, never the cycle an old ACTIVE_CYCLE names', async () => {
+  const MINE = '/work/p/.craft/cycles/2-d/stories'
+  const disk = listingDisk({
+    '/work/p/.craft/.global-state': 'ACTIVE_CYCLE="1-c"\n',
+    [`${MINE}/1-a.md`]: story('ready', 'story_number: 1\n'),
+    [`${MINE}/2-b.md`]: story('ready', 'story_number: 2\n'),
+    '/work/p/.craft/cycles/1-c/stories/1-x.md': story('ready', 'story_number: 1\n'),
+  })
+  const choices = await readChoices(disk as never, '/work/p', `${MINE}/1-a.md`)
+  expect(choices.map(c => c.path)).toEqual([`${MINE}/1-a.md`, `${MINE}/2-b.md`])
+  expect(await whyNotStart(disk as never, '/work/p', `${MINE}/1-a.md`, choices[1]!)).toBe('')
+  const elsewhere = describeChoice('/work/p/.craft/cycles/1-c/stories/1-x.md', story('ready', 'story_number: 1\n'))
+  expect(await whyNotStart(disk as never, '/work/p', `${MINE}/1-a.md`, elsewhere)).toBe('Story 1 isn\'t there anymore')
+})
+
+// A disk that holds only the files given; a folder exists when a file sits under it.
+const fakeDisk = (files: Record<string, string>, sessionId = 'sessL', root = '/work/p') => ({
+  fs: {
+    text: async (path: string) => {
+      if (!(path in files)) throw new Error(`no file ${path}`)
+      return files[path] ?? ''
+    },
+    entries: async () => [],
+    has: async (path: string) => Object.keys(files).some(f => f === path || f.startsWith(`${path}/`)),
+  },
+  projectRoot: async () => root,
+  home: async () => '/home/u',
+  session: { root: async () => root, id: async () => sessionId },
+})
+const LATER = '---\nstatus: active\nchunks_total: 2\nchunks_complete: 1\ntitle: Later\n---\n### Chunk 1: a\n### Chunk 2: b\n'
+
+test('take: a session building a backlog story draws that story, where it is', async () => {
+  const disk = fakeDisk({
+    '/work/p/.craft/.global-state': 'ACTIVE_CYCLE="1-c"\n',
+    '/work/p/.craft/backlog/later.md': LATER,
+    '/work/p/.craft/.gate/sessL': '/work/p/.craft/backlog/later.md\n',
+  })
+  const facts = await take(disk as never, { held: null, own: [] })
+  expect(facts?.building?.path).toBe('/work/p/.craft/backlog/later.md')
+  expect(facts?.building?.label).toBe('later')
+  expect(facts?.building?.chunks.map(c => c.state)).toEqual(['done', 'building'])
+  expect(facts?.building?.error).toBe('')
+})
+
+test('take: a backlog story named through a linked .craft (no .craft in the gate line) is read under the project', async () => {
+  const disk = fakeDisk({
+    '/work/p/.craft/.global-state': '',
+    '/work/p/.craft/backlog/later.md': LATER,
+    '/work/p/.craft/.gate/sessL': '/store/backlog/later.md\n',
+  })
+  const facts = await take(disk as never, { held: null, own: [] })
+  expect(facts?.building?.path).toBe('/work/p/.craft/backlog/later.md')
+})
+
+test('take: a cycle story named through a linked .craft is still read in its cycle', async () => {
+  const disk = fakeDisk({
+    '/work/p/.craft/.global-state': '',
+    '/work/p/.craft/cycles/2-d/stories/3-x.md': LATER,
+    '/work/p/.craft/.gate/sessL': '/store/cycles/2-d/stories/3-x.md\n',
+  })
+  const facts = await take(disk as never, { held: null, own: [] })
+  expect(facts?.building?.path).toBe('/work/p/.craft/cycles/2-d/stories/3-x.md')
+})
+
+test('take: a gate naming a file in no story folder draws no build', async () => {
+  const disk = fakeDisk({
+    '/work/p/.craft/.global-state': '',
+    '/work/p/docs/later.md': LATER,
+    '/work/p/.craft/.gate/sessL': '/work/p/docs/later.md\n',
+  })
+  const facts = await take(disk as never, { held: null, own: [] })
+  expect(facts?.building).toBe(null)
+})
+
+// A monorepo top: /work/mono registers sub-projects a and b. Sub-project a's
+// state names a cycle, which once made it the pick when nobody had picked.
+const monoDisk = (extra: Record<string, string>, sessionId: string) => {
+  const files: Record<string, string> = {
+    '/work/mono/.git/HEAD': 'ref: refs/heads/main\n',
+    '/work/mono/.craft/.global-state': 'PLANNING_CYCLE=""\n',
+    '/work/mono/.craft/projects/a.md': '---\nname: a\npath: apps/a\n---\n',
+    '/work/mono/.craft/projects/b.md': '---\nname: b\npath: apps/b\n---\n',
+    '/work/mono/apps/a/.craft/.global-state': 'ACTIVE_CYCLE="1-c"\n',
+    '/work/mono/apps/b/.craft/.global-state': 'PLANNING_CYCLE=""\n',
+    ...extra,
+  }
+  return {
+    fs: {
+      text: async (path: string) => {
+        if (!(path in files)) throw new Error(`no file ${path}`)
+        return files[path] ?? ''
+      },
+      entries: async (path: string) =>
+        Object.keys(files)
+          .filter(f => f.startsWith(`${path}/`) && !f.slice(path.length + 1).includes('/'))
+          .map(f => ({ name: f.slice(path.length + 1) })),
+      has: async (path: string) => Object.keys(files).some(f => f === path || f.startsWith(`${path}/`)),
+    },
+    projectRoot: async () => '',
+    home: async () => '/home/u',
+    session: { root: async () => '/work/mono', id: async () => sessionId },
+  }
+}
+const PICK_B = { '/work/mono/.craft/.session/sess-1/pinned-project': '/work/mono/apps/b\nb\n' }
+
+test('findRoot: at a monorepo top, this terminal\'s own pick', async () => {
+  expect(await findRoot(monoDisk(PICK_B, 'sess-1') as never)).toBe('/work/mono/apps/b')
+})
+
+test('findRoot: another terminal\'s pick is ignored', async () => {
+  expect(await findRoot(monoDisk(PICK_B, 'sess-2') as never)).toBe('/work/mono')
+})
+
+test('findRoot: no pick is the top, even with one sub-project naming a cycle', async () => {
+  expect(await findRoot(monoDisk({}, 'sess-1') as never)).toBe('/work/mono')
+})
+
+test('findRoot: an id that is not a session id never reaches a file, and the old shared pin is not read', async () => {
+  const stray = {
+    '/work/mono/.craft/x/pinned-project': '/work/mono/apps/b\nb\n',
+    '/work/mono/.craft/.pinned-project': '/work/mono/apps/b\nb\n',
+  }
+  expect(await findRoot(monoDisk(stray, '../x') as never)).toBe('/work/mono')
+  expect(await findRoot(monoDisk(stray, '') as never)).toBe('/work/mono')
+})
+
+// The layouts tests/test-project-lookups.sh runs through find-workshop.sh and
+// check-write-permission.py: the band's lookup gives the same project.
+const layoutDisk = (paths: string[], start: string, home = '/home/u') => {
+  const files: Record<string, string> = Object.fromEntries(paths.map(p => [p, '']))
+  return {
+    fs: {
+      text: async (path: string) => {
+        if (!(path in files)) throw new Error(`no file ${path}`)
+        return files[path] ?? ''
+      },
+      entries: async (path: string) =>
+        Object.keys(files)
+          .filter(f => f.startsWith(`${path}/`) && !f.slice(path.length + 1).includes('/'))
+          .map(f => ({ name: f.slice(path.length + 1) })),
+      has: async (path: string) => Object.keys(files).some(f => f === path || f.startsWith(`${path}/`)),
+    },
+    projectRoot: async () => '',
+    home: async () => home,
+    session: { root: async () => start, id: async () => 'sess-1' },
+  }
+}
+
+test('findRoot: a sub-folder whose .craft holds stories, inside a set-up repository: the set-up project wins', async () => {
+  const disk = layoutDisk(['/r/.git/HEAD', '/r/.craft/.global-state', '/r/.craft/project.md', '/r/pkg/.craft/cycles/1-x/stories/.keep'], '/r/pkg')
+  expect(await findRoot(disk as never)).toBe('/r')
+})
+
+test('findRoot: a registered sub-project with stories but no markers: the top with no pick, the sub-project once picked', async () => {
+  const paths = ['/m/.git/HEAD', '/m/.craft/.global-state', '/m/w/.craft/cycles/1-c/stories/.keep']
+  const withRegistry = (extra: Record<string, string>) => {
+    const disk = layoutDisk(paths, '/m/w')
+    const base = disk.fs.text
+    const files: Record<string, string> = { '/m/.craft/projects/w.md': '---\nname: w\npath: w\n---\n', ...extra }
+    return {
+      ...disk,
+      fs: {
+        text: async (p: string) => (p in files ? files[p] ?? '' : base(p)),
+        entries: async (p: string) => [
+          ...(await disk.fs.entries(p)),
+          ...Object.keys(files).filter(f => f.startsWith(`${p}/`) && !f.slice(p.length + 1).includes('/')).map(f => ({ name: f.slice(p.length + 1) })),
+        ],
+        has: async (p: string) => (await disk.fs.has(p)) || Object.keys(files).some(f => f === p || f.startsWith(`${p}/`)),
+      },
+    }
+  }
+  expect(await findRoot(withRegistry({}) as never)).toBe('/m')
+  expect(await findRoot(withRegistry({ '/m/.craft/.session/sess-1/pinned-project': '/m/w\nw\n' }) as never)).toBe('/m/w')
+})
+
+test('findRoot: a set-up project, entered from a sub-folder; and one described by project.md only', async () => {
+  expect(await findRoot(layoutDisk(['/p/.git/HEAD', '/p/.craft/.global-state', '/p/src/.keep'], '/p/src') as never)).toBe('/p')
+  expect(await findRoot(layoutDisk(['/q/.git/HEAD', '/q/.craft/project.md'], '/q') as never)).toBe('/q')
+})
+
+test('findRoot: a repository whose .craft holds stories but was never set up', async () => {
+  expect(await findRoot(layoutDisk(['/s/.git/HEAD', '/s/.craft/backlog/.keep'], '/s') as never)).toBe('/s')
+})
+
+test('findRoot: a stray .craft in the home folder, and no .craft at all, are no project', async () => {
+  expect(await findRoot(layoutDisk(['/home/u/.craft/.global-state', '/home/u/.craft/cycles/.keep', '/home/u/work/.keep'], '/home/u/work') as never)).toBe('')
+  expect(await findRoot(layoutDisk(['/n/.git/HEAD'], '/n') as never)).toBe('')
 })

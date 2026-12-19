@@ -5,7 +5,7 @@ Usage: follow-issue.py check <cycle-dir> (--issue <staged-issue-file> --tool <te
                                           | --unreadable <no-tools|read-failed|not-found>)
                                          [--now <YYYY-MM-DDTHH:MM:SSZ>]
        follow-issue.py keep <cycle-dir>
-       follow-issue.py update <cycle-dir> --values <file> [--now <time>]
+       follow-issue.py update <cycle-dir> --values <file|-> [--now <time>]
 
 check prints exactly ten lines, in order:
   verdict=<none|current|changed|unreadable>, key=, cycle=, old_title=,
@@ -21,8 +21,8 @@ line, mark the README's issue rows (the copy the line names is current, the
 rest superseded), and clear the line. update also replaces the cycle's title,
 target, focus, updated date and goals block with targeted line edits; no other
 cycle.yaml line is touched. The target, focus and goals come from the values
-file (see cycle_values.py, which does the writing and quotes every value the
-same way). It must carry target, focus and at least one goal. The title is the
+file, or from standard input with `--values -` (see cycle_values.py, which does
+the writing and quotes every value the same way). It must carry target, focus and at least one goal. The title is the
 values file's `title:` when it has one, else the title of the issue copy the
 recorded change names, with the cycle's `Cycle NN: ` label kept. Issue copies
 are never opened for writing.
@@ -297,7 +297,7 @@ def recorded_title(cycle, stamp):
 def update(args):
     cycle, stamp, options = open_cycle_with_record(args, ('--values', '--now'))
     if '--values' not in options:
-        raise FollowError('update needs --values <file>')
+        raise FollowError('update needs --values <file|->')
     try:
         values = cycle_values.read_values(options['--values'])
         cycle_values.check_values(values, ['target', 'focus', 'goal'])

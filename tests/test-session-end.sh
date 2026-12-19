@@ -116,8 +116,24 @@ for r in "$M" "$M/apps/a" "$M/apps/b" "$M/apps/c"; do
 done
 echo ""
 
+begin_test "monorepo: the session's own .craft/.session folder goes from the git top and a sub-project; another id's folder and plain files stay"
+for r in "$M" "$M/apps/a"; do
+  mkdir -p "$r/.craft/.session/session-a/x" "$r/.craft/.session/session-b"
+  printf '1\n' > "$r/.craft/.session/session-a/owner.pid"
+  printf '1\n' > "$r/.craft/.session/session-b/owner.pid"
+  printf 'a\n' > "$r/.craft/.session/last-picked-project"
+done
+(cd "$M/apps/a" && unset CRAFT_PROJECT_ROOT && printf '{"session_id":"session-a"}' | bash "$END") >/dev/null 2>&1; RC=$?
+assert_eq "exit 0" "0" "$RC"
+for r in "$M" "$M/apps/a"; do
+  assert_dir_not_exists "A's folder removed in ${r#$M}" "$r/.craft/.session/session-a"
+  assert_dir_exists "B's folder kept in ${r#$M}" "$r/.craft/.session/session-b"
+  assert_file_exists "plain file kept in ${r#$M}" "$r/.craft/.session/last-picked-project"
+done
+echo ""
+
 begin_test "session-end finishes in under 1000 ms on the monorepo fixture"
-for r in "$M" "$M/apps/a" "$M/apps/b" "$M/apps/c"; do printf 'docs\n' > "$r/.craft/.gate/session-a"; done
+for r in "$M" "$M/apps/a" "$M/apps/b" "$M/apps/c"; do printf 'docs\n' > "$r/.craft/.gate/session-a"; mkdir -p "$r/.craft/.session/session-a"; done
 MS=$(python3 - "$END" "$M" <<'PY'
 import subprocess, sys, time
 end, cwd = sys.argv[1], sys.argv[2]
@@ -162,9 +178,9 @@ assert_eq "gate folder unchanged" "$BEFORE" "$(SNAP)"
 rm -rf "$P"
 echo ""
 
-begin_test "session-end.sh is executable; hooks.json has 8 events and one SessionEnd entry with timeout 2"
+begin_test "session-end.sh is executable; hooks.json has 7 events and one SessionEnd entry with timeout 2"
 if [ -x "$END" ]; then echo "  PASS: executable"; PASS=$((PASS + 1)); else echo "  FAIL: not executable"; FAIL=$((FAIL + 1)); fi
-assert_eq "8 events" "8" "$(jq '.hooks | length' "$HOOKS_JSON")"
+assert_eq "7 events" "7" "$(jq '.hooks | length' "$HOOKS_JSON")"
 assert_eq "one SessionEnd group" "1" "$(jq '.hooks.SessionEnd | length' "$HOOKS_JSON")"
 assert_eq "one SessionEnd hook" "1" "$(jq '[.hooks.SessionEnd[].hooks[]] | length' "$HOOKS_JSON")"
 assert_eq "it runs session-end.sh with timeout 2" "1" \

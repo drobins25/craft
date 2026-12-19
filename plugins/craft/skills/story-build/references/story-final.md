@@ -14,7 +14,7 @@ The story file is your record, not the product. Tick its boxes as you prove them
 
 When no leftover remains and you would be proud to hand the story over, do the full run: every command that shows the project still builds and its tests pass. It can take hours, so it comes last, never for a single edit or a ticked box:
 
-`bash "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/check-packet.sh" build "<story file>" "${CRAFT_PROJECT_ROOT:-.}" "$(mktemp -d)"`
+`bash "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/check-packet.sh" build "<story file>" "<project root>" "$(mktemp -d)"`
 
 It runs them in order and keeps what they print on disk. All you need is how it ended: exit 0, nothing failed; 1, a command failed; 3, nothing checked this story's work, so say that in your reply; 2, the run itself could not start or finish, and its `STOP:` line says why: that is a stop, not a failure to fix, so stop and give that line in your reply. On 1, open the page its output names (`packet:`): it shows the last lines of each command that failed. A failed command is something you found, and you finish it like the rest.
 When its output says `not run, needs a reader:`, open that page too: act on each line it lists as written, and name any you could not act on in your reply.

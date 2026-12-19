@@ -152,19 +152,12 @@ sed -i.bak "s/^status:.*/status: complete/" "$SESSION_FILE"
 sed -i.bak "s/^completed:.*/completed: $TODAY/" "$SESSION_FILE"
 rm -f "$SESSION_FILE.bak"
 
-# The project that holds this session folder owns both its state file and its gate.
+# The project that holds this session folder owns its gate.
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 GATE_ROOT_ARGS=()
-STATE_ROOT="."
 case "$SESSION_DIR" in
-  */.craft/*)
-    STATE_ROOT="${SESSION_DIR%/.craft/*}"
-    GATE_ROOT_ARGS=(--root "$STATE_ROOT")
-    ;;
+  */.craft/*) GATE_ROOT_ARGS=(--root "${SESSION_DIR%/.craft/*}") ;;
 esac
-
-# Clear CURRENT_WORKFLOW_SESSION in .global-state
-"$SCRIPT_DIR/update-global-state.sh" CURRENT_WORKFLOW_SESSION "" "$STATE_ROOT"
 
 # Give up this session's hold on the workflow (and a workflow line waiting under a
 # story). Completing must never fail on the gate, and another session's gate is

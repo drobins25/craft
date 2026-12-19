@@ -24,35 +24,21 @@ Set `PROJECT` to `${CRAFT_PROJECT_ROOT:-.}`.
 
 ## Step 1: Read State (Minimal)
 
-Use **Read** to read `$PROJECT/.craft/.global-state`. Parse key=value pairs to extract `CURRENT_WORKFLOW_SESSION`.
-
 Use **Glob** with pattern `$PROJECT/.craft/workflows/*/definition.md` to find all workflow definitions (excludes `.archived/`).
 
 If the glob returns zero matches → jump to **Step 4** (Empty state).
 
 ---
 
-## Step 2: Fast Path 1 - Active Session with Status Verify
+## Step 2: Fast Path 1 - Active Session
 
-If `CURRENT_WORKFLOW_SESSION` is set, walk through the verification ladder.
+Use **Glob** to find all `session.md` files: `$PROJECT/.craft/workflows/*/sessions/*/session.md`, and read each with `limit: 10`. Keep those whose frontmatter says `status: active`. With none, continue to Step 3.
 
-### 2.1: File existence check
+The one this conversation is running is the one its write gate names. For each active session, run `bash ${CLAUDE_PLUGIN_ROOT}/hooks/scripts/write-gate.sh check workflow "<session folder>"`, all in one Bash call; `mine` marks it. Offer that session. With none marked `mine`, offer the one active session, or with several, ask which, one option per session, at most four, and offer the one picked.
 
-Use **Glob** to check if `$CURRENT_WORKFLOW_SESSION/session.md` exists.
+### 2.1: stages/ directory check
 
-- **File missing:** The sentinel points at a session that no longer exists. Clear it silently and continue:
-
-  ```bash
-  bash ${CLAUDE_PLUGIN_ROOT}/hooks/scripts/update-global-state.sh CURRENT_WORKFLOW_SESSION ""
-  ```
-
-  Show one-line note: "Cleared stale active-session pointer - session file no longer exists." Fall through to **Step 3** (Fast Path 2).
-
-- **File exists:** Continue to 2.2.
-
-### 2.2: stages/ directory check
-
-The session belongs to a workflow at `$(dirname $(dirname $CURRENT_WORKFLOW_SESSION))`. Use **Glob** to check if the workflow's `stages/` directory exists and contains files.
+The session belongs to a workflow at `$(dirname $(dirname <session folder>))`. Use **Glob** to check if the workflow's `stages/` directory exists and contains files.
 
 - **stages/ missing or empty:** The workflow is partially deleted - resuming would crash inside workflow-run. Surface explicitly via **AskUserQuestion**:
 
@@ -61,30 +47,20 @@ The session belongs to a workflow at `$(dirname $(dirname $CURRENT_WORKFLOW_SESS
   header: "Broken session"
   options:
     - label: "Reset session to draft"
-      description: "Update session status to draft, clear sentinel, fall through to dashboard"
+      description: "Update session status to draft, fall through to dashboard"
     - label: "Archive the workflow"
-      description: "Move the broken workflow to .archived/, clear sentinel"
+      description: "Move the broken workflow to .archived/"
     - label: "Abort - I'll inspect manually"
       description: "Stop here, leave state untouched"
   ```
 
   Do NOT silently proceed to resume. Whatever the user picks, take the action and stop.
 
-- **stages/ present:** Continue to 2.3.
+- **stages/ present:** Continue to 2.2.
 
-### 2.3: Status field read
+### 2.2: Resume
 
-Read `session.md` and extract the `status:` field from frontmatter (use awk on lines between the first two `---` markers).
-
-- **`status: complete`:** Sentinel is stale - session was already done but the cleanup script didn't run (or was interrupted). Clear sentinel silently:
-
-  ```bash
-  bash ${CLAUDE_PLUGIN_ROOT}/hooks/scripts/update-global-state.sh CURRENT_WORKFLOW_SESSION ""
-  ```
-
-  Show: "Cleared stale active-session pointer - session was already complete." Fall through to **Step 3**.
-
-- **`status: active`:** This is the happy path. Use **AskUserQuestion**:
+Use **AskUserQuestion**:
 
   ```
   question: "Resume '{session name}'?"
@@ -99,32 +75,6 @@ Read `session.md` and extract the `status:` field from frontmatter (use awk on l
   If "Continue" → invoke `craft:craft-workflow-run` with `continue`. **Done. Stop here.**
 
   If "Do something else" → fall through to **Step 3**.
-
-- **`status: draft` or `status: ready` or anything else:** Sentinel says active but the session is in a different state - inconsistent. Use **AskUserQuestion**:
-
-  ```
-  question: "Sentinel says active but session '{name}' has status: {status}. Clear sentinel and continue to dashboard?"
-  header: "Sentinel mismatch"
-  options:
-    - label: "Clear sentinel and continue"
-      description: "Reset CURRENT_WORKFLOW_SESSION, show dashboard"
-    - label: "Abort - I'll inspect manually"
-      description: "Leave state untouched, stop here"
-  ```
-
-- **`status:` field missing, empty, or unreadable** (frontmatter corruption): Do NOT silently fall through. Surface explicitly:
-
-  ```
-  question: "Sentinel points at '{path}' but the session frontmatter is unreadable (status field missing or garbled). Manual cleanup needed. How to proceed?"
-  header: "Corrupt session"
-  options:
-    - label: "Clear sentinel and continue"
-      description: "Treat as orphaned, reset CURRENT_WORKFLOW_SESSION, show dashboard"
-    - label: "Abort - I'll inspect manually"
-      description: "Leave state untouched, stop here"
-  ```
-
-If `CURRENT_WORKFLOW_SESSION` is not set, skip Step 2 entirely and continue to Step 3.
 
 ---
 

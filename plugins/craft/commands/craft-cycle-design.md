@@ -13,7 +13,15 @@ Create a new cycle or detail an existing one — this IS the planning phase. Sto
 
 → Read `${CLAUDE_PLUGIN_ROOT}/commands/references/cycle-design/detailing-mode.md` for the flesh-out flow.
 
-**If args are provided AND `.craft/cycles/[arg]/cycle.yaml` exists but status is NOT `planning`** (i.e., cycle is `ready`, `active`, or `complete`):
+**If args are provided AND `.craft/cycles/[arg]/cycle.yaml` exists with `status: ready` AND at least one file in `.craft/cycles/[arg]/stories/` has `status: planning`** (the story list was finalized but the stories are not yet planned):
+
+→ Record the cycle this terminal is designing, as detailing's pre-check does:
+```bash
+bash "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/planning-cycle.sh" set ".craft/cycles/[arg]"
+```
+A line starting `planning-cycle:` is only a note: say it and go on, since this flow keeps its own `cycle_dir`. Then read `${CLAUDE_PLUGIN_ROOT}/commands/references/cycle-design/default-mode.md` and go to its Step 8, as a cycle the dispatch sent there; its folder, `.craft/cycles/[arg]`, is the flow's `cycle_dir`. Do NOT continue to Philosophy or Step 1.
+
+**If args are provided AND `.craft/cycles/[arg]/cycle.yaml` exists but status is NOT `planning`** (i.e., cycle is `ready` with every story planned, `active`, or `complete`):
 
 → Show error: "Cycle `[arg]` is not in planning status. Use `/craft:cycle-start [arg]` to activate it, or run `/craft:cycle-design` without args to create a new cycle." Stop. Do NOT continue to Philosophy or Step 1.
 
@@ -225,30 +233,34 @@ The safety gate runs every time, on every path - it cannot be skipped. The user 
 
 **Under a Go run** (only when `${CLAUDE_PLUGIN_ROOT}/commands/references/go-run.md` is in force for this conversation; otherwise the text above applies unchanged): the gate still runs. Print its question text as one line, so what gets written is always on screen, answer `Confirm and proceed`, print `Answered 'Confirm cycle' with 'Confirm and proceed' (recommended).`, then run the script. This is the only case where the gate is answered for the user.
 
-**After confirmation, create the cycle directory and set the planning state:**
-
-Write the values file first with the Write tool, so the cycle's name and goal are never typed into a shell command. The file is `${CRAFT_PROJECT_ROOT:-.}/.craft/.intake/cycle-values.txt`, two lines: `title: ` followed by the confirmed cycle name (for a tracker cycle, the issue title verbatim per tracker-intake.md `## Into Step 1`) and `target: ` followed by the confirmed goal. Then:
+**After confirmation, create the cycle directory and record the cycle this terminal is designing.** Pass the values in the call itself, as a here-document, so the shell reads none of their text: two lines, `title: ` followed by the confirmed cycle name (for a tracker cycle, the issue title verbatim per tracker-intake.md `## Into Step 1`) and `target: ` followed by the confirmed goal. The here-document's end marker is `VALUES_` followed by 12 random letters and digits you make up for this call; the same marker opens and closes it, quoted where it opens and alone at the very start of the closing line. The marker is random because ticket text comes from outside this terminal: no line of it can then end the values early and run as a command.
 
 ```bash
-# Create cycle directory with proper auto-numbering, cycle.yaml, and .state
-# --values supplies the title and target; the two empty args after the slug are required
-# 5th arg is comma-separated planning doc paths (empty string for no source)
+# Create cycle directory with proper auto-numbering and cycle.yaml
+# --values - reads the title and target from the here-document; the two empty args after the slug are required
+# 4th arg is the project root; 5th arg is comma-separated planning doc paths (empty string for no source)
 # 6th-9th args are the tracker source, stage, Go author and Go date (all empty for a freeform cycle)
-cycle_dir=$(${CLAUDE_PLUGIN_ROOT}/hooks/scripts/create-cycle.sh --values "${CRAFT_PROJECT_ROOT:-.}/.craft/.intake/cycle-values.txt" "[cycle-slug]" "" "" "." "[source-concept-paths]" "[source-issue]" "[authorized-stage]" "[go-author]" "[go-date]")
-rm -f "${CRAFT_PROJECT_ROOT:-.}/.craft/.intake/cycle-values.txt"
+# The braces hand the here-document to the call inside $( ): written inside $( ), an apostrophe in a value breaks older bash
+# Only when the cycle was made: record it as the cycle this terminal is designing
+{ cycle_dir=$(${CLAUDE_PLUGIN_ROOT}/hooks/scripts/create-cycle.sh --values - "[cycle-slug]" "" "" "${CRAFT_PROJECT_ROOT:-.}" "[source-concept-paths]" "[source-issue]" "[authorized-stage]" "[go-author]" "[go-date]"); } <<'VALUES_[random]' && bash "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/planning-cycle.sh" set "$cycle_dir"
+title: [cycle name]
+target: [goal]
+VALUES_[random]
 
-# Set planning state
-${CLAUDE_PLUGIN_ROOT}/hooks/scripts/update-global-state.sh PLANNING_CYCLE "$(basename $cycle_dir)"
+# The new cycle's folder, or the script's refusal
+printf '%s\n' "$cycle_dir"
 ```
 
+If create-cycle.sh refuses (an `Error:` line, or `nothing written:` at a monorepo top with no project picked), no cycle was made: show its words and stop.
+
 - **`cycle-slug`** = kebab-case slug (e.g., `auth-flow`). The script auto-numbers it (creates `11-auth-flow/` if cycles 1-10 exist).
-- **The values file** carries the human-readable `Cycle Title` (e.g., `Auth Flow`; always provide it) and the `Goal`. The script writes both single-quoted, so any characters in them are safe, and puts the `Cycle NN: ` label in front of the title.
+- **The values** carry the human-readable `Cycle Title` (e.g., `Auth Flow`; always provide it) and the `Goal`. The script writes both single-quoted, so any characters in them are safe, and puts the `Cycle NN: ` label in front of the title.
 - **`source-concept-paths`** = comma-separated planning doc paths, or empty string. The script writes the value to `cycle.yaml`'s `source_concept` field (empty becomes `[]`).
 - **`source-issue`, `authorized-stage`, `go-author`, `go-date`** = the tracker-intake.md values (the resolver's `stage`, `go_author` and `go_date`), all four empty for a freeform cycle. After the script returns on a tracker cycle, finish with tracker-intake.md `## After the cycle exists`.
-- The script creates `cycle.yaml` and `.state` immediately — no orphaned directories if the session interrupts later.
-- Store the returned `cycle_dir` path — use it for all story file writes in Step 3e.
+- The script creates `cycle.yaml` immediately — no orphaned directories if the session interrupts later.
+- Store the returned `cycle_dir` path — use it for all story file writes in Step 3e. A line starting `planning-cycle:` is only a note: say it and go on, since this flow keeps its own `cycle_dir`.
 
-This ensures all subsequent prompts show `[Craft: PLANNING cycle 'X' — stories go to .craft/cycles/X/stories/]` so context is never lost.
+This terminal's later prompts show `[Craft:PLANNING cycle '[cycle title]' — stories go to [project folder]/.craft/cycles/[cycle folder]/stories/]` (in a monorepo, the project's name comes first) so context is never lost; another terminal never shows it. The flow itself keeps `cycle_dir`: every later step that needs the cycle uses that folder.
 
 ### Step 1b: Choose Planning Depth
 

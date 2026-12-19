@@ -5,39 +5,66 @@
 # Usage: source this file, then use $PROJECT_ROOT
 #
 # Resolution order:
-#   1. CRAFT_PROJECT_ROOT env var (set by session-start or /craft:project)
-#   2. Walk up from PWD looking for .craft/ (handles cd into sub-project)
-#   3. If walk-up finds monorepo root, check .craft/.pinned-project first
-#   4. If no pin, check for sub-projects
+#   1. CRAFT_PROJECT_ROOT env var (set by session-start for a project its folder
+#      resolved)
+#   2. Walk up from PWD to a .craft/ with .global-state, else with project.md,
+#      never past the top of the git repository PWD is in
+#   3. With no set-up project found that way, the folder Claude is in, when its
+#      .craft/ holds stories (a cycles/ or backlog/ folder): a project init never
+#      set up. A .craft/ holding only what a capture before init writes
+#      (notebook, annotations) is not a project yet. A set-up project above it in
+#      the same repository wins, so a hand-made .craft/ in a sub-folder never
+#      takes a folder out from under that project's write gate.
+#   4. If walk-up finds a monorepo top, this terminal's own pick
+#      (.craft/.session/<id>/pinned-project)
+#   5. With no pick, the top is reported as several projects (CRAFT_MULTI_PROJECT)
+# The home folder, and every folder above it, is never a project: a .craft/
+# there is a stray, whether or not the folder is in a git repository.
 #
 # Sets:
 #   PROJECT_ROOT      — absolute path with trailing slash (e.g., /path/to/project/)
 #   CRAFT_PROJECT_NAME — human-friendly name (empty if unknown)
 #   CRAFT_MULTI_PROJECT — "true" if multiple projects detected and unresolved
+#   CRAFT_PROJECT_PICKED — "true" when this terminal's own pick resolved it (not
+#                          exported: a pick is read again on every call)
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
-# Walk up from PWD to find nearest .craft/ directory
+# A folder Craft may take as a project: anything but the home folder and the
+# folders above it (compared resolved, so a symlinked path cannot slip past).
+_fw_allowed() { # <folder>
+  local p home
+  p=$(cd "$1" 2>/dev/null && pwd -P) || return 1
+  [ "$p" != "/" ] || return 1
+  [ -n "${HOME:-}" ] && home=$(cd "$HOME" 2>/dev/null && pwd -P) || return 0
+  [ "$p" != "$home" ] || return 1
+  case "$home/" in "$p"/*) return 1 ;; esac
+  return 0
+}
+
+# The project for the folder Claude is in: the nearest folder up with
+# .craft/.global-state, else with .craft/project.md, climbing no further than the
+# top of the git repository the folder is in; with none, that folder itself when
+# its .craft/ holds stories. Prints it with a trailing slash, or returns 1.
 _find_nearest_craft() {
-  local dir="$(pwd)"
-  # Prefer .craft/.global-state (fully initialized project)
-  while [ "$dir" != "/" ]; do
-    if [ -f "$dir/.craft/.global-state" ]; then
-      echo "$dir/"
-      return 0
-    fi
-    dir=$(dirname "$dir")
+  local start dir top="" marker
+  start="$(pwd)"
+  top=$(git rev-parse --show-toplevel 2>/dev/null) || top=""
+  for marker in .global-state project.md; do
+    dir="$start"
+    while _fw_allowed "$dir"; do
+      if [ -f "$dir/.craft/$marker" ]; then
+        echo "$dir/"
+        return 0
+      fi
+      [ -z "$top" ] || [ "$(cd "$dir" && pwd -P)" != "$top" ] || break
+      dir=$(dirname "$dir")
+    done
   done
-  # Fallback: .craft/ directory with project.md (but no .global-state)
-  # Bare .craft/ directories (created by accident) are NOT valid project roots
-  dir="$(pwd)"
-  while [ "$dir" != "/" ]; do
-    if [ -d "$dir/.craft" ] && [ -f "$dir/.craft/project.md" ]; then
-      echo "$dir/"
-      return 0
-    fi
-    dir=$(dirname "$dir")
-  done
+  if { [ -d "$start/.craft/cycles" ] || [ -d "$start/.craft/backlog" ]; } && _fw_allowed "$start"; then
+    echo "$start/"
+    return 0
+  fi
   return 1
 }
 
@@ -67,41 +94,6 @@ _has_sub_projects() {
   fi
 
   [ "$count" -gt 0 ]
-}
-
-# Find the single active sub-project (has ACTIVE_CYCLE set)
-_find_active_sub_project() {
-  local repo_root
-  repo_root=$(git rev-parse --show-toplevel 2>/dev/null) || return 1
-
-  local active_path="" active_name="" active_count=0
-
-  if [ -d "$repo_root/.craft/projects" ]; then
-    for f in "$repo_root/.craft/projects"/*.md; do
-      [ -f "$f" ] || continue
-      local name path
-      name=$(sed -n '/^---$/,/^---$/p' "$f" 2>/dev/null | grep "^name:" | head -1 | sed 's/^name: *//' | tr -d '"' | tr -d "'")
-      path=$(sed -n '/^---$/,/^---$/p' "$f" 2>/dev/null | grep "^path:" | head -1 | sed 's/^path: *//' | tr -d '"' | tr -d "'")
-      [ -z "$name" ] || [ -z "$path" ] && continue
-
-      local abs_path="$repo_root/$path"
-      if [ -f "$abs_path/.craft/.global-state" ]; then
-        local cycle
-        cycle=$(grep "^ACTIVE_CYCLE=" "$abs_path/.craft/.global-state" 2>/dev/null | sed 's/ACTIVE_CYCLE=//' | tr -d '"')
-        if [ -n "$cycle" ]; then
-          active_path="$abs_path/"
-          active_name="$name"
-          active_count=$((active_count + 1))
-        fi
-      fi
-    done
-  fi
-
-  if [ "$active_count" -eq 1 ]; then
-    echo "${active_name}|${active_path}"
-    return 0
-  fi
-  return 1
 }
 
 # Capture scripts (bugs, notebook) call this after sourcing, only when no
@@ -164,8 +156,9 @@ craft_before_init_root() {
 
 # Main resolution
 if [ -z "${PROJECT_ROOT:-}" ]; then
+  CRAFT_PROJECT_PICKED=""
 
-  # 1. Check CRAFT_PROJECT_ROOT env var (session-pinned)
+  # 1. Check CRAFT_PROJECT_ROOT env var (set by session start)
   if [ -n "${CRAFT_PROJECT_ROOT:-}" ]; then
     local_root="${CRAFT_PROJECT_ROOT%/}/"
     if [ -d "${local_root}.craft" ]; then
@@ -184,30 +177,30 @@ if [ -z "${PROJECT_ROOT:-}" ]; then
     if [ -n "$nearest" ]; then
       # Check: did we land on the monorepo root which has sub-projects?
       if _is_repo_root "${nearest%/}" && _has_sub_projects; then
-        # Check for persistent project pin first
-        _pin_file="${nearest}.craft/.pinned-project"
-        if [ -f "$_pin_file" ]; then
-          _pinned_root=$(head -1 "$_pin_file" 2>/dev/null | tr -d '[:space:]')
-          _pinned_name=$(sed -n '2p' "$_pin_file" 2>/dev/null | tr -d '[:space:]')
-          if [ -n "$_pinned_root" ] && [ -d "${_pinned_root%/}/.craft" ]; then
-            PROJECT_ROOT="${_pinned_root%/}/"
-            CRAFT_PROJECT_NAME="${_pinned_name:-}"
-          else
-            # Pin file invalid — fall through to auto-detect
-            PROJECT_ROOT="$nearest"
-            CRAFT_MULTI_PROJECT="true"
-          fi
+        # This terminal's own pick: its session folder's pinned-project. A hook passes
+        # the id it read on stdin as CRAFT_SESSION_ID; Claude's own calls have
+        # CLAUDE_CODE_SESSION_ID. No pick: nothing is chosen for the user.
+        _fw_sid="${CRAFT_SESSION_ID:-${CLAUDE_CODE_SESSION_ID:-}}"
+        _pin_file=""
+        case "$_fw_sid" in ''|*[!A-Za-z0-9_-]*) ;; *) [ "${#_fw_sid}" -le 128 ] && _pin_file="${nearest}.craft/.session/${_fw_sid}/pinned-project" ;; esac
+        # Each line is trimmed at its ends only, so a folder with spaces in its
+        # path still resolves.
+        _pinned_root=""
+        if [ -n "$_pin_file" ] && [ -f "$_pin_file" ]; then
+          _pinned_root=$(head -1 "$_pin_file" 2>/dev/null)
+          _pinned_root="${_pinned_root#"${_pinned_root%%[![:space:]]*}"}"
+          _pinned_root="${_pinned_root%"${_pinned_root##*[![:space:]]}"}"
+          _pinned_name=$(sed -n '2p' "$_pin_file" 2>/dev/null)
+          _pinned_name="${_pinned_name#"${_pinned_name%%[![:space:]]*}"}"
+          _pinned_name="${_pinned_name%"${_pinned_name##*[![:space:]]}"}"
+        fi
+        if [ -n "$_pinned_root" ] && [ -d "${_pinned_root%/}/.craft" ]; then
+          PROJECT_ROOT="${_pinned_root%/}/"
+          CRAFT_PROJECT_NAME="${_pinned_name:-}"
+          CRAFT_PROJECT_PICKED="true"
         else
-          # No pin — try to auto-select the single active sub-project
-          active_info=$(_find_active_sub_project) || true
-          if [ -n "$active_info" ]; then
-            CRAFT_PROJECT_NAME="${active_info%%|*}"
-            PROJECT_ROOT="${active_info#*|}"
-          else
-            # Multiple active or none — can't auto-resolve
-            PROJECT_ROOT="$nearest"
-            CRAFT_MULTI_PROJECT="true"
-          fi
+          PROJECT_ROOT="$nearest"
+          CRAFT_MULTI_PROJECT="true"
         fi
       else
         # Found a non-root .craft/ — use it directly

@@ -406,23 +406,54 @@ assert_contains "A's gate does not cover B's folder" "deny" "$RESULT"
 rm -rf "$TOP"
 echo ""
 
-begin_test "Monorepo, pin names A: a gate opened at the top level still allows A's write"
+# pin_in <top> <session id> <project folder> <name>: this terminal's pick, as
+# pin-project.sh writes it. The root the hook resolves shows in Check 2: a write
+# outside the resolved project is always allowed, a write inside it needs a gate.
+pin_in() {
+  mkdir -p "$1/.craft/.session/$2"
+  printf '%s\n%s\n' "$3" "$4" > "$1/.craft/.session/$2/pinned-project"
+}
+
+begin_test "Monorepo, session A picked B: A's hook resolves B, another session's hook does not"
 
 TOP=$(make_monorepo)
-printf '%s\na\n' "$TOP/A" > "$TOP/.craft/.pinned-project"
-hold_gate "$TOP" "$SESSION_A"
+pin_in "$TOP" "$SESSION_A" "$TOP/B" b
 RESULT=$(run_hook_in "$TOP" "$(hook_json $SESSION_A "$TOP" A/src/x.ts)")
-assert_not_contains "top-level gate allows A's write" "deny" "$RESULT"
+assert_not_contains "A resolves B, so A's folder is outside it: allowed" "deny" "$RESULT"
+RESULT=$(run_hook_in "$TOP" "$(hook_json $SESSION_A "$TOP" B/src/x.ts)")
+assert_contains "inside B with no gate: denied" "deny" "$RESULT"
 RESULT=$(run_hook_in "$TOP" "$(hook_json $SESSION_B "$TOP" A/src/x.ts)")
-assert_contains "session B denied" "deny" "$RESULT"
+assert_contains "session B has no pick: the top, so A's folder is inside it" "deny" "$RESULT"
 
 rm -rf "$TOP"
 echo ""
 
-begin_test "Monorepo, pin names B: only a gate in B lets B's write through"
+begin_test "Monorepo, no pick, one sub-project naming a cycle: nothing is picked for the session"
 
 TOP=$(make_monorepo)
-printf '%s\nb\n' "$TOP/B" > "$TOP/.craft/.pinned-project"
+printf 'PLANNING_CYCLE=""\n' > "$TOP/B/.craft/.global-state"
+RESULT=$(run_hook_in "$TOP" "$(hook_json $SESSION_A "$TOP" B/src/x.ts)")
+assert_contains "the top, so B's folder is inside it: denied" "deny" "$RESULT"
+
+rm -rf "$TOP"
+echo ""
+
+begin_test "Monorepo, an id that is not a session id never reaches a pick file"
+
+TOP=$(make_monorepo)
+mkdir -p "$TOP/.craft/x"
+printf '%s\nb\n' "$TOP/B" > "$TOP/.craft/x/pinned-project"
+RESULT=$(run_hook_in "$TOP" "$(hook_json '../x' "$TOP" A/src/x.ts)")
+assert_contains "the top, so A's folder is inside it: denied" "deny" "$RESULT"
+
+rm -rf "$TOP"
+echo ""
+
+begin_test "Monorepo, pick names B: only a gate in B lets B's write through"
+
+TOP=$(make_monorepo)
+pin_in "$TOP" "$SESSION_A" "$TOP/B" b
+pin_in "$TOP" "$SESSION_B" "$TOP/B" b
 hold_gate "$TOP/A" "$SESSION_A"
 hold_gate "$TOP/B" "$SESSION_B"
 RESULT=$(run_hook_in "$TOP" "$(hook_json $SESSION_A "$TOP" B/src/x.ts)")
@@ -431,6 +462,19 @@ RESULT=$(run_hook_in "$TOP" "$(hook_json $SESSION_B "$TOP" B/src/x.ts)")
 assert_not_contains "gate in B: B's write allowed" "deny" "$RESULT"
 
 rm -rf "$TOP"
+echo ""
+
+begin_test "A stray .craft/ in the home folder or above the repository never gates a write"
+FW=$(make_tmp)
+mkdir -p "$FW/home/.craft" "$FW/home/work" "$FW/above/.craft" "$FW/above/repo/src"
+printf 'ACTIVE_CYCLE="1-c"\n' > "$FW/home/.craft/.global-state"
+printf 'ACTIVE_CYCLE="1-c"\n' > "$FW/above/.craft/.global-state"
+git -C "$FW/above/repo" init -q
+RESULT=$(cd "$FW/home/work" && unset CRAFT_PROJECT_ROOT && run_check_write "$(hook_json sessX "$FW/home/work" notes.txt)" HOME="$FW/home")
+assert_not_contains "a folder under the home folder: the write is allowed" "deny" "$RESULT"
+RESULT=$(cd "$FW/above/repo/src" && unset CRAFT_PROJECT_ROOT && run_check_write "$(hook_json sessX "$FW/above/repo/src" app.js)" HOME="$FW/home")
+assert_not_contains "a repository under a stray: the write is allowed" "deny" "$RESULT"
+rm_tmp "$FW"
 echo ""
 
 # --- Summary ---

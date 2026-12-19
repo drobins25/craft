@@ -2,7 +2,7 @@
 name: plan-chunks
 description: This skill should be used when the user asks to "plan chunks", "break this down", "plan the implementation", or when a story has status planning and needs implementation details before building. Required before any story can be implemented. Turns a story into a chunk-by-chunk build plan with file lists, the contracts chunks share, named tests and risks. Supports parallel planning of multiple stories via batch mode.
 version: 5.0.0
-allowed-tools: ["Read", "Write", "Edit", "Glob", "Grep", "Task", "Skill", "SendMessage", "AskUserQuestion"]
+allowed-tools: ["Read", "Write", "Edit", "Glob", "Grep", "Task", "Skill", "SendMessage", "AskUserQuestion", "Bash(bash \"${CLAUDE_PLUGIN_ROOT}/skills/story-implement/scripts/story-readiness.sh\")"]
 ---
 
 # Plan Chunks (Orchestrator)
@@ -28,9 +28,35 @@ Callers may pass labeled fields; use them to skip rediscovery, and work without 
 
 **Under a Go run** (only when `${CLAUDE_PLUGIN_ROOT}/commands/references/go-run.md` is in force for this conversation): at the start run `python3 "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/go-brief.py" <cycle-dir>`. On `prompts=answer`, every prompt and card here follows go-run.md's `## Known prompts` and `## Planning`, and the implementation hand-offs go to its `## At the stage ceiling`. Any other verdict ends the Go run as go-run.md says, and this skill asks everything as written.
 
+## Which story
+
+Claude Code ran the readiness script, the one `craft:story-implement` reads, as this skill loaded. Its lines follow, and they count unless the call gives a story path, `STORY:` or `MODE: batch`:
+
+!`bash "${CLAUDE_PLUGIN_ROOT}/skills/story-implement/scripts/story-readiness.sh"`
+
+When no line starting `active cycle:` or `readiness:` sits right above, the line did not run: run that same command as an ordinary Bash call first, and use its output.
+
+**Named stories** match a line by its path, its file name with or without `.md` and its number prefix, or its title, the way `craft:story-implement` matches them. A match on a `resume` line is never planned: a build is reading its chunks, and a new plan would change them under it. Say `"[title]" is being built and already has its plan.` and stop. Any other match is the story to plan. A name that matches two or more of those other lines is the one question, offering only those. A name with no line at all gets `"[name]" is not a story I can plan: no story by that name is waiting in a cycle or the backlog.`, except when the list ends with a `not ready: [N] more` line: the story may be one it cut, so first look for its file under `.craft/cycles/` and `.craft/backlog/`, and a file found there is the story to plan.
+
+**Nothing named:** the stories to plan are the `not ready` lines whose need is `needs its chunks planned`, in every open cycle the list shows. A line's cycle is the folder after `.craft/cycles/` in its path.
+
+- One such line is the one answer: plan that story.
+- Two or more: ask the one question below. Recommend a story from the cycle this conversation designed or is talking about, else from the first active cycle line's cycle that has one, else from the one cycle all the lines sit in. With none of these, you cannot tell which cycle.
+- None: say `Nothing in an open cycle needs its chunks planned.` and stop.
+
+**The one question** is this AskUserQuestion. Each story's label is `Story [N]`, the number its file name starts with, and its description is `Title: ` followed by the story's title; a story whose file name has no number uses its title as the label. When the choices come from more than one cycle, each description ends ` (in [cycle title])`, the title in that cycle's `cycle.yaml`, and two labels that would read the same each add their cycle's number. End the label of your pick with "(Recommended)"; when you cannot tell which cycle, no label says it. Add no reasoning and no "do something else" option. Offer each story, plus `Plan all [N] stories` for each cycle with two or more of them, when that fits in four choices. When it doesn't, offer the story you recommend, `Plan all [N] stories` for its cycle, then that cycle's other stories, up to four choices; when you cannot tell which cycle, offer one `Plan all [N] stories` per cycle instead, at most four, in the list's order. A cycle with only one story to plan gets no `Plan all` choice: offer its story instead. A `Plan all [N] stories` choice's description is its cycle's title, and it runs Batch Planning with `MODE: batch`, `CYCLE: <that cycle's folder>` and `CYCLE_GOAL: <the goal in its cycle.yaml>`.
+
+```json
+{"questions": [{"header": "Plan", "multiSelect": false,
+  "question": "Which do you want planned?",
+  "options": [one object per choice, at most four]}]}
+```
+
+A pick on this card is the user's own words asking to plan it: Phase 0.5 does not ask again, and `Plan all [N] stories` runs with `DIRECTION_CONFIRMED: true`.
+
 ## The planning stage
 
-The progress band shows every terminal which planning phase a story is in, from a `planning_stage` field in the story's frontmatter. Keep it true, and only through the script, which writes the line atomically so other terminals never read a half-written file:
+The progress band shows the terminal planning a story which planning phase it is in, from a `planning_stage` field in the story's frontmatter. Keep it true, and only through the script, which writes the line atomically so other terminals never read a half-written file:
 
 ```bash
 ${CLAUDE_PLUGIN_ROOT}/hooks/scripts/planning-stage.sh [story-file] <stage>
@@ -146,16 +172,9 @@ ${CLAUDE_PLUGIN_ROOT}/hooks/scripts/update-story-status.sh [story-file] ready
 
 ## S-6: Hand off
 
-**Hand-back rule.** If cycle-start, story-new or `craft:story-implement` is anywhere up the current call chain, that flow is waiting to resume: on "start implementing", say in one line that the story is ready and control returns to it, and return. Before that, the backlog step below runs if the story is in the backlog. Never invoke the coordinator from inside a flow that is waiting on you; it would run twice.
+**Hand-back rule.** If cycle-start, story-new or `craft:story-implement` is anywhere up the current call chain, that flow is waiting to resume: on "start implementing", say `"[title]" is ready, and the build comes next.` and return. Never invoke the coordinator from inside a flow that is waiting on you; it would run twice.
 
-**Backlog step.** It runs only on a "start implementing" answer (`Mark ready and start implementing now` or `Yes, implement now`), never on `Yes, mark ready` alone, which places nothing. A story whose file is under `.craft/backlog/` is placed in a cycle before it is built. Ask once (AskUserQuestion), header `Cycle`, question `This story is in the backlog. Which cycle should it be built in?`. Offer up to three cycles whose `cycle.yaml` status is not `complete`: the active cycle first with ` (Recommended)`, then by number, each with the description `[status], [N] stories`. Then run `bash "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/move-story.sh" "<story path>" "<cycle folder>"` and use the path it prints from here on. A planned story keeps `status: ready` through the move.
-- Exactly one open cycle: ask nothing, use it, and say `"[title]" goes into [cycle title].` (AskUserQuestion needs two options).
-- A declined question places nothing: say `"[title]" is ready and stays in the backlog.` and invoke nothing.
-- No open cycle: ask nothing and say `"[title]" is ready, but no cycle is open to build it in: /craft:cycle-design makes one.` and invoke nothing.
-
-The step is asked here and not through cycle-assign, because story-new, then plan-chunks, then cycle-assign would nest two skills deep. Return to a waiting flow after any of the three, or end.
-
-With nothing waiting (for a "start implementing" answer, after the backlog step above when the story is in the backlog):
+With nothing waiting, a "start implementing" answer hands the story over wherever it is: the coordinator builds a backlog story where it is.
 - `Mark ready and start implementing now` invokes the Skill tool with `skill: "craft:story-implement"`, `args: "[story-file-path]"`. Never implement directly.
 - `Yes, mark ready` asks (AskUserQuestion): `Yes, implement now` (same Skill invocation, or the hand-back rule), `Plan another story` or `Come back later`.
 

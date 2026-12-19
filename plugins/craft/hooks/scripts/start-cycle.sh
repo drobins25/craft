@@ -1,17 +1,22 @@
 #!/bin/bash
 # start-cycle.sh — Transition: Activate a cycle for implementation
-# Usage: start-cycle.sh <cycle-dir-or-name>
+# Usage: start-cycle.sh [--for-story] <cycle-dir-or-name>
 #
-# Updates:
-# - Global: ACTIVE_CYCLE set, PLANNING_CYCLE cleared
-# - Cycle: CYCLE_STATUS = active
+# Updates the cycle: its cycle.yaml says active. Several cycles can be active at once. This terminal's planning record (planning-cycle.sh) is cleared when it names this cycle.
+# --for-story: start-story.sh starting a story in a cycle that is not active yet. The same, without the dashboard refresh: start-story refreshes it once, after its own changes.
 
 set -e
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$SCRIPT_DIR/read-key.sh"
 
-CYCLE_INPUT="$1"
+FOR_STORY=0
+if [ "${1:-}" = "--for-story" ]; then
+  FOR_STORY=1
+  shift
+fi
+
+CYCLE_INPUT="${1:-}"
 PROJECT_ROOT=""
 
 if [ -z "$CYCLE_INPUT" ]; then
@@ -56,15 +61,12 @@ if [ ! -d "$DASHBOARD_ROOT/.craft" ]; then
   DASHBOARD_ROOT=""
 fi
 
-# Update global state
-"$SCRIPT_DIR/update-global-state.sh" ACTIVE_CYCLE "$CYCLE_NAME" "$PROJECT_ROOT"
-"$SCRIPT_DIR/update-global-state.sh" PLANNING_CYCLE "" "$PROJECT_ROOT"
-"$SCRIPT_DIR/update-global-state.sh" LAST_ACTIVITY "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$PROJECT_ROOT"
+# This terminal stops designing the cycle when it starts it (a story built
+# straight from cycle-design skips the design flow's own clear); a record naming
+# another cycle, or another terminal's record, is left alone.
+bash "$SCRIPT_DIR/planning-cycle.sh" clear "$CYCLE_DIR" >/dev/null 2>&1 || true
 
-# Update cycle state
-"$SCRIPT_DIR/update-cycle-state.sh" "$CYCLE_DIR" CYCLE_STATUS "active"
-
-# Also update cycle.yaml status if it exists
+# The cycle's status is its cycle.yaml's
 if [ -f "$CYCLE_DIR/cycle.yaml" ]; then
   sed -i.bak "s/^status:.*/status: active/" "$CYCLE_DIR/cycle.yaml"
   sed -i.bak "s/^updated:.*/updated: $(date +%Y-%m-%d)/" "$CYCLE_DIR/cycle.yaml"
@@ -77,7 +79,7 @@ EVENTS_DIR="$CYCLE_DIR/.events"
 
 # Refresh the dashboard graph data. Silenced so callers still read this
 # script's own final line; guarded so a missing wrapper never fails a flow.
-bash "${SCRIPT_DIR%/hooks/scripts}/scripts/dashboard/dashboard-run.sh" --root "$DASHBOARD_ROOT" >/dev/null 2>&1 || true
+[ "$FOR_STORY" = 1 ] || bash "${SCRIPT_DIR%/hooks/scripts}/scripts/dashboard/dashboard-run.sh" --root "$DASHBOARD_ROOT" >/dev/null 2>&1 || true
 
 # Display human-readable title
 cycle_title=""

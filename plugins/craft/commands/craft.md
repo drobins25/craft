@@ -3,6 +3,7 @@ name: craft
 description: "Main entry point for the Craft harness. Start here to work on stories."
 aliases:
   - c
+allowed-tools: ["Bash(bash \"${CLAUDE_PLUGIN_ROOT}/skills/story-implement/scripts/story-readiness.sh\")", "Bash(bash \"${CLAUDE_PLUGIN_ROOT}/hooks/scripts/also-waiting.sh\")", "Bash(bash \"${CLAUDE_PLUGIN_ROOT}/hooks/scripts/whats-next.sh\")"]
 ---
 
 # Craft
@@ -32,44 +33,52 @@ Set `PROJECT` to `${CRAFT_PROJECT_ROOT:-.}`.
 
 Use **Glob** to check if `$PROJECT/.craft/.global-state` exists. If no match → **Route directly to `/craft:init`. Do NOT present a confirmation AskUserQuestion first** ("Initialize Craft here / Switch project / Just chat" or similar). The user invoked `/craft` — that is already consent to set up the project. Skip straight to init's Phase 0.
 
-Use **Read** to read `$PROJECT/.craft/.global-state`. Parse key=value pairs to extract `ACTIVE_CYCLE`, `CURRENT_STORY`, `PLANNING_CYCLE`, etc.
-
-If the file doesn't exist → See "State Recovery" section.
-
 ### Step 2: Fast Paths
 
 Check for obvious resume actions **before** scanning anything else. These skip learnings nudges, backlog counts, planning cycle scans — all irrelevant when resuming.
 
-Use **Glob** with pattern `$PROJECT/.craft/requests/*.md`. Count the results → `requests_count` (informational only for fast path awareness).
+**Also waiting:** Before each of fast path 1's hand-offs, print what else is waiting, one line, asking nothing. Claude Code worked it out as this command loaded:
 
-**Also waiting:** Before each hand-off to the coordinator (fast path 1, fast paths 2 and 3 when ready stories wait, and Step 4's ready branch), check what else is waiting. /craft prints one line and asks nothing: `Also waiting: ` followed by the items, each with its command. Each item names the command that reaches it: plain `/craft` goes to the build while a story is in progress or ready, so a request is reached through `/craft` only once nothing is waiting to build. The items are:
-- `PLANNING_CYCLE` is set and its `cycle.yaml` exists: `[cycle title] is still being planned (/craft:cycle-design)`
-- `requests_count > 0`: `[N] request(s) (/craft, once nothing is waiting to build)`
-- `$PROJECT/.craft/design/.inspiration-session` exists (Glob): `an unfinished inspiration session (/craft:init RESUME_INSPIRATION=true)`
+!`bash "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/also-waiting.sh"`
 
-Join several items with commas. With nothing else waiting, print no line. The build goes ahead either way.
+Print that line as it reads, or no line when it says `Also waiting: nothing`. When no line starting `Also waiting:` sits right above, the line did not run: run that same command as an ordinary Bash call first. The build goes ahead either way.
 
-**Ready stories wait:** `ACTIVE_CYCLE` is set, no story is in progress, and **Grep** with pattern `^status: ready`, path `$PROJECT/.craft/cycles/$ACTIVE_CYCLE/stories/`, glob `*.md`, output_mode `files_with_matches` finds a file. Step 2.5 and fast paths 2 and 3 then ask nothing and change no state: go to Step 4's ready branch, which prints the Also waiting line and builds.
-**Fast path 1: Story in progress -> hand it to the coordinator**
+**Fast path 1: Build work waiting -> hand it to the coordinator**
 
-If `CURRENT_STORY` and `ACTIVE_CYCLE` are set:
+Claude Code ran the readiness script, the one `craft:story-implement` reads, as this command loaded. Its lines follow:
 
-  Use **Glob** with pattern `$PROJECT/.craft/cycles/$ACTIVE_CYCLE/stories/*${CURRENT_STORY}*.md` to validate the story file exists.
+!`bash "${CLAUDE_PLUGIN_ROOT}/skills/story-implement/scripts/story-readiness.sh"`
 
-  **If found:** ask nothing. Print the Also waiting line (above), then invoke `craft:story-implement` with no args: its readiness script finds the active story and the coordinator builds it in the background. **Done. No further scanning.**
+When no line starting `active cycle:` or `readiness:` sits right above, the line did not run: run that same command as an ordinary Bash call first, and use its output.
 
-  **If not found** - story file gone, clear orphaned state:
-    ```bash
-    ${CLAUDE_PLUGIN_ROOT}/hooks/scripts/update-global-state.sh CURRENT_STORY ""
-    ${CLAUDE_PLUGIN_ROOT}/hooks/scripts/update-cycle-state.sh "$PROJECT/.craft/cycles/$ACTIVE_CYCLE" CURRENT_STORY ""
-    ${CLAUDE_PLUGIN_ROOT}/hooks/scripts/update-cycle-state.sh "$PROJECT/.craft/cycles/$ACTIVE_CYCLE" CURRENT_CHUNK "0"
-    ${CLAUDE_PLUGIN_ROOT}/hooks/scripts/update-cycle-state.sh "$PROJECT/.craft/cycles/$ACTIVE_CYCLE" TOTAL_CHUNKS "0"
-    ```
-    Then fall through to Step 2.5 (request gate).
+Claude Code also worked out whether a cycle being planned and planned backlog stories compete, and the facts for the card that asks which:
+
+!`bash "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/whats-next.sh"`
+
+When no line `none` or `choose` sits right above, the line did not run: run that same command as an ordinary Bash call first.
+
+A line is in an active cycle when its path is under `.craft/cycles/<a folder an active cycle: line names>/`. Those, and a `resume` line marked `this terminal's story` wherever it is, are the lines `craft:story-implement` answers with no story named; when none of them can be built, so are its `resume` and `build` lines in the backlog (paths under `.craft/backlog/`), which are built where they are. A `resume` line marked `being built in another terminal` is none of these: another terminal holds that story. Route below as if it were not there, and first print, for each such line, `[title] is being built in another terminal; /craft:story-implement [title] takes it over if that terminal is gone.`
+
+- **A `resume` line marked `this terminal's story`, or a `resume` or `build` line in an active cycle:** ask nothing. Print the Also waiting line (above), then invoke `craft:story-implement` with no args: it picks the story, or asks which one. **Done. No further scanning.**
+- **No such line, a `resume` or `build` line in the backlog, and the script above printed `choose`:** show the What next card (below) and route the pick; no Also waiting line. Once the user has picked on this card in this conversation, a later /craft acts on that pick again, without asking, only while the picked work is still open: that cycle still being planned, or that story still ready or active, as the lines read now. Once it is done or gone, follow the lines as they read now, and show the card again only when the script prints `choose`. Never ask twice for the same open choice. **Done.**
+- **No such line, and a `resume` or `build` line in the backlog:** ask nothing. Print the Also waiting line, then invoke `craft:story-implement` with no args: it builds the story where it is, or asks which one. **Done.**
+- **None of these, and `not ready` lines in an active cycle that need their chunks planned:** ask nothing. Print the Also waiting line, then invoke Skill `craft:plan-chunks` with no args: it picks the story, or asks which one. **Done.**
+- **Otherwise:** fall through to Step 2.5 (request gate).
+
+**The What next card** is this AskUserQuestion, one option per script line after `choose`, the recommended one first (`recommend plan` names the `plan` line, `recommend build` the first `build` line) with " (Recommended)" at the end of its label, then the rest in the script's order. Leave out any date the script left empty.
+- The `plan` line: label `Keep planning [cycle title]`, or `Start building [cycle title]` when its third field is `ready`; description `planning, touched [date]` or `ready, touched [date]`.
+- Each `build` line: label `Build "[story title]"`; description `backlog, ready [date]`.
+- The `more` line: label `Build another ready story`; description `[N] more in the backlog, ready [oldest] to [newest]`.
+
+```json
+{"questions": [{"header": "Next", "multiSelect": false,
+  "question": "What next?",
+  "options": [one object per script line, at most four]}]}
+```
+
+Route the pick: `Keep planning` invokes `craft:craft-cycle-design` with the `plan` line's folder; `Start building` invokes `craft:craft-cycle-start` with that folder; `Build "[title]"` invokes `craft:story-implement` with that story's path. `Build another ready story` means the user wants one of the other ready backlog stories: find out which, as you judge best, then hand it to `craft:story-implement` by name.
 
 ### Step 2.5: Request Priority Gate
-
-If ready stories wait (see "Ready stories wait" above), skip this step: the requests go on the Also waiting line.
 
 Before scanning cycles/stories/backlog, check for pending feature requests. Requests come from external tools (Craftsman UI, etc.) and should be surfaced early — when the user is in "what should I do next?" mode.
 
@@ -87,84 +96,17 @@ options:
     → routes to: Step 5b (existing request processing flow)
   - label: "Skip for now"
     description: "Continue to stories and cycles"
-    → falls through to planning cycle check
+    → falls through to the inspiration check (fast path 3)
 ```
 
-If user selects "Review requests" → jump to Step 5b. After Step 5b completes, return to planning cycle check below.
+If user selects "Review requests" → jump to Step 5b. After Step 5b completes, return to the inspiration check (fast path 3) below.
 
-If user selects "Skip for now" → fall through to planning cycle check below.
+If user selects "Skip for now" → fall through to the inspiration check (fast path 3) below.
 
-**If `requests_count = 0`:** Fall through to planning cycle check silently.
+**If `requests_count = 0`:** Fall through to the inspiration check (fast path 3) silently.
 
-
-**Fast path 2: Planning cycle in progress → resume immediately**
-
-If ready stories wait (see "Ready stories wait" above), skip this path.
-
-If `PLANNING_CYCLE` is set:
-
-  Use **Glob** to check if `$PROJECT/.craft/cycles/$PLANNING_CYCLE/cycle.yaml` exists.
-
-  **If found:**
-    Use **Read** to read `$PROJECT/.craft/cycles/$PLANNING_CYCLE/cycle.yaml`. Extract `title` value → `plan_title`.
-
-    Use **Glob** with pattern `$PROJECT/.craft/cycles/$PLANNING_CYCLE/stories/*.md` → count results → `stories_total`.
-    Use **Grep** with pattern `^status: ready`, path `$PROJECT/.craft/cycles/$PLANNING_CYCLE/stories/`, glob `*.md`, output_mode `files_with_matches` → count results → `stories_ready`.
-
-    If `stories_total > 0` AND `stories_total == stories_ready` — all stories planned:
-      ```bash
-      ${CLAUDE_PLUGIN_ROOT}/hooks/scripts/update-global-state.sh PLANNING_CYCLE ""
-      ```
-      → AskUserQuestion (see "all stories ready" below), then route
-
-    Else:
-      → AskUserQuestion (see "still planning" below), then route
-
-  **If not found** — clear orphaned state:
-    ```bash
-    ${CLAUDE_PLUGIN_ROOT}/hooks/scripts/update-global-state.sh PLANNING_CYCLE ""
-    ```
-
-**If all stories are ready** (planning complete):
-
-Use **AskUserQuestion** (if `requests_count > 0`, append `" ([N] request(s) pending)"` to the question text):
-```
-question: "Cycle '[plan_title]' — all [N] stories are ready. What would you like to do?"
-header: "Next"
-options:
-  - label: "Activate and start implementing (Recommended)"
-    description: "Start the cycle and begin with Story 1"
-    → routes to: craft:craft-cycle-start with args "$PLANNING_CYCLE"
-  - label: "Review a story's chunks"
-    description: "Look at the implementation plan for a story"
-    → present story picker, then read the story file
-  - label: "Do something else"
-    description: "Switch focus"
-    → falls through to planning cycle check
-```
-
-**If stories still need planning:**
-
-Use **AskUserQuestion** (if `requests_count > 0`, append `" ([N] request(s) pending)"` to the question text):
-```
-question: "Cycle '[plan_title]' is being planned. Continue?"
-header: "Resume"
-options:
-  - label: "Continue planning (Recommended)"
-    description: "Resume cycle planning"
-    → routes to: craft:craft-cycle-design with args "$PLANNING_CYCLE"
-  - label: "Do something else"
-    description: "Switch focus"
-    → falls through to planning cycle check
-```
-
-If user selects "Continue planning" → invoke `craft:craft-cycle-design` with args. **Done.**
-
-If user selects "Do something else" → fall through to Step 2.5 (request gate).
 
 **Fast path 3: Inspiration session in progress -> resume immediately**
-
-If ready stories wait (see "Ready stories wait" above), skip this path.
 
 Use **Glob** to check if `$PROJECT/.craft/design/.inspiration-session` exists.
 
@@ -196,21 +138,19 @@ Use **Glob** to check if `$PROJECT/.craft/design/.inspiration-session` exists.
 
 **If `.inspiration-session` not found:** Fall through to the next check.
 
-**If no fast path matched** (no `CURRENT_STORY`, no `PLANNING_CYCLE`, no `.inspiration-session`): Fall through directly to Step 2.5 (request gate). The request gate always runs before the full state scan, whether you arrived here from a fast path's "Do something else" or because no fast path matched at all.
+**If no fast path matched** (no build or planning work in the readiness lines, no `.inspiration-session`): Fall through directly to Step 2.5 (request gate). The request gate always runs before the full state scan, whether you arrived here from a fast path's "Do something else" or because no fast path matched at all.
 
 ### Step 3: Full State Scan (only when no fast path matched)
 
-Only runs when there's no story in progress AND no planning cycle. This is the "figure out what to do" path.
+Only runs when the readiness lines show no build or planning work. This is the "figure out what to do" path.
 
 ```
-# Discover stories in active cycle (stories are .md files, NOT yaml)
-if ACTIVE_CYCLE is set:
-  Glob "$PROJECT/.craft/cycles/$ACTIVE_CYCLE/stories/*.md" → count → stories_total
-  Grep pattern="^status: complete", path="$PROJECT/.craft/cycles/$ACTIVE_CYCLE/stories/", glob="*.md", mode=files_with_matches → count → stories_complete
-  Grep pattern="^status: ready", path="$PROJECT/.craft/cycles/$ACTIVE_CYCLE/stories/", glob="*.md", mode=files_with_matches → count → stories_ready
+# The open cycles (deterministic - a script, not an inline glob/loop)
+Bash: ${CLAUDE_PLUGIN_ROOT}/hooks/scripts/open-cycles.sh → its row lines; the first `row open` line gives the cycle Step 4 names, with its done and total
 
 # Count backlog (also .md files)
-Glob "$PROJECT/.craft/backlog/*.md" → count → backlog_count
+# Count the waiting backlog stories (a finished one stays in the backlog, not counted)
+Bash: ${CLAUDE_PLUGIN_ROOT}/hooks/scripts/backlog-waiting.sh count "$PROJECT" → backlog_count
 
 # Check the most recent cycle (deterministic — runs a script, not inline glob/loop)
 Bash: ${CLAUDE_PLUGIN_ROOT}/hooks/scripts/get-latest-cycle.sh "$PROJECT"
@@ -237,6 +177,8 @@ if has_planning:
 
 Use **AskUserQuestion** with options based on state. **Each option maps to a skill invocation.**
 
+An open cycle whose remaining stories are all being built in another terminal counts as not open here: this terminal has nothing to do in it.
+
 **Learnings mention:** If `learnings_total > 0`, append to the question text: " ([N] learnings pending - review at cycle-complete or with /craft:reflect)". Don't block the flow with a separate question.
 
 **Planning mention:** If `has_planning` is true, prepend the planning Focus section content to the question text as a blockquote. If `planning_age_days > 3`, append "(Planning last updated [N] days ago)" after the focus content. Example:
@@ -247,9 +189,7 @@ Use **AskUserQuestion** with options based on state. **Each option maps to a ski
 Cycle [Name] - [N] stories ready. What would you like to do?
 ```
 
-**If ACTIVE_CYCLE with ready stories:** show no card. Print the Also waiting line (Step 2), then invoke `craft:story-implement` with no args. The coordinator names the story it builds, or asks one question when more than one could be meant.
-
-**If no active cycle (or active cycle all-complete) AND planning cycles exist:**
+**If no row open AND planning cycles exist:**
 
 Build options dynamically from the planning cycle scan. **Sort cycles by numeric prefix** (e.g., `1-auth` < `2-dashboard` < `3-api`). The **recommended cycle** is the lowest-numbered cycle.
 
@@ -278,7 +218,7 @@ options:
 - If there are more than 3 planning cycles, show the 3 most recently created and mention "[N] more in planning"
 - If cycles lack numeric prefixes (legacy projects), present in filesystem order without recommendation
 
-**If no active cycle but stories in backlog (and no planning cycles):**
+**If no row open but stories in backlog (and no planning cycles):**
 ```
 question: "No active cycle. [N] stories in backlog. What would you like to do?"
 options:
@@ -289,6 +229,23 @@ options:
     description: "Add to backlog first"
     → routes to: craft:craft-story-new
 ```
+When an open cycle counts as not open above, the question starts `Nothing to build in this terminal.` in place of `No active cycle.`
+
+**If such a cycle is all there is** (no planning cycles and no backlog stories):
+```
+question: "Nothing else is waiting in this terminal. What would you like to do?"
+options:
+  - label: "Create a story"
+    description: "Capture an idea"
+    → routes to: craft:craft-story-new
+  - label: "Plan a new cycle"
+    description: "Plan a batch of work"
+    → routes to: craft:craft-cycle-design
+  - label: "Take over [title]"
+    description: "Held by another terminal. Pick only if that terminal is closed or crashed."
+    → routes to: craft:story-implement with args "[path]"
+```
+One "Take over" option per story marked `being built in another terminal`, routed by that line's path, in the readiness lines' order (the story worked on most recently first), at most two, so the card holds four options at most.
 
 **If nothing exists:**
 ```
@@ -310,7 +267,6 @@ options:
 
 | User Choice | Action |
 |-------------|--------|
-| Build work in the active cycle (an active story, or ready stories) | `Skill tool: craft:story-implement` with no args |
 | Create new story | `Skill tool: craft:craft-story-new` |
 | Create new cycle | `Skill tool: craft:craft-cycle-design` |
 | Review findings | `Skill tool: craft:craft-analyze` with args `pending` |
@@ -467,18 +423,6 @@ options:
 > "All requests processed!"
 
 Return to Step 4 (re-scan state and present options).
-
-## State Recovery
-
-If `.global-state` is missing or corrupt, attempt reconstruction:
-
-1. Scan `.craft/cycles/` for cycle with `status: active`
-2. Scan cycle stories for `status: active`
-3. If found, rebuild state file
-4. If ambiguous (multiple active), use AskUserQuestion:
-   > "Found multiple active items. Which is current?"
-5. If unrecoverable, offer fresh start:
-   > "State is corrupted. Reset to clean state?"
 
 ## Phase Summary
 

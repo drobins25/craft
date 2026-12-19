@@ -7,7 +7,8 @@
 # Updates:
 # - session.md frontmatter: status -> active, current_stage -> 1
 # - Stage 1 heading: [pending] -> [active]
-# - .global-state: CURRENT_WORKFLOW_SESSION -> session path (so later prompts find the session)
+# - This session's write gate names the workflow: that is how later prompts in
+#   this session, and only this one, find it
 
 set -e
 
@@ -58,12 +59,8 @@ fi
 # gate cannot use stops the start here, before session.md changes.
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 GATE_ROOT_ARGS=()
-STATE_ROOT="."
 case "$SESSION_DIR" in
-  */.craft/*)
-    STATE_ROOT="${SESSION_DIR%/.craft/*}"
-    GATE_ROOT_ARGS=(--root "$STATE_ROOT")
-    ;;
+  */.craft/*) GATE_ROOT_ARGS=(--root "${SESSION_DIR%/.craft/*}") ;;
 esac
 "$SCRIPT_DIR/write-gate.sh" "${GATE_ROOT_ARGS[@]}" preflight >/dev/null
 
@@ -90,9 +87,6 @@ mv "$SESSION_FILE.tmp" "$SESSION_FILE"
 sed -i.bak -E "s/(## Stage 1:.*)\[pending\]/\1[active]/" "$SESSION_FILE"
 
 rm -f "$SESSION_FILE.bak"
-
-# Set CURRENT_WORKFLOW_SESSION in .global-state so later prompts find the session
-"$SCRIPT_DIR/update-global-state.sh" CURRENT_WORKFLOW_SESSION "$SESSION_DIR" "$STATE_ROOT"
 
 # Last state change: any earlier failure exits under set -e before this, so a
 # failed start writes no gate file and leaves a gate the session already held as it was.

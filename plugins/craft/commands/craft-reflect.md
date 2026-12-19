@@ -24,9 +24,13 @@ Read `.craft/.learnings.yaml` and filter for `status: pending`:
 
 Use **Grep** with pattern `status: pending`, path `.craft/.learnings.yaml`, output_mode `count` → `pending_count`. If the file doesn't exist, `pending_count = 0`.
 
-Also check for aggregated failure patterns from the active cycle:
+Also check for aggregated failure patterns. A finished story's patterns are kept in the folder it was built in, its cycle's or the backlog's, so read every one:
 
-If `ACTIVE_CYCLE` is set, use **Grep** with pattern `^  - pattern:`, path `.craft/cycles/$ACTIVE_CYCLE/.failure-patterns.yaml`, output_mode `count` → `failure_patterns`. If file doesn't exist or `ACTIVE_CYCLE` not set, `failure_patterns = 0`.
+```bash
+bash "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/failure-patterns.sh" list
+```
+
+Its last line, `total N`, gives `failure_patterns`. Each line before it is `<count> <path>`: a patterns file to read in Step 2.
 
 Also count ungraduated fix records (the second intake - fixes carry human-confirmed root causes that can graduate into `.claude/rules/`):
 
@@ -103,7 +107,7 @@ Present learnings organized by type and target. Include all sections that have i
 >
 > Apply these to the harness?"
 
-Read `.failure-patterns.yaml` to populate the Tool Failure Patterns section. For each `pattern` entry, display its `label`, `total_count`, and the number of unique stories. Only show the Tool Failure Patterns section if `failure_patterns > 0`.
+Read each patterns file Step 1's list named to populate the Tool Failure Patterns section. For each `pattern` entry, display its `label`, `total_count`, and the number of unique stories. Only show the Tool Failure Patterns section if `failure_patterns > 0`.
 
 Use **AskUserQuestion**:
 ```yaml
@@ -217,13 +221,13 @@ Prefer `npx tsc --noEmit` for TypeScript checking if no typecheck script exists.
 Source: Detected from 5 failures across ["1-article-infrastructure", "2-writing-listing-page", "3-tag-filtering"]
 ```
 
-After processing ALL failure patterns (approved or skipped), delete `.failure-patterns.yaml`:
+After processing ALL failure patterns (approved or skipped), clear each patterns file Step 1's list named, every path in one call:
 
 ```bash
-rm -f ".craft/cycles/$ACTIVE_CYCLE/.failure-patterns.yaml"
+bash "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/failure-patterns.sh" clear "<path>" ["<path>" ...]
 ```
 
-This ensures the file is consumed once and not re-presented on future reflect runs.
+This ensures each file is consumed once and not re-presented on future reflect runs.
 
 ---
 

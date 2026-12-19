@@ -1,6 +1,7 @@
 #!/bin/bash
 # Inject-craft-context: Add Craft state to user prompts
-# Gives Claude awareness of current story/cycle without user typing it
+# Gives Claude awareness of this terminal's story (or that none is in progress)
+# without the user typing it
 
 set -e
 
@@ -33,6 +34,19 @@ if [ -z "$PROJECT_ROOT" ] || [ ! -d "${PROJECT_ROOT}.craft" ]; then
   exit 0
 fi
 
+# This session's id arrives on stdin, read once here (never from a terminal),
+# only once a Craft project is found, so other folders never pay for it. At a
+# monorepo top the project this terminal picked is found by its id, so the
+# lookup runs again with it. A missing id means no pick and no story.
+SESSION_ID=""
+if [ ! -t 0 ]; then
+  SESSION_ID=$(python3 "$SCRIPT_DIR/read-valid-session-id.py" 2>/dev/null || true)
+fi
+if [ "$CRAFT_MULTI_PROJECT" = "true" ] && [ -n "$SESSION_ID" ]; then
+  unset PROJECT_ROOT CRAFT_MULTI_PROJECT
+  CRAFT_SESSION_ID="$SESSION_ID" source "$SCRIPT_DIR/find-workshop.sh" 2>/dev/null || true
+fi
+
 # Multi-project ambiguity — remind user to select
 if [ "$CRAFT_MULTI_PROJECT" = "true" ]; then
   echo "[Craft: No project selected — use /craft:project to choose]"
@@ -45,89 +59,75 @@ if [ -f "${PROJECT_ROOT}.craft/project.md" ]; then
   PM=$(grep "^package_manager:" "${PROJECT_ROOT}.craft/project.md" 2>/dev/null | sed 's/package_manager: *//' | tr -d '"' | tr -d "'")
 fi
 
+# This session's story comes from the one lookup: the story its own gate names,
+# with that story's own cycle and chunk numbers.
+source "$SCRIPT_DIR/session-story.sh"
+# shellcheck source=session-dir.sh
+source "$SCRIPT_DIR/session-dir.sh"
+story_tag=""
+story_root=""
+story_place=""
+if session_story "$SESSION_ID"; then
+  story_tag=", Story '$SS_NAME', $(ss_position 'Chunk %s/%s' "$SS_DONE" "$SS_TOTAL")"
+  story_root="$SS_ROOT"
+  # Where the story is built: its own cycle, or the backlog, where a backlog
+  # story is built as it is.
+  if [ -n "$SS_CYCLE_DIR" ]; then story_place="Cycle '$SS_CYCLE_TITLE'"; else story_place="Backlog"; fi
+fi
+
 # Build context string
 context=""
 
-# Project name prefix for monorepo mode
+# Project name prefix for monorepo mode; a line naming this session's story
+# carries the story's own project. In a monorepo its gate can sit under another
+# root than this hook's: that root's registry name, or none at the top level.
 project_tag=""
 if [ -n "$CRAFT_PROJECT_NAME" ]; then
   project_tag="${CRAFT_PROJECT_NAME} "
 fi
-
-if [ -f "${PROJECT_ROOT}.craft/.global-state" ]; then
-  source "${PROJECT_ROOT}.craft/.global-state"
-
-  # Planning a cycle takes priority - stories go to THIS cycle
-  if [ -n "$PLANNING_CYCLE" ]; then
-    plan_title=""
-    if [ -f "${PROJECT_ROOT}.craft/cycles/$PLANNING_CYCLE/cycle.yaml" ]; then
-      plan_title=$(read_field "${PROJECT_ROOT}.craft/cycles/$PLANNING_CYCLE/cycle.yaml" title)
-    fi
-    plan_display="${plan_title:-$PLANNING_CYCLE}"
-    context="[Craft:${project_tag}PLANNING cycle '$plan_display' — stories go to ${PROJECT_ROOT}.craft/cycles/$PLANNING_CYCLE/stories/]"
-
-  elif [ -n "$ACTIVE_CYCLE" ]; then
-    cycle_title=""
-    if [ -f "${PROJECT_ROOT}.craft/cycles/$ACTIVE_CYCLE/cycle.yaml" ]; then
-      cycle_title=$(read_field "${PROJECT_ROOT}.craft/cycles/$ACTIVE_CYCLE/cycle.yaml" title)
-    fi
-    cycle_display="${cycle_title:-$ACTIVE_CYCLE}"
-
-    pm_tag=""
-    [ -n "$PM" ] && pm_tag=" ($PM)"
-    context="[Craft:${project_tag}Cycle '$cycle_display'${pm_tag}"
-
-    if [ -n "$CURRENT_STORY" ]; then
-      context="$context, Story '$CURRENT_STORY'"
-
-      # Get chunk progress from cycle state
-      if [ -f "${PROJECT_ROOT}.craft/cycles/$ACTIVE_CYCLE/.state" ]; then
-        source "${PROJECT_ROOT}.craft/cycles/$ACTIVE_CYCLE/.state"
-        if [ -n "$CURRENT_CHUNK" ] && [ -n "$TOTAL_CHUNKS" ]; then
-          context="$context, Chunk $CURRENT_CHUNK/$TOTAL_CHUNKS"
-        fi
-      fi
-    fi
-
-    context="$context]"
-
-    # Unread implementer observations for this cycle (only when count > 0).
-    # Lives inside the ACTIVE_CYCLE branch so it never fires for planning/backlog
-    # contexts. The count helper is pure bash/grep (hot path - runs every prompt).
-    obs_count=$(bash "$SCRIPT_DIR/observations-count.sh" "${PROJECT_ROOT}.craft/cycles/$ACTIVE_CYCLE" 2>/dev/null || true)
-    if [ -n "$obs_count" ]; then
-      context="$context
-[Craft observations: $obs_count - review at story/cycle complete]"
-    fi
-  else
-    # No active cycle
-    backlog_count=$(ls -1 "${PROJECT_ROOT}.craft/backlog/"*.md 2>/dev/null | wc -l | tr -d ' ')
-    pm_tag=""
-    [ -n "$PM" ] && pm_tag=" ($PM)"
-
-    # Check for cycles with ready stories that could be activated
-    ready_cycle=""
-    for cycle_dir in "${PROJECT_ROOT}.craft/cycles"/*/; do
-      if [ -d "$cycle_dir" ] && [ -f "$cycle_dir/cycle.yaml" ]; then
-        ready_stories=$(grep -l "^status: ready" "$cycle_dir/stories/"*.md 2>/dev/null | wc -l | tr -d ' ')
-        if [ "$ready_stories" -gt 0 ]; then
-          ready_cycle=$(basename "$cycle_dir")
-          break
-        fi
-      fi
-    done
-
-    if [ -n "$ready_cycle" ]; then
-      context="[Craft:${project_tag}No active cycle${pm_tag} — use /craft:cycle-start to activate '$ready_cycle']"
-    elif [ "$backlog_count" -gt 0 ]; then
-      context="[Craft:${project_tag}$backlog_count stories in backlog${pm_tag}]"
-    fi
-  fi
+story_project_tag="$project_tag"
+if [ -n "$story_root" ] && [ "$story_root" != "${PROJECT_ROOT%/}" ]; then
+  story_project_tag=$(ss_project_name "$story_root")
+  story_project_tag="${story_project_tag:+$story_project_tag }"
 fi
 
-# Active workflow session (can coexist with cycle context)
-if [ -n "$CURRENT_WORKFLOW_SESSION" ] && [ -d "$CURRENT_WORKFLOW_SESSION" ]; then
-  wf_session_file="$CURRENT_WORKFLOW_SESSION/session.md"
+# The cycle this terminal is designing, from its own record (planning-cycle.sh).
+# Another terminal's record is never read, so only the designing terminal sees
+# the PLANNING line.
+own_plan=""
+if own_record=$(session_dir_path "${PROJECT_ROOT%/}" "$SESSION_ID"); then
+  own_plan=$(head -n 1 "$own_record/planning-cycle" 2>/dev/null || true)
+fi
+
+# Planning a cycle takes priority - stories go to THIS cycle
+if [ -n "$own_plan" ]; then
+  plan_title=""
+  if [ -f "${PROJECT_ROOT}.craft/cycles/$own_plan/cycle.yaml" ]; then
+    plan_title=$(read_field "${PROJECT_ROOT}.craft/cycles/$own_plan/cycle.yaml" title)
+  fi
+  plan_display="${plan_title:-$own_plan}"
+  context="[Craft:${project_tag}PLANNING cycle '$plan_display' — stories go to ${PROJECT_ROOT}.craft/cycles/$own_plan/stories/]"
+  # A story this session builds meanwhile gets its own line, in its own cycle.
+  if [ -n "$story_tag" ]; then
+    context="$context
+[Craft:${story_project_tag}${story_place}${story_tag}]"
+  fi
+
+elif [ -n "$story_tag" ]; then
+  # This session's story, where it is built: its own cycle, or the backlog.
+  pm_tag=""
+  [ -n "$PM" ] && pm_tag=" ($PM)"
+  context="[Craft:${story_project_tag}${story_place}${pm_tag}${story_tag}]"
+else
+  pm_tag=""
+  [ -n "$PM" ] && pm_tag=" ($PM)"
+  context="[Craft:${project_tag}No story in progress${pm_tag}]"
+fi
+
+# This session's active workflow (can coexist with cycle context): the one its
+# own write gate names, so no other terminal's workflow shows here.
+if session_workflow "$SESSION_ID" && [ -d "$SS_WORKFLOW_DIR" ]; then
+  wf_session_file="$SS_WORKFLOW_DIR/session.md"
   if [ -f "$wf_session_file" ]; then
     wf_status=$(awk '/^---$/{n++; next} n==1 && /^status:/{print $2; exit}' "$wf_session_file")
     if [ "$wf_status" = "active" ]; then
@@ -137,18 +137,9 @@ if [ -n "$CURRENT_WORKFLOW_SESSION" ] && [ -d "$CURRENT_WORKFLOW_SESSION" ]; the
       # Count stages from Progress table (stages-v1 format)
       wf_total=$(awk '/^\| [0-9]/' "$wf_session_file" 2>/dev/null | wc -l | tr -d ' ')
       [ -z "$wf_total" ] || [ "$wf_total" = "0" ] && wf_total="?"
-      # "writes allowed" is true only in the session whose gate names this workflow.
-      # The prompt's session_id is read from stdin (only here, and never from a
-      # terminal); a missing or unusable one counts as not holding the gate.
-      wf_sid=""
-      if [ ! -t 0 ]; then
-        wf_sid=$(python3 "$SCRIPT_DIR/read-session-id.py" 2>/dev/null || true)
-      fi
-      wf_hold=$(CLAUDE_CODE_SESSION_ID="$wf_sid" "$SCRIPT_DIR/write-gate.sh" --root "$PROJECT_ROOT" check workflow "$CURRENT_WORKFLOW_SESSION" 2>/dev/null || true)
-      wf_writes=""
-      [ "$wf_hold" = "mine" ] && wf_writes=" - writes allowed (active session)"
+      # The gate is this session's own, so its writes are allowed.
       context="${context:+$context
-}[Craft:Workflow '$wf_workflow' session '$wf_name' - stage $wf_stage/$wf_total${wf_writes}]"
+}[Craft:Workflow '$wf_workflow' session '$wf_name' - stage $wf_stage/$wf_total - writes allowed (active session)]"
     fi
   fi
 fi

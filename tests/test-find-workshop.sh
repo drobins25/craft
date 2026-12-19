@@ -130,6 +130,60 @@ assert_eq "skips rogue .craft/, resolves to parent" "$PARENT_DIR/" "$RESULT"
 cleanup_test_dir
 echo ""
 
+# --- Where the climb stops ---
+# fw_find <dir> <home>: PROJECT_ROOT as find-workshop.sh resolves it from <dir>
+# with HOME set to <home> and no project variables; "none" when nothing resolves.
+fw_find() {
+  (cd "$1" && env -u CRAFT_PROJECT_ROOT -u PROJECT_ROOT -u CRAFT_MULTI_PROJECT HOME="$2" \
+    bash -c 'source "$1" >/dev/null 2>&1 && echo "$PROJECT_ROOT" || echo none' _ "$FIND_SCRIPT")
+}
+fw_repo() { git -C "$1" init -q && git -C "$1" config user.name t && git -C "$1" config user.email t@example.com; }
+
+begin_test "A stray .craft/ above the git repository is never adopted"
+FW=$(make_tmp)
+mkdir -p "$FW/.craft" "$FW/repo/pkg" "$FW/home"
+printf 'ACTIVE_CYCLE="1-c"\n' > "$FW/.craft/.global-state"
+fw_repo "$FW/repo"
+assert_eq "from the repo's top" "none" "$(fw_find "$FW/repo" "$FW/home")"
+assert_eq "from a folder inside it" "none" "$(fw_find "$FW/repo/pkg" "$FW/home")"
+rm_tmp "$FW"
+echo ""
+
+begin_test "A .craft/ in the home folder is never adopted, from the home folder or below, git or not"
+FW=$(make_tmp)
+mkdir -p "$FW/home/.craft/cycles/1-c" "$FW/home/work/sub" "$FW/home/repo/pkg"
+printf 'ACTIVE_CYCLE="1-c"\n' > "$FW/home/.craft/.global-state"
+fw_repo "$FW/home/repo"
+assert_eq "from a no-git folder under it" "none" "$(fw_find "$FW/home/work/sub" "$FW/home")"
+assert_eq "from the home folder itself" "none" "$(fw_find "$FW/home" "$FW/home")"
+assert_eq "from inside a repository under it" "none" "$(fw_find "$FW/home/repo/pkg" "$FW/home")"
+rm_tmp "$FW"
+echo ""
+
+begin_test "A folder inside a repository whose top holds the project finds it"
+FW=$(make_tmp)
+mkdir -p "$FW/home" "$FW/repo/.craft" "$FW/repo/packages/web/src"
+printf 'ACTIVE_CYCLE=""\n' > "$FW/repo/.craft/.global-state"
+fw_repo "$FW/repo"
+assert_eq "from a package folder" "$FW/repo/" "$(fw_find "$FW/repo/packages/web/src" "$FW/home")"
+rm_tmp "$FW"
+echo ""
+
+begin_test "A project init never set up is found from its own folder"
+FW=$(make_tmp)
+mkdir -p "$FW/home" "$FW/proj/.craft/cycles/1-c/stories"
+printf -- '---\nstatus: ready\n---\n' > "$FW/proj/.craft/cycles/1-c/stories/1-s.md"
+assert_eq "its own .craft/, with no .global-state or project.md" "$FW/proj/" "$(fw_find "$FW/proj" "$FW/home")"
+rm_tmp "$FW"
+echo ""
+
+begin_test "A .craft/ holding only captures made before init is not a project"
+FW=$(make_tmp)
+mkdir -p "$FW/home" "$FW/proj/.craft/notebook/todos" "$FW/proj/.craft/annotations"
+assert_eq "from its own folder" "none" "$(fw_find "$FW/proj" "$FW/home")"
+rm_tmp "$FW"
+echo ""
+
 # --- craft_before_init_root ---
 # The lookup is run the way instruction files run it: a fresh bash that sources
 # find-workshop.sh (a cold source ends in `return 1`) and then calls the function.
@@ -233,6 +287,89 @@ mkdir -p "$P/.craft"
 printf 'ACTIVE_CYCLE=""\n' > "$P/.craft/.global-state"
 OUT=$(bi_env "$P" bash -c 'source "$1"; echo "[${CRAFT_BEFORE_INIT_ROOT-unset}][${CRAFT_BEFORE_INIT_FROM-unset}]"' _ "$FIND_SCRIPT")
 assert_eq "no output from the source, both variables unset" "[unset][unset]" "$OUT"
+echo ""
+
+# --- A monorepo top: this terminal's own pick, never another's, never an auto-pick ---
+
+# mono_top - a git top registering two sub-projects, a and b; sub-project a's
+# state names a cycle, which once made it the auto-pick
+mono_top() {
+  bi_dir; M="$BI_DIR"
+  git -C "$M" init -q
+  mkdir -p "$M/.craft/projects" "$M/a/.craft" "$M/b/.craft"
+  printf 'PLANNING_CYCLE=""\n' > "$M/.craft/.global-state"
+  printf 'ACTIVE_CYCLE="1-c"\n' > "$M/a/.craft/.global-state"
+  printf 'PLANNING_CYCLE=""\n' > "$M/b/.craft/.global-state"
+  printf -- '---\nname: a\npath: a\n---\n' > "$M/.craft/projects/a.md"
+  printf -- '---\nname: b\npath: b\n---\n' > "$M/.craft/projects/b.md"
+}
+
+# mono_pin <top> <sid> <project folder> <name> - a pick as pin-project.sh writes it
+mono_pin() {
+  mkdir -p "$1/.craft/.session/$2"
+  printf '%s\n%s\n' "$3" "$4" > "$1/.craft/.session/$2/pinned-project"
+}
+
+# mono_find <dir> [VAR=value ...] - PROJECT_ROOT|CRAFT_MULTI_PROJECT|CRAFT_PROJECT_NAME
+# from <dir>, with no project or session variables but the ones given
+mono_find() {
+  local dir="$1"; shift
+  (cd "$dir" && env -u CRAFT_PROJECT_ROOT -u PROJECT_ROOT -u CRAFT_PROJECT_NAME -u CRAFT_MULTI_PROJECT \
+    -u CRAFT_SESSION_ID -u CLAUDE_CODE_SESSION_ID "$@" \
+    bash -c 'source "$1" >/dev/null 2>&1; printf "%s|%s|%s" "$PROJECT_ROOT" "$CRAFT_MULTI_PROJECT" "$CRAFT_PROJECT_NAME"' _ "$FIND_SCRIPT")
+}
+
+begin_test "monorepo top: this terminal's pick is used, from a hook's id or Claude's own"
+mono_top
+mono_pin "$M" sess-1 "$M/b" b
+assert_eq "CRAFT_SESSION_ID (a hook) finds the pick" "$M/b/||b" "$(mono_find "$M" CRAFT_SESSION_ID=sess-1)"
+assert_eq "CLAUDE_CODE_SESSION_ID (Claude's call) finds the pick" "$M/b/||b" "$(mono_find "$M" CLAUDE_CODE_SESSION_ID=sess-1)"
+echo ""
+
+begin_test "monorepo top: another terminal's pick is ignored"
+mono_top
+mono_pin "$M" sess-1 "$M/b" b
+assert_eq "a different id is several projects" "$M/|true|" "$(mono_find "$M" CRAFT_SESSION_ID=sess-2)"
+assert_eq "no id at all is several projects" "$M/|true|" "$(mono_find "$M")"
+echo ""
+
+begin_test "monorepo top: no pick is several projects, even with one sub-project naming a cycle"
+mono_top
+assert_eq "nothing is picked for the user" "$M/|true|" "$(mono_find "$M" CRAFT_SESSION_ID=sess-1)"
+echo ""
+
+begin_test "monorepo top: an id that is not a session id never reaches a file"
+mono_top
+mkdir -p "$M/.craft/x"
+printf '%s\nb\n' "$M/b" > "$M/.craft/x/pinned-project"
+assert_eq "a path in the id is several projects" "$M/|true|" "$(mono_find "$M" CRAFT_SESSION_ID=../x)"
+assert_eq "a 129-character id is several projects" "$M/|true|" "$(mono_find "$M" CRAFT_SESSION_ID="$(printf 'a%.0s' $(seq 1 129))")"
+echo ""
+
+begin_test "monorepo top: a pick whose folder is gone is several projects"
+mono_top
+mono_pin "$M" sess-1 "$M/gone" gone
+assert_eq "the top, several projects" "$M/|true|" "$(mono_find "$M" CRAFT_SESSION_ID=sess-1)"
+echo ""
+
+begin_test "monorepo top: the old shared pin file is never read"
+mono_top
+printf '%s\nb\n' "$M/b" > "$M/.craft/.pinned-project"
+assert_eq "several projects" "$M/|true|" "$(mono_find "$M" CRAFT_SESSION_ID=sess-1)"
+echo ""
+
+begin_test "monorepo top: a picked folder with spaces in its path resolves"
+mono_top
+mkdir -p "$M/My Apps/site/.craft"
+printf 'PLANNING_CYCLE=""\n' > "$M/My Apps/site/.craft/.global-state"
+mono_pin "$M" sess-1 "$M/My Apps/site" "my site"
+assert_eq "the whole path and name" "$M/My Apps/site/||my site" "$(mono_find "$M" CRAFT_SESSION_ID=sess-1)"
+echo ""
+
+begin_test "inside a sub-project: its folder decides, whatever the pick at the top"
+mono_top
+mono_pin "$M" sess-1 "$M/b" b
+assert_eq "sub-project a from its own folder" "$M/a/||" "$(mono_find "$M/a" CRAFT_SESSION_ID=sess-1)"
 echo ""
 
 # --- Summary ---

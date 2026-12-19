@@ -6,25 +6,10 @@ helpful hints. Follows hookify canonical pattern: json.load(sys.stdin), sys.exit
 """
 import json
 import os
+import re
 import subprocess
 import sys
 from datetime import datetime, timezone
-
-
-def parse_state_file(path):
-    """Parse a shell-style key=value state file into a dict."""
-    data = {}
-    if not os.path.isfile(path):
-        return data
-    with open(path, "r") as f:
-        for line in f:
-            line = line.strip()
-            if not line or line.startswith("#"):
-                continue
-            if "=" in line:
-                name, _, value = line.partition("=")
-                data[name.strip()] = value.strip().strip('"')
-    return data
 
 
 def classify_failure(tool_name: str, error: str) -> tuple:
@@ -34,7 +19,6 @@ def classify_failure(tool_name: str, error: str) -> tuple:
     Conservative default: unrecognized failures → iteration_noise to avoid
     false positives in the learnings pipeline.
     """
-    import re
 
     error_lower = error.lower()
 
@@ -87,35 +71,50 @@ def main():
     tool_name = input_data.get("tool_name", "unknown")
     error = input_data.get("error", "")
 
+    # Only log failures while this session builds a story: the story its own
+    # write gate names, through the one lookup. The session id is the hook's
+    # input field (https://code.claude.com/docs/en/hooks, "Common input fields"),
+    # the same for a subagent's tool calls. It is read before the project is
+    # resolved: at a monorepo top, the project this terminal picked is found by it.
+    session_id = input_data.get("session_id", "")
+    if not isinstance(session_id, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,128}", session_id):
+        return
+
     # Resolve project root (CRAFT_PROJECT_ROOT set by session-start, or find-workshop.sh fallback)
     project_root = os.environ.get("CRAFT_PROJECT_ROOT", "").rstrip("/")
     if not project_root:
         script_dir = os.path.dirname(os.path.abspath(__file__))
         result = subprocess.run(
             ["bash", "-c", f"source '{script_dir}/find-workshop.sh' && printf '%s' \"$PROJECT_ROOT\""],
-            capture_output=True, text=True
+            capture_output=True, text=True, env=dict(os.environ, CRAFT_SESSION_ID=session_id)
         )
         project_root = result.stdout.strip().rstrip("/")
     if not project_root:
         return
 
-    # Only track failures in craft-enabled projects during implementation
-    global_state_path = os.path.join(project_root, ".craft", ".global-state")
-    if not os.path.isfile(global_state_path):
+    # The lookup searches every root a gate can sit under (in a monorepo, another
+    # sub-project than this hook's), so no single-root check comes first.
+    script_dir = os.path.dirname(os.path.abspath(__file__))
+    env = dict(os.environ, CLAUDE_CODE_SESSION_ID=session_id)
+    described = subprocess.run(
+        ["bash", os.path.join(script_dir, "session-story.sh"), "--root", project_root.rstrip("/"), "--describe"],
+        capture_output=True, text=True, env=env, cwd=project_root, timeout=10
+    ).stdout
+    story = dict(line.split("=", 1) for line in described.splitlines() if "=" in line)
+    current_story = story.get("name", "")
+    # The story's own build folder: its cycle's, or the backlog's for a backlog
+    # story built where it is (story_build_dir in story-cycle.sh).
+    build_dir = story.get("build_dir", "")
+    if not current_story or not build_dir:
         return
+    # The chunk being built; once every chunk is closed, the failure is Story
+    # Final's, so it is labelled "final" rather than a chunk that does not exist.
+    done = int(story.get("done", "0") or 0)
+    total = int(story.get("total", "0") or 0)
+    current_chunk = "final" if total > 0 and done >= total else str(done + 1)
 
-    state = parse_state_file(global_state_path)
-    active_cycle = state.get("ACTIVE_CYCLE", "")
-    current_story = state.get("CURRENT_STORY", "")
-
-    # Only log failures during active implementation
-    if not active_cycle or not current_story:
-        return
-
-    current_chunk = state.get("CURRENT_CHUNK", "unknown")
-
-    # Log the failure for potential learning capture
-    failure_log = os.path.join(project_root, ".craft", "cycles", active_cycle, ".failures")
+    # Log the failure for potential learning capture, in the story's own folder
+    failure_log = os.path.join(build_dir, ".failures")
     timestamp = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
 
     # Classify before writing so category/pattern land in the log entry
@@ -135,8 +134,7 @@ error: |
 """)
 
     # Emit event (dual-write alongside .failures)
-    script_dir = os.path.dirname(os.path.abspath(__file__))
-    events_dir = os.path.join(project_root, ".craft", "cycles", active_cycle, ".events")
+    events_dir = os.path.join(build_dir, ".events")
     error_first_line = error.split("\n")[0][:200] if error else "unknown"
     try:
         result = subprocess.run(

@@ -37,8 +37,21 @@ done
 # same however the runs interleaved.
 JOBS="${CRAFT_TEST_JOBS:-8}"
 case "$JOBS" in ''|*[!0-9]*|0) JOBS=8 ;; esac
-RUN_DIR="$(mktemp -d)"
-trap 'rm -rf "$RUN_DIR"' EXIT
+RUN_DIR="$(mktemp -d)" || exit 1
+# Every file runs with a home folder of the suite's own and no project from this
+# shell, so no script under test can read or write the real ones (test_helper.sh
+# does the same for a file run on its own).
+CRAFT_TEST_HOME="$(mktemp -d)" || exit 1
+export CRAFT_TEST_HOME HOME="$CRAFT_TEST_HOME"
+unset CRAFT_PROJECT_ROOT
+# Removes only folders under the system's temp folder.
+run_cleanup() {
+  local d
+  for d in "$RUN_DIR" "$CRAFT_TEST_HOME"; do
+    case "$d" in /tmp/?*|/private/tmp/?*|/var/folders/?*|/private/var/folders/?*) rm -rf -- "$d" ;; esac
+  done
+}
+trap run_cleanup EXIT
 echo "  Running ${#FILES[@]} files, $JOBS at a time"
 echo ""
 
@@ -121,7 +134,7 @@ echo "    - Templates quoted, create-story escapes special chars, backlog has cu
 echo "    - move-story.sh awk insertion fixed with fallback + post-insertion validation"
 echo ""
 echo "  Story 9 (scripts using relative .craft paths): ALL FIXED"
-echo "    - handle-tool-failure.py, create-story.sh, statusline.sh"
+echo "    - handle-tool-failure.py, create-story.sh"
 echo "    - All use CRAFT_PROJECT_ROOT with find-workshop.sh fallback"
 echo ""
 echo "  Other known bugs (not yet in a story):"
@@ -129,10 +142,8 @@ echo "    - create-story.sh: {{PRIORITY}} and {{STORY_NUMBER}} placeholders neve
 echo "    - move-story.sh: story_name sed corrupts hyphenated names (login-form -> form)"
 echo "    - move-story.sh: sets status to planning unconditionally (regresses ready stories)"
 echo "    - complete-chunk.sh: env contamination (CRAFT_PROJECT_ROOT inheritance)"
-echo "    - update-cycle-state.sh: name-based fallback with wildcard matches real cycles"
 echo "    - handle-tool-failure.py: relative .craft path (FIXED in story 9)"
 echo "    - start-cycle.sh: empty PROJECT_ROOT in name-based lookup"
-echo "    - statusline.sh: malformed UTF-8 in progress bar (e2e2 byte sequence)"
 echo ""
 
 # Timing check. Budget is process-spawn headroom, not a hang detector: the suite is

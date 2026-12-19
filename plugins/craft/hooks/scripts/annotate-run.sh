@@ -104,6 +104,10 @@ CHANNEL_PY="$SCRIPT_DIR/annotate-channel.py"
 # Where every embedded program finds annotate_write.py, the one atomic write:
 # this script's own folder, set here so an inherited value never counts.
 export CRAFT_ANNOTATE_SCRIPTS_DIR="$SCRIPT_DIR"
+# craft_owner_pid: the nearest ancestor whose command name contains "claude" owns
+# the session; session-dir.sh holds the one copy of that rule.
+# shellcheck source=session-dir.sh
+source "$SCRIPT_DIR/session-dir.sh"
 
 die() {
   echo "annotate-run: $*" >&2
@@ -489,23 +493,6 @@ except Exception:
 PYEOF
 }
 
-# The nearest ancestor (this process included) whose command name contains
-# "claude" owns the session. Nothing found prints nothing.
-resolve_owner_pid() {
-  local pid="$$" hops=0 cmd first base
-  while is_number "$pid" && [ "$pid" -gt 1 ] && [ "$hops" -lt 40 ]; do
-    cmd="$(ps -o command= -p "$pid" 2>/dev/null || true)"
-    first="${cmd%% *}"
-    base="${first##*/}"
-    case "$base" in
-      *claude*) echo "$pid"; return 0 ;;
-    esac
-    pid="$(ps -o ppid= -p "$pid" 2>/dev/null | tr -d ' ' || true)"
-    hops=$((hops + 1))
-  done
-  return 0
-}
-
 # await_port <session-dir> <tenths-of-a-second> [<pid>] - polls until the listener
 # is alive and has a port; sets LISTENER_PORT. Without a pid it follows
 # listener.pid, which may not exist yet (the listen call has not run). A pid
@@ -579,7 +566,7 @@ settle_owner() {
   elif is_number "$(read_file "$dir/owner.pid")"; then
     read_file "$dir/owner.pid"
   else
-    resolve_owner_pid
+    craft_owner_pid
   fi
 }
 

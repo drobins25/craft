@@ -1,7 +1,13 @@
 #!/bin/bash
 # Create-cycle: Create a new cycle directory and files
-# Usage: create-cycle.sh [--values <file>] <cycle-name> [cycle-title] [cycle-target] [project-root] [source-concepts]
+# Usage: create-cycle.sh [--values <file>|-] <cycle-name> [cycle-title] [cycle-target] [project-root] [source-concepts]
 #                        [source-issue] [authorized-stage] [go-author] [go-date]
+#   project-root:    the project folder. "." or empty means the project this
+#                    terminal is in, found the way the hooks find it: at a
+#                    monorepo top, this terminal's own /craft:project pick (read
+#                    through CLAUDE_CODE_SESSION_ID); a top with no pick is
+#                    refused with nothing made. With no project found, "." is
+#                    the current folder.
 #   source-concepts: optional comma-separated planning doc paths (e.g.,
 #                    "planning/04-company-onboarding.md" or
 #                    "planning/a.md,planning/b.md"). Written to cycle.yaml
@@ -18,10 +24,15 @@
 #                    need a stage; required for both build stages, optional
 #                    for plan.
 #   --values <file>: the first two arguments; the title (and optionally the
-#                    target) come from a values file written with the Write
-#                    tool (see cycle_values.py), so ticket text is never typed
-#                    into a shell command. Then cycle-title and cycle-target
-#                    must be empty. The title keeps its "Cycle NN: " label.
+#                    target) come from a values file (see cycle_values.py), so
+#                    ticket text is never typed into a shell command. Then
+#                    cycle-title and cycle-target must be empty. The title keeps
+#                    its "Cycle NN: " label.
+#   --values -:      the same values, read once from standard input. A prompt
+#                    passes them as a here-document whose quoted end marker is
+#                    made fresh for each call, so the text is never typed into
+#                    the shell command line (the here-document carries it), and
+#                    no file is shared between terminals.
 #
 # title and target are written as one-line single-quoted values, each ' doubled.
 
@@ -48,6 +59,24 @@ if [ "$1" = "--values" ]; then
   fi
 fi
 
+# Values on standard input are read once, here, before any other command can
+# read from it; the text stays in a variable and only ever reaches cycle_values.py
+# through printf '%s', so the shell never interprets it. The x keeps trailing
+# newlines.
+VALUES_TEXT=""
+if [ "$VALUES_FILE" = "-" ]; then
+  VALUES_TEXT=$(cat; printf x); VALUES_TEXT="${VALUES_TEXT%x}"
+fi
+# cycle_values.py <args>, with the values on its standard input when they came
+# on this script's.
+cycle_values() {
+  if [ "$VALUES_FILE" = "-" ]; then
+    printf '%s' "$VALUES_TEXT" | python3 "$SCRIPT_DIR/cycle_values.py" "$@"
+  else
+    python3 "$SCRIPT_DIR/cycle_values.py" "$@"
+  fi
+}
+
 CYCLE_NAME="$1"
 CYCLE_TITLE="${2:-$CYCLE_NAME}"
 CYCLE_TARGET="${3:-TBD}"
@@ -62,6 +91,19 @@ GO_DATE="${9:-}"
 PROJECT_ROOT="${PROJECT_ROOT%/}"
 if [ -z "$PROJECT_ROOT" ]; then
   PROJECT_ROOT="."
+fi
+
+# "." is the project this terminal is in, not whatever folder the call runs from:
+# at a monorepo top that is the pick, and a top with no pick is refused before
+# anything is made (the refusal captures use).
+if [ "$PROJECT_ROOT" = "." ]; then
+  unset PROJECT_ROOT
+  if source "$SCRIPT_DIR/find-workshop.sh" >/dev/null 2>&1 && [ -n "${PROJECT_ROOT:-}" ]; then
+    if craft_refuse_monorepo_top "a cycle"; then exit 1; fi
+    PROJECT_ROOT="${PROJECT_ROOT%/}"
+  else
+    PROJECT_ROOT="."
+  fi
 fi
 
 if [ -z "$CYCLE_NAME" ]; then
@@ -135,7 +177,7 @@ fi
 
 # A bad values file must leave no directory behind either.
 if [ -n "$VALUES_FILE" ]; then
-  if ! values_error=$(python3 "$SCRIPT_DIR/cycle_values.py" check "$VALUES_FILE" --need title 2>&1); then
+  if ! values_error=$(cycle_values check "$VALUES_FILE" --need title 2>&1); then
     tracker_error "${values_error#cycle_values.py: }"
   fi
 fi
@@ -221,27 +263,10 @@ fi
 
 # Ticket-derived title and target: the one writer sets them, keeping the label.
 if [ -n "$VALUES_FILE" ]; then
-  if ! values_error=$(python3 "$SCRIPT_DIR/cycle_values.py" write "$cycle_dir" "$VALUES_FILE" 2>&1); then
+  if ! values_error=$(cycle_values write "$cycle_dir" "$VALUES_FILE" 2>&1); then
     rm -rf "$cycle_dir"
     tracker_error "${values_error#cycle_values.py: }"
   fi
-fi
-
-# Create .state from template
-if [ -f "$TEMPLATES_DIR/cycle-state" ]; then
-  sed "s|{{CYCLE_NAME}}|$(printf '%s' "$CYCLE_NAME" | sed 's/[&\\|]/\\&/g')|g" "$TEMPLATES_DIR/cycle-state" > "$cycle_dir/.state"
-else
-  # Fallback: create minimal .state
-  cat > "$cycle_dir/.state" << EOF
-# Cycle State
-CYCLE_NAME="$CYCLE_NAME"
-CYCLE_STATUS="planning"
-CURRENT_STORY=""
-CURRENT_CHUNK=0
-TOTAL_CHUNKS=0
-LAST_VALIDATION=""
-LAST_CHECKPOINT=""
-EOF
 fi
 
 # Ensure project-wide learnings file exists (create if missing)

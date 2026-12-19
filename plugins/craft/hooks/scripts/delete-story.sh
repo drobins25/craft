@@ -2,9 +2,8 @@
 # Delete-story: Remove a story file and clean up state references
 # Usage: delete-story.sh <story-file>
 #
-# If the deleted story is currently active, clears CURRENT_STORY
-# from both .global-state and cycle .state.
-# Story counts are derived from directory scan.
+# This session's write gate gives the story up first. Story counts are derived
+# from directory scan, so no shared state names the story.
 
 set -e
 
@@ -48,29 +47,8 @@ else
   PROJECT_ROOT=""
 fi
 
-# Check if this story is currently active — if so, clear state references
-if [ -f "${PROJECT_ROOT}.craft/.global-state" ]; then
-  source "${PROJECT_ROOT}.craft/.global-state"
-  if [ -n "$CURRENT_STORY" ] && [[ "$story_name" == *"$CURRENT_STORY"* ]]; then
-    # Clear global state
-    "$SCRIPT_DIR/update-global-state.sh" CURRENT_STORY "" "$PROJECT_ROOT"
-    "$SCRIPT_DIR/update-global-state.sh" LAST_ACTIVITY "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$PROJECT_ROOT"
-
-    # Clear cycle state if story was in a cycle
-    cycle_name=$(grep "^cycle:" "$STORY_FILE" 2>/dev/null | sed 's/cycle: *//' | tr -d '\r')
-    if [ -n "$cycle_name" ]; then
-      cycle_dir=$(find "${PROJECT_ROOT}.craft/cycles" -maxdepth 1 -type d -name "*${cycle_name}*" 2>/dev/null | head -1)
-      if [ -n "$cycle_dir" ] && [ -d "$cycle_dir" ]; then
-        "$SCRIPT_DIR/update-cycle-state.sh" "$cycle_dir" CURRENT_STORY ""
-        "$SCRIPT_DIR/update-cycle-state.sh" "$cycle_dir" CURRENT_CHUNK "0"
-        "$SCRIPT_DIR/update-cycle-state.sh" "$cycle_dir" TOTAL_CHUNKS "0"
-      fi
-    fi
-  fi
-fi
-
-# Give up this session's hold on the story before its file goes, whether or not
-# it was the current story; a holder the story replaced gets the gate back.
+# Give up this session's hold on the story before its file goes; a holder the
+# story replaced gets the gate back.
 "$SCRIPT_DIR/write-gate.sh" --root "${PROJECT_ROOT:-.}" close story "$STORY_FILE" >/dev/null || true
 
 # Delete the file

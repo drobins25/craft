@@ -18,8 +18,8 @@ CREATE_CYCLE_SCRIPT="$SCRIPTS_DIR/create-cycle.sh"
 echo "=== test-create-cycle.sh ==="
 echo ""
 
-# Test 1: Creates directory structure with cycle.yaml + .state + stories/
-begin_test "Creates directory with cycle.yaml, .state, stories/"
+# Test 1: Creates directory structure with cycle.yaml + stories/, and no .state
+begin_test "Creates directory with cycle.yaml and stories/, and no .state"
 
 TEST_DIR=$(create_minimal_craft)
 trap cleanup_test_dir EXIT
@@ -35,7 +35,7 @@ assert_eq "exits 0" "0" "$EXIT_CODE"
 CYCLE_DIR="$TEST_DIR/.craft/cycles/1-auth"
 assert_dir_exists "cycle directory created" "$CYCLE_DIR"
 assert_file_exists "cycle.yaml exists" "$CYCLE_DIR/cycle.yaml"
-assert_file_exists ".state exists" "$CYCLE_DIR/.state"
+assert_file_not_exists "no .state" "$CYCLE_DIR/.state"
 assert_dir_exists "stories/ directory exists" "$CYCLE_DIR/stories"
 
 # Output should be the cycle dir path
@@ -81,21 +81,15 @@ assert_file_contains "has created date" "created:" "$CYCLE_YAML"
 cleanup_test_dir
 echo ""
 
-# Test 4: .state file content — CYCLE_NAME, CYCLE_STATUS
-begin_test ".state has correct initial values"
+# Test 4: the cycle's status is its cycle.yaml's alone
+begin_test "a new cycle's cycle.yaml says planning, and nothing else records its status"
 
 TEST_DIR=$(create_minimal_craft)
 
 CLAUDE_PLUGIN_ROOT="$PLUGIN_ROOT" bash "$CREATE_CYCLE_SCRIPT" "auth" "Auth" "Login" "$TEST_DIR" >/dev/null 2>&1
 
-STATE_FILE="$TEST_DIR/.craft/cycles/1-auth/.state"
-assert_file_exists ".state exists" "$STATE_FILE"
-
-source "$STATE_FILE"
-assert_eq "CYCLE_NAME is auth" "auth" "$CYCLE_NAME"
-assert_eq "CYCLE_STATUS is planning" "planning" "$CYCLE_STATUS"
-assert_eq "CURRENT_STORY is empty" "" "$CURRENT_STORY"
-assert_eq "CURRENT_CHUNK is 0" "0" "$CURRENT_CHUNK"
+assert_eq "cycle.yaml says planning" "status: planning" "$(grep '^status:' "$TEST_DIR/.craft/cycles/1-auth/cycle.yaml")"
+assert_eq "the folder holds cycle.yaml and stories/ only" "cycle.yaml stories" "$(ls -A "$TEST_DIR/.craft/cycles/1-auth" | tr '\n' ' ' | sed 's/ $//')"
 
 cleanup_test_dir
 echo ""
@@ -487,6 +481,110 @@ Y=$(ls -d "$TEST_DIR"/.craft/cycles/*-ctl/ | head -1)cycle.yaml
 assert_all_readers "[control]" "$Y" title "Cycle 01: Bad [31mtitle"
 assert_all_readers "[control]" "$Y" target "tgt x"
 cleanup_test_dir
+echo ""
+
+# A monorepo top that registers projects a and b; sets M
+mono_top() {
+  M=$(make_tmp)
+  git -C "$M" init -q
+  mkdir -p "$M/.craft/projects" "$M/a/.craft" "$M/b/.craft"
+  printf '# Craft Global State\n' > "$M/.craft/.global-state"
+  printf '# Craft Global State\n' > "$M/a/.craft/.global-state"
+  printf '# Craft Global State\n' > "$M/b/.craft/.global-state"
+  printf -- '---\nname: a\npath: a\n---\n' > "$M/.craft/projects/a.md"
+  printf -- '---\nname: b\npath: b\n---\n' > "$M/.craft/projects/b.md"
+}
+# create_at <dir> <session id> <project arg>: create-cycle from <dir>, as a Bash call
+# from that terminal (no CRAFT_PROJECT_ROOT exported); sets OUT, ERR and RC
+create_at() {
+  RC=0
+  OUT=$(cd "$1" && env -u CRAFT_PROJECT_ROOT -u PROJECT_ROOT -u CRAFT_MULTI_PROJECT -u CRAFT_SESSION_ID \
+    CLAUDE_CODE_SESSION_ID="$2" CLAUDE_PLUGIN_ROOT="$PLUGIN_ROOT" bash "$CREATE_CYCLE_SCRIPT" mono "Mono" "" "$3" 2>"$M/err") || RC=$?
+  ERR=$(cat "$M/err"); rm -f "$M/err"
+}
+
+begin_test "at a monorepo top, '.' is this terminal's pick"
+mono_top
+mkdir -p "$M/.craft/.session/sessP"
+printf '%s\n%s\n' "$M/b" "b" > "$M/.craft/.session/sessP/pinned-project"
+create_at "$M" sessP .
+assert_eq "exit 0" "0" "$RC"
+assert_dir_exists "the cycle is in the picked project" "$M/b/.craft/cycles/1-mono"
+assert_dir_not_exists "nothing at the top" "$M/.craft/cycles"
+assert_dir_not_exists "nothing in the other project" "$M/a/.craft/cycles"
+assert_eq "it prints the picked project's cycle folder" "$M/b/.craft/cycles/1-mono" "$OUT"
+rm_tmp "$M"
+echo ""
+
+begin_test "at a monorepo top with no pick, '.' is refused and nothing is made"
+mono_top
+create_at "$M" sessNone .
+assert_eq "exit 1" "1" "$RC"
+assert_contains "the captures' refusal" "^nothing written: .* is a monorepo's top level, and a cycle filed here" "$ERR"
+assert_dir_not_exists "nothing at the top" "$M/.craft/cycles"
+assert_dir_not_exists "nothing in a" "$M/a/.craft/cycles"
+assert_dir_not_exists "nothing in b" "$M/b/.craft/cycles"
+rm_tmp "$M"
+echo ""
+
+begin_test "an explicit project argument is used as given, pick or not"
+mono_top
+mkdir -p "$M/.craft/.session/sessP"
+printf '%s\n%s\n' "$M/b" "b" > "$M/.craft/.session/sessP/pinned-project"
+create_at "$M" sessP "$M/a"
+assert_eq "exit 0" "0" "$RC"
+assert_dir_exists "the named project" "$M/a/.craft/cycles/1-mono"
+assert_dir_not_exists "not the pick" "$M/b/.craft/cycles"
+create_at "$M" sessNone "$M"
+assert_eq "the top, named outright: exit 0" "0" "$RC"
+assert_dir_exists "the top, named outright, gets it" "$M/.craft/cycles/1-mono"
+rm_tmp "$M"
+echo ""
+
+# cycle-design Step 1's block, run as the prompt writes it (from its
+# create-cycle.sh call to the line that prints the result), placeholders filled.
+# run_step1 <dir> <session id>: sets OUT (stdout and stderr together) and RC
+STEP1=$(awk '/create-cycle\.sh --values - /,/^printf .%s\\n. "\$cycle_dir"$/' "$PLUGIN_ROOT/commands/craft-cycle-design.md" \
+  | sed -e 's/VALUES_\[random\]/VALUES_t4Kq9Wz2Lm7c/g' -e 's/\[cycle-slug\]/step1/' -e 's/"\[[a-z-]*\]"/""/g' \
+        -e 's/^title: \[cycle name\]/title: Step One/' -e 's/^target: \[goal\]/target: A goal/')
+run_step1() {
+  RC=0
+  OUT=$(cd "$1" && env -u CRAFT_PROJECT_ROOT -u PROJECT_ROOT -u CRAFT_MULTI_PROJECT -u CRAFT_SESSION_ID \
+    CLAUDE_CODE_SESSION_ID="$2" CLAUDE_PLUGIN_ROOT="$PLUGIN_ROOT" bash -c "$STEP1" 2>&1) || RC=$?
+}
+
+begin_test "cycle-design Step 1's block: a refusal records nothing and prints no planning-cycle line"
+assert_contains "the block was found in the prompt" "planning-cycle.sh\" set" "$STEP1"
+mono_top
+run_step1 "$M" sessNone
+assert_contains "the monorepo-top refusal shows" "nothing written: " "$OUT"
+assert_not_contains "no planning-cycle line" "planning-cycle:" "$OUT"
+assert_eq "no record anywhere" "" "$(find "$M" -name planning-cycle -path '*/.session/*')"
+assert_dir_not_exists "no cycle" "$M/.craft/cycles"
+rm_tmp "$M"
+D=$(make_tmp)
+run_step1 "$D" sessNone
+assert_contains "with no project at all, the script's Error line shows" "Error: .craft directory not found" "$OUT"
+assert_not_contains "and no planning-cycle line" "planning-cycle:" "$OUT"
+assert_dir_not_exists "nothing made" "$D/.craft"
+rm_tmp "$D"
+echo ""
+
+begin_test "cycle-design Step 1's block: success records the cycle this terminal is designing"
+P=$(make_tmp)
+mkdir -p "$P/.craft"; printf '# Craft Global State\n' > "$P/.craft/.global-state"
+run_step1 "$P" sessOK
+assert_eq "exit 0" "0" "$RC"
+assert_eq "it prints the new cycle's folder" "$P/.craft/cycles/1-step1" "$OUT"
+assert_eq "the record names it" "1-step1" "$(cat "$P/.craft/.session/sessOK/planning-cycle" 2>/dev/null)"
+rm_tmp "$P"
+mono_top
+mkdir -p "$M/.craft/.session/sessP"
+printf '%s\n%s\n' "$M/b" "b" > "$M/.craft/.session/sessP/pinned-project"
+run_step1 "$M" sessP
+assert_eq "at a monorepo top after a pick: the picked project's cycle" "$M/b/.craft/cycles/1-step1" "$OUT"
+assert_eq "and the record sits in that project" "1-step1" "$(cat "$M/b/.craft/.session/sessP/planning-cycle" 2>/dev/null)"
+rm_tmp "$M"
 echo ""
 
 # --- Summary ---

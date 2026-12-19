@@ -166,12 +166,13 @@ begin_test "no status: <value> outside open | fixed | wont-fix in the reference"
 STRAY="$(grep -oE 'status: [a-z-]+' "$REF" | grep -vE '^status: (open|fixed|wont-fix)$' || true)"
 assert_eq "only the three status words appear after status:" "" "$STRAY"
 
-begin_test "only craft-bugs.md carries a frontmatter allowed-tools key"
+begin_test "only craft-bugs.md and craft.md carry a frontmatter allowed-tools key"
+# craft.md's is exactly the readiness script's call, pinned in test-coordinator-routes.sh.
 CARRIERS=""
 for f in "$REPO"/commands/craft*.md; do
   if frontmatter_of "$f" | grep -q '^allowed-tools:'; then CARRIERS="$CARRIERS $(basename "$f")"; fi
 done
-assert_eq "one command carries allowed-tools" " craft-bugs.md" "$CARRIERS"
+assert_eq "two commands carry allowed-tools" " craft-bugs.md craft.md" "$CARRIERS"
 
 begin_test "README, DESIGN, and the decision tree name /craft:bugs"
 assert_file_contains "README command table" '| `/craft:bugs` |' "$REPO_ROOT/README.md"

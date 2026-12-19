@@ -23,14 +23,14 @@ begin_test "setting any key drops a leftover RUN_MODE line and leaves every othe
 
 TEST_DIR=$(mktemp -d)
 mkdir -p "$TEST_DIR/.craft"
-printf 'ACTIVE_CYCLE="c"\nRUN_MODE="autonomous"\nCURRENT_STORY="s"\nLAST_ACTIVITY=""\n' > "$TEST_DIR/.craft/.global-state"
+printf 'BACKLOG_COUNT="c"\nRUN_MODE="autonomous"\nVOCAB_GATE="p"\nDEFAULT_MODE=""\n' > "$TEST_DIR/.craft/.global-state"
 
-bash "$UPDATE_GLOBAL_STATE_SCRIPT" LAST_ACTIVITY NOW "$TEST_DIR"
+bash "$UPDATE_GLOBAL_STATE_SCRIPT" VOCAB_GATE NOW "$TEST_DIR"
 
 assert_file_not_contains "the RUN_MODE line is gone" "RUN_MODE" "$TEST_DIR/.craft/.global-state"
-assert_eq "the other lines are unchanged" 'ACTIVE_CYCLE="c"
-CURRENT_STORY="s"' "$(grep -v '^LAST_ACTIVITY=' "$TEST_DIR/.craft/.global-state")"
-assert_eq "the key set is the only other change" "1" "$(grep -c '^LAST_ACTIVITY="20' "$TEST_DIR/.craft/.global-state")"
+assert_eq "the other lines are unchanged" 'BACKLOG_COUNT="c"
+DEFAULT_MODE=""' "$(grep -v '^VOCAB_GATE=' "$TEST_DIR/.craft/.global-state")"
+assert_eq "the key set is the only other change" "1" "$(grep -c '^VOCAB_GATE="20' "$TEST_DIR/.craft/.global-state")"
 assert_file_not_exists "no backup file left" "$TEST_DIR/.craft/.global-state.bak"
 
 rm -rf "$TEST_DIR"
@@ -40,13 +40,13 @@ begin_test "setting a key on a .global-state with no RUN_MODE line changes only 
 
 TEST_DIR=$(mktemp -d)
 mkdir -p "$TEST_DIR/.craft"
-printf 'ACTIVE_CYCLE="c"\nCURRENT_STORY="s"\nLAST_ACTIVITY=""\n' > "$TEST_DIR/.craft/.global-state"
+printf 'BACKLOG_COUNT="c"\nVOCAB_GATE="s"\nDEFAULT_MODE=""\n' > "$TEST_DIR/.craft/.global-state"
 
-bash "$UPDATE_GLOBAL_STATE_SCRIPT" CURRENT_STORY "t" "$TEST_DIR"
+bash "$UPDATE_GLOBAL_STATE_SCRIPT" VOCAB_GATE "t" "$TEST_DIR"
 
-assert_eq "only the key changed" 'ACTIVE_CYCLE="c"
-CURRENT_STORY="t"
-LAST_ACTIVITY=""' "$(cat "$TEST_DIR/.craft/.global-state")"
+assert_eq "only the key changed" 'BACKLOG_COUNT="c"
+VOCAB_GATE="t"
+DEFAULT_MODE=""' "$(cat "$TEST_DIR/.craft/.global-state")"
 
 rm -rf "$TEST_DIR"
 echo ""
@@ -56,7 +56,7 @@ begin_test "a fresh .global-state from update-global-state.sh has no RUN_MODE li
 TEST_DIR=$(mktemp -d)
 mkdir -p "$TEST_DIR/.craft"
 
-bash "$UPDATE_GLOBAL_STATE_SCRIPT" ACTIVE_CYCLE "c" "$TEST_DIR"
+bash "$UPDATE_GLOBAL_STATE_SCRIPT" BACKLOG_COUNT "c" "$TEST_DIR"
 
 assert_file_exists "the file was created" "$TEST_DIR/.craft/.global-state"
 assert_file_not_contains "no RUN_MODE line" "RUN_MODE" "$TEST_DIR/.craft/.global-state"

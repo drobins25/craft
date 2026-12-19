@@ -1,6 +1,6 @@
 #!/bin/bash
 # test-complete-cycle.sh — Tests for complete-cycle.sh
-# Validates cycle completion: state transitions + global state cleanup
+# Validates cycle completion: the named cycle's own state, and nothing shared
 
 set -e
 
@@ -15,8 +15,8 @@ COMPLETE_CYCLE_SCRIPT="$SCRIPTS_DIR/complete-cycle.sh"
 echo "=== test-complete-cycle.sh ==="
 echo ""
 
-# Test 1: Completes cycle — sets CYCLE_STATUS to complete
-begin_test "Sets CYCLE_STATUS to complete"
+# Test 1: Completes the cycle in its cycle.yaml, and writes no .state
+begin_test "Marks cycle.yaml complete and writes no .state"
 
 TEST_DIR=$(create_craft_with_cycle "test-cycle" "Test Cycle" "1")
 trap cleanup_test_dir EXIT
@@ -24,6 +24,7 @@ CYCLE_DIR="$TEST_DIR/.craft/cycles/1-test-cycle"
 
 # Activate cycle first
 bash "$SCRIPTS_DIR/start-cycle.sh" "$CYCLE_DIR" >/dev/null 2>&1
+rm -f "$CYCLE_DIR/.state"
 
 set +e
 RESULT=$(bash "$COMPLETE_CYCLE_SCRIPT" "$CYCLE_DIR" 2>/dev/null)
@@ -32,39 +33,8 @@ set -e
 
 assert_eq "exits 0" "0" "$EXIT_CODE"
 
-source "$CYCLE_DIR/.state"
-assert_eq "CYCLE_STATUS is complete" "complete" "$CYCLE_STATUS"
-
-cleanup_test_dir
-echo ""
-
-# Test 2: Clears global ACTIVE_CYCLE
-begin_test "Clears global ACTIVE_CYCLE"
-
-TEST_DIR=$(create_craft_with_cycle "test-cycle" "Test Cycle" "1")
-CYCLE_DIR="$TEST_DIR/.craft/cycles/1-test-cycle"
-
-bash "$SCRIPTS_DIR/start-cycle.sh" "$CYCLE_DIR" >/dev/null 2>&1
-bash "$COMPLETE_CYCLE_SCRIPT" "$CYCLE_DIR" >/dev/null 2>&1
-
-source "$TEST_DIR/.craft/.global-state"
-assert_eq "ACTIVE_CYCLE cleared" "" "$ACTIVE_CYCLE"
-
-cleanup_test_dir
-echo ""
-
-# Test 3: Clears CURRENT_STORY
-begin_test "Clears CURRENT_STORY"
-
-TEST_DIR=$(create_craft_with_cycle "test-cycle" "Test Cycle" "1")
-CYCLE_DIR="$TEST_DIR/.craft/cycles/1-test-cycle"
-
-bash "$SCRIPTS_DIR/start-cycle.sh" "$CYCLE_DIR" >/dev/null 2>&1
-bash "$SCRIPTS_DIR/update-global-state.sh" CURRENT_STORY "some-story" "$TEST_DIR"
-bash "$COMPLETE_CYCLE_SCRIPT" "$CYCLE_DIR" >/dev/null 2>&1
-
-source "$TEST_DIR/.craft/.global-state"
-assert_eq "CURRENT_STORY cleared" "" "$CURRENT_STORY"
+assert_eq "cycle.yaml says complete" "status: complete" "$(grep '^status:' "$CYCLE_DIR/cycle.yaml")"
+assert_file_not_exists "no .state is written" "$CYCLE_DIR/.state"
 
 cleanup_test_dir
 echo ""
@@ -83,25 +53,6 @@ assert_file_contains "cycle.yaml has complete" "status: complete" "$CYCLE_DIR/cy
 cleanup_test_dir
 echo ""
 
-# Test 5: Clears cycle .state CURRENT_STORY and CURRENT_CHUNK
-begin_test "Clears cycle CURRENT_STORY and CURRENT_CHUNK"
-
-TEST_DIR=$(create_craft_with_cycle "test-cycle" "Test Cycle" "1")
-CYCLE_DIR="$TEST_DIR/.craft/cycles/1-test-cycle"
-
-bash "$SCRIPTS_DIR/start-cycle.sh" "$CYCLE_DIR" >/dev/null 2>&1
-bash "$SCRIPTS_DIR/update-cycle-state.sh" "$CYCLE_DIR" CURRENT_STORY "some-story"
-bash "$SCRIPTS_DIR/update-cycle-state.sh" "$CYCLE_DIR" CURRENT_CHUNK "3"
-
-bash "$COMPLETE_CYCLE_SCRIPT" "$CYCLE_DIR" >/dev/null 2>&1
-
-source "$CYCLE_DIR/.state"
-assert_eq "CURRENT_STORY cleared in cycle" "" "$CURRENT_STORY"
-assert_eq "CURRENT_CHUNK reset to 0" "0" "$CURRENT_CHUNK"
-
-cleanup_test_dir
-echo ""
-
 # Test 6: Output shows completion message
 begin_test "Output shows completion message"
 
@@ -116,24 +67,41 @@ assert_contains "shows completed message" "completed" "$RESULT"
 cleanup_test_dir
 echo ""
 
-# Test 7: No cycle found — exits 1
-begin_test "No cycle found — exits 1"
+# Test 7: The cycle must be named
+begin_test "No cycle named, or one that does not exist: one error line, exit 1"
 
-TEST_DIR=$(mktemp -d)
-mkdir -p "$TEST_DIR/.craft"
-cat > "$TEST_DIR/.craft/.global-state" << 'EOF'
-ACTIVE_CYCLE=""
-CURRENT_STORY=""
-EOF
+TEST_DIR=$(create_craft_with_cycle "test-cycle" "Test Cycle" "1")
+BEFORE=$(cat "$TEST_DIR/.craft/.global-state")
 
 set +e
-RESULT=$(cd "$TEST_DIR" && unset CRAFT_PROJECT_ROOT && unset PROJECT_ROOT && bash "$COMPLETE_CYCLE_SCRIPT" 2>/dev/null)
+RESULT=$(cd "$TEST_DIR" && unset CRAFT_PROJECT_ROOT && unset PROJECT_ROOT && bash "$COMPLETE_CYCLE_SCRIPT" 2>&1)
 EXIT_CODE=$?
 set -e
+assert_eq "no argument: exits 1" "1" "$EXIT_CODE"
+assert_eq "no argument: names what is missing" "Error: name the cycle to complete" "$RESULT"
+assert_eq "the active cycle is not completed" "status: active" "$(grep '^status:' "$TEST_DIR/.craft/cycles/1-test-cycle/cycle.yaml")"
 
-assert_eq "exits 1 with no cycle" "1" "$EXIT_CODE"
+set +e
+RESULT=$(cd "$TEST_DIR" && bash "$COMPLETE_CYCLE_SCRIPT" "$TEST_DIR/.craft/cycles/9-gone" 2>&1)
+EXIT_CODE=$?
+set -e
+assert_eq "a missing folder: exits 1" "1" "$EXIT_CODE"
+assert_eq "a missing folder: the same line" "Error: name the cycle to complete" "$RESULT"
+assert_eq ".global-state is unchanged" "$BEFORE" "$(cat "$TEST_DIR/.craft/.global-state")"
 
-rm -rf "$TEST_DIR"
+cleanup_test_dir
+echo ""
+
+begin_test "Completing one active cycle leaves another active cycle, and .global-state, as they are"
+TEST_DIR=$(create_craft_with_cycle "test-cycle" "Test Cycle" "1")
+mkdir -p "$TEST_DIR/.craft/cycles/2-other/stories"
+printf "title: 'Other'\nstatus: active\n" > "$TEST_DIR/.craft/cycles/2-other/cycle.yaml"
+BEFORE=$(cat "$TEST_DIR/.craft/.global-state")
+(cd "$TEST_DIR" && env -u CRAFT_PROJECT_ROOT bash "$COMPLETE_CYCLE_SCRIPT" "$TEST_DIR/.craft/cycles/2-other" >/dev/null 2>&1)
+assert_eq "the named cycle is complete" "status: complete" "$(grep '^status:' "$TEST_DIR/.craft/cycles/2-other/cycle.yaml")"
+assert_eq "the other cycle is still active" "status: active" "$(grep '^status:' "$TEST_DIR/.craft/cycles/1-test-cycle/cycle.yaml")"
+assert_eq ".global-state is unchanged" "$BEFORE" "$(cat "$TEST_DIR/.craft/.global-state")"
+rm_tmp "$TEST_DIR"
 echo ""
 
 # --- Summary ---

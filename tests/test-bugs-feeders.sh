@@ -140,14 +140,13 @@ assert_contains_literal "Step 1 skips QA and Walkthrough" 'A QA or Walkthrough r
 assert_contains_literal "analysis types note says QA and Walkthrough file bugs" 'QA and Walkthrough file the defects they find as bugs' "$ANALYZE_TEXT"
 assert_contains_literal "Step 5 applies to UX, Creative, and Style only" 'Applies to UX, Creative, and Style findings only' "$ANALYZE_TEXT"
 
-begin_test "analyze reads the filing reference and get-latest-cycle --status=complete"
+begin_test "analyze reads the filing reference, open-cycles.sh and get-latest-cycle --status=complete"
 assert_contains_literal "reference path" '${CLAUDE_PLUGIN_ROOT}/commands/references/analysis-bug-filing.md' "$ANALYZE_TEXT"
 assert_contains_literal "completed-cycle lookup" 'get-latest-cycle.sh" "$PROJECT" --status=complete' "$ANALYZE_TEXT"
-assert_contains_literal "global state read" '.craft/.global-state' "$ANALYZE_TEXT"
+assert_contains_literal "open cycles read" '${CLAUDE_PLUGIN_ROOT}/hooks/scripts/open-cycles.sh' "$ANALYZE_TEXT"
 
 begin_test "analyze offers Last completed cycle (<title>)"
 assert_contains_literal "last completed option" 'Last completed cycle (<title>)' "$ANALYZE_TEXT"
-assert_contains_literal "quick command default" 'current cycle, or the last completed one' "$ANALYZE_TEXT"
 assert_contains_literal "Step 7 opens with the bugs-filed summary" 'the `<N> bugs filed ...` summary' "$ANALYZE_TEXT"
 assert_contains_literal "reference pins which walkthrough grades file" '`blocks-ship` and `looks-wrong` findings file as bugs' "$REF_TEXT"
 

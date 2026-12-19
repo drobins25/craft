@@ -107,13 +107,14 @@ assert_eq "2" "$chunk_count" "two chunk_completed events"
 chunk2_line=$(echo "$story_events" | grep '"type":"chunk_completed"' | tail -1)
 assert_contains "$chunk2_line" '"chunk":"2"' "chunk 2 recorded"
 
-# ── Test 5: Complete story produces story_completed ──
+# ── Test 5: Complete story writes no event (nothing reads one after the build) ──
 test_name="complete-story event"
 rm -rf "$dir/.git"
 bash "$SCRIPTS_DIR/complete-story.sh" "$story_file" >/dev/null 2>&1
 
 story_events=$(cat "$events_dir/1-int-story.jsonl" 2>/dev/null)
-assert_contains "$story_events" '"type":"story_completed"' "story_completed event present"
+assert_eq "0" "$(printf '%s\n' "$story_events" | grep -c '"type":"story_completed"' || true)" "no story_completed event"
+assert_contains "$story_events" '"type":"story_started"' "outside git, with no commit, the story's log stays"
 
 # ── Test 6: Complete cycle produces cycle_completed in _cycle.jsonl ──
 test_name="complete-cycle event"
@@ -131,8 +132,8 @@ test_name="event counts"
 story_event_count=$(wc -l < "$events_dir/1-int-story.jsonl" | tr -d ' ')
 cycle_event_count=$(wc -l < "$events_dir/_cycle.jsonl" | tr -d ' ')
 
-# Story: story_snapshot + story_started + (chunk snapshot + chunk_completed) x2 + story_completed = 7
-assert_eq "7" "$story_event_count" "story has 7 events"
+# Story: story_snapshot + story_started + (chunk snapshot + chunk_completed) x2 = 6
+assert_eq "6" "$story_event_count" "story has 6 events"
 
 # Cycle: cycle_started + cycle_started(re-activate) + cycle_completed = 3
 assert_eq "3" "$cycle_event_count" "cycle has 3 events"
@@ -180,13 +181,13 @@ assert_eq "2" "$chunk_lines" "read-events type filter returns 2 chunk_completed"
 # Filter by story
 story_only=$(bash "$SCRIPTS_DIR/read-events.sh" "$events_dir" --story=1-int-story)
 story_only_count=$(echo "$story_only" | wc -l | tr -d ' ')
-assert_eq "7" "$story_only_count" "read-events story filter returns 7 events"
+assert_eq "6" "$story_only_count" "read-events story filter returns 6 events"
 
 # --last=1 returns only most recent
 last_one=$(bash "$SCRIPTS_DIR/read-events.sh" "$events_dir" --story=1-int-story --last=1)
 last_count=$(echo "$last_one" | wc -l | tr -d ' ')
 assert_eq "1" "$last_count" "read-events --last=1 returns 1 event"
-assert_contains "$last_one" '"type":"story_completed"' "last event is story_completed"
+assert_contains "$last_one" '"type":"chunk_completed"' "last event is the last chunk's"
 
 # ── Test 10: All event types have valid JSON ──
 test_name="JSON validity"

@@ -26,6 +26,7 @@ echo ""
 begin_test "Logs failure to .failures file"
 
 TEST_DIR=$(create_craft_with_story "test-cycle" "test-story" "Test Story" "3" "active")
+hold_story "$TEST_DIR" sessA "$TEST_DIR/.craft/cycles/1-test-cycle/stories/1-test-story.md"
 trap cleanup_test_dir EXIT
 CYCLE_DIR="$TEST_DIR/.craft/cycles/1-test-cycle"
 
@@ -40,7 +41,7 @@ CURRENT_STORY="test-story"
 CURRENT_CHUNK="2"
 EOF
 
-JSON='{"tool_name":"Bash","error":"command not found: foobar"}'
+JSON='{"session_id":"sessA","tool_name":"Bash","error":"command not found: foobar"}'
 (cd "$TEST_DIR" && unset CRAFT_PROJECT_ROOT && run_handle_failure "$JSON")
 
 # Check that .failures file was created
@@ -59,6 +60,7 @@ echo ""
 begin_test "Suggests recovery — Bash command not found"
 
 TEST_DIR=$(create_craft_with_story "test-cycle" "test-story" "Test Story" "3" "active")
+hold_story "$TEST_DIR" sessA "$TEST_DIR/.craft/cycles/1-test-cycle/stories/1-test-story.md"
 CYCLE_DIR="$TEST_DIR/.craft/cycles/1-test-cycle"
 cat > "$TEST_DIR/.craft/.global-state" << 'EOF'
 ACTIVE_CYCLE="1-test-cycle"
@@ -66,7 +68,7 @@ CURRENT_STORY="test-story"
 CURRENT_CHUNK="1"
 EOF
 
-JSON='{"tool_name":"Bash","error":"command not found: npm"}'
+JSON='{"session_id":"sessA","tool_name":"Bash","error":"command not found: npm"}'
 RESULT=$(cd "$TEST_DIR" && unset CRAFT_PROJECT_ROOT && run_handle_failure "$JSON")
 assert_contains "suggests command not found hint" "Command not found" "$RESULT"
 
@@ -77,13 +79,14 @@ echo ""
 begin_test "Suggests recovery — Edit not unique"
 
 TEST_DIR=$(create_craft_with_story "test-cycle" "test-story" "Test Story" "3" "active")
+hold_story "$TEST_DIR" sessA "$TEST_DIR/.craft/cycles/1-test-cycle/stories/1-test-story.md"
 cat > "$TEST_DIR/.craft/.global-state" << 'EOF'
 ACTIVE_CYCLE="1-test-cycle"
 CURRENT_STORY="test-story"
 CURRENT_CHUNK="1"
 EOF
 
-JSON='{"tool_name":"Edit","error":"old_string not unique in file"}'
+JSON='{"session_id":"sessA","tool_name":"Edit","error":"old_string not unique in file"}'
 RESULT=$(cd "$TEST_DIR" && unset CRAFT_PROJECT_ROOT && run_handle_failure "$JSON")
 assert_contains "suggests edit not-unique hint" "not unique" "$RESULT"
 
@@ -99,7 +102,7 @@ ACTIVE_CYCLE=""
 CURRENT_STORY=""
 EOF
 
-JSON='{"tool_name":"Bash","error":"some error"}'
+JSON='{"session_id":"sessA","tool_name":"Bash","error":"some error"}'
 
 set +e
 (cd "$TEST_DIR" && unset CRAFT_PROJECT_ROOT && run_handle_failure "$JSON")
@@ -120,7 +123,7 @@ begin_test "No .craft/ at CWD — exits cleanly"
 
 TEST_DIR=$(mktemp -d)
 
-JSON='{"tool_name":"Bash","error":"some error"}'
+JSON='{"session_id":"sessA","tool_name":"Bash","error":"some error"}'
 
 set +e
 (cd "$TEST_DIR" && unset CRAFT_PROJECT_ROOT && run_handle_failure "$JSON")
@@ -140,6 +143,7 @@ echo ""
 begin_test "REGRESSION: handle-tool-failure uses CRAFT_PROJECT_ROOT, not relative .craft"
 
 TEST_DIR=$(create_craft_with_story "test-cycle" "test-story" "Test Story" "3" "active")
+hold_story "$TEST_DIR" sessA "$TEST_DIR/.craft/cycles/1-test-cycle/stories/1-test-story.md"
 CYCLE_DIR="$TEST_DIR/.craft/cycles/1-test-cycle"
 
 cat > "$TEST_DIR/.craft/.global-state" << 'EOF'
@@ -151,7 +155,7 @@ EOF
 # Create a subdirectory WITHOUT .craft/
 mkdir -p "$TEST_DIR/src/components"
 
-JSON='{"tool_name":"Bash","error":"test failure from subdir"}'
+JSON='{"session_id":"sessA","tool_name":"Bash","error":"test failure from subdir"}'
 
 # Run from SUBDIRECTORY with CRAFT_PROJECT_ROOT pointing to correct root
 # The script SHOULD read state from CRAFT_PROJECT_ROOT/.craft/, not CWD/.craft/
@@ -198,13 +202,14 @@ run_and_get_failures() {
 begin_test "Classification: failure entry includes category and pattern fields"
 
 TEST_DIR=$(create_craft_with_story "test-cycle" "test-story" "Test Story" "3" "active")
+hold_story "$TEST_DIR" sessA "$TEST_DIR/.craft/cycles/1-test-cycle/stories/1-test-story.md"
 cat > "$TEST_DIR/.craft/.global-state" << 'EOF'
 ACTIVE_CYCLE="1-test-cycle"
 CURRENT_STORY="test-story"
 CURRENT_CHUNK="1"
 EOF
 
-JSON='{"tool_name":"Bash","error":"command not found: npm"}'
+JSON='{"session_id":"sessA","tool_name":"Bash","error":"command not found: npm"}'
 FAILURES=$(run_and_get_failures "$TEST_DIR" "$JSON")
 assert_contains "failure entry has category field" 'category:' "$FAILURES"
 assert_contains "failure entry has pattern field" 'pattern:' "$FAILURES"
@@ -216,13 +221,14 @@ echo ""
 begin_test "Classification: missing script → knowledge_gap + missing-script-{script}"
 
 TEST_DIR=$(create_craft_with_story "test-cycle" "test-story" "Test Story" "3" "active")
+hold_story "$TEST_DIR" sessA "$TEST_DIR/.craft/cycles/1-test-cycle/stories/1-test-story.md"
 cat > "$TEST_DIR/.craft/.global-state" << 'EOF'
 ACTIVE_CYCLE="1-test-cycle"
 CURRENT_STORY="test-story"
 CURRENT_CHUNK="1"
 EOF
 
-JSON='{"tool_name":"Bash","error":"npm error Missing script: \"typecheck\""}'
+JSON='{"session_id":"sessA","tool_name":"Bash","error":"npm error Missing script: \"typecheck\""}'
 FAILURES=$(run_and_get_failures "$TEST_DIR" "$JSON")
 assert_contains "missing script → knowledge_gap" 'knowledge_gap' "$FAILURES"
 assert_contains "missing script → missing-script-typecheck" 'missing-script-typecheck' "$FAILURES"
@@ -234,13 +240,14 @@ echo ""
 begin_test "Classification: bash command not found → knowledge_gap"
 
 TEST_DIR=$(create_craft_with_story "test-cycle" "test-story" "Test Story" "3" "active")
+hold_story "$TEST_DIR" sessA "$TEST_DIR/.craft/cycles/1-test-cycle/stories/1-test-story.md"
 cat > "$TEST_DIR/.craft/.global-state" << 'EOF'
 ACTIVE_CYCLE="1-test-cycle"
 CURRENT_STORY="test-story"
 CURRENT_CHUNK="1"
 EOF
 
-JSON='{"tool_name":"Bash","error":"zsh: command not found: pnpm"}'
+JSON='{"session_id":"sessA","tool_name":"Bash","error":"zsh: command not found: pnpm"}'
 FAILURES=$(run_and_get_failures "$TEST_DIR" "$JSON")
 assert_contains "bash command not found → knowledge_gap" 'knowledge_gap' "$FAILURES"
 assert_contains "bash command not found → bash-command-not-found" 'bash-command-not-found' "$FAILURES"
@@ -252,13 +259,14 @@ echo ""
 begin_test "Classification: vitest output → iteration_noise + test-failure"
 
 TEST_DIR=$(create_craft_with_story "test-cycle" "test-story" "Test Story" "3" "active")
+hold_story "$TEST_DIR" sessA "$TEST_DIR/.craft/cycles/1-test-cycle/stories/1-test-story.md"
 cat > "$TEST_DIR/.craft/.global-state" << 'EOF'
 ACTIVE_CYCLE="1-test-cycle"
 CURRENT_STORY="test-story"
 CURRENT_CHUNK="1"
 EOF
 
-JSON='{"tool_name":"Bash","error":"FAIL src/__tests__/foo.test.ts\n AssertionError: expected 1 to equal 2\n  at vitest"}'
+JSON='{"session_id":"sessA","tool_name":"Bash","error":"FAIL src/__tests__/foo.test.ts\n AssertionError: expected 1 to equal 2\n  at vitest"}'
 FAILURES=$(run_and_get_failures "$TEST_DIR" "$JSON")
 assert_contains "vitest output → iteration_noise" 'iteration_noise' "$FAILURES"
 assert_contains "vitest output → test-failure" 'test-failure' "$FAILURES"
@@ -270,13 +278,14 @@ echo ""
 begin_test "Classification: TypeScript error → iteration_noise + typescript-error"
 
 TEST_DIR=$(create_craft_with_story "test-cycle" "test-story" "Test Story" "3" "active")
+hold_story "$TEST_DIR" sessA "$TEST_DIR/.craft/cycles/1-test-cycle/stories/1-test-story.md"
 cat > "$TEST_DIR/.craft/.global-state" << 'EOF'
 ACTIVE_CYCLE="1-test-cycle"
 CURRENT_STORY="test-story"
 CURRENT_CHUNK="1"
 EOF
 
-JSON='{"tool_name":"Bash","error":"src/foo.ts(12,3): error TS2345: Argument of type '\''string'\'' is not assignable to parameter"}'
+JSON='{"session_id":"sessA","tool_name":"Bash","error":"src/foo.ts(12,3): error TS2345: Argument of type '\''string'\'' is not assignable to parameter"}'
 FAILURES=$(run_and_get_failures "$TEST_DIR" "$JSON")
 assert_contains "TS error → iteration_noise" 'iteration_noise' "$FAILURES"
 assert_contains "TS error → typescript-error" 'typescript-error' "$FAILURES"
@@ -288,13 +297,14 @@ echo ""
 begin_test "Classification: Read does-not-exist → iteration_noise + read-missing-file"
 
 TEST_DIR=$(create_craft_with_story "test-cycle" "test-story" "Test Story" "3" "active")
+hold_story "$TEST_DIR" sessA "$TEST_DIR/.craft/cycles/1-test-cycle/stories/1-test-story.md"
 cat > "$TEST_DIR/.craft/.global-state" << 'EOF'
 ACTIVE_CYCLE="1-test-cycle"
 CURRENT_STORY="test-story"
 CURRENT_CHUNK="1"
 EOF
 
-JSON='{"tool_name":"Read","error":"File does not exist: /src/components/Foo.tsx"}'
+JSON='{"session_id":"sessA","tool_name":"Read","error":"File does not exist: /src/components/Foo.tsx"}'
 FAILURES=$(run_and_get_failures "$TEST_DIR" "$JSON")
 assert_contains "Read does-not-exist → iteration_noise" 'iteration_noise' "$FAILURES"
 assert_contains "Read does-not-exist → read-missing-file" 'read-missing-file' "$FAILURES"
@@ -306,13 +316,14 @@ echo ""
 begin_test "Classification: Failed to resolve import → iteration_noise + import-not-yet-created"
 
 TEST_DIR=$(create_craft_with_story "test-cycle" "test-story" "Test Story" "3" "active")
+hold_story "$TEST_DIR" sessA "$TEST_DIR/.craft/cycles/1-test-cycle/stories/1-test-story.md"
 cat > "$TEST_DIR/.craft/.global-state" << 'EOF'
 ACTIVE_CYCLE="1-test-cycle"
 CURRENT_STORY="test-story"
 CURRENT_CHUNK="1"
 EOF
 
-JSON='{"tool_name":"Bash","error":"Failed to resolve import \"@/components/Button\" from \"src/App.tsx\""}'
+JSON='{"session_id":"sessA","tool_name":"Bash","error":"Failed to resolve import \"@/components/Button\" from \"src/App.tsx\""}'
 FAILURES=$(run_and_get_failures "$TEST_DIR" "$JSON")
 assert_contains "import-not-yet-created → iteration_noise" 'iteration_noise' "$FAILURES"
 assert_contains "import-not-yet-created pattern" 'import-not-yet-created' "$FAILURES"
@@ -324,13 +335,14 @@ echo ""
 begin_test "Classification: Edit not-unique → knowledge_gap + edit-unique-context"
 
 TEST_DIR=$(create_craft_with_story "test-cycle" "test-story" "Test Story" "3" "active")
+hold_story "$TEST_DIR" sessA "$TEST_DIR/.craft/cycles/1-test-cycle/stories/1-test-story.md"
 cat > "$TEST_DIR/.craft/.global-state" << 'EOF'
 ACTIVE_CYCLE="1-test-cycle"
 CURRENT_STORY="test-story"
 CURRENT_CHUNK="1"
 EOF
 
-JSON='{"tool_name":"Edit","error":"old_string not unique in file — 3 occurrences found"}'
+JSON='{"session_id":"sessA","tool_name":"Edit","error":"old_string not unique in file — 3 occurrences found"}'
 FAILURES=$(run_and_get_failures "$TEST_DIR" "$JSON")
 assert_contains "edit not-unique → knowledge_gap" 'knowledge_gap' "$FAILURES"
 assert_contains "edit not-unique → edit-unique-context" 'edit-unique-context' "$FAILURES"
@@ -342,13 +354,14 @@ echo ""
 begin_test "Classification: Edit not-found → knowledge_gap + edit-not-found"
 
 TEST_DIR=$(create_craft_with_story "test-cycle" "test-story" "Test Story" "3" "active")
+hold_story "$TEST_DIR" sessA "$TEST_DIR/.craft/cycles/1-test-cycle/stories/1-test-story.md"
 cat > "$TEST_DIR/.craft/.global-state" << 'EOF'
 ACTIVE_CYCLE="1-test-cycle"
 CURRENT_STORY="test-story"
 CURRENT_CHUNK="1"
 EOF
 
-JSON='{"tool_name":"Edit","error":"String not found in file"}'
+JSON='{"session_id":"sessA","tool_name":"Edit","error":"String not found in file"}'
 FAILURES=$(run_and_get_failures "$TEST_DIR" "$JSON")
 assert_contains "edit not-found → knowledge_gap" 'knowledge_gap' "$FAILURES"
 assert_contains "edit not-found → edit-not-found" 'edit-not-found' "$FAILURES"
@@ -360,13 +373,14 @@ echo ""
 begin_test "Classification: unknown failure → iteration_noise + {tool}-unknown"
 
 TEST_DIR=$(create_craft_with_story "test-cycle" "test-story" "Test Story" "3" "active")
+hold_story "$TEST_DIR" sessA "$TEST_DIR/.craft/cycles/1-test-cycle/stories/1-test-story.md"
 cat > "$TEST_DIR/.craft/.global-state" << 'EOF'
 ACTIVE_CYCLE="1-test-cycle"
 CURRENT_STORY="test-story"
 CURRENT_CHUNK="1"
 EOF
 
-JSON='{"tool_name":"Write","error":"Some completely unknown error that matches nothing"}'
+JSON='{"session_id":"sessA","tool_name":"Write","error":"Some completely unknown error that matches nothing"}'
 FAILURES=$(run_and_get_failures "$TEST_DIR" "$JSON")
 assert_contains "unknown → iteration_noise" 'iteration_noise' "$FAILURES"
 assert_contains "unknown → write-unknown" 'write-unknown' "$FAILURES"
@@ -378,13 +392,14 @@ echo ""
 begin_test "Classification: category and pattern are between tool and error in YAML"
 
 TEST_DIR=$(create_craft_with_story "test-cycle" "test-story" "Test Story" "3" "active")
+hold_story "$TEST_DIR" sessA "$TEST_DIR/.craft/cycles/1-test-cycle/stories/1-test-story.md"
 cat > "$TEST_DIR/.craft/.global-state" << 'EOF'
 ACTIVE_CYCLE="1-test-cycle"
 CURRENT_STORY="test-story"
 CURRENT_CHUNK="1"
 EOF
 
-JSON='{"tool_name":"Bash","error":"command not found: jest"}'
+JSON='{"session_id":"sessA","tool_name":"Bash","error":"command not found: jest"}'
 CYCLE_DIR="$TEST_DIR/.craft/cycles/1-test-cycle"
 (cd "$TEST_DIR" && unset CRAFT_PROJECT_ROOT && run_handle_failure "$JSON")
 
@@ -407,4 +422,65 @@ cleanup_test_dir
 echo ""
 
 # --- Summary ---
+# Two sessions, two stories in two cycles: each failure lands in its own story's cycle
+begin_test "Two sessions: each failure is logged under its own story, chunk and cycle; no story logs nothing"
+TEST_DIR=$(create_craft_with_story "test-cycle" "a" "A" "3" "active")
+mkdir -p "$TEST_DIR/.craft/cycles/2-other/stories"
+A="$TEST_DIR/.craft/cycles/1-test-cycle/stories/1-a.md"
+B="$TEST_DIR/.craft/cycles/2-other/stories/4-b.md"
+sed -e 's/^chunks_total:.*/chunks_total: 5/' "$A" > "$B"
+hold_story "$TEST_DIR" sessA "$A"
+hold_story "$TEST_DIR" sessB "$B"
+chunks_done "$B" 2
+(cd "$TEST_DIR" && unset CRAFT_PROJECT_ROOT && run_handle_failure '{"session_id":"sessA","tool_name":"Bash","error":"command not found: a"}')
+(cd "$TEST_DIR" && unset CRAFT_PROJECT_ROOT && run_handle_failure '{"session_id":"sessB","tool_name":"Bash","error":"command not found: b"}')
+(cd "$TEST_DIR" && unset CRAFT_PROJECT_ROOT && run_handle_failure '{"session_id":"sessC","tool_name":"Bash","error":"command not found: c"}')
+assert_file_contains "A's failure, in A's cycle" 'story: "1-a"' "$TEST_DIR/.craft/cycles/1-test-cycle/.failures"
+assert_file_contains "at A's chunk" 'chunk: "1"' "$TEST_DIR/.craft/cycles/1-test-cycle/.failures"
+assert_file_contains "B's failure, in B's own cycle" 'story: "4-b"' "$TEST_DIR/.craft/cycles/2-other/.failures"
+assert_file_contains "at B's chunk" 'chunk: "3"' "$TEST_DIR/.craft/cycles/2-other/.failures"
+assert_eq "A's file holds only A's failure" "1" "$(grep -c '^story:' "$TEST_DIR/.craft/cycles/1-test-cycle/.failures")"
+assert_eq "no session-C entry anywhere" "" "$(grep -rl 'command not found: c' "$TEST_DIR/.craft" || true)"
+cleanup_test_dir
+echo ""
+
+# Every chunk closed: the failure belongs to Story Final, never a chunk past the last
+begin_test "After the last chunk closes, a failure is logged as chunk final"
+TEST_DIR=$(create_craft_with_story "test-cycle" "a" "A" "3" "active")
+A="$TEST_DIR/.craft/cycles/1-test-cycle/stories/1-a.md"
+hold_story "$TEST_DIR" sessF "$A"
+chunks_done "$A" 3
+(cd "$TEST_DIR" && unset CRAFT_PROJECT_ROOT && run_handle_failure '{"session_id":"sessF","tool_name":"Bash","error":"command not found: f"}')
+assert_file_contains "labelled final" 'chunk: "final"' "$TEST_DIR/.craft/cycles/1-test-cycle/.failures"
+assert_eq "no chunk past the last" "0" "$(grep -c 'chunk: "4"' "$TEST_DIR/.craft/cycles/1-test-cycle/.failures")"
+cleanup_test_dir
+echo ""
+
+# A monorepo whose top level registers sub-projects a and b. Session sessB builds
+# story 1-bee of b's cycle 1-d; the hook runs with project a as its own.
+make_mono() {
+  TOP=$(make_tmp) || exit 1
+  (
+    cd "$TOP" && git init -q && git config user.name t && git config user.email t@example.com
+    mkdir -p .craft/projects A/.craft/cycles/1-c/stories B/.craft/cycles/1-d/stories
+    printf 'ACTIVE_CYCLE=""\n' > .craft/.global-state
+    printf -- '---\nname: a\npath: A\n---\n' > .craft/projects/a.md
+    printf -- '---\nname: b\npath: B\n---\n' > .craft/projects/b.md
+    printf 'ACTIVE_CYCLE="1-c"\n' > A/.craft/.global-state
+    printf 'title: "C"\n' > A/.craft/cycles/1-c/cycle.yaml
+    printf 'ACTIVE_CYCLE="1-d"\n' > B/.craft/.global-state
+    printf 'title: "D"\n' > B/.craft/cycles/1-d/cycle.yaml
+    printf -- '---\nstatus: active\nchunks_total: 2\nchunks_complete: 0\n---\n' > B/.craft/cycles/1-d/stories/1-bee.md
+  )
+  (unset CRAFT_PROJECT_ROOT; CLAUDE_CODE_SESSION_ID=sessB bash "$SCRIPTS_DIR/write-gate.sh" --root "$TOP/B" open story "$TOP/B/.craft/cycles/1-d/stories/1-bee.md" >/dev/null)
+}
+
+begin_test "monorepo: a failure is logged under the sub-project whose gate names the story"
+make_mono
+(cd "$TOP/A" && CRAFT_PROJECT_ROOT="$TOP/A" run_handle_failure '{"session_id":"sessB","tool_name":"Bash","error":"foo: command not found"}')
+assert_file_contains "b's cycle has the failure" 'story: "1-bee"' "$TOP/B/.craft/cycles/1-d/.failures"
+assert_file_not_exists "a's cycle has none" "$TOP/A/.craft/cycles/1-c/.failures"
+rm_tmp "$TOP"
+echo ""
+
 finish_tests

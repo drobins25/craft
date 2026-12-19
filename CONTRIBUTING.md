@@ -25,27 +25,21 @@ If you want craft installed as a plugin in another project to dogfood it, point 
 
 Craft stories go through `/craft:story-implement` like any other project. Craft runs from the installed plugin copy, so editing craft's own files during a story does not touch the running flow, and a change takes effect at the next reinstall. The steps below are the same flow done by hand, for when you want to drive a story manually.
 
-### 1. Activate the cycle
-
-Read `.craft/.global-state`. If `ACTIVE_CYCLE` is empty, activate the cycle containing your story:
-
-```
-bash plugins/craft/hooks/scripts/start-cycle.sh <cycle-dir-name>
-```
-
-### 2. Start the story
+### 1. Start the story
 
 ```
 bash plugins/craft/hooks/scripts/start-story.sh <story-file-path>
 ```
 
-This records the story's start snapshot (so it runs inside the git repository), sets the story to `active`, initializes chunk state in `.craft/cycles/<cycle>/.state`, and opens your session's write gate, the file `.craft/.gate/<session id>`, through `write-gate.sh`.
+A story in a cycle that is not active yet marks that cycle active.
 
-### 3. Read the story spec
+This records the story's start snapshot (so it runs inside the git repository), sets the story to `active`, and opens your session's write gate, the file `.craft/.gate/<session id>`, through `write-gate.sh`.
+
+### 2. Read the story spec
 
 Open the story file in `.craft/cycles/<cycle>/stories/`. Each story has chunks numbered 1..N. Each chunk lists files to touch, implementation details, and done-when criteria.
 
-### 4. Implement each chunk
+### 3. Implement each chunk
 
 For each chunk:
 
@@ -58,25 +52,34 @@ For each chunk:
 bash plugins/craft/hooks/scripts/complete-chunk.sh <story-file-path> <chunk-number>
 ```
 
-This takes the chunk's snapshot, then marks that chunk complete: the story's `chunks_complete` becomes the chunk number and `CURRENT_CHUNK` the next one. It refuses a chunk that is not the next one, and running it again for the same chunk changes nothing.
+This takes the chunk's snapshot, then marks that chunk complete: the story's `chunks_complete` becomes the chunk number and its `current_chunk` the next one. It refuses a chunk that is not the next one, and running it again for the same chunk changes nothing.
 
-### 5. Finish the story
+### 4. Finish the story
 
 After the final chunk, read `plugins/craft/skills/story-build/references/story-final.md` and do what it says. The project's own suite is `./tests/run-all.sh`. The canonical flow is the Finish section of `plugins/craft/skills/story-build/SKILL.md`.
 
-### 6. Complete the story
+### 5. Complete the story
 
 ```
 bash plugins/craft/hooks/scripts/complete-story.sh --no-commit <story-file-path>
 ```
 
-This sets the story status to `complete` and clears `CURRENT_STORY`. In a build, the story commit is made first, from `.craft/.commit-manifest` (a file list with a `story:` identity header), in its own index: never from a working-tree sweep, and never with anything else that is already staged. If that commit cannot be made, nothing is marked complete.
+This sets the story status to `complete` and gives up this session's write gate on it. In a build, the story commit is made first, from the commit list the build sends on standard input (a `story:` identity line, then one path per line), in its own index: never from a working-tree sweep, and never with anything else that is already staged. If that commit cannot be made, nothing is marked complete.
 
-**Self-hosting note:** the manifest-write sub-step lives in `plugins/craft/skills/story-build/SKILL.md` (Finish, step 4: Commit), which does not run on the manual path. The manual procedure has no manifest-write step, so it runs the script with `--no-commit`: the story is completed and NO commit is made. Without that flag, a missing manifest is refused with exit 5 and nothing changes. Commit your story changes manually per the conventions below (or write a manifest yourself and leave out `--no-commit` if you want the script to create the commit; it then also needs a full run of the story taken after your last change, `check-packet.sh build`, or it refuses with exit 4 and changes nothing).
+**Self-hosting note:** in a build, the commit list comes from `plugins/craft/skills/story-build/SKILL.md` (Finish, step 4: Commit), which does not run on the manual path. The manual procedure sends no list, so it runs the script with `--no-commit`: the story is completed and NO commit is made. Without that flag and with no list on standard input, the script refuses with exit 5 and nothing changes. Commit your story changes manually per the conventions below, or send the list yourself and leave out `--no-commit` if you want the script to create the commit:
 
-### 7. Commit
+```
+bash plugins/craft/hooks/scripts/complete-story.sh <story-file-path> <<'LIST'
+story: <story name>
+<one project-relative path per line>
+LIST
+```
 
-`complete-story.sh` commits only what the manifest lists - in this repo, with no manifest, you commit manually. Manual commits (stories, fixes, docs) follow the commit conventions below; stage the files your change touched explicitly rather than `git add -A`.
+It then also needs a full run of the story taken after your last change, `check-packet.sh build`, or it refuses with exit 4 and changes nothing.
+
+### 6. Commit
+
+`complete-story.sh` commits only what the commit list names - in this repo, with no list, you commit manually. Manual commits (stories, fixes, docs) follow the commit conventions below; stage the files your change touched explicitly rather than `git add -A`.
 
 ## Commit conventions
 

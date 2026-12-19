@@ -11,7 +11,6 @@ source "$SCRIPT_DIR/test_helper.sh"
 REPO="$SCRIPT_DIR/../plugins/craft"
 IMPL="$REPO/skills/story-build/SKILL.md"
 INDEX="$REPO/reference/orchestration-index.min"
-STATE_SH="$REPO/hooks/scripts/update-cycle-state.sh"
 
 # The lines of one section: from the line starting with <heading> up to the next heading.
 section() { # <file> <heading>
@@ -45,7 +44,7 @@ echo ""
 
 begin_test "a chunk's close appends no validation_completed"
 lacks "Each chunk holds no validation_completed" "$EACH" 'validation_completed'
-has "the close keeps complete-chunk.sh --not-done" "$EACH" 'complete-chunk.sh" --not-done "<story file>" <N>'
+has "the close keeps complete-chunk.sh --not-done, with the list in the call" "$EACH" 'complete-chunk.sh" --not-done "<story file>" <N> <<'"'"'LIST'"'"''
 lacks "the close writes no continuation note" "$EACH" '> .craft/.continuation'
 lacks "the ACTION line no longer says then validate" "$EACH" 'then validate'
 has "the close is step 4, Close the chunk" "$EACH" '4. **Close the chunk**'
@@ -70,27 +69,23 @@ has "step 3 names Story Final as the judge" "$EACH" 'Only Story Final decides wh
 lacks "the chunk-validator judge line is gone" "$EACH" 'Only chunk-validator agent results'
 echo ""
 
-begin_test "the index's per-chunk loop has no checker"
-LOOP_LINES="$(index_section '=LOOP' | awk '/^After all/ { exit } { print }')"
-lacks "the =LOOP per-chunk lines name no chunk-validator" "$LOOP_LINES" 'chunk-validator'
-has "the =LOOP per-chunk lines keep complete-chunk.sh" "$LOOP_LINES" 'complete-chunk.sh'
+begin_test "the index's chain has no per-chunk checker"
 CHAIN="$(index_section '=CHAINS' | grep 'story-build→\[' || true)"
-has "the chain's per-chunk part is checkpoint, implementer, complete-chunk" "$CHAIN" '[checkpoint→implementer(Task)→look at the chunk→complete-chunk.sh]×N'
+lacks "the chain's per-chunk part names no chunk-validator" "$CHAIN" 'chunk-validator'
 echo ""
 
 begin_test "every stop writes the stop record"
-STOP='BUILD_STOPPED "<story name>"'
+STOP='build-stopped.sh" "<story file>" set'
 has "When something is off's stop call carries the record" "$(section "$IMPL" '## When something is off')" "$STOP"
-has "the stop goes through update-cycle-state.sh" "$(section "$IMPL" '## When something is off')" 'update-cycle-state.sh'
 OFF="$(section "$IMPL" '## When something is off')"
-has "the stop rule is tied to this session holding the story's gate" "$(printf '%s\n' "$OFF" | grep -F 'BUILD_STOPPED')" "while this session holds the story's write gate"
+has "the stop rule is tied to this session holding the story's gate" "$(printf '%s\n' "$OFF" | grep -F "$STOP")" "while this session holds the story's write gate"
 lacks "the stop rule no longer waits for the first checkpoint" "$OFF" "first checkpoint"
 has "a stop after the gate printed other writes nothing" "$OFF" "Stop\" at the take-over question"
 has "the take-over Stop answer says it writes no record" "$(section "$IMPL" '### Hold This Session')" "writes no stop record"
 echo ""
 
 begin_test "a stop writes the record only while this session still holds the story"
-STOP_CALL="$(printf '%s\n' "$OFF" | grep -F 'BUILD_STOPPED "<story name>"' | sed -n 's/.*send one Bash call, `\([^`]*\)`.*/\1/p')"
+STOP_CALL="$(printf '%s\n' "$OFF" | grep -F "$STOP" | sed -n 's/.*send one Bash call, `\([^`]*\)`.*/\1/p')"
 # Run the call itself: session B took the story over from session A.
 GP="$(mktemp -d)"
 mkdir -p "$GP/.craft/cycles/c1/stories"
@@ -102,10 +97,11 @@ RUN_STOP="$(printf '%s\n' "$STOP_CALL" | sed -e 's|<cycle>|c1|g' -e 's|<story na
 (cd "$GP" && CLAUDE_CODE_SESSION_ID=sessB CRAFT_PROJECT_ROOT="$GP" bash "$REPO/hooks/scripts/write-gate.sh" open story .craft/cycles/c1/stories/s1.md --take-over >/dev/null)
 RC=0; (cd "$GP" && CLAUDE_CODE_SESSION_ID=sessA CRAFT_PROJECT_ROOT="$GP" CLAUDE_PLUGIN_ROOT="$REPO" bash -c "$RUN_STOP") >/dev/null 2>&1 || RC=$?
 assert_not_eq "the session that lost the story: the call exits non-zero" "0" "$RC"
-assert_eq "and writes no stop record on the other session's story" "" "$(grep '^BUILD_STOPPED=' "$GP/.craft/cycles/c1/.state" || true)"
+assert_eq "and writes no stop record on the other session's story" "" "$(grep '^build_stopped:' "$GP/.craft/cycles/c1/stories/s1.md" || true)"
 RC=0; (cd "$GP" && CLAUDE_CODE_SESSION_ID=sessB CRAFT_PROJECT_ROOT="$GP" CLAUDE_PLUGIN_ROOT="$REPO" bash -c "$RUN_STOP") >/dev/null 2>&1 || RC=$?
 assert_eq "the session holding the story: the call exits 0" "0" "$RC"
-assert_eq "and writes the stop record" 'BUILD_STOPPED="s1"' "$(grep '^BUILD_STOPPED=' "$GP/.craft/cycles/c1/.state" || true)"
+assert_eq "and writes the stop record on the story" 'build_stopped: true' "$(grep '^build_stopped:' "$GP/.craft/cycles/c1/stories/s1.md" || true)"
+assert_eq "and nothing in the cycle's state" 'CURRENT_STORY="s1"' "$(cat "$GP/.craft/cycles/c1/.state")"
 rm -rf "$GP"
 echo ""
 
@@ -125,7 +121,7 @@ has "every message means the agent ended its turn" "$SC" 'Every message from the
 has "anything else is reported as a stop" "$SC" 'A message with no `Ready to commit:` line, no question and no final report is the agent'"'"'s stop: tell the user in the Stopped form above'
 lacks "no message is kept back as still building" "$SC" 'means it is still building'
 has "the Stopped form it points to is there" "$SC" 'Stopped: "Sort the invoice table" is not finished.'
-has "a resume with every chunk built opens with the cycle-switch and resume lines" "$(cat "$IMPL")" 'A resume that finds every chunk built launches nothing: the first message you send with no tool call opens with the cycle-switch line'
+has "a resume with every chunk built opens with the resume line" "$(cat "$IMPL")" 'A resume that finds every chunk built launches nothing: the first message you send with no tool call opens with the resume line'
 has "Wright's own reply form gives way to the command's for every reply in a job" "$(cat "$REPO/agents/wright.md")" 'When the job is a command or skill, every reply I send during it, its report included, whether it finished or stopped, takes the form the command or brief gives it'
 echo ""
 
@@ -135,28 +131,10 @@ assert_eq "no file promises wire up on request" "" "$WIRE"
 has "the README points to quality.yaml" "$(cat "$SCRIPT_DIR/../README.md")" 'To measure it later, add a gate for it by hand in `.craft/quality.yaml`.'
 echo ""
 
-begin_test "start and resume clear the stop record"
-CLEAR='BUILD_STOPPED ""'
-has "the Start call clears it" "$(grep -F '**Start** a ready story' "$IMPL")" "$CLEAR"
+begin_test "resume clears the stop record, and a start leaves it alone"
+CLEAR='build-stopped.sh" "<story file>" clear'
+lacks "the Start call writes no stop record" "$(grep -F '**Start** a ready story' "$IMPL")" 'build-stopped.sh'
 has "Resume step b clears it" "$(grep -F '   b. The chunk to build, N' "$IMPL")" "$CLEAR"
-echo ""
-
-begin_test "the index lists the stop key"
-has "the .state line names BUILD_STOPPED" "$(grep -F '.craft/cycles/{c}/.state|' "$INDEX")" 'CURRENT_CHUNK,TOTAL_CHUNKS,CURRENT_STORY,BUILD_STOPPED'
-echo ""
-
-begin_test "update-cycle-state.sh writes BUILD_STOPPED and an empty value"
-TMP="$(mktemp -d)"
-trap 'rm -rf "$TMP"' EXIT
-CYC="$TMP/.craft/cycles/1-test"
-mkdir -p "$CYC"
-printf 'CURRENT_STORY="keep-me"\n' > "$CYC/.state"
-bash "$STATE_SH" "$CYC" BUILD_STOPPED "my-story" >/dev/null
-assert_eq "the key is added with the story name" "my-story" "$(grep '^BUILD_STOPPED=' "$CYC/.state" | cut -d'"' -f2)"
-bash "$STATE_SH" "$CYC" BUILD_STOPPED "" >/dev/null
-assert_eq "the key is emptied" 'BUILD_STOPPED=""' "$(grep '^BUILD_STOPPED=' "$CYC/.state")"
-assert_eq "CURRENT_STORY is untouched" 'CURRENT_STORY="keep-me"' "$(grep '^CURRENT_STORY=' "$CYC/.state")"
-assert_eq "the header lists the key" "yes" "$(head -9 "$STATE_SH" | grep -q 'BUILD_STOPPED' && echo yes || echo no)"
 echo ""
 
 # =====================================================================
@@ -211,7 +189,7 @@ has "Finish routes a refusal back to the full run" "$FINISH" 'When it printed `c
 has "the refusal gets one retry" "$FINISH" 'on exit 0 or 3, do this step again, once'
 has "a second refusal stops" "$FINISH" '`complete-story exit 4` a second time: stop (When something is off)'
 has "any other refusal stops" "$FINISH" 'When it printed `complete-story exit 5`, nothing was marked complete or committed, and the lines before it say why'
-has "the record is never in the manifest" "$FINISH" '`.craft/.full-run`'
+has "the record is never in the manifest" "$FINISH" '`.craft/.full-run.<story name>`'
 echo ""
 
 begin_test "an Acceptance item still open after Story Final stops before Commit; broken and exit 3 keep their routes"
@@ -244,7 +222,7 @@ echo ""
 
 begin_test "Start is one call to start-story.sh, and a second session cannot start a story already active"
 START_LINE="$(grep -F '**Start** a ready story' "$IMPL")"
-has "Start is the script call" "$START_LINE" 'Then run one Bash call: `bash "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/start-story.sh" "<story file>"`'
+has "Start is the script call" "$START_LINE" 'Run one Bash call: `bash "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/start-story.sh" "<story file>"`'
 lacks "the prompt takes no snapshot of its own" "$START_LINE" 'fix-checks.sh'
 lacks "and appends no event of its own" "$START_LINE" 'append-event.sh'
 has "already active goes to Resume, whose gate asks" "$START_LINE" 'except a line that says `already active`: another session started the story first, so go to Resume, whose gate asks before taking it over, and start nothing'
@@ -255,7 +233,7 @@ printf 'ACTIVE_CYCLE="c1"\n' > "$SP/.craft/.global-state"
 printf 'CURRENT_STORY="s1"\nCURRENT_CHUNK="3"\n' > "$SP/.craft/cycles/c1/.state"
 printf -- '---\nstatus: active\ncycle: c1\nstory_number: 1\ncurrent_chunk: 3\nchunks_total: 4\n---\n' > "$SP/.craft/cycles/c1/stories/s1.md"
 printf '{"type":"story_snapshot","story":"s1","data":{"snapshot":"0123456789abcdef0123456789abcdef01234567"}}\n' > "$SP/.craft/cycles/c1/.events/s1.jsonl"
-RUN_START="$(printf '%s\n' "$START_LINE" | sed -n 's/.*Then run one Bash call: `\([^`]*\)`.*/\1/p' | sed -e 's|<story file>|.craft/cycles/c1/stories/s1.md|g')"
+RUN_START="$(printf '%s\n' "$START_LINE" | sed -n 's/.*Run one Bash call: `\([^`]*\)`.*/\1/p' | sed -e 's|<story file>|.craft/cycles/c1/stories/s1.md|g')"
 RC=0; OUT="$(cd "$SP" && CLAUDE_PLUGIN_ROOT="$REPO" CRAFT_PROJECT_ROOT="$SP" bash -c "$RUN_START" 2>&1)" || RC=$?
 assert_eq "the Start call refuses an active story" "1" "$RC"
 has "and says it is already active" "$OUT" 'already active'
@@ -309,12 +287,6 @@ echo ""
 
 begin_test "cycle-start's activation text keeps no per-chunk validation promise"
 lacks "old card line gone" "$(cat "$REPO/commands/craft-cycle-start.md")" 'Validate after each chunk'
-echo ""
-
-begin_test "the release is recorded"
-PJ_VER="$(grep '"version"' "$REPO/.claude-plugin/plugin.json" | sed -E 's/.*"([0-9.]+)".*/\1/')"
-assert_eq "plugin.json version" "3.0.0" "$PJ_VER"
-has "changelog heading" "$(cat "$SCRIPT_DIR/../CHANGELOG.md")" '## 3.0.0 - '
 echo ""
 
 finish_tests

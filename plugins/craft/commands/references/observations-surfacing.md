@@ -7,7 +7,7 @@ This is a Read-inline reference, NOT a skill - invoking it via the Skill tool wo
 ## Preconditions
 
 - **A person is present.** Each cluster is routed by the user's choice, so this routine runs only where the user can answer.
-- Set `CYCLE_DIR` to the active cycle dir: `${CRAFT_PROJECT_ROOT:-.}/.craft/cycles/$ACTIVE_CYCLE`.
+- Set `CYCLE_DIR` to the folder the caller names: the finished story's build folder (its cycle's, or `.craft/backlog` for a story built in the backlog), or the cycle being completed. The notes live in the folder the story was built in, so that is where they are read.
 
 ## Step 1 - Compute the count (digest header)
 
@@ -65,7 +65,7 @@ Offer the five outcomes per cluster. The orchestrator MAY recommend with the one
 |---------|--------------|
 | **notebook todo** (defer) | Capture as a notebook todo - an observation -> notebook IS a notebook capture. |
 | **backlog story** (later) | Pre-fill a story-new spark seed from the cluster, lands in backlog. |
-| **in-cycle story** (urgent) | Same, placed into the active cycle now. |
+| **in-cycle story** (urgent) | Same, placed into the cycle `CYCLE_DIR` names now. Offered only when `CYCLE_DIR` is a cycle, not the backlog. |
 | **circle back / not now** | Acknowledge + park (see Step 5b). Clears the count AND writes one durable rollup todo. |
 | **dismiss** | Drop it - clears the count, writes nothing durable. |
 
@@ -77,7 +77,7 @@ bash ${CLAUDE_PLUGIN_ROOT}/hooks/scripts/notebook-capture.sh todo "<cluster desc
 
 ### 4b - backlog / in-cycle story
 
-Invoke `/craft:craft-story-new` with the cluster's observations pre-filled as the spark seed (exactly as notebook graduate pre-fills a spark). For in-cycle, assign it to the active cycle after creation.
+Invoke `/craft:craft-story-new` with the cluster's observations pre-filled as the spark seed (exactly as notebook graduate pre-fills a spark). For in-cycle, assign it to the cycle `CYCLE_DIR` names after creation.
 
 ## Step 5 - Apply the routing, THEN mark surfaced
 

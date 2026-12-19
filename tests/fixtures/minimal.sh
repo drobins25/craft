@@ -12,7 +12,6 @@ create_minimal_craft() {
   mkdir -p "$dir/.craft"
   cat > "$dir/.craft/.global-state" << 'EOF'
 ACTIVE_CYCLE=""
-CURRENT_STORY=""
 PLANNING_CYCLE=""
 LAST_ACTIVITY=""
 EOF

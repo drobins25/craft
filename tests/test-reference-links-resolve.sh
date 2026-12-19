@@ -28,6 +28,8 @@ check_form() {
     rel="${rel%%[\`\")\]]*}"
     rel="${rel%.}"
     rel="${rel%,}"
+    # the backslash of an escaped quote, as in a quoted allowed-tools list entry
+    rel="${rel%\\}"
     # skip placeholder/illustrative forms
     case "$rel" in
       *'*'*|*'<'*|*'>'*|*'{'*|*'}'*|*'['*|*'$'*|'') continue ;;

@@ -40,8 +40,6 @@ begin_test "no stale story-continue reference is left"
 assert_file_not_exists "the command file is gone" "$REPO/commands/craft-story-continue.md"
 STALE="$(grep -rlF 'story-continue' "$REPO" "$ROOT/README.md" "$ROOT/DESIGN.md" "$ROOT/CONTRIBUTING.md" 2>/dev/null || true)"
 assert_eq "no file in the plugin or the docs names story-continue" "" "$STALE"
-assert_eq "the set-down status line names story-implement" "2" \
-  "$(grep -cF '/craft:story-implement${GATE_SUFFIX}' "$REPO/hooks/scripts/stop-hook-guard.sh" || true)"
 echo ""
 
 finish_tests "test-resume-routing"

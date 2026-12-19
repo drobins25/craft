@@ -21,10 +21,10 @@ begin_test "Creates a key in existing state file"
 TEST_DIR=$(create_minimal_craft)
 trap cleanup_test_dir EXIT
 
-bash "$UPDATE_GLOBAL_STATE_SCRIPT" ACTIVE_CYCLE "1-auth" "$TEST_DIR"
+bash "$UPDATE_GLOBAL_STATE_SCRIPT" DEFAULT_MODE "1-auth" "$TEST_DIR"
 
 source "$TEST_DIR/.craft/.global-state"
-assert_eq "ACTIVE_CYCLE is 1-auth" "1-auth" "$ACTIVE_CYCLE"
+assert_eq "DEFAULT_MODE is 1-auth" "1-auth" "$DEFAULT_MODE"
 
 cleanup_test_dir
 echo ""
@@ -33,11 +33,11 @@ echo ""
 begin_test "Updates an existing key"
 
 TEST_DIR=$(create_minimal_craft)
-bash "$UPDATE_GLOBAL_STATE_SCRIPT" ACTIVE_CYCLE "1-auth" "$TEST_DIR"
-bash "$UPDATE_GLOBAL_STATE_SCRIPT" ACTIVE_CYCLE "2-dashboard" "$TEST_DIR"
+bash "$UPDATE_GLOBAL_STATE_SCRIPT" DEFAULT_MODE "1-auth" "$TEST_DIR"
+bash "$UPDATE_GLOBAL_STATE_SCRIPT" DEFAULT_MODE "2-dashboard" "$TEST_DIR"
 
 source "$TEST_DIR/.craft/.global-state"
-assert_eq "ACTIVE_CYCLE updated to 2-dashboard" "2-dashboard" "$ACTIVE_CYCLE"
+assert_eq "DEFAULT_MODE updated to 2-dashboard" "2-dashboard" "$DEFAULT_MODE"
 
 cleanup_test_dir
 echo ""
@@ -46,11 +46,11 @@ echo ""
 begin_test "Clears a key (sets to empty)"
 
 TEST_DIR=$(create_minimal_craft)
-bash "$UPDATE_GLOBAL_STATE_SCRIPT" ACTIVE_CYCLE "1-auth" "$TEST_DIR"
-bash "$UPDATE_GLOBAL_STATE_SCRIPT" ACTIVE_CYCLE "" "$TEST_DIR"
+bash "$UPDATE_GLOBAL_STATE_SCRIPT" DEFAULT_MODE "1-auth" "$TEST_DIR"
+bash "$UPDATE_GLOBAL_STATE_SCRIPT" DEFAULT_MODE "" "$TEST_DIR"
 
 source "$TEST_DIR/.craft/.global-state"
-assert_eq "ACTIVE_CYCLE is empty" "" "$ACTIVE_CYCLE"
+assert_eq "DEFAULT_MODE is empty" "" "$DEFAULT_MODE"
 
 cleanup_test_dir
 echo ""
@@ -62,11 +62,11 @@ TEST_DIR=$(mktemp -d)
 mkdir -p "$TEST_DIR/.craft"
 # No .global-state file
 
-bash "$UPDATE_GLOBAL_STATE_SCRIPT" ACTIVE_CYCLE "1-auth" "$TEST_DIR"
+bash "$UPDATE_GLOBAL_STATE_SCRIPT" DEFAULT_MODE "1-auth" "$TEST_DIR"
 
 assert_file_exists ".global-state created" "$TEST_DIR/.craft/.global-state"
 source "$TEST_DIR/.craft/.global-state"
-assert_eq "ACTIVE_CYCLE is 1-auth" "1-auth" "$ACTIVE_CYCLE"
+assert_eq "DEFAULT_MODE is 1-auth" "1-auth" "$DEFAULT_MODE"
 
 rm -rf "$TEST_DIR"
 echo ""
@@ -77,7 +77,7 @@ begin_test "No .craft/ directory — exits 1"
 TEST_DIR=$(mktemp -d)
 
 set +e
-RESULT=$(bash "$UPDATE_GLOBAL_STATE_SCRIPT" ACTIVE_CYCLE "test" "$TEST_DIR" 2>/dev/null)
+RESULT=$(bash "$UPDATE_GLOBAL_STATE_SCRIPT" DEFAULT_MODE "test" "$TEST_DIR" 2>/dev/null)
 EXIT_CODE=$?
 set -e
 
@@ -101,13 +101,13 @@ echo ""
 begin_test "Multiple keys — each independent"
 
 TEST_DIR=$(create_minimal_craft)
-bash "$UPDATE_GLOBAL_STATE_SCRIPT" ACTIVE_CYCLE "1-auth" "$TEST_DIR"
-bash "$UPDATE_GLOBAL_STATE_SCRIPT" CURRENT_STORY "login-form" "$TEST_DIR"
+bash "$UPDATE_GLOBAL_STATE_SCRIPT" BACKLOG_COUNT "7" "$TEST_DIR"
+bash "$UPDATE_GLOBAL_STATE_SCRIPT" VOCAB_GATE "off" "$TEST_DIR"
 bash "$UPDATE_GLOBAL_STATE_SCRIPT" DEFAULT_MODE "autonomous" "$TEST_DIR"
 
 source "$TEST_DIR/.craft/.global-state"
-assert_eq "ACTIVE_CYCLE is 1-auth" "1-auth" "$ACTIVE_CYCLE"
-assert_eq "CURRENT_STORY is login-form" "login-form" "$CURRENT_STORY"
+assert_eq "BACKLOG_COUNT is 7" "7" "$BACKLOG_COUNT"
+assert_eq "VOCAB_GATE is off" "off" "$VOCAB_GATE"
 assert_eq "DEFAULT_MODE is autonomous" "autonomous" "$DEFAULT_MODE"
 
 cleanup_test_dir
@@ -119,14 +119,14 @@ begin_test "Default project root is . when not provided"
 TEST_DIR=$(create_minimal_craft)
 
 set +e
-RESULT=$(cd "$TEST_DIR" && bash "$UPDATE_GLOBAL_STATE_SCRIPT" ACTIVE_CYCLE "test" 2>/dev/null)
+RESULT=$(cd "$TEST_DIR" && bash "$UPDATE_GLOBAL_STATE_SCRIPT" DEFAULT_MODE "test" 2>/dev/null)
 EXIT_CODE=$?
 set -e
 
 assert_eq "exits 0 with default root" "0" "$EXIT_CODE"
 
 source "$TEST_DIR/.craft/.global-state"
-assert_eq "ACTIVE_CYCLE is test" "test" "$ACTIVE_CYCLE"
+assert_eq "DEFAULT_MODE is test" "test" "$DEFAULT_MODE"
 
 cleanup_test_dir
 echo ""
@@ -156,12 +156,60 @@ assert_file_not_exists "no .global-state on a never-inited project" "$TEST_DIR/.
 rm -rf "$TEST_DIR"
 echo ""
 
+begin_test "CURRENT_STORY is refused, and nothing is written"
+TEST_DIR=$(mktemp -d)
+mkdir -p "$TEST_DIR/.craft"
+printf 'DEFAULT_MODE="creative"\n' > "$TEST_DIR/.craft/.global-state"
+set +e
+OUT=$(bash "$UPDATE_GLOBAL_STATE_SCRIPT" CURRENT_STORY "s" "$TEST_DIR" 2>&1)
+CODE=$?
+set -e
+assert_eq "exits 1" "1" "$CODE"
+assert_eq "prints the error line" "Error: CURRENT_STORY is no longer a state key - each session's story is the one its write gate names (session-story.sh)" "$OUT"
+assert_eq ".global-state is unchanged" 'DEFAULT_MODE="creative"' "$(cat "$TEST_DIR/.craft/.global-state")"
+rm -rf "$TEST_DIR"
+echo ""
+
+begin_test "PLANNING_CYCLE is refused, and nothing is written"
+WANT_ERR="Error: PLANNING_CYCLE is no longer a state key - each conversation keeps the cycle it is planning"
+TEST_DIR=$(mktemp -d)
+mkdir -p "$TEST_DIR/.craft"
+printf 'DEFAULT_MODE="creative"\n' > "$TEST_DIR/.craft/.global-state"
+set +e
+OUT=$(bash "$UPDATE_GLOBAL_STATE_SCRIPT" PLANNING_CYCLE "1-auth" "$TEST_DIR" 2>&1)
+CODE=$?
+OUT_CLEAR=$(bash "$UPDATE_GLOBAL_STATE_SCRIPT" PLANNING_CYCLE "" "$TEST_DIR" 2>&1)
+CODE_CLEAR=$?
+set -e
+assert_eq "set exits 1" "1" "$CODE"
+assert_eq "set prints the error line" "$WANT_ERR" "$OUT"
+assert_eq "clear exits 1" "1" "$CODE_CLEAR"
+assert_eq "clear prints the error line" "$WANT_ERR" "$OUT_CLEAR"
+assert_eq ".global-state is unchanged" 'DEFAULT_MODE="creative"' "$(cat "$TEST_DIR/.craft/.global-state")"
+rm -rf "$TEST_DIR"
+echo ""
+
+begin_test "ACTIVE_CYCLE is refused, and nothing is written"
+WANT_ERR="Error: ACTIVE_CYCLE is no longer a state key - several cycles can be active; each cycle's cycle.yaml status says whether it is"
+TEST_DIR=$(mktemp -d)
+mkdir -p "$TEST_DIR/.craft"
+printf 'PLANNING_CYCLE=""\n' > "$TEST_DIR/.craft/.global-state"
+set +e
+OUT=$(bash "$UPDATE_GLOBAL_STATE_SCRIPT" ACTIVE_CYCLE "1-auth" "$TEST_DIR" 2>&1)
+CODE=$?
+set -e
+assert_eq "exits 1" "1" "$CODE"
+assert_eq "prints the error line" "$WANT_ERR" "$OUT"
+assert_eq ".global-state is unchanged" 'PLANNING_CYCLE=""' "$(cat "$TEST_DIR/.craft/.global-state")"
+rm -rf "$TEST_DIR"
+echo ""
+
 # Test 10: On a set-up project the state file stays byte-identical
 begin_test "CRAFT_WRITE_ENABLED leaves an existing .global-state byte-identical"
 
 TEST_DIR=$(mktemp -d)
 mkdir -p "$TEST_DIR/.craft"
-printf 'ACTIVE_CYCLE="c"\nCURRENT_STORY=""\n' > "$TEST_DIR/.craft/.global-state"
+printf 'DEFAULT_MODE="creative"\nPLANNING_CYCLE=""\n' > "$TEST_DIR/.craft/.global-state"
 BEFORE=$(cat "$TEST_DIR/.craft/.global-state")
 
 set +e

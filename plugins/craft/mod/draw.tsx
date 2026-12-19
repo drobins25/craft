@@ -31,7 +31,7 @@ const LOOKS = {
 export function moves(snap: ProgressSnapshot): boolean {
   if (snap.error || !snap.motion || snap.waitingOnUser) return false
   if (snap.view === 'building') return snap.storyStatus !== 'complete' && !snap.stopped
-  return snap.owned && snap.stage !== 'ready'
+  return snap.stage !== 'ready'
 }
 
 const READY = 'ready to implement'

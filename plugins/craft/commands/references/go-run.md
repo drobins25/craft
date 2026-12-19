@@ -141,7 +141,7 @@ A triage item that is a product fork is asked on its card as usual. Any other it
 The stage comes from intake's stage line and never goes past it.
 
 - **plan:** the run ends after planning. Print exactly `Stage for <KEY> is plan, so I stop after planning: <R> of <N> stories ready.` where `<R>` counts stories marked ready and `<N>` all stories in the cycle. Nothing is implemented.
-- **build** and **build and open the PR:** invoke `craft:craft-cycle-start` with args `<cycle-dir-name>`. Cycle-start activates the cycle without its Ready prompts and hands `craft:story-implement` the args `the cycle's ready stories`, which builds them one at a time in the background. Craft never opens PRs, so the two build stages behave the same inside Craft.
+- **build** and **build and open the PR:** invoke `craft:craft-cycle-start` with args `<cycle-dir-name>`. Cycle-start activates the cycle without its Ready prompts and hands `craft:story-implement` the args `the ready stories in <cycle-dir-name>`, which builds them one at a time in the background. Craft never opens PRs, so the two build stages behave the same inside Craft.
 
 After the coordinator's report on the last story, when its read of the cycle's story statuses finds every story `complete`:
 

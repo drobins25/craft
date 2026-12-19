@@ -126,15 +126,15 @@ fi
 cleanup_seed
 trap - EXIT
 
-# Test 5: the rewritten stop-hook-guard test still passes on this machine
+# Test 5: the rewritten gate-open-warning test still passes on this machine
 set +e
-OUT=$(bash "$SCRIPT_DIR/test-stop-hook-guard.sh" 2>&1)
+OUT=$(bash "$SCRIPT_DIR/test-gate-open-warning.sh" 2>&1)
 RC=$?
 set -e
 if [ "$RC" -eq 0 ]; then
-  pass "tests/test-stop-hook-guard.sh still passes after the rewrite"
+  pass "tests/test-gate-open-warning.sh still passes after the rewrite"
 else
-  fail "tests/test-stop-hook-guard.sh failed (exit $RC)" "$(echo "$OUT" | tail -5 | tr '\n' ' ')"
+  fail "tests/test-gate-open-warning.sh failed (exit $RC)" "$(echo "$OUT" | tail -5 | tr '\n' ' ')"
 fi
 
 echo ""

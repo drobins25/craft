@@ -1,21 +1,22 @@
 #!/bin/bash
 # complete-chunk.sh - Close one chunk of one story: its snapshot, its Done When
 # boxes, its counters and its event, in one step.
-# Usage: complete-chunk.sh [--not-done] <story-file> <chunk-number>
+# Usage: complete-chunk.sh [--not-done] <story-file> <chunk-number> [< open-box list]
 #
 # The build closes chunk N of the story it is building with this one call. The
-# story and the chunk are named, never read from the cycle's shared state, so a
-# close can only ever touch the chunk it names. Nothing moves until every check
-# passes, in this order:
-#   1. Identity: the story file sits in a cycle's stories folder, its status is
-#      active, the cycle's .state names it as CURRENT_STORY, and N is between 1
-#      and its chunks_total.
+# story and the chunk are named by the caller, and the story's chunk numbers live
+# only in its own file, so a close can only ever touch the chunk it names, and
+# two stories of one cycle can each close their own. Nothing moves until every
+# check passes, in this order:
+#   1. Identity: the story file sits in a cycle's stories folder or in the
+#      backlog (a backlog story is built where it is; story-cycle.sh), its
+#      status is active, and N is between 1 and its chunks_total.
 #   2. Ownership: refused when another session holds the story's write gate.
 #   3. Where the story stands: chunks_complete must be N-1. When it is already
 #      N, this close ran before: it is "already closed" only when chunk N's
 #      snapshot is in the story's log, and then any later step a failure left
-#      undone (the cycle's CURRENT_CHUNK, the story's current_chunk, the
-#      chunk_completed event) is written with the values N fixes. Without that
+#      undone (the story's current_chunk, the chunk_completed event) is written
+#      with the values N fixes. Without that
 #      snapshot, or with any other count, it is refused.
 #   4. The chunk-N snapshot (story-snapshot.sh take), before any counter moves.
 #      One taken by an earlier attempt at this same close is used only when the
@@ -23,14 +24,15 @@
 #      from later work.
 # Then, the checks passed:
 #   5. With --not-done (the caller holds the builder's report): the chunk's open
-#      Done When boxes are ticked, except the ones listed in
-#      .craft/.chunk-not-done.txt, which stay open with the builder's reason.
-#      Without the flag no box changes.
-#   6. The story's chunks_complete becomes N and current_chunk N+1, the cycle's
-#      CURRENT_CHUNK N+1 (fixed values, so running the close again writes the
-#      same), LAST_VALIDATION and LAST_ACTIVITY, one chunk_completed event.
-#   7. .craft/.chunk-not-done.txt is removed. A refusal keeps it, so the same
-#      call run again still has the builder's report.
+#      Done When boxes are ticked, except the ones in the open-box list on
+#      standard input, which stay open with the builder's reason. The list
+#      comes in the same call, so it names one story and one chunk and no other
+#      close can change it. A terminal or an empty input is no list: no box
+#      changes. Without the flag no box changes and standard input is not read.
+#   6. The story's chunks_complete becomes N and current_chunk N+1 (fixed
+#      values, so running the close again writes the same), and one
+#      chunk_completed event in the story's build folder.
+#   A refusal changes nothing, so the same call run again applies the same list.
 # The checks read the log with awk and git, so a close needs no python3; only
 # the box step uses it, and without it no box changes and the close goes on.
 #
@@ -51,6 +53,17 @@ if [ "${1:-}" = "--not-done" ]; then
   shift
 fi
 
+# The open-box list. The python heredoc below takes fd 0 with its own program,
+# and the scripts and git run before it inherit fd 0, so the list moves to fd 3
+# now and fd 0 reads nothing. A terminal is never waited on: no list. Run by hand
+# (CONTRIBUTING's manual path) with standard input closed, the copy fails quietly
+# and there is no list, instead of a "Bad file descriptor" error.
+LIST_FD=""
+if [ "$NOT_DONE" -eq 1 ] && [ ! -t 0 ]; then
+  if { exec 3<&0; } 2>/dev/null; then LIST_FD=3; fi
+  exec </dev/null
+fi
+
 STORY_FILE="${1:-}"
 N="${2:-}"
 if [ -z "$STORY_FILE" ] || [ -z "$N" ] || [ "$#" -ne 2 ]; then
@@ -64,46 +77,33 @@ fi
 STORY_DIR="$(cd "$(dirname "$STORY_FILE")" && pwd -P)"
 STORY_NAME="$(basename "$STORY_FILE" .md)"
 STORY_FILE="$STORY_DIR/$STORY_NAME.md"
-[ "$(basename "$STORY_DIR")" = "stories" ] || refuse "the story file is not in a cycle's stories folder: $STORY_FILE"
-CYCLE_DIR="$(dirname "$STORY_DIR")"
-case "$CYCLE_DIR" in
-  */.craft/cycles/*) ;;
-  *) refuse "the story file is not in a cycle's stories folder: $STORY_FILE" ;;
+# shellcheck source=story-cycle.sh
+source "$SCRIPT_DIR/story-cycle.sh"
+BUILD_DIR="$(story_build_dir "$STORY_FILE")"
+[ -n "$BUILD_DIR" ] || refuse "the story file is not in a cycle's stories folder or the backlog: $STORY_FILE"
+# The project root is the folder above .craft, so the path must hold it.
+case "$BUILD_DIR" in
+  */.craft/cycles/*) PROJECT_ROOT="${BUILD_DIR%%/.craft/cycles/*}/" ;;
+  */.craft/backlog) PROJECT_ROOT="${BUILD_DIR%/.craft/backlog}/" ;;
+  *) refuse "the story file is not in a cycle's stories folder or the backlog: $STORY_FILE" ;;
 esac
-PROJECT_ROOT="${CYCLE_DIR%%/.craft/cycles/*}/"
 ROOT="${PROJECT_ROOT%/}"
 
 front() { grep -m1 "^$1:" "$STORY_FILE" 2>/dev/null | sed "s/^$1: *//" | tr -d '\r' || true; }
 STATUS="$(front status)"
 [ "$STATUS" = "active" ] || refuse "story $STORY_NAME is not being built (status: ${STATUS:-none}); nothing was changed"
-TOTAL_CHUNKS="$(front chunks_total)"; TOTAL_CHUNKS="${TOTAL_CHUNKS:-0}"
+CHUNKS_TOTAL="$(front chunks_total)"; CHUNKS_TOTAL="${CHUNKS_TOTAL:-0}"
 DONE="$(front chunks_complete)"; DONE="${DONE:-0}"
-[[ "$TOTAL_CHUNKS" =~ ^[0-9]+$ ]] && [[ "$DONE" =~ ^[0-9]+$ ]] \
+[[ "$CHUNKS_TOTAL" =~ ^[0-9]+$ ]] && [[ "$DONE" =~ ^[0-9]+$ ]] \
   || refuse "story $STORY_NAME has a chunks_total or chunks_complete that is not a number; nothing was changed"
-[ "$N" -le "$TOTAL_CHUNKS" ] || refuse "story $STORY_NAME has $TOTAL_CHUNKS chunks, so there is no chunk $N; nothing was changed"
-
-[ -f "$CYCLE_DIR/.state" ] || refuse "the cycle state file is missing: $CYCLE_DIR/.state; nothing was changed"
-CURRENT_STORY=""
-CURRENT_CHUNK=""
-# shellcheck disable=SC1091
-source "$CYCLE_DIR/.state"
-# The cycle names the story by its file name, or (a story moved in from the
-# backlog) without the number in front of it.
-numbered_re='^[0-9]+[a-z]?-(.*)$'
-NAMED=0
-[ "$CURRENT_STORY" = "$STORY_NAME" ] && NAMED=1
-if [ "$NAMED" = 0 ] && [[ "$STORY_NAME" =~ $numbered_re ]] && [ -n "$CURRENT_STORY" ] \
-   && [ "${BASH_REMATCH[1]}" = "$CURRENT_STORY" ]; then
-  NAMED=1
-fi
-[ "$NAMED" = 1 ] || refuse "the cycle is building ${CURRENT_STORY:-no story}, not $STORY_NAME; nothing was changed"
+[ "$N" -le "$CHUNKS_TOTAL" ] || refuse "story $STORY_NAME has $CHUNKS_TOTAL chunks, so there is no chunk $N; nothing was changed"
 
 # --- 2. Ownership ---
 GATE_ANSWER=$("$SCRIPT_DIR/write-gate.sh" --root "$ROOT" check story "$STORY_FILE" 2>/dev/null || true)
 [ "$GATE_ANSWER" != "other" ] \
   || refuse "another session holds story $STORY_NAME's write gate (it was taken over), so that session closes its chunks; nothing was changed"
 
-LOG="$CYCLE_DIR/.events/$STORY_NAME.jsonl"
+LOG="$BUILD_DIR/.events/$STORY_NAME.jsonl"
 NEXT=$((N + 1))
 
 # The chunk_completed event for chunk N since the story's newest start, or nothing.
@@ -131,19 +131,11 @@ chunk_snapshot() {
 
 # The last line printed, for a close and for an already-closed chunk.
 next_line() { # <lead>
-  if [ "$NEXT" -gt "$TOTAL_CHUNKS" ]; then
-    echo "$1 ALL CHUNKS COMPLETE ($TOTAL_CHUNKS/$TOTAL_CHUNKS). Story Final comes next."
+  if [ "$NEXT" -gt "$CHUNKS_TOTAL" ]; then
+    echo "$1 ALL CHUNKS COMPLETE ($CHUNKS_TOTAL/$CHUNKS_TOTAL). Story Final comes next."
   else
-    echo "$1 Now on chunk $NEXT of $TOTAL_CHUNKS."
+    echo "$1 Now on chunk $NEXT of $CHUNKS_TOTAL."
   fi
-}
-
-# What a close that got as far as its count still owes: the two timestamps, and
-# the builder's report used up. A close and a retry of one share these lines.
-finish_close() {
-  "$SCRIPT_DIR/update-cycle-state.sh" "$CYCLE_DIR" LAST_VALIDATION "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
-  "$SCRIPT_DIR/update-global-state.sh" LAST_ACTIVITY "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$PROJECT_ROOT"
-  rm -f "${PROJECT_ROOT}.craft/.chunk-not-done.txt" 2>/dev/null || true
 }
 
 # --- 3. Where the story stands ---
@@ -151,7 +143,7 @@ if [ "$DONE" -eq "$N" ]; then
   # This close ran before. Its snapshot came first, so without it nothing here
   # can show where chunk N ended, and it is never remade from later work.
   if [ -z "$(chunk_snapshot)" ]; then
-    if [ "$NEXT" -gt "$TOTAL_CHUNKS" ]; then ON="every chunk is built: resume it to finish the story"
+    if [ "$NEXT" -gt "$CHUNKS_TOTAL" ]; then ON="every chunk is built: resume it to finish the story"
     else ON="the story is on chunk $NEXT: resume it to go on"; fi
     refuse "chunk $N of $STORY_NAME is counted complete, but its snapshot is not in the story's log, so where chunk $N ended cannot be shown. Nothing was changed; $ON, and do not close chunk $N again"
   fi
@@ -161,15 +153,11 @@ if [ "$DONE" -eq "$N" ]; then
   if [ "$(front current_chunk)" != "$NEXT" ]; then
     sed -i.bak "s/^current_chunk:.*/current_chunk: $NEXT/" "$STORY_FILE"; rm -f "$STORY_FILE.bak"; FINISHED=1
   fi
-  if [ "$CURRENT_CHUNK" != "$NEXT" ]; then
-    "$SCRIPT_DIR/update-cycle-state.sh" "$CYCLE_DIR" CURRENT_CHUNK "$NEXT"; FINISHED=1
-  fi
   if [ -z "$(chunk_event)" ]; then
-    "$SCRIPT_DIR/append-event.sh" "$CYCLE_DIR/.events" "chunk_completed" "$STORY_NAME" chunk="$N" total="$TOTAL_CHUNKS" || true
+    "$SCRIPT_DIR/append-event.sh" "$BUILD_DIR/.events" "chunk_completed" "$STORY_NAME" chunk="$N" total="$CHUNKS_TOTAL" || true
     FINISHED=1
   fi
   if [ "$FINISHED" = 1 ]; then
-    finish_close
     next_line "Chunk $N already closed; finished what an earlier attempt left undone."
   else
     next_line "Chunk $N already closed; nothing was redone."
@@ -185,7 +173,7 @@ fi
 
 # --- 4. The chunk-N snapshot, before any counter moves ---
 if ! TAKE_OUT=$(bash "$SCRIPT_DIR/story-snapshot.sh" take "$STORY_FILE" "$ROOT" "chunk-$N" 2>&1); then
-  refuse "chunk $N's snapshot could not be taken: $(printf '%s' "$TAKE_OUT" | tail -1). Nothing was changed and .craft/.chunk-not-done.txt is kept: run the same call again once that is fixed"
+  refuse "chunk $N's snapshot could not be taken: $(printf '%s' "$TAKE_OUT" | tail -1). Nothing was changed: run the same call again, with the same list, once that is fixed"
 fi
 if [ "$TAKE_OUT" = "kept: chunk-$N" ]; then
   # An earlier attempt at this close took it and then stopped. It still marks
@@ -210,12 +198,12 @@ fi
 if [ "$NOT_DONE" -eq 1 ]; then
   tick_rc=0
   python3 - "$STORY_FILE" "$N" "$STORY_NAME" \
-    "${PROJECT_ROOT}.craft/.chunk-not-done.txt" "$SCRIPT_DIR" 2>/dev/null <<'PYEOF' || tick_rc=$?
+    "$LIST_FD" "$SCRIPT_DIR" 2>/dev/null <<'PYEOF' || tick_rc=$?
 import os
 import re
 import sys
 
-story_path, chunk, story_name, list_path, script_dir = sys.argv[1:6]
+story_path, chunk, story_name, list_fd, script_dir = sys.argv[1:6]
 
 
 class Refuse(Exception):
@@ -226,12 +214,16 @@ def collapse(text):
     return re.sub(r'\s+', ' ', text).strip()
 
 
-def parse_list(one_line, path):
-    try:
-        with open(path, 'rb') as handle:
-            raw = handle.read()
-    except OSError:
-        raise Refuse('no open-box list was written')
+def parse_list(one_line, fd):
+    raw = b''
+    if fd:
+        try:
+            with os.fdopen(int(fd), 'rb') as handle:
+                raw = handle.read()
+        except (OSError, ValueError):
+            raw = b''
+    if not raw.strip():
+        raise Refuse('no open-box list was given')
     try:
         text = raw.decode('utf-8')
     except UnicodeDecodeError:
@@ -275,7 +267,7 @@ def main():
     from annotate_write import write_atomic
     from tracker_comments import split_lines
 
-    listed_story, listed_chunk, entries = parse_list(one_line, list_path)
+    listed_story, listed_chunk, entries = parse_list(one_line, list_fd)
     if listed_story != story_name or listed_chunk != chunk:
         raise Refuse('the open-box list was written for another chunk or story')
     if not os.path.isfile(story_path):
@@ -357,25 +349,21 @@ PYEOF
   fi
 fi
 
-# --- 6. Counters, state and event ---
+# --- 6. Counters and event ---
 sed -i.bak \
   -e "s/^chunks_complete:.*/chunks_complete: $N/" \
   -e "s/^current_chunk:.*/current_chunk: $NEXT/" \
   -e "s/^updated:.*/updated: $(date +%Y-%m-%d)/" "$STORY_FILE"
 rm -f "$STORY_FILE.bak"
-"$SCRIPT_DIR/update-cycle-state.sh" "$CYCLE_DIR" CURRENT_CHUNK "$NEXT"
 [ -n "$(chunk_event)" ] \
-  || "$SCRIPT_DIR/append-event.sh" "$CYCLE_DIR/.events" "chunk_completed" "$STORY_NAME" chunk="$N" total="$TOTAL_CHUNKS" || true
-
-# --- 7. The timestamps, and the builder's report is used up (by any close that got this far) ---
-finish_close
+  || "$SCRIPT_DIR/append-event.sh" "$BUILD_DIR/.events" "chunk_completed" "$STORY_NAME" chunk="$N" total="$CHUNKS_TOTAL" || true
 
 # Refresh the dashboard graph data. Silenced so callers still read this
 # script's own final line; guarded so a missing wrapper never fails a flow.
 bash "${SCRIPT_DIR%/hooks/scripts}/scripts/dashboard/dashboard-run.sh" --root "$PROJECT_ROOT" >/dev/null 2>&1 || true
 
-if [ "$NEXT" -gt "$TOTAL_CHUNKS" ]; then
-  echo "ALL CHUNKS COMPLETE ($TOTAL_CHUNKS/$TOTAL_CHUNKS). Story Final comes next."
+if [ "$NEXT" -gt "$CHUNKS_TOTAL" ]; then
+  echo "ALL CHUNKS COMPLETE ($CHUNKS_TOTAL/$CHUNKS_TOTAL). Story Final comes next."
 else
-  echo "Chunk $N complete. Now on chunk $NEXT of $TOTAL_CHUNKS."
+  echo "Chunk $N complete. Now on chunk $NEXT of $CHUNKS_TOTAL."
 fi

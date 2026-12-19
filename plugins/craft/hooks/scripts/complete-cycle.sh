@@ -1,48 +1,27 @@
 #!/bin/bash
 # complete-cycle.sh — Transition: Mark a cycle as complete
-# Usage: complete-cycle.sh [cycle-dir]
+# Usage: complete-cycle.sh <cycle-dir>
 #
-# If cycle-dir not provided, uses ACTIVE_CYCLE from global state
-#
-# Updates:
-# - Cycle: CYCLE_STATUS = complete
-# - Global: ACTIVE_CYCLE cleared, CURRENT_STORY cleared
+# Updates the cycle: its cycle.yaml says complete.
 
 set -e
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$SCRIPT_DIR/read-key.sh"
 
-CYCLE_DIR="$1"
-PROJECT_ROOT=""
-
-# If cycle provided, derive PROJECT_ROOT from it
-if [ -n "$CYCLE_DIR" ]; then
-  PROJECT_ROOT=$(echo "$CYCLE_DIR" | sed 's|/.craft/.*||')
-  if [ -d "${PROJECT_ROOT}/.craft" ]; then
-    PROJECT_ROOT="${PROJECT_ROOT}/"
-  else
-    PROJECT_ROOT=""
-  fi
-fi
-
-# If no cycle provided, resolve project root and get from global state
-if [ -z "$CYCLE_DIR" ]; then
-  source "$SCRIPT_DIR/find-workshop.sh" 2>/dev/null || {
-    echo "Error: Could not resolve project root"
-    exit 1
-  }
-  if [ -f "${PROJECT_ROOT}.craft/.global-state" ]; then
-    source "${PROJECT_ROOT}.craft/.global-state"
-    if [ -n "$ACTIVE_CYCLE" ]; then
-      CYCLE_DIR="${PROJECT_ROOT}.craft/cycles/$ACTIVE_CYCLE"
-    fi
-  fi
-fi
+CYCLE_DIR="${1:-}"
 
 if [ -z "$CYCLE_DIR" ] || [ ! -d "$CYCLE_DIR" ]; then
-  echo "Error: No active cycle found"
+  echo "Error: name the cycle to complete"
   exit 1
+fi
+
+# The project, from the cycle's path
+PROJECT_ROOT=$(echo "$CYCLE_DIR" | sed 's|/.craft/.*||')
+if [ -d "${PROJECT_ROOT}/.craft" ]; then
+  PROJECT_ROOT="${PROJECT_ROOT}/"
+else
+  PROJECT_ROOT=""
 fi
 
 CYCLE_NAME=$(basename "$CYCLE_DIR")
@@ -60,11 +39,6 @@ if [ ! -d "$DASHBOARD_ROOT/.craft" ]; then
   DASHBOARD_ROOT=""
 fi
 
-# Update cycle state
-"$SCRIPT_DIR/update-cycle-state.sh" "$CYCLE_DIR" CYCLE_STATUS "complete"
-"$SCRIPT_DIR/update-cycle-state.sh" "$CYCLE_DIR" CURRENT_STORY ""
-"$SCRIPT_DIR/update-cycle-state.sh" "$CYCLE_DIR" CURRENT_CHUNK "0"
-
 # Update cycle.yaml
 if [ -f "$CYCLE_DIR/cycle.yaml" ]; then
   sed -i.bak "s/^status:.*/status: complete/" "$CYCLE_DIR/cycle.yaml"
@@ -72,17 +46,14 @@ if [ -f "$CYCLE_DIR/cycle.yaml" ]; then
   rm -f "$CYCLE_DIR/cycle.yaml.bak"
 fi
 
-# Clear global state
-"$SCRIPT_DIR/update-global-state.sh" ACTIVE_CYCLE "" "$PROJECT_ROOT"
-"$SCRIPT_DIR/update-global-state.sh" CURRENT_STORY "" "$PROJECT_ROOT"
-"$SCRIPT_DIR/update-global-state.sh" LAST_ACTIVITY "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$PROJECT_ROOT"
-
 # Emit event
 stories_complete=$(ls "$CYCLE_DIR/stories/"*.md 2>/dev/null | xargs grep -l "^status: complete" 2>/dev/null | wc -l | tr -d ' ')
 EVENTS_DIR="$CYCLE_DIR/.events"
 "$SCRIPT_DIR/append-event.sh" "$EVENTS_DIR" "cycle_completed" "_cycle" name="$CYCLE_NAME" stories_complete="$stories_complete" || true
 
-# Clean up checkpoint files for this cycle's stories
+# TEMPORARY - REMOVE ON 2027-03-14 (with the "TEMPORARY legacy checkpoint files"
+# lines in complete-story.sh). Craft 3.1.0 and earlier wrote these per-chunk YAML
+# checkpoints; a completed cycle clears any its stories left.
 CHECKPOINT_DIR="${PROJECT_ROOT}.craft/checkpoints"
 if [ -d "$CHECKPOINT_DIR" ]; then
   # Get story names from this cycle
@@ -94,6 +65,7 @@ if [ -d "$CHECKPOINT_DIR" ]; then
   # Remove dir if now empty
   rmdir "$CHECKPOINT_DIR" 2>/dev/null || true
 fi
+# END TEMPORARY legacy checkpoint files
 
 # Refresh the dashboard graph data. Silenced so callers still read this
 # script's own final line; guarded so a missing wrapper never fails a flow.

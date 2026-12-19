@@ -19,7 +19,7 @@ The full story ceremony is right for features and complex work. But when a butto
 
 ## Step 1: Guard Rails
 
-**Active story check:** If CURRENT_STORY is set in `.global-state`, warn: "There's an active story ([name]). Apply this change within that story's scope, or complete/pause the story first." The open in Step 3 leaves a story's gate as it is, so a story's gate is never replaced by adhoc's.
+**Active story check:** If this session is building a story (`bash "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/session-story.sh"` prints its file), warn: "There's an active story ([name]). Apply this change within that story's scope, or complete/pause the story first." The open in Step 3 leaves a story's gate as it is, so a story's gate is never replaced by adhoc's.
 
 **No new features:** Adhoc work changes something that already exists. If the solution adds something that wasn't there before (a new component, a new API endpoint, a new element on the page), it's a story.
 

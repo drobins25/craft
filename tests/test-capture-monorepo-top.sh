@@ -6,7 +6,7 @@
 # refuse there: non-zero exit, one line naming the projects found and pointing
 # to /craft:project or CRAFT_PROJECT_ROOT, nothing on disk. Every other
 # landing spot behaves as before: an explicit CRAFT_PROJECT_ROOT, a folder
-# inside a project, a pinned project, a top level that is itself a project,
+# inside a project, this terminal's own pick, a top level that is itself a project,
 # and a repo with no workshop at all (the cold anchor).
 # Usage: bash tests/test-capture-monorepo-top.sh
 
@@ -46,12 +46,13 @@ body_with() {
     '## Reproduce' '' 'Starting state: s' '' '1. r'
 }
 
-# file_bug <dir> <symptom> - runs bugs-capture from <dir> with no project
-# variables set; sets OUT, ERR, RC
+# file_bug <dir> <symptom> [VAR=value ...] - runs bugs-capture from <dir> with no
+# project or session variables set but the ones given; sets OUT, ERR, RC
 file_bug() {
-  local errf
+  local errf dir="$1" symptom="$2"
+  shift 2
   errf=$(mktemp)
-  OUT=$(cd "$1" && body_with "$2" | env -u CRAFT_PROJECT_ROOT -u PROJECT_ROOT -u CRAFT_PROJECT_NAME -u CRAFT_MULTI_PROJECT bash "$BUGS" --found-during=probe --stdin 2>"$errf")
+  OUT=$(cd "$dir" && body_with "$symptom" | env -u CRAFT_PROJECT_ROOT -u PROJECT_ROOT -u CRAFT_PROJECT_NAME -u CRAFT_MULTI_PROJECT -u CRAFT_SESSION_ID -u CLAUDE_CODE_SESSION_ID "$@" bash "$BUGS" --found-during=probe --stdin 2>"$errf")
   RC=$?
   ERR=$(cat "$errf")
   rm -f "$errf"
@@ -61,7 +62,7 @@ file_bug() {
 capture_todo() {
   local errf
   errf=$(mktemp)
-  OUT=$(cd "$1" && env -u CRAFT_PROJECT_ROOT -u PROJECT_ROOT -u CRAFT_PROJECT_NAME -u CRAFT_MULTI_PROJECT bash "$NOTE" todo "$2" 2>"$errf")
+  OUT=$(cd "$1" && env -u CRAFT_PROJECT_ROOT -u PROJECT_ROOT -u CRAFT_PROJECT_NAME -u CRAFT_MULTI_PROJECT -u CRAFT_SESSION_ID -u CLAUDE_CODE_SESSION_ID bash "$NOTE" todo "$2" 2>"$errf")
   RC=$?
   ERR=$(cat "$errf")
   rm -f "$errf"
@@ -141,11 +142,28 @@ capture_todo "$M" "hub probe todo"
 assert_eq "todo rc" "1" "$RC"
 assert_eq "no hub notebook folder" "no" "$([ -e "$M/.craft/notebook" ] && echo yes || echo no)"
 
-begin_test "a registered hub with a pinned project files into the pinned project, as before"
-printf '%s\n%s\n' "$M/api" "api" > "$M/.craft/.pinned-project"
-file_bug "$M" "Pinned hub"
+begin_test "a registered hub where this terminal picked a project files into that project"
+mkdir -p "$M/.craft/.session/sessP"
+printf '%s\n%s\n' "$M/api" "api" > "$M/.craft/.session/sessP/pinned-project"
+file_bug "$M" "Pinned hub" CLAUDE_CODE_SESSION_ID=sessP
 assert_eq "rc" "0" "$RC"
-assert_eq "lands in the pinned project" "$M/api/.craft/bugs/$TODAY-pinned-hub.md" "$(printf '%s\n' "$OUT" | tail -1)"
+assert_eq "lands in the picked project" "$M/api/.craft/bugs/$TODAY-pinned-hub.md" "$(printf '%s\n' "$OUT" | tail -1)"
+file_bug "$M" "Other terminal" CLAUDE_CODE_SESSION_ID=sessQ
+assert_eq "another terminal with no pick is refused" "2" "$RC"
+
+begin_test "a hub with no pick still refuses after a session start there: the start exports no project"
+ENVF=$(mktemp)
+(cd "$M" && env -u CRAFT_PROJECT_ROOT -u PROJECT_ROOT -u CRAFT_PROJECT_NAME -u CRAFT_MULTI_PROJECT -u CRAFT_SESSION_ID -u CLAUDE_CODE_SESSION_ID \
+  CLAUDE_ENV_FILE="$ENVF" bash -c 'printf "{\"session_id\":\"sessS\"}" | bash "$1" >/dev/null 2>&1' _ "$SCRIPTS_DIR/session-start.sh")
+STARTED_ROOT=$(sed -n 's/^export CRAFT_PROJECT_ROOT="\(.*\)"$/\1/p' "$ENVF" | tail -1)
+rm -f "$ENVF"
+if [ -n "$STARTED_ROOT" ]; then
+  file_bug "$M" "After start" CRAFT_PROJECT_ROOT="$STARTED_ROOT" CLAUDE_CODE_SESSION_ID=sessS
+else
+  file_bug "$M" "After start" CLAUDE_CODE_SESSION_ID=sessS
+fi
+assert_eq "rc" "2" "$RC"
+assert_eq "no hub bugs folder" "no" "$([ -e "$M/.craft/bugs" ] && echo yes || echo no)"
 
 begin_test "a top level that is itself a project is never refused, even with workshops below it"
 new_repo; workshop "$M"; workshop "$M/scripts/map"

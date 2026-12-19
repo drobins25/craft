@@ -442,7 +442,7 @@ Questions and decisions: comments on this issue
 /craft:story-implement
 ```
 
-This builds the story in the background while you keep working. Craft flows through four beats: a creative pass to flesh the idea out, [**chunk**](#chunk) planning (each chunk is an implementable unit, checkpointed before it starts), building the chunks, and a final check of the whole story. The builder settles what the story and the code settle, and you're asked only when something needs your call. When the story is done, Craft tells you what you can do now and offers one next step.
+This builds the story in the background while you keep working. Craft flows through four beats: a creative pass to flesh the idea out, [**chunk**](#chunk) planning (each chunk is an implementable unit, closed with a snapshot of what it changed), building the chunks, and a final check of the whole story. The builder settles what the story and the code settle, and you're asked only when something needs your call. When the story is done, Craft tells you what you can do now and offers one next step.
 
 ## Commands
 
@@ -780,9 +780,8 @@ After initialization, your project will have:
 ├── cycles/               # Time-boxed work containers
 │   └── 1-auth/
 │       ├── cycle.yaml
-│       ├── .state
 │       └── stories/
-├── checkpoints/          # Chunk checkpoints (state snapshots)
+├── checkpoints/          # Contract mismatch reports (one per stopped chunk)
 ├── fixes/                # Adhoc fix records (created by /craft:adhoc, bug path)
 ├── tweaks/               # Tweak records (created by /craft:adhoc, open until accepted)
 ├── bugs/                 # Open bug records (created by /craft:bugs)
@@ -812,8 +811,7 @@ After initialization, your project will have:
 ├── project.md            # Project DNA
 ├── quality.yaml          # Quality gates
 ├── settings.yaml         # Craft settings
-├── .global-state         # Current state
-└── .continuation         # Breadcrumb for skill continuation (transient)
+└── .global-state         # Current state
 ```
 
 ## Hooks
@@ -821,11 +819,11 @@ After initialization, your project will have:
 Craft uses 7 hook events to manage state, enforce permissions, and track progress:
 
 - **SessionStart** - Load context, set status line
+- **SubagentStart** - When Wright starts, give its local memory folder (`.claude/agent-memory-local/craft-wright/`) its own ignore file, so git never commits Wright's notes
 - **PreToolUse** - Gate writes by the session's own write gate (`.craft/.gate/<session id>`; `.craft/`, `.claude/` and `dev_mode` pass), keep craft's planning references, like "Chunk 3" or `cycle.yaml`, out of your code comments wherever craft is installed (in a craft project, say "turn off the citation guard" to turn it off), run the push gate on Bash, and hold tool calls outside a short allowlist while an annotate session is on a page outside the project
-- **PostToolUse** - Track file changes, update progress
 - **PostToolUseFailure** - While a story is being built, log each tool failure, with its full error text, to the cycle's `.craft/` folder, so `/craft:reflect` can turn repeated mistakes into project rules. The log stays on your machine.
-- **UserPromptSubmit** - Give Claude craft's context on each prompt: your active cycle and story in a craft project, or, in a folder you haven't set up, a short note on what craft can already do there (mockups, dials, the notebook, the guide, research), and lift the annotate outside-page hold for one turn when you type a message
-- **Stop** - Guard against unclean stops
+- **UserPromptSubmit** - Give Claude craft's context on each prompt: the story this terminal is building and its cycle in a craft project, or, in a folder you haven't set up, a short note on what craft can already do there (mockups, dials, the notebook, the guide, research), and lift the annotate outside-page hold for one turn when you type a message
+- **Stop** - Warn at a stop while this session's write gate is open: for anything but a story, or for a story whose build has stopped
 - **SessionEnd** - Remove the ending session's write gate
 
 ## Quality Gates
@@ -848,7 +846,7 @@ The built-ins auto-detect npm-shaped projects. For everything else, .NET, Go, Py
 - **Declined stays visible.** A waived toolchain shows in `/craft:status` as your choice, never as an accident. To measure it later, add a gate for it by hand in `.craft/quality.yaml`.
 - **Only verified commands run.** The result lands in `quality.yaml` with a `verified:` date. A command without the stamp is inert. Write and verify one by hand and it's honored the same way.
 
-Two things worth knowing: `quality.yaml` commands run in your shell, and craft's hooks load `.craft/.global-state` and each cycle's `.state` as shell scripts, so treat a cloned `.craft/` the way you treat package.json scripts.
+One thing worth knowing: `quality.yaml` commands run in your shell, so treat a cloned `.craft/` the way you treat package.json scripts.
 
 ### Reviewer-enforced polish
 
@@ -864,7 +862,7 @@ The end-of-story check confirms code health. The analyzers confirm the experienc
 
 We considered renaming chunk, spark, lock, and mode to more familiar words. We kept them because each term encodes meaning that generic words lose:
 
-- **chunk** is "implementable unit, checkpointed before it starts," not just "task."
+- **chunk** is "implementable unit, closed with a snapshot of what it changed," not just "task."
 - **spark** is "creative seed before research," not just "idea."
 - **lock** is "approved and enforced," not just "decided."
 - **mode** is "what the harness allows you to do right now," not just "state."
@@ -909,7 +907,7 @@ A batch of related stories shipped together. Has its own state, learnings, and c
 A focused unit of work that owns one outcome. Has a spark, design decisions, an implementation plan, and a completion state.
 
 ### chunk
-An implementable unit inside a story. Each chunk is checkpointed before it starts, and a stopped story picks up where it stopped through `/craft:story-implement`. The git commit happens once, at story completion. Only that commit skips git hooks (`--no-verify`), so a hook can't block or change it mid-flow. Your own commits, and your hooks, work as normal.
+An implementable unit inside a story. Each chunk is closed with a snapshot of what it changed, and a stopped story picks up where it stopped through `/craft:story-implement`. The git commit happens once, at story completion. Only that commit skips git hooks (`--no-verify`), so a hook can't block or change it mid-flow. Your own commits, and your hooks, work as normal.
 
 ### spark
 The creative seed of a story before it's been researched or planned. Captured first; everything else expands outward from it.

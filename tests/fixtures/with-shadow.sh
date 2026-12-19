@@ -25,7 +25,6 @@ create_craft_with_shadow() {
 
   cat > "$project/.craft/.global-state" << 'EOF'
 ACTIVE_CYCLE="1-test-cycle"
-CURRENT_STORY=""
 PLANNING_CYCLE=""
 LAST_ACTIVITY=""
 EOF
@@ -40,9 +39,6 @@ EOF
   cat > "$project/.craft/cycles/1-test-cycle/.state" << 'EOF'
 CYCLE_NAME="test-cycle"
 CYCLE_STATUS="active"
-CURRENT_STORY=""
-CURRENT_CHUNK="0"
-TOTAL_CHUNKS="0"
 LAST_VALIDATION=""
 LAST_CHECKPOINT=""
 EOF
@@ -52,7 +48,6 @@ EOF
   mkdir -p "$shadow/.craft"
   cat > "$shadow/.craft/.global-state" << 'EOF'
 ACTIVE_CYCLE=""
-CURRENT_STORY=""
 EOF
 
   echo "$dir"
@@ -68,7 +63,6 @@ create_craft_with_bare_shadow() {
 
   cat > "$project/.craft/.global-state" << 'EOF'
 ACTIVE_CYCLE="1-test-cycle"
-CURRENT_STORY=""
 EOF
 
   # Bare shadow — just the directory, no .global-state
@@ -90,7 +84,6 @@ create_craft_with_rogue_shadow() {
 
   cat > "$project/.craft/.global-state" << 'EOF'
 ACTIVE_CYCLE="1-test-cycle"
-CURRENT_STORY=""
 PLANNING_CYCLE=""
 LAST_ACTIVITY=""
 EOF
@@ -113,9 +106,6 @@ EOF
   cat > "$project/.craft/cycles/1-test-cycle/.state" << 'EOF'
 CYCLE_NAME="test-cycle"
 CYCLE_STATUS="active"
-CURRENT_STORY=""
-CURRENT_CHUNK="0"
-TOTAL_CHUNKS="0"
 LAST_VALIDATION=""
 LAST_CHECKPOINT=""
 EOF

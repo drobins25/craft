@@ -1,15 +1,16 @@
 #!/bin/bash
-# observations-count.sh - Compute the unread observation count for a cycle.
+# observations-count.sh - Compute the unread observation count for a cycle or the backlog.
 #
-# Usage: observations-count.sh <cycle-dir>
+# Usage: observations-count.sh <cycle-dir or backlog-dir>
 #
 # Prints "<N> unread / <M> stories" where:
 #   N = total entries with `surfaced: false` across <cycle-dir>/.observations/*.yaml
 #   M = number of sidecar files containing at least one unread entry
 # Prints an empty string and exits 0 when there are no sidecars or zero unread entries.
 #
-# PURE bash/grep - NO python3. This runs on every UserPromptSubmit via
-# inject-craft-context.sh; spawning python3 per prompt would add ~100ms to every submit.
+# PURE bash/grep - NO python3. Its callers are story-build's end report (the
+# "Notes waiting" line, for the folder the story was built in), cycle-complete
+# and the surfacing routine.
 # The sidecar is a known fixed format, so the unread count is a pure line-count of
 # `surfaced: false`. The count is computed on every call and never stored - a stored
 # count drifts the instant an entry flips.
