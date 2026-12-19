@@ -3,6 +3,14 @@
 # The shared script that opens, closes and reports one session's write gate file
 # (.craft/.gate/<CLAUDE_CODE_SESSION_ID>).
 
+# A holder's terminal is judged gone only by a caller that can see its own
+# Claude process, so this file runs under a process named like one, the same
+# under Claude Code and in CI.
+if [ -z "${CRAFT_TEST_UNDER_CLAUDE:-}" ]; then
+  export CRAFT_TEST_UNDER_CLAUDE=1
+  exec -a claude-test bash "$0" "$@"
+fi
+
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$SCRIPT_DIR/test_helper.sh"
 # Failing commands are expected here (the script exits 1 on purpose); every
@@ -686,8 +694,206 @@ for f in "$R/.craft/.gate"/.tmp*; do [ -e "$f" ] && LEFT=$((LEFT + 1)); done
 assert_eq "no temp files left" "0" "$LEFT"
 echo ""
 
+# owner <id> <pid>: records <pid> as the owner of session <id>'s terminal.
+owner() { mkdir -p "$R/.craft/.session/$1"; printf '%s\n' "$2" > "$R/.craft/.session/$1/owner.pid"; }
+# A pid that has certainly ended.
+dead_pid() { sleep 0 & local p=$!; wait "$p" 2>/dev/null; printf '%s' "$p"; }
+# A live process whose command reads as claude, as a terminal's Claude does.
+start_claude_stand_in() {
+  ( exec -a claude-max sleep 60 ) &
+  CLAUDE_STAND_IN=$!
+  local i=0
+  while [ "$i" -lt 50 ]; do
+    case "$(ps -o command= -p "$CLAUDE_STAND_IN" 2>/dev/null)" in claude-max*) return 0 ;; esac
+    sleep 0.1; i=$((i + 1))
+  done
+}
+stop_claude_stand_in() { kill "$CLAUDE_STAND_IN" 2>/dev/null; wait "$CLAUDE_STAND_IN" 2>/dev/null; }
+# as_claude <id> <args...>: runs the script as that session under a process named
+# claude, so its nearest claude ancestor is known; CLAUDE_PID holds that pid.
+as_claude() {
+  local id="$1" pidf
+  shift
+  pidf=$(mktemp)
+  OUT=$(env -u CRAFT_PROJECT_ROOT -u PROJECT_ROOT CLAUDE_CODE_SESSION_ID="$id" bash -c 'exec -a claude-max bash -c '"'"'echo $$ > "$1"; shift; bash "$@"'"'"' _ "$@"' _ "$pidf" "$WG" "$@" 2>"$ERR_FILE")
+  RC=$?
+  ERR=$(cat "$ERR_FILE")
+  CLAUDE_PID=$(cat "$pidf")
+  rm -f "$pidf"
+}
+
+begin_test "check story --alive: running <pid> for a holder whose Claude is running, other when not confirmed, gone when every holder has ended; plain check still prints other"
+newproj
+mkdir -p "$R/.craft/.gate"
+S=$(mkstory s1); W=$(mkwf w1)
+start_claude_stand_in
+DEAD=$(dead_pid)
+printf '%s\n' "$S" > "$(gf sess-b)"
+owner sess-b "$CLAUDE_STAND_IN"
+g check story "$S" --alive
+assert_eq "a running holder" "running $CLAUDE_STAND_IN" "$OUT"
+g check story "$S"
+assert_eq "plain check: other" "other" "$OUT"
+owner sess-b "$DEAD"
+g check story "$S" --alive
+assert_eq "an ended holder" "gone" "$OUT"
+g check story "$S"
+assert_eq "plain check still other for an ended holder" "other" "$OUT"
+owner sess-b 1
+g check story "$S" --alive
+assert_eq "a holder whose number another program now uses" "gone" "$OUT"
+rm -rf "$R/.craft/.session/sess-b"
+g check story "$S" --alive
+assert_eq "a holder with no record is not confirmed" "other" "$OUT"
+owner sess-b garbage
+g check story "$S" --alive
+assert_eq "a record that is not a number is not confirmed" "other" "$OUT"
+printf '%s\n' "$S" > "$(gf sess-a)"
+owner sess-b "$CLAUDE_STAND_IN"
+g check story "$S" --alive
+assert_eq "one holder unconfirmed, one running: the running one's number" "running $CLAUDE_STAND_IN" "$OUT"
+owner sess-a "$DEAD"
+owner sess-b "$DEAD"
+g check story "$S" --alive
+assert_eq "two ended holders" "gone" "$OUT"
+rm -rf "$R/.craft/.session/sess-a"
+g check story "$S" --alive
+assert_eq "one ended, one with no record" "other" "$OUT"
+rm -f "$(gf sess-a)" "$(gf sess-b)"
+g check story "$S" --alive
+assert_eq "free" "free" "$OUT"
+printf '%s\n' "$S" > "$(gf)"
+printf '%s\n' "$S" > "$(gf sess-b)"
+g check story "$S" --alive
+assert_eq "mine even when another names it" "mine" "$OUT"
+assert_eq "check --alive writes nothing" "$S" "$(lines)"
+g check workflow "$W" --alive
+assert_exit_code "--alive with a workflow exits 1" "1" "$RC"
+assert_contains "and says why" "pick-up go with story" "$ERR"
+stop_claude_stand_in
+echo ""
+
+begin_test "claim story --pick-up: opens a story whose holders have all ended, removing only their story line; a running or unconfirmed holder stops it; plain claim never picks up"
+newproj
+mkdir -p "$R/.craft/.gate"
+S=$(mkstory s1); W=$(mkwf w1)
+start_claude_stand_in
+DEAD=$(dead_pid)
+printf '%s\n%s\n' "$S" "workflow $W" > "$(gf sess-b)"
+owner sess-b "$DEAD"
+g claim story "$S"
+assert_eq "plain claim: other" "other" "$OUT"
+assert_file_not_exists "plain claim wrote nothing" "$(gf)"
+assert_eq "and left the holder's file" "$S / workflow $W" "$(lines sess-b)"
+g claim story "$S" --pick-up
+assert_eq "pick-up opens" "opened $S" "$OUT"
+assert_eq "this session holds it" "$S" "$(lines)"
+assert_eq "the ended holder keeps its workflow line" "workflow $W" "$(lines sess-b)"
+g claim story "$S" --pick-up
+assert_eq "a second pick-up: mine" "mine" "$OUT"
+rm -f "$(gf)"
+printf '%s\n' "$S" > "$(gf sess-b)"
+g claim story "$S" --pick-up
+assert_eq "pick-up from a one-line file opens" "opened $S" "$OUT"
+assert_file_not_exists "and removes that file" "$(gf sess-b)"
+rm -f "$(gf)"
+printf '%s\n' "$S" > "$(gf sess-b)"
+owner sess-b "$CLAUDE_STAND_IN"
+g claim story "$S" --pick-up
+assert_eq "a running holder: other" "other" "$OUT"
+assert_file_not_exists "nothing written" "$(gf)"
+assert_eq "the running holder's file is untouched" "$S" "$(lines sess-b)"
+rm -rf "$R/.craft/.session/sess-b"
+g claim story "$S" --pick-up
+assert_eq "an unconfirmed holder: other" "other" "$OUT"
+assert_eq "its file is untouched" "$S" "$(lines sess-b)"
+owner sess-b "$DEAD"
+printf '%s\n' "$S" > "$(gf sess-c)"
+g claim story "$S" --pick-up
+assert_eq "one ended, one unconfirmed: other" "other" "$OUT"
+assert_eq "the ended holder's line stays" "$S" "$(lines sess-b)"
+assert_eq "the unconfirmed holder's line stays" "$S" "$(lines sess-c)"
+printf 'workflow %s\n' "$W" > "$(gf sess-d)"
+owner sess-d "$DEAD"
+g claim workflow "$W" --pick-up
+assert_exit_code "--pick-up with a workflow exits 1" "1" "$RC"
+g claim workflow "$W"
+assert_eq "a workflow held by an ended session is still other" "other" "$OUT"
+assert_eq "and its line stays" "workflow $W" "$(lines sess-d)"
+stop_claude_stand_in
+echo ""
+
+begin_test "opening or holding a story records this terminal's Claude as the owner; other holders do not"
+newproj
+mkdir -p "$R/.craft/.gate"
+S=$(mkstory s1)
+as_claude sess-o --root "$R" open story "$S"
+assert_eq "open story" "opened $S" "$OUT"
+assert_eq "owner.pid is this terminal's Claude" "$CLAUDE_PID" "$(cat "$R/.craft/.session/sess-o/owner.pid" 2>/dev/null || echo MISSING)"
+as_claude sess-o --root "$R" claim story "$S"
+assert_eq "claim: mine" "mine" "$OUT"
+assert_eq "a claim records the owner again" "$CLAUDE_PID" "$(cat "$R/.craft/.session/sess-o/owner.pid" 2>/dev/null || echo MISSING)"
+as_claude sess-n --root "$R" open docs
+assert_dir_not_exists "a holder that is not a story makes no folder" "$R/.craft/.session/sess-n"
+echo ""
+
+begin_test "two pick-ups at once from one ended holder: one session holds the story, the other reads other"
+newproj
+mkdir -p "$R/.craft/.gate"
+S=$(mkstory s1)
+printf '%s\n' "$S" > "$(gf sess-b)"
+owner sess-b "$(dead_pid)"
+( env -u CRAFT_PROJECT_ROOT CLAUDE_CODE_SESSION_ID=sess-x bash "$WG" --root "$R" claim story "$S" --pick-up > "$R/x.out" 2>&1 ) &
+PX=$!
+( env -u CRAFT_PROJECT_ROOT CLAUDE_CODE_SESSION_ID=sess-y bash "$WG" --root "$R" claim story "$S" --pick-up > "$R/y.out" 2>&1 ) &
+PY=$!
+wait "$PX" "$PY"
+HOLDERS=$(grep -lxF "$S" "$R/.craft/.gate/"* 2>/dev/null | wc -l | tr -d ' ')
+assert_eq "exactly one gate file names the story" "1" "$HOLDERS"
+assert_eq "one printed opened, the other other" "opened other" "$(cat "$R/x.out" "$R/y.out" | sed "s|^opened .*|opened|" | sort | tr '\n' ' ' | sed 's/ $//')"
+assert_file_not_exists "the ended holder's file is gone" "$(gf sess-b)"
+echo ""
+
+begin_test "a gate call that cannot see its own Claude (a sandbox's own process namespace): no holder is judged gone, nothing is picked up, this session's record is kept"
+newproj
+mkdir -p "$R/.craft/.gate"
+S=$(mkstory s1)
+# This ps answers only for the shell that runs it and that shell's subshell, as
+# ps does inside a process namespace: it sees $$, but no Claude above it.
+NS_PS=$(mktemp -d); TMP_DIRS="$TMP_DIRS $NS_PS"
+cat > "$NS_PS/ps" <<'NSPS'
+#!/bin/bash
+for a; do last=$a; done
+gp=$(/bin/ps -o ppid= -p "$PPID" 2>/dev/null | tr -d ' ')
+[ "$last" = "$PPID" ] || [ "$last" = "$gp" ] || exit 1
+exec /bin/ps "$@"
+NSPS
+chmod +x "$NS_PS/ps"
+start_claude_stand_in
+ns() { OUT=$(env -u CRAFT_PROJECT_ROOT -u PROJECT_ROOT PATH="$NS_PS:$PATH" CLAUDE_CODE_SESSION_ID="$1" bash "$WG" --root "$R" "${@:2}" 2>"$ERR_FILE"); RC=$?; ERR=$(cat "$ERR_FILE"); }
+printf '%s\n' "$S" > "$(gf sess-b)"
+owner sess-b "$(dead_pid)"
+ns "$ID" check story "$S" --alive
+assert_eq "an ended holder is not judged gone" "other" "$OUT"
+ns "$ID" claim story "$S" --pick-up
+assert_eq "so nothing is picked up" "other" "$OUT"
+assert_eq "and the holder's line stays" "$S" "$(lines sess-b)"
+owner sess-b "$CLAUDE_STAND_IN"
+ns "$ID" check story "$S" --alive
+assert_eq "a running holder it cannot see is not confirmed" "other" "$OUT"
+rm -f "$(gf sess-b)"
+owner "$ID" "$CLAUDE_STAND_IN"
+ns "$ID" open story "$S"
+ns "$ID" claim story "$S"
+assert_eq "this session's claim: mine" "mine" "$OUT"
+assert_eq "this session's record is kept as it was" "$CLAUDE_STAND_IN" "$(cat "$R/.craft/.session/$ID/owner.pid" 2>/dev/null || echo MISSING)"
+stop_claude_stand_in
+echo ""
+
 begin_test "with --root, the script runs under a PATH holding only the stub tools (no python3, no git)"
 newproj
+# Any number stands in for a recorded owner here: with no ps nothing is judged.
+CLAUDE_STAND_IN_KEEP=4242
 S=$(mkstory s1); W=$(mkwf w1)
 STUB=$(mktemp -d); TMP_DIRS="$TMP_DIRS $STUB"
 for tool in bash sh dirname basename mkdir printf date find rm cp mv cat grep sed ls touch awk head tail sort uniq wc tr mktemp env chmod ln; do
@@ -708,6 +914,26 @@ assert_exit_code "preflight exit 0" "0" "$RC"
 stub close workflow "$W"
 assert_eq "close" "closed" "$OUT"
 assert_eq "no stderr" "" "$ERR"
+# With no ps, no holder is ever judged: an ended one and a reused number are
+# both not confirmed, so nothing is picked up.
+printf '%s\n' "$S" > "$(gf sess-b)"
+owner sess-b "$(dead_pid)"
+stub check story "$S" --alive
+assert_eq "no ps: an ended holder is not confirmed" "other" "$OUT"
+owner sess-b 1
+stub check story "$S" --alive
+assert_eq "no ps: a number another program uses is not confirmed" "other" "$OUT"
+stub claim story "$S" --pick-up
+assert_eq "no ps: no pick-up" "other" "$OUT"
+# A claim that cannot see its own Claude keeps this session's record as it was.
+mkdir -p "$R/.craft/.session/$ID"
+printf '%s\n' "$CLAUDE_STAND_IN_KEEP" > "$R/.craft/.session/$ID/owner.pid"
+stub open story "$S"
+stub claim story "$S"
+assert_eq "no ps: the claim still holds the story" "mine" "$OUT"
+assert_eq "no ps: this session's owner record is kept" "$CLAUDE_STAND_IN_KEEP" "$(cat "$R/.craft/.session/$ID/owner.pid" 2>/dev/null || echo MISSING)"
+assert_eq "and the holder's line stays" "$S" "$(lines sess-b)"
+assert_eq "no stderr without ps" "" "$ERR"
 echo ""
 
 finish_tests

@@ -83,15 +83,21 @@ IMPL="$REPO/skills/story-build/SKILL.md"
 has_text "the command has the Hold This Session's Gate subsection" "$IMPL" "### Hold This Session's Gate"
 HOLD_LINE=$(grep -nF "### Hold This Session's Gate" "$IMPL" | head -1 | cut -d: -f1)
 RESUME_LINE=$(grep -nF '**Resume** an active story' "$IMPL" | head -1 | cut -d: -f1)
-RESUME_HOLD=$(grep -nF "a. Run Hold This Session's Gate (below) before anything else" "$IMPL" | head -1 | cut -d: -f1)
-if [ -n "$RESUME_LINE" ] && [ -n "$RESUME_HOLD" ] && [ -n "$HOLD_LINE" ] && [ "$RESUME_HOLD" -eq $((RESUME_LINE + 1)) ] && [ "$HOLD_LINE" -gt "$RESUME_HOLD" ]; then echo "  PASS: Resume runs Hold This Session's Gate as its first step"; PASS=$((PASS + 1)); else echo "  FAIL: Resume does not run Hold This Session's Gate first"; FAIL=$((FAIL + 1)); fi
+RESUME_HOLD=$(grep -nF 'a. Run `${CLAUDE_PLUGIN_ROOT}/hooks/scripts/write-gate.sh claim story "<story file>" --pick-up` before anything else and read its line as Hold This Session'"'"'s Gate says' "$IMPL" | head -1 | cut -d: -f1)
+if [ -n "$RESUME_LINE" ] && [ -n "$RESUME_HOLD" ] && [ -n "$HOLD_LINE" ] && [ "$RESUME_HOLD" -eq $((RESUME_LINE + 1)) ] && [ "$HOLD_LINE" -gt "$RESUME_HOLD" ]; then echo "  PASS: Resume's first step is the pick-up claim, read as Hold This Session's Gate says"; PASS=$((PASS + 1)); else echo "  FAIL: Resume does not start with the pick-up claim"; FAIL=$((FAIL + 1)); fi
+assert_eq "only Resume's first claim picks up" "1" "$(grep -cF -- '--pick-up' "$IMPL")"
 CLAIM_LINE=$(grep -nF 'write-gate.sh claim story' "$IMPL" | head -1 | cut -d: -f1)
-OPEN_LINE=$(grep -nF 'write-gate.sh open story' "$IMPL" | head -1 | cut -d: -f1)
 FIRST_IMPLEMENTER=$(grep -nF 'subagent_type: "craft:implementer"' "$IMPL" | head -1 | cut -d: -f1)
 if [ -n "$CLAIM_LINE" ] && [ -n "$FIRST_IMPLEMENTER" ] && [ "$CLAIM_LINE" -lt "$FIRST_IMPLEMENTER" ]; then echo "  PASS: claim story sits above the first implementer launch"; PASS=$((PASS + 1)); else echo "  FAIL: claim story is not above the first implementer launch"; FAIL=$((FAIL + 1)); fi
 HOLD_END=$(awk -v s="$HOLD_LINE" 'NR > s && /^#/ {print NR; exit}' "$IMPL")
-if [ -n "$OPEN_LINE" ] && [ -n "$HOLD_LINE" ] && [ -n "$HOLD_END" ] && [ "$OPEN_LINE" -gt "$HOLD_LINE" ] && [ "$OPEN_LINE" -lt "$HOLD_END" ]; then echo "  PASS: open story sits inside Hold This Session's Gate"; PASS=$((PASS + 1)); else echo "  FAIL: open story not inside Hold This Session's Gate"; FAIL=$((FAIL + 1)); fi
+# A held story is never taken over by the builder: only the user's named ask does that, in story-implement.
+assert_eq "the builder opens no story's gate" "0" "$(grep -cF 'write-gate.sh open story' "$IMPL")"
+assert_eq "the builder carries no --take-over" "0" "$(grep -cF -- '--take-over' "$IMPL")"
+HOLD_ALIVE=$(sed -n "${HOLD_LINE},${HOLD_END}p" "$IMPL" | grep -cF 'write-gate.sh check story "<story file>" --alive')
+assert_eq "Hold This Session's Gate reads check --alive before its stop" "1" "$HOLD_ALIVE"
 EACH_LINE=$(grep -n '^## Each chunk' "$IMPL" | head -1 | cut -d: -f1)
+# Each chunk's own claim: the first one after the section starts (Resume's pick-up claim comes before it).
+CLAIM_LINE=$(grep -nF 'write-gate.sh claim story' "$IMPL" | cut -d: -f1 | awk -v s="$EACH_LINE" '$1 > s {print; exit}')
 GATE_READ=$(grep -nF "read its line as Hold This Session's Gate says before launching anything" "$IMPL" | head -1 | cut -d: -f1)
 LAUNCH_AFTER=$(grep -nF "**Launch the implementer** in the message after the gate's line is read" "$IMPL" | head -1 | cut -d: -f1)
 IMPLEMENTER_TASK=$(grep -nF 'subagent_type: "craft:implementer"' "$IMPL" | cut -d: -f1 | awk -v s="$EACH_LINE" '$1 > s {print; exit}')
@@ -125,7 +131,7 @@ every_line_has_flag() {
   if [ "$total" -ge 1 ] && [ "$total" = "$with" ]; then echo "  PASS: $1"; PASS=$((PASS + 1))
   else echo "  FAIL: $1"; echo "    $with of $total lines with '$3' in $2 carry --take-over"; FAIL=$((FAIL + 1)); fi
 }
-every_line_has_flag "story-implement's Take it over line" "$IMPL" 'write-gate.sh open story'
+every_line_has_flag "story-implement's Take it over here line" "$REPO/skills/story-implement/SKILL.md" 'write-gate.sh open story'
 every_line_has_flag "workflow-run's Take it over line" "$WFRUN" 'write-gate.sh open workflow "<session folder>"'
 every_line_has_flag "workflow-run's unanswered-question line" "$WFRUN" 'run the same `open workflow'
 echo ""

@@ -21,10 +21,10 @@ begin_test "an active story resumes, and a call with no story named ends with on
 assert_contains_literal "an active story goes to Resume" '   - `active`: Resume (below).' "$(cat "$IMPL")"
 echo ""
 
-begin_test "Resume holds the write gate first, with the takeover question sent up"
+begin_test "Resume holds the write gate first, with the pick-up claim"
 RESUME="$(sed -n '/^\*\*Resume\*\* an active story/,/^## Each chunk/p' "$IMPL")"
-assert_contains_literal "step a runs Hold This Session's Gate before anything else" \
-  "a. Run Hold This Session's Gate (below) before anything else" "$RESUME"
+assert_contains_literal "step a runs the pick-up claim before anything else" \
+  'a. Run `${CLAUDE_PLUGIN_ROOT}/hooks/scripts/write-gate.sh claim story "<story file>" --pick-up` before anything else' "$RESUME"
 echo ""
 
 begin_test "Resume checks the start snapshot and stops when it is missing, offering no rollback"

@@ -1,7 +1,16 @@
 #!/bin/bash
 # test-session-dir.sh - session-dir.sh: one folder per terminal under
-# .craft/.session/, its ignore file, its owner, and the sweep that removes only
-# the folders whose owner has ended.
+# .craft/.session/, its ignore file, its owner, how an owner's process is judged
+# (craft_pid_state), and the sweep that removes only the folders whose owner has
+# ended and that hold no gate file.
+
+# A holder's terminal is judged gone only by a caller that can see its own
+# Claude process, so this file runs under a process named like one, the same
+# under Claude Code and in CI.
+if [ -z "${CRAFT_TEST_UNDER_CLAUDE:-}" ]; then
+  export CRAFT_TEST_UNDER_CLAUDE=1
+  exec -a claude-test bash "$0" "$@"
+fi
 
 set -e
 
@@ -24,6 +33,31 @@ dead_pid() {
   wait "$p" 2>/dev/null || true
   printf '%s' "$p"
 }
+
+# A live process whose command reads as claude, the way a terminal's Claude does:
+# CLAUDE_STAND_IN holds its pid. stop_claude_stand_in ends it.
+start_claude_stand_in() {
+  ( exec -a claude-max sleep 60 ) &
+  CLAUDE_STAND_IN=$!
+  local i=0
+  while [ "$i" -lt 50 ]; do
+    case "$(ps -o command= -p "$CLAUDE_STAND_IN" 2>/dev/null)" in claude-max*) return 0 ;; esac
+    sleep 0.1; i=$((i + 1))
+  done
+}
+stop_claude_stand_in() { kill "$CLAUDE_STAND_IN" 2>/dev/null || true; wait "$CLAUDE_STAND_IN" 2>/dev/null || true; }
+
+# A folder of tools with no ps, and ps stand-ins that refuse -o or -p.
+NO_PS=$(make_tmp)
+for tool in bash dirname basename tr head rm mkdir printf; do
+  ln -s "$(command -v "$tool")" "$NO_PS/$tool" 2>/dev/null || true
+done
+PS_NO_O=$(make_tmp)
+printf '#!/bin/sh\ncase "$*" in *-o*) echo "ps: unknown option -- o" >&2; exit 1 ;; esac\nexec /bin/ps "$@"\n' > "$PS_NO_O/ps"
+chmod +x "$PS_NO_O/ps"
+PS_NO_P=$(make_tmp)
+printf '#!/bin/sh\ncase "$*" in *-p*) echo "ps: invalid option -- p" >&2; exit 1 ;; esac\nexec /bin/ps "$@"\n' > "$PS_NO_P/ps"
+chmod +x "$PS_NO_P/ps"
 
 echo "=== test-session-dir.sh ==="
 echo ""
@@ -90,11 +124,13 @@ mkdir -p "$S/dead" "$S/live" "$S/no-owner" "$S/bad.name" "$S/mine" "$S/garbage"
 DEAD=$(dead_pid)
 printf '%s\n' "$DEAD" > "$S/dead/owner.pid"
 printf 'x\n' > "$S/dead/record"
-printf '%s\n' "$$" > "$S/live/owner.pid"
-# pid 1 is alive and owned by root: kill -0 fails on it for any other user, so
-# it stands in for a terminal another account runs in the same folder.
-mkdir -p "$S/other-user"
-printf '1\n' > "$S/other-user/owner.pid"
+start_claude_stand_in
+printf '%s\n' "$CLAUDE_STAND_IN" > "$S/live/owner.pid"
+# pid 1 is alive but not a claude process: a number some other program now uses,
+# so its terminal has ended. (The rule reads ps, not kill -0, so a live Claude
+# another account runs in the same folder stays; a test cannot make one.)
+mkdir -p "$S/reused"
+printf '1\n' > "$S/reused/owner.pid"
 printf '%s\n' "$DEAD" > "$S/bad.name/owner.pid"
 printf '%s\n' "$DEAD" > "$S/mine/owner.pid"
 printf 'not-a-pid\n' > "$S/garbage/owner.pid"
@@ -103,13 +139,114 @@ printf '*\n' > "$S/.gitignore"
 session_dir_sweep "$P" mine
 assert_dir_not_exists "a dead owner's folder is removed" "$S/dead"
 assert_dir_exists "a live owner's folder stays" "$S/live"
-assert_dir_exists "a live owner's folder stays when another user owns the process" "$S/other-user"
+assert_dir_not_exists "a folder whose number another program now uses is removed" "$S/reused"
 assert_dir_exists "a folder with no owner.pid stays" "$S/no-owner"
 assert_dir_exists "a folder named with an invalid id stays" "$S/bad.name"
 assert_dir_exists "the caller's own folder stays" "$S/mine"
 assert_dir_exists "a folder whose owner.pid is not a number stays" "$S/garbage"
 assert_eq "a plain file under .session stays" "web" "$(cat "$S/last-picked-project")"
 assert_eq "the ignore file stays" "*" "$(cat "$S/.gitignore")"
+stop_claude_stand_in
+rm_tmp "$P"
+echo ""
+
+begin_test "craft_pid_state: alive for a claude process, gone for an ended or reused number, unknown when it cannot judge"
+start_claude_stand_in
+DEAD=$(dead_pid)
+assert_eq "a running claude process is alive" "alive" "$(craft_pid_state "$CLAUDE_STAND_IN")"
+assert_eq "an ended process is gone" "gone" "$(craft_pid_state "$DEAD")"
+assert_eq "a number another program uses is gone" "gone" "$(craft_pid_state 1)"
+assert_eq "no number is unknown" "unknown" "$(craft_pid_state "")"
+assert_eq "a number that is not one is unknown" "unknown" "$(craft_pid_state 12ab)"
+judge() { PATH="$1" "$NO_PS/bash" -c 'source "$1"; craft_pid_state "$2"' _ "$SCRIPTS_DIR/session-dir.sh" "$2" 2>&1; }
+assert_eq "with no ps on PATH, an ended process is unknown, never gone" "unknown" "$(judge "$NO_PS" "$DEAD")"
+assert_eq "with a ps that refuses -o, an ended process is unknown" "unknown" "$(judge "$PS_NO_O:$PATH" "$DEAD")"
+assert_eq "with a ps that refuses -o, a running claude is unknown" "unknown" "$(judge "$PS_NO_O:$PATH" "$CLAUDE_STAND_IN")"
+assert_eq "with a ps that refuses -p, an ended process is unknown" "unknown" "$(judge "$PS_NO_P:$PATH" "$DEAD")"
+stop_claude_stand_in
+echo ""
+
+begin_test "session_dir_record: a found owner is written; a lookup that finds nothing leaves the record as it is; session_dir_own still drops it"
+P=$(new_project)
+OWN="$P/.craft/.session/sess-rec/owner.pid"
+start_claude_stand_in
+( craft_owner_pid() { echo 4242; }; session_dir_record "$P" sess-rec )
+assert_eq "a found owner is written" "4242" "$(cat "$OWN" 2>/dev/null || echo MISSING)"
+printf '%s\n' "$CLAUDE_STAND_IN" > "$OWN"
+( craft_owner_pid() { :; }; session_dir_record "$P" sess-rec )
+assert_eq "an empty lookup leaves a running owner's record" "$CLAUDE_STAND_IN" "$(cat "$OWN" 2>/dev/null || echo MISSING)"
+DEAD=$(dead_pid)
+printf '%s\n' "$DEAD" > "$OWN"
+( craft_owner_pid() { :; }; session_dir_record "$P" sess-rec )
+assert_eq "an empty lookup cannot judge, so even an ended number stays" "$DEAD" "$(cat "$OWN" 2>/dev/null || echo MISSING)"
+# A session start's refresh (session_dir_own) never keeps one: after a resume the
+# session has a new process, so an empty lookup drops even a running number.
+printf '%s\n' "$CLAUDE_STAND_IN" > "$OWN"
+( craft_owner_pid() { :; }; session_dir_own "$P" sess-rec )
+assert_file_not_exists "session_dir_own still drops the record on an empty lookup" "$OWN"
+stop_claude_stand_in
+rm_tmp "$P"
+echo ""
+
+begin_test "A judge that cannot see its own Claude (a sandbox's own process namespace) answers unknown, never gone, and keeps the record"
+# This ps answers only for the shell that runs it and that shell's subshell, as
+# ps does inside a process namespace: it sees $$, but no Claude above it.
+NS_PS=$(make_tmp)
+cat > "$NS_PS/ps" <<'NSPS'
+#!/bin/bash
+for a; do last=$a; done
+gp=$(/bin/ps -o ppid= -p "$PPID" 2>/dev/null | tr -d ' ')
+[ "$last" = "$PPID" ] || [ "$last" = "$gp" ] || exit 1
+exec /bin/ps "$@"
+NSPS
+chmod +x "$NS_PS/ps"
+start_claude_stand_in
+DEAD=$(dead_pid)
+ns() { PATH="$NS_PS:$PATH" bash -c 'source "$1"; shift; "$@"' _ "$SCRIPTS_DIR/session-dir.sh" "$@" 2>&1; }
+assert_eq "the judge finds no Claude of its own" "" "$(ns craft_owner_pid)"
+assert_eq "an ended process is unknown, never gone" "unknown" "$(ns craft_pid_state "$DEAD")"
+assert_eq "a running Claude it cannot see is unknown, never gone" "unknown" "$(ns craft_pid_state "$CLAUDE_STAND_IN")"
+P=$(new_project)
+mkdir -p "$P/.craft/.session/sess-ns" "$P/.craft/.session/other"
+printf '%s\n' "$CLAUDE_STAND_IN" > "$P/.craft/.session/sess-ns/owner.pid"
+ns session_dir_record "$P" sess-ns >/dev/null
+assert_eq "its record is kept" "$CLAUDE_STAND_IN" "$(cat "$P/.craft/.session/sess-ns/owner.pid" 2>/dev/null || echo MISSING)"
+printf '%s\n' "$DEAD" > "$P/.craft/.session/other/owner.pid"
+ns session_dir_sweep "$P" mine >/dev/null
+assert_dir_exists "its sweep removes nothing" "$P/.craft/.session/other"
+stop_claude_stand_in
+rm_tmp "$P" "$NS_PS"
+echo ""
+
+begin_test "The sweep keeps an ended owner's folder while its session still has a gate file, and never touches the gate"
+P=$(new_project)
+S="$P/.craft/.session"
+mkdir -p "$S/gated" "$S/ungated" "$P/.craft/.gate"
+DEAD=$(dead_pid)
+printf '%s\n' "$DEAD" > "$S/gated/owner.pid"
+printf '%s\n' "$DEAD" > "$S/ungated/owner.pid"
+printf '/x/.craft/cycles/c/stories/s.md\nworkflow /x/wf\n' > "$P/.craft/.gate/gated"
+BEFORE=$(cat "$P/.craft/.gate/gated")
+session_dir_sweep "$P" mine
+assert_dir_exists "a folder whose session still has a gate file stays" "$S/gated"
+assert_eq "the gate file is byte-identical" "$BEFORE" "$(cat "$P/.craft/.gate/gated")"
+assert_dir_not_exists "a folder whose session has no gate file is removed" "$S/ungated"
+rm -f "$P/.craft/.gate/gated"
+session_dir_sweep "$P" mine
+assert_dir_not_exists "once the gate file is gone, the next sweep removes the folder" "$S/gated"
+rm_tmp "$P"
+echo ""
+
+begin_test "The sweep removes nothing when ps cannot judge"
+P=$(new_project)
+S="$P/.craft/.session"
+mkdir -p "$S/ended"
+printf '%s\n' "$(dead_pid)" > "$S/ended/owner.pid"
+sweep_with() { PATH="$1" "$NO_PS/bash" -c 'source "$1"; session_dir_sweep "$2" mine' _ "$SCRIPTS_DIR/session-dir.sh" "$P" >/dev/null 2>&1; }
+sweep_with "$NO_PS"
+assert_dir_exists "with no ps on PATH the folder stays" "$S/ended"
+sweep_with "$PS_NO_P:$PATH"
+assert_dir_exists "with a ps that refuses -p the folder stays" "$S/ended"
 rm_tmp "$P"
 echo ""
 
@@ -132,4 +269,5 @@ assert_eq "reaches the end" "reached" "$OUT"
 rm_tmp "$P"
 echo ""
 
+rm_tmp "$NO_PS" "$PS_NO_O" "$PS_NO_P"
 finish_tests

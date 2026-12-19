@@ -2,6 +2,14 @@
 # test-complete-story.sh — Tests for complete-story.sh
 # Validates story completion: status transition, state cleanup
 
+# A holder's terminal is judged gone only by a caller that can see its own
+# Claude process, so this file runs under a process named like one, the same
+# under Claude Code and in CI.
+if [ -z "${CRAFT_TEST_UNDER_CLAUDE:-}" ]; then
+  export CRAFT_TEST_UNDER_CLAUDE=1
+  exec -a claude-test bash "$0" "$@"
+fi
+
 set -e
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -802,6 +810,36 @@ set -e
 assert_eq "session B: exits 0" "0" "$EXIT_CODE"
 assert_eq "session B: the story is committed" "2" "$(cd "$TEST_DIR" && git log --oneline | wc -l | tr -d ' ')"
 assert_file_not_exists "session B: its gate is closed" "$TEST_DIR/.craft/.gate/session-b"
+
+cleanup_test_dir
+echo ""
+
+# Test 25b: a session judged gone was alive - another session picked the story up
+begin_test "A session judged gone that was alive - after the pickup its commit is refused with exit 5, nothing committed"
+
+TEST_DIR=$(create_craft_with_story "test-cycle" "login-form" "Login Form" "3" "active")
+STORY_FILE="$TEST_DIR/.craft/cycles/1-test-cycle/stories/1-login-form.md"
+CANON_STORY="$(cd "$(dirname "$STORY_FILE")" && pwd -P)/1-login-form.md"
+git_init_repo "$TEST_DIR"
+GATE="$SCRIPTS_DIR/write-gate.sh"
+(cd "$TEST_DIR" && CLAUDE_CODE_SESSION_ID=session-a bash "$GATE" --root "$TEST_DIR" open story "$STORY_FILE" >/dev/null)
+echo "story work" >> "$TEST_DIR/f1.txt"
+printf 'story: 1-login-form\nf1.txt\n' > "$(list_file)"
+record_full_run "$TEST_DIR" "$STORY_FILE"
+# Session A's terminal is recorded as ended, though A goes on: a wrong "gone".
+sleep 0 & DEAD=$!; wait "$DEAD" 2>/dev/null || true
+mkdir -p "$TEST_DIR/.craft/.session/session-a"
+printf '%s\n' "$DEAD" > "$TEST_DIR/.craft/.session/session-a/owner.pid"
+assert_eq "session B picks the story up" "opened $CANON_STORY" "$(cd "$TEST_DIR" && CLAUDE_CODE_SESSION_ID=session-b bash "$GATE" --root "$TEST_DIR" claim story "$STORY_FILE" --pick-up)"
+assert_file_not_exists "session A's gate no longer names it" "$TEST_DIR/.craft/.gate/session-a"
+
+set +e
+OUT=$(cd "$TEST_DIR" && CLAUDE_CODE_SESSION_ID=session-a complete_story "$STORY_FILE" 2>&1)
+EXIT_CODE=$?
+set -e
+assert_eq "session A: exits 5" "5" "$EXIT_CODE"
+assert_contains "session A: says another session holds the story" "another session holds this story's write gate" "$OUT"
+assert_still_active "picked up" "$TEST_DIR" "$STORY_FILE" "1"
 
 cleanup_test_dir
 echo ""

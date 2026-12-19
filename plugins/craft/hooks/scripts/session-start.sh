@@ -185,6 +185,17 @@ while IFS= read -r _r; do
   session_dir_own "$_r" "$SESSION_ID"
 done <<< "$_session_roots"
 
+# This session's story comes from the one lookup.
+source "$SCRIPT_DIR/session-story.sh"
+
+# This session's gates can sit in other roots (monorepo sub-projects this
+# terminal picked earlier), and other terminals judge each by the record beside
+# it: every one is refreshed too, so after a resume they see this session's new
+# process, not the one that ended.
+while IFS= read -r _r; do
+  session_dir_own "$_r" "$SESSION_ID"
+done < <(session_gate_all_roots "$SESSION_ID")
+
 # Persist project root for this session, only when the folder resolved it. At a
 # monorepo top with no pick there is nothing to export, and a pick is not
 # exported either: /craft:project can change it later, and Claude Code gives no
@@ -229,9 +240,6 @@ fi
 if [ ! -f "${PROJECT_ROOT}.craft/.global-state" ] && [ -f "${PROJECT_ROOT}.craft/project.md" ]; then
   printf '# Craft Global State\n' > "${PROJECT_ROOT}.craft/.global-state"
 fi
-
-# This session's story comes from the one lookup.
-source "$SCRIPT_DIR/session-story.sh"
 
 # Detect package manager from project.md
 PM=""

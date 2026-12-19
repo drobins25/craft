@@ -57,7 +57,7 @@ Claude Code also worked out whether a cycle being planned and planned backlog st
 
 When no line `none` or `choose` sits right above, the line did not run: run that same command as an ordinary Bash call first.
 
-A line is in an active cycle when its path is under `.craft/cycles/<a folder an active cycle: line names>/`. Those, and a `resume` line marked `this terminal's story` wherever it is, are the lines `craft:story-implement` answers with no story named; when none of them can be built, so are its `resume` and `build` lines in the backlog (paths under `.craft/backlog/`), which are built where they are. A `resume` line marked `being built in another terminal` is none of these: another terminal holds that story. Route below as if it were not there, and first print, for each such line, `[title] is being built in another terminal; /craft:story-implement [title] takes it over if that terminal is gone.`
+A line is in an active cycle when its path is under `.craft/cycles/<a folder an active cycle: line names>/`. Those, and a `resume` line marked `this terminal's story` wherever it is, are the lines `craft:story-implement` answers with no story named; when none of them can be built, so are its `resume` and `build` lines in the backlog (paths under `.craft/backlog/`), which are built where they are. A `resume` line marked `being built in another terminal` is none of these: another terminal holds that story. Route below as if it were not there. Unless the route below invokes `craft:story-implement` with no args (which prints these lines itself), first print, for each such line: when it ends `| Claude process [number]`, `[title] is being built in another terminal that is open right now (Claude process [number]).`; otherwise `[title] is being built in another terminal.` and under it `To take it over, run /craft:story-implement [title].`
 
 - **A `resume` line marked `this terminal's story`, or a `resume` or `build` line in an active cycle:** ask nothing. Print the Also waiting line (above), then invoke `craft:story-implement` with no args: it picks the story, or asks which one. **Done. No further scanning.**
 - **No such line, a `resume` or `build` line in the backlog, and the script above printed `choose`:** show the What next card (below) and route the pick; no Also waiting line. Once the user has picked on this card in this conversation, a later /craft acts on that pick again, without asking, only while the picked work is still open: that cycle still being planned, or that story still ready or active, as the lines read now. Once it is done or gone, follow the lines as they read now, and show the card again only when the script prints `choose`. Never ask twice for the same open choice. **Done.**
@@ -241,11 +241,7 @@ options:
   - label: "Plan a new cycle"
     description: "Plan a batch of work"
     → routes to: craft:craft-cycle-design
-  - label: "Take over [title]"
-    description: "Held by another terminal. Pick only if that terminal is closed or crashed."
-    → routes to: craft:story-implement with args "[path]"
 ```
-One "Take over" option per story marked `being built in another terminal`, routed by that line's path, in the readiness lines' order (the story worked on most recently first), at most two, so the card holds four options at most.
 
 **If nothing exists:**
 ```

@@ -538,7 +538,7 @@ set -e
 wait "$A_PID" || true
 assert_eq "A starts the story" "0" "$(cat "$OUTS/A.rc")"
 assert_eq "B is refused" "1" "$B_RC"
-assert_contains "as already active, so it goes to Resume and the take-over question" "already active" "$B_OUT"
+assert_contains "as already active, so it goes to Resume and its gate claim" "already active" "$B_OUT"
 rm_tmp "$SLOW" "$OUTS"
 cleanup_test_dir
 echo ""

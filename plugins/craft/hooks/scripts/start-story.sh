@@ -135,8 +135,8 @@ fi
 
 # A story already active was started by a session that may still be building
 # it. Starting it again would reset its chunk and replace its start snapshot,
-# so the caller resumes it instead, where the write gate asks before taking it
-# over. Nothing has moved yet.
+# so the caller resumes it instead, where the write gate decides who builds it.
+# Nothing has moved yet.
 if grep -q '^status: *active' "$STORY_FILE"; then
   echo "Error: story $STORY_NAME is already active: another session may be building it. Resume it instead of starting it."
   exit 1

@@ -23,7 +23,7 @@ The lines before a Skill call go in the same message as the next call.
 
 **Questions.** You run inside Wright, launched by the coordinator, and you can't reach the user: you show no question card anywhere in this skill. When a step asks the user something:
 
-- **It is asked before the first chunk's implementer is launched, or it is about taking over a story another session holds:** it is never yours to answer. Make it your reply, worded as the step words it.
+- **It is asked before the first chunk's implementer is launched:** it is never yours to answer. Make it your reply, worded as the step words it.
 - **The story's lines and the code answer it, or the four rules under `## Four rules` in `${CLAUDE_SKILL_DIR}/references/story-done.md` leave one way:** answer it yourself and carry on.
 - **Otherwise:** make the question your reply, worded as the step words it, with each way and what it would change, your pick, and what your pick rests on.
 
@@ -42,7 +42,7 @@ Read the story file whole once you know which story it is, and with it `${CLAUDE
    - `ready`: Start (below).
    - Anything else: say what the status is and stop.
 
-**Start** a ready story. Run one Bash call: `bash "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/start-story.sh" "<story file>"` (it takes and records the story's start snapshot before the story becomes active, because without it the story's changes cannot be told apart from what was already in the folder; when it exits non-zero, stop with its message, except a line that says `already active`: another session started the story first, so go to Resume, whose gate asks before taking it over, and start nothing; a start it refuses leaves the story as it was, so starting it again is the retry), then `&&` and the gate for chunk 1 (Each chunk, step 1), and go on to step 2 with no confirmation. The ready summary is your message after chunk 1's implementer is launched: a statement with no question under it, written plain as the form shows (no bold). Its last two lines are fixed; the rest comes from the story (its Spark, chunk titles, locked decisions, acceptance criteria).
+**Start** a ready story. Run one Bash call: `bash "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/start-story.sh" "<story file>"` (it takes and records the story's start snapshot before the story becomes active, because without it the story's changes cannot be told apart from what was already in the folder; when it exits non-zero, stop with its message, except a line that says `already active`: another session started the story first, so go to Resume, and start nothing; a start it refuses leaves the story as it was, so starting it again is the retry), then `&&` and the gate for chunk 1 (Each chunk, step 1), and go on to step 2 with no confirmation. The ready summary is your message after chunk 1's implementer is launched: a statement with no question under it, written plain as the form shows (no bold). Its last two lines are fixed; the rest comes from the story (its Spark, chunk titles, locked decisions, acceptance criteria).
 ```
 Magic-link sign-in - building now, 4 chunks
 
@@ -65,7 +65,7 @@ the story is done.
 ```
 
 **Resume** an active story. Never run `start-story.sh` on it: it refuses a story that is already active.
-   a. Run Hold This Session's Gate (below) before anything else, so two sessions never build one story.
+   a. Run `${CLAUDE_PLUGIN_ROOT}/hooks/scripts/write-gate.sh claim story "<story file>" --pick-up` before anything else and read its line as Hold This Session's Gate says, so two sessions never build one story. Only this first claim may pick up a story whose terminal is gone.
    b. The chunk to build, N, is the story's `chunks_complete` + 1. Built chunks are read from that counter, never from Done When boxes: an open box in a finished chunk is a note from the implementer. Then clear the stop record the stopped build left, so the progress band reads a build again: `bash "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/build-stopped.sh" "<story file>" clear`. Then check the story's start snapshot, because a builder or the finish that starts without it would take what was already in the folder for the story's: `bash "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/fix-checks.sh" changed "<project root>" "$(grep -o '"snapshot":"[0-9a-f]*"' "<build dir>/.events/<story name>.jsonl" | tail -1 | cut -d'"' -f4)" >/dev/null`. A `fix-checks:` line stops (When something is off) with that line. When the line says the start snapshot is missing (`no snapshot id given` or `unknown snapshot id`), Not done also tells the user, in plain words: resuming is unsafe because Craft has no record of what the folder held when the story started, so it cannot tell the story's changes from their own; nothing was changed, committed or removed; to move on, they review the uncommitted work (`git status`, `git diff`) and, as they choose, commit it themselves or set it aside with `git stash -u`; Craft has no command yet that restarts a story already in progress from a fresh start.
    c. N is more than `chunks_total` (the finish was interrupted): the resume line is "Resuming [story title]: every chunk is built, finishing the story." Run the changed-files call (Each chunk, step 3) for Finish's list, then go to Finish; nothing of an earlier finish is reused.
    d. Otherwise, chunk N is half-built when `<build dir>/.events/<story name>.jsonl` has an `implementer_launched` or `usage_recorded` line for chunk N. A `checkpoint_created` line, which older versions wrote before the chunk's implementer was launched, never counts. The resume lines are "Resuming [story title] at chunk [N] of [total]." and, when it is half-built, "Chunk [N] was started, so the implementer finishes what's missing." Go to Each chunk at N, step 1 included.
@@ -144,14 +144,12 @@ the story is done.
 Before every implementer, make sure this session holds the story's write gate. It is safe to repeat.
 `${CLAUDE_PLUGIN_ROOT}/hooks/scripts/write-gate.sh claim story "<story file>"`
 - It prints `opened ...`, `mine`, `held ...` or `skipped`: go on and ask nothing.
-- It prints `other`: another session's gate names this story. Your reply is this question, where `[story]` is the story's title, and your turn ends:
-  ```
-  Another session's gate names [story]. It may be building now. Take it over, or stop?
-    Take it over - this session takes the story's gate and builds
-    Stop - build nothing and end here
-  ```
-  On `Take it over`: `${CLAUDE_PLUGIN_ROOT}/hooks/scripts/write-gate.sh open story "<story file>" --take-over`, then go on. On `Stop`: build nothing more and stop (When something is off), which writes no stop record here, because the other session may still be building.
-- It, or the take-over, exits non-zero: stop before building, with the gate script's message.
+- It prints `other`: another terminal holds this story. Build nothing more, send one Bash call, `${CLAUDE_PLUGIN_ROOT}/hooks/scripts/write-gate.sh check story "<story file>" --alive`, and stop (When something is off) with what stopped it, where [story] is the story's title:
+  - when it printed `running [number]`: `[story] is being built in another terminal that is open right now (Claude process [number]).`
+  - when it printed anything else: `[story] is being built in another terminal.`
+
+  No stop record is written, because that terminal may still be building it. Ask nothing.
+- It exits non-zero: stop before building, with the gate script's message.
 
 ### Contract mismatch
 
@@ -223,7 +221,7 @@ Notes waiting: 2 from story 4, "Password reset". Say "notes" to read them.
 
 ## When something is off
 
-- **Every stop while this session holds the story's write gate**, which it does from the moment `start-story.sh` succeeds at Start (the script opens the gate) or Resume step a goes on, and in Finish: send one Bash call, `[ "$(bash "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/write-gate.sh" check story "<story file>")" = mine ] && bash "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/build-stopped.sh" "<story file>" set` (the stop record the progress band reads, written only while this session still holds the story, because a session that took it over is building it now). When the call exits non-zero because the check printed anything but `mine`, no stop record is written, nothing is committed, and Not done says another session holds the story. Then the end report as your last message, its first line `[story title] - incomplete: [chunks_complete] of [total] chunks built` unless the step names another, and what stopped it (a script's message, what you found) under Not done. A stop before that is one message with only its own line, and so is a stop after the gate printed `other` with no take-over, such as "Stop" at the take-over question, because the other session may still be building the story. Either way the message starts with a held end report if there is one.
+- **Every stop while this session holds the story's write gate**, which it does from the moment `start-story.sh` succeeds at Start (the script opens the gate) or Resume step a goes on, and in Finish: send one Bash call, `[ "$(bash "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/write-gate.sh" check story "<story file>")" = mine ] && bash "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/build-stopped.sh" "<story file>" set` (the stop record the progress band reads, written only while this session still holds the story, because a session that took it over is building it now). When the call exits non-zero because the check printed anything but `mine`, no stop record is written, nothing is committed, and Not done says another session holds the story. Then the end report as your last message, its first line `[story title] - incomplete: [chunks_complete] of [total] chunks built` unless the step names another, and what stopped it (a script's message, what you found) under Not done. A stop before that is one message with only its own line, and so is a stop after the gate printed `other`, because the other terminal may still be building the story. Either way the message starts with a held end report if there is one.
 - **A script exits non-zero** and its step gives no other route: stop, with its message as what stopped it.
 - **An agent's call errors or its report is empty**, and its step gives no other route: launch it once more; an implementer gets the half-built line, because the first one may have written files. If that fails too, stop.
 - **A result no step routes** (an agent's verdict, a script's exit or the line its step reads, a user's answer): stop, with what you found as what stopped it. Never invent a route. Other lines a script prints change nothing.

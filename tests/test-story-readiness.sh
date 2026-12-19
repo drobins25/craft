@@ -2,6 +2,14 @@
 # test-story-readiness.sh - the coordinator's readiness script reads story files
 # and prints which stories can be resumed, built, or what each other one needs.
 
+# A holder's terminal is judged gone only by a caller that can see its own
+# Claude process, so this file runs under a process named like one, the same
+# under Claude Code and in CI.
+if [ -z "${CRAFT_TEST_UNDER_CLAUDE:-}" ]; then
+  export CRAFT_TEST_UNDER_CLAUDE=1
+  exec -a claude-test bash "$0" "$@"
+fi
+
 set -e
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -138,6 +146,7 @@ mkstory "$P/.craft/backlog/c-theirs.md" active 2 '"Theirs"'
 mkstory "$P/.craft/backlog/d-unplanned.md" active 0 '"Unplanned"'
 (cd "$P" && CLAUDE_CODE_SESSION_ID=sessMine bash "$SCRIPTS_DIR/write-gate.sh" open story "$P/.craft/backlog/b-mine.md" >/dev/null)
 (cd "$P" && CLAUDE_CODE_SESSION_ID=sessTheirs bash "$SCRIPTS_DIR/write-gate.sh" open story "$P/.craft/backlog/c-theirs.md" >/dev/null)
+rm -rf "$P/.craft/.session/sessTheirs"   # no record: a holder Craft cannot confirm
 assert_eq "lines" "active cycle: none
 resume .craft/backlog/b-mine.md | Mine | this terminal's story
 resume .craft/backlog/a-free.md | Free
@@ -242,8 +251,17 @@ event() {
   printf '{"timestamp":"%s","type":"chunk_completed","story":"%s"}\n' "$3" "$(basename "$2" .md)" >> "$log"
 }
 # gate_for <proj> <session> <story file>: that session's write gate names the story
+# gate_for <project> <session id> <story>: that session opens the story's gate.
+# Opening records the nearest claude process as its owner, which depends on
+# where the tests run, so the record is removed: a holder with no record is one
+# Craft cannot confirm. owner_for sets a record when a test needs one.
 gate_for() {
   (cd "$1" && CLAUDE_CODE_SESSION_ID="$2" bash "$PLUGIN_ROOT/hooks/scripts/write-gate.sh" open story "$3" >/dev/null)
+  rm -rf "$1/.craft/.session/$2"
+}
+owner_for() { # <project> <session id> <pid>
+  mkdir -p "$1/.craft/.session/$2"
+  printf '%s\n' "$3" > "$1/.craft/.session/$2/owner.pid"
 }
 
 begin_test "resume lines in a cycle go by each story's last event, newest first; stories with no log follow by number"
@@ -262,6 +280,27 @@ resume .craft/cycles/1-a/stories/2-q.md | Q
 resume .craft/cycles/1-a/stories/1-p.md | P
 resume .craft/cycles/1-a/stories/4-s.md | S
 resume .craft/cycles/1-a/stories/3-r.md | R" "$(run "$P")"
+echo ""
+
+begin_test "another terminal's story: its Claude process number when confirmed running, the mark alone when not confirmed, a plain resume when its terminal is gone"
+P=$(mkproj "1-a"); mkcycle "$P" 1-a "Alpha" active
+S="$P/.craft/cycles/1-a/stories"
+mkstory "$S/1-running.md" active 2 '"Running"'
+mkstory "$S/2-unconfirmed.md" active 2 '"Unconfirmed"'
+mkstory "$S/3-gone.md" active 2 '"Gone"'
+mkstory "$S/4-free.md" active 2 '"Free"'
+( exec -a claude-max sleep 60 ) & LIVE=$!
+for _i in 1 2 3 4 5 6 7 8 9 10; do case "$(ps -o command= -p "$LIVE" 2>/dev/null)" in claude-max*) break ;; esac; sleep 0.1; done
+sleep 0 & DEAD=$!; wait "$DEAD" 2>/dev/null || true
+gate_for "$P" sessRun "$S/1-running.md"; owner_for "$P" sessRun "$LIVE"
+gate_for "$P" sessUnk "$S/2-unconfirmed.md"
+gate_for "$P" sessGone "$S/3-gone.md"; owner_for "$P" sessGone "$DEAD"
+assert_eq "lines" "active cycle: 1-a | Alpha
+resume .craft/cycles/1-a/stories/3-gone.md | Gone
+resume .craft/cycles/1-a/stories/4-free.md | Free
+resume .craft/cycles/1-a/stories/1-running.md | Running | being built in another terminal | Claude process $LIVE
+resume .craft/cycles/1-a/stories/2-unconfirmed.md | Unconfirmed | being built in another terminal" "$(run "$P")"
+kill "$LIVE" 2>/dev/null || true; wait "$LIVE" 2>/dev/null || true
 echo ""
 
 begin_test "this session's own stopped build comes first; another terminal's comes last and says so; build lines keep their order"

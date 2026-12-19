@@ -80,8 +80,14 @@ has "When something is off's stop call carries the record" "$(section "$IMPL" '#
 OFF="$(section "$IMPL" '## When something is off')"
 has "the stop rule is tied to this session holding the story's gate" "$(printf '%s\n' "$OFF" | grep -F "$STOP")" "while this session holds the story's write gate"
 lacks "the stop rule no longer waits for the first checkpoint" "$OFF" "first checkpoint"
-has "a stop after the gate printed other writes nothing" "$OFF" "Stop\" at the take-over question"
-has "the take-over Stop answer says it writes no record" "$(section "$IMPL" '### Hold This Session')" "writes no stop record"
+has "a stop after the gate printed other writes nothing" "$OFF" 'and so is a stop after the gate printed `other`, because the other terminal may still be building the story.'
+HOLD="$(section "$IMPL" '### Hold This Session')"
+has "a held story's stop says it writes no record" "$HOLD" "No stop record is written"
+has "the stop reads check --alive" "$HOLD" 'write-gate.sh check story "<story file>" --alive'
+has "the running line, word for word" "$HOLD" '`[story] is being built in another terminal that is open right now (Claude process [number]).`'
+has "the not-confirmed line, word for word" "$HOLD" '- when it printed anything else: `[story] is being built in another terminal.`'
+lacks "the builder never gives the way to take it over: story-implement adds it" "$HOLD" 'To take it over'
+lacks "the builder asks no take-over question" "$HOLD" 'Take it over, or stop?'
 echo ""
 
 begin_test "a stop writes the record only while this session still holds the story"
@@ -225,7 +231,7 @@ START_LINE="$(grep -F '**Start** a ready story' "$IMPL")"
 has "Start is the script call" "$START_LINE" 'Run one Bash call: `bash "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/start-story.sh" "<story file>"`'
 lacks "the prompt takes no snapshot of its own" "$START_LINE" 'fix-checks.sh'
 lacks "and appends no event of its own" "$START_LINE" 'append-event.sh'
-has "already active goes to Resume, whose gate asks" "$START_LINE" 'except a line that says `already active`: another session started the story first, so go to Resume, whose gate asks before taking it over, and start nothing'
+has "already active goes to Resume" "$START_LINE" 'except a line that says `already active`: another session started the story first, so go to Resume, and start nothing'
 SP="$(mktemp -d)"
 mkdir -p "$SP/.craft/cycles/c1/stories" "$SP/.craft/cycles/c1/.events"
 git -C "$SP" init -q
