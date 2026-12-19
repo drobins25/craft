@@ -70,6 +70,27 @@ patterns "$P/.craft/backlog/.failure-patterns.yaml" 1
 assert_file_not_exists "gone" "$P/.craft/backlog/.failure-patterns.yaml"
 echo ""
 
+begin_test "a worktree whose .craft links to another folder: clear removes the file list printed, and still keeps one outside"
+L=$(make_tmp); WT="$L/wt"; MAIN="$L/main"
+mkdir -p "$WT" "$MAIN/.craft/cycles/1-a" "$MAIN/.craft/backlog"
+printf '# Craft Global State\n' > "$MAIN/.craft/.global-state"
+ln -s "$MAIN/.craft" "$WT/.craft"
+patterns "$MAIN/.craft/cycles/1-a/.failure-patterns.yaml" 2
+LISTED=$(cd "$WT" && CRAFT_PROJECT_ROOT="$WT" bash "$FP" list | sed -n '1s/^[0-9]* //p')
+assert_eq "list names it through the link" "$WT/.craft/cycles/1-a/.failure-patterns.yaml" "$LISTED"
+OUTSIDE=$(make_tmp); patterns "$OUTSIDE/.failure-patterns.yaml" 1
+set +e
+OUT=$(cd "$WT" && CRAFT_PROJECT_ROOT="$WT" bash "$FP" clear "$LISTED" "$OUTSIDE/.failure-patterns.yaml" 2>&1)
+RC=$?
+set -e
+assert_contains "clear removes the file list printed" "cleared $LISTED" "$OUT"
+assert_file_not_exists "it is gone" "$MAIN/.craft/cycles/1-a/.failure-patterns.yaml"
+assert_contains "one outside the project is still kept" "kept $OUTSIDE/.failure-patterns.yaml" "$OUT"
+assert_eq "exit 1 for the one kept" "1" "$RC"
+assert_eq "the list is now empty" "total 0" "$(cd "$WT" && CRAFT_PROJECT_ROOT="$WT" bash "$FP" list)"
+rm_tmp "$L" "$OUTSIDE"
+echo ""
+
 begin_test "no project, or no files: total 0 and exit 0"
 NP=$(make_tmp)
 assert_eq "outside a project" "total 0" "$(cd "$NP" && env -u CRAFT_PROJECT_ROOT HOME="$NP" bash "$FP" list)"

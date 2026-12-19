@@ -32,12 +32,29 @@ else
   fi
 fi
 [ -z "$ROOT" ] || ROOT="$(cd "$ROOT" && pwd -P)"
+# The project's .craft as it really is on disk: a worktree's .craft can be a link
+# to another folder, and a file's folder is compared resolved.
+CRAFT=""
+[ -z "$ROOT" ] || CRAFT="$(cd "$ROOT/.craft" && pwd -P)"
+
+# The one rule list and clear share: a .failure-patterns.yaml directly in one of
+# this project's cycle folders or its backlog folder.
+is_pattern_file() { # <path>
+  local f="$1" dir
+  [ -n "$CRAFT" ] && [ "$(basename "$f")" = ".failure-patterns.yaml" ] || return 1
+  dir="$(cd "$(dirname "$f")" 2>/dev/null && pwd -P)" || return 1
+  case "$dir" in
+    "$CRAFT/backlog") return 0 ;;
+    "$CRAFT/cycles/"*) [ "$(dirname "$dir")" = "$CRAFT/cycles" ] ;;
+    *) return 1 ;;
+  esac
+}
 
 # The files reflect reads: one per cycle folder, and the backlog's.
 pattern_files() {
   local f
   for f in "$ROOT"/.craft/cycles/*/.failure-patterns.yaml "$ROOT"/.craft/backlog/.failure-patterns.yaml; do
-    [ -f "$f" ] && printf '%s\n' "$f"
+    [ -f "$f" ] && is_pattern_file "$f" && printf '%s\n' "$f"
   done
   return 0
 }
@@ -62,18 +79,8 @@ case "${1:-}" in
     rc=0
     for arg in "$@"; do
       case "$arg" in /*) f="$arg" ;; *) f="$PWD/$arg" ;; esac
-      dir="$(cd "$(dirname "$f")" 2>/dev/null && pwd -P)" || dir=""
-      real="$dir/$(basename "$f")"
-      ok=0
-      if [ -n "$ROOT" ] && [ -n "$dir" ] && [ "$(basename "$f")" = ".failure-patterns.yaml" ]; then
-        case "$dir" in
-          "$ROOT/.craft/backlog") ok=1 ;;
-          "$ROOT/.craft/cycles/"*)
-            [ "$(dirname "$dir")" = "$ROOT/.craft/cycles" ] && ok=1 ;;
-        esac
-      fi
-      if [ "$ok" = 1 ]; then
-        rm -f -- "$real" && echo "cleared $arg"
+      if is_pattern_file "$f"; then
+        rm -f -- "$f" && echo "cleared $arg"
       else
         echo "kept $arg: not a failure patterns file of this project's cycles or backlog"
         rc=1

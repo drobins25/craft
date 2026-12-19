@@ -114,6 +114,15 @@ open${T}${T}2-b${T}0${T}0${T}0${T}active${T}B" "$ROWS"
 rm_tmp "$P"
 echo ""
 
+begin_test "An empty cycle.yaml is no cycle, and its stories never count toward the cycle before it"
+P=$(new_project)
+mkcycle "$P" 1-a active "A"; mkstories "$P" 1-a ready 1
+mkdir -p "$P/.craft/cycles/2-b/stories"; : > "$P/.craft/cycles/2-b/cycle.yaml"; mkstories "$P" 2-b complete 3
+OUT=$(run_oc "$P")
+assert_eq "the row lines" "row open 1-a | A | 0 | 1" "$(printf '%s\n' "$OUT" | grep '^row ')"
+rm_tmp "$P"
+echo ""
+
 begin_test "Touched is the newest date across cycle.yaml and every story's first front-matter block"
 P=$(new_project)
 mkcycle "$P" 1-a active "A" 2026-01-01

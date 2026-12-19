@@ -53,8 +53,11 @@ craft_cycle_rows() { # <.craft folder>
   local craft="${1%/}" d f files=() row title
   [ -d "$craft/cycles" ] || return 0
   # Only readable files reach awk: awk stops at the first file it cannot open.
+  # An empty cycle.yaml gives awk no first line, so the cycle would never start
+  # and its stories would count toward the cycle before it; with no status it is
+  # listed nowhere, so it and its stories are left out here.
   for d in "$craft"/cycles/*/; do
-    [ -f "$d/cycle.yaml" ] && [ -r "$d/cycle.yaml" ] || continue
+    [ -f "$d/cycle.yaml" ] && [ -r "$d/cycle.yaml" ] && [ -s "$d/cycle.yaml" ] || continue
     files+=("${d}cycle.yaml")
     for f in "$d"stories/*.md; do
       [ -f "$f" ] && [ -r "$f" ] && files+=("$f")
