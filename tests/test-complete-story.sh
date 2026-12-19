@@ -1427,6 +1427,8 @@ echo ""
 RUNTIME_PATHS=".craft/.global-state
 .craft/.pinned-project
 .craft/.commit-lock.1-login-form
+.craft/.cycle-lock
+.craft/.cycle-lock.new.Ab12Cd
 .craft/.gate/some-session
 .craft/.session/some-session/pinned-project
 .craft/.intake/cycle-values.txt

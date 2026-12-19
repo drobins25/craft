@@ -74,20 +74,20 @@ fi
 [ -f "$STORY_FILE" ] || refuse "no story file at: $STORY_FILE"
 
 # --- 1. Identity ---
-STORY_DIR="$(cd "$(dirname "$STORY_FILE")" && pwd -P)"
+STORY_DIR="$(cd "$(dirname "$STORY_FILE")" && pwd)"
 STORY_NAME="$(basename "$STORY_FILE" .md)"
 STORY_FILE="$STORY_DIR/$STORY_NAME.md"
 # shellcheck source=story-cycle.sh
 source "$SCRIPT_DIR/story-cycle.sh"
 BUILD_DIR="$(story_build_dir "$STORY_FILE")"
 [ -n "$BUILD_DIR" ] || refuse "the story file is not in a cycle's stories folder or the backlog: $STORY_FILE"
-# The project root is the folder above .craft, so the path must hold it.
-case "$BUILD_DIR" in
-  */.craft/cycles/*) PROJECT_ROOT="${BUILD_DIR%%/.craft/cycles/*}/" ;;
-  */.craft/backlog) PROJECT_ROOT="${BUILD_DIR%/.craft/backlog}/" ;;
-  *) refuse "the story file is not in a cycle's stories folder or the backlog: $STORY_FILE" ;;
-esac
-ROOT="${PROJECT_ROOT%/}"
+# The project root is the folder that holds the .craft the story is in, read from
+# the path as given (story-cycle.sh): a .craft linked in from another checkout
+# leaves this checkout the project.
+ROOT="$(story_project_dir "$STORY_FILE")"
+[ -n "$ROOT" ] && [ -d "$ROOT/.craft" ] \
+  || refuse "the story file is not in a cycle's stories folder or the backlog: $STORY_FILE"
+PROJECT_ROOT="$ROOT/"
 
 front() { grep -m1 "^$1:" "$STORY_FILE" 2>/dev/null | sed "s/^$1: *//" | tr -d '\r' || true; }
 STATUS="$(front status)"

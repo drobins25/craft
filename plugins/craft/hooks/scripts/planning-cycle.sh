@@ -26,7 +26,9 @@
 # CLAUDE_CODE_SESSION_ID, which Claude Code sets for a Bash call.
 # `clear` with no record, or a record naming another cycle, exits 0 and prints
 # nothing. With no valid id, or a dir that is not a cycle folder, it prints one
-# `planning-cycle:` line, exits 1 and writes nothing.
+# `planning-cycle:` line, exits 1 and writes nothing. At a monorepo top with no
+# pick, set prints the shared "nothing written:" line (find-workshop.sh), exits 1
+# and writes nothing, for any cycle but one in the top's own .craft.
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=session-dir.sh
@@ -58,6 +60,17 @@ resolve_cycle() {
 
 if [ "$ACTION" = "set" ]; then
   [ -n "$DIR_IN" ] || refuse "set needs the cycle folder"
+  # A terminal at a monorepo top with no pick records no cycle in a sub-project,
+  # whatever folder it names (create-cycle.sh's rule): the shared refusal's one
+  # line, nothing written. Checked first, so a folder that is not a cycle is
+  # refused the same way there.
+  named=$(cd "$DIR_IN" 2>/dev/null && pwd -P) || named=""
+  case "$named" in */.craft/cycles/*) named="${named%/.craft/cycles/*}" ;; *) named="" ;; esac
+  if ( unset PROJECT_ROOT
+       source "$SCRIPT_DIR/find-workshop.sh" >/dev/null 2>&1 && [ -n "${PROJECT_ROOT:-}" ] \
+         && craft_refuse_monorepo_top "a cycle" "$named" ); then
+    exit 1
+  fi
   resolve_cycle "$DIR_IN"
   OWN=$(session_dir_make "$ROOT" "$SID") || refuse "could not make this terminal's folder under $ROOT/.craft/.session"
   printf '%s\n' "$NAME" > "$OWN/planning-cycle" || refuse "could not write $OWN/planning-cycle"

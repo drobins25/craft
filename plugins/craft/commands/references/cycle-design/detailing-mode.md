@@ -25,7 +25,7 @@ If the file exists and `status == "planning"`:
 bash "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/planning-cycle.sh" set ".craft/cycles/[arg]"
 ```
 
-That folder, `.craft/cycles/[arg]`, is this flow's `cycle_dir` from here on: every later step that names `cycle_dir` uses it, and `[cycle]` below is its folder name. If `cycle_dir` is no longer in view (after a compaction), it is the cycle folder the PLANNING line names. A line starting `planning-cycle:` is only a note: say it and go on, since this flow keeps its own `cycle_dir`.
+That folder, `.craft/cycles/[arg]`, is this flow's `cycle_dir` from here on: every later step that names `cycle_dir` uses it, and `[cycle]` below is its folder name. If `cycle_dir` is no longer in view (after a compaction), it is the cycle folder the PLANNING line names. A line starting `nothing written:` means this terminal has no project picked: show it and stop. A line starting `planning-cycle:` is only a note: say it and go on, since this flow keeps its own `cycle_dir`.
 
 Remember the cycle's `source_concept` for the rest of this session - it determines routing for any NEW stories added during detailing (see Step D2b).
 

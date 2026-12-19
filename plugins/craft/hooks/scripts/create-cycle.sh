@@ -5,9 +5,10 @@
 #   project-root:    the project folder. "." or empty means the project this
 #                    terminal is in, found the way the hooks find it: at a
 #                    monorepo top, this terminal's own /craft:project pick (read
-#                    through CLAUDE_CODE_SESSION_ID); a top with no pick is
-#                    refused with nothing made. With no project found, "." is
-#                    the current folder.
+#                    through CLAUDE_CODE_SESSION_ID). A terminal at a top with
+#                    no pick is refused with nothing made, for "." and for any
+#                    sub-project it names; the top named outright is used. With
+#                    no project found, "." is the current folder.
 #   source-concepts: optional comma-separated planning doc paths (e.g.,
 #                    "planning/04-company-onboarding.md" or
 #                    "planning/a.md,planning/b.md"). Written to cycle.yaml
@@ -93,18 +94,22 @@ if [ -z "$PROJECT_ROOT" ]; then
   PROJECT_ROOT="."
 fi
 
-# "." is the project this terminal is in, not whatever folder the call runs from:
-# at a monorepo top that is the pick, and a top with no pick is refused before
-# anything is made (the refusal captures use).
-if [ "$PROJECT_ROOT" = "." ]; then
-  unset PROJECT_ROOT
-  if source "$SCRIPT_DIR/find-workshop.sh" >/dev/null 2>&1 && [ -n "${PROJECT_ROOT:-}" ]; then
-    if craft_refuse_monorepo_top "a cycle"; then exit 1; fi
-    PROJECT_ROOT="${PROJECT_ROOT%/}"
-  else
-    PROJECT_ROOT="."
-  fi
+# This terminal's project, found the way the hooks find it. A terminal at a
+# monorepo top with no pick makes no cycle in a sub-project, whatever the call
+# names, nor for "." (the refusal captures use): it changes nothing until the
+# user picks one. The top named outright is used as given. From any other
+# terminal a named project is used as given (place-story.sh names the story's
+# own), and "." is this terminal's project: at a monorepo top, the pick. With no
+# project found, "." is the current folder.
+NAMED_ROOT="$PROJECT_ROOT"
+unset PROJECT_ROOT
+if source "$SCRIPT_DIR/find-workshop.sh" >/dev/null 2>&1 && [ -n "${PROJECT_ROOT:-}" ]; then
+  if craft_refuse_monorepo_top "a cycle" "$NAMED_ROOT"; then exit 1; fi
+  HERE_ROOT="${PROJECT_ROOT%/}"
+else
+  HERE_ROOT="."
 fi
+if [ "$NAMED_ROOT" = "." ]; then PROJECT_ROOT="$HERE_ROOT"; else PROJECT_ROOT="$NAMED_ROOT"; fi
 
 if [ -z "$CYCLE_NAME" ]; then
   echo "Error: Cycle name required"
@@ -144,7 +149,7 @@ else
 fi
 
 # Validate the tracker source before anything is created: a rejected call must
-# leave no directory behind, because cycle numbers come from counting them.
+# leave no directory behind, which would take a cycle number.
 tracker_error() { echo "Error: $1"; exit 1; }
 
 for value in "$SOURCE_ISSUE" "$GRANTED_STAGE" "$GO_BY" "$GO_DATE"; do
@@ -188,16 +193,38 @@ if [ ! -d "${PROJECT_ROOT}/.craft" ]; then
   exit 1
 fi
 
-# Determine cycle number
-existing_cycles=$(ls -d "${PROJECT_ROOT}/.craft/cycles"/*/ 2>/dev/null | wc -l | tr -d ' ')
-cycle_num=$((existing_cycles + 1))
+# The number and the folder are one step under the project's cycle lock
+# (story-lock.sh), so two terminals creating a cycle at once never share a
+# number. The number is one above the highest in use, as create-story.sh numbers
+# stories, so a deleted cycle's number is never given again. A terminal that
+# finds the lock held waits a few seconds; a lock left by a crash does not count.
+# shellcheck source=story-lock.sh
+source "$SCRIPT_DIR/story-lock.sh"
+CYCLE_LOCK="${PROJECT_ROOT}/.craft/.cycle-lock"
+lock_tries=0
+while :; do
+  lock_rc=0; lock_try "$CYCLE_LOCK" || lock_rc=$?
+  case "$lock_rc" in
+    0) trap 'lock_release "$CYCLE_LOCK"' EXIT; break ;;
+    2) echo "Error: could not take the cycle lock ($CYCLE_LOCK); nothing was made"; exit 1 ;;
+    1) sleep 0.5 ;;
+  esac
+  lock_tries=$((lock_tries + 1))
+  if [ "$lock_tries" -ge 10 ]; then
+    echo "Error: another terminal is creating a cycle in this project right now; nothing was made. Try again in a moment."
+    exit 1
+  fi
+done
+highest=$(ls -d "${PROJECT_ROOT}/.craft/cycles"/*/ 2>/dev/null | sed 's|/$||; s|.*/||' | grep -o '^[0-9]*' | sed 's/^0*//' | sort -n | tail -1)
+cycle_num=$(( ${highest:-0} + 1 ))
 cycle_dir="${PROJECT_ROOT}/.craft/cycles/${cycle_num}-${CYCLE_NAME}"
 
 # Format title with cycle number (e.g., "Cycle 08: Stability & Quality")
 CYCLE_TITLE="Cycle $(printf '%02d' $cycle_num): $CYCLE_TITLE"
 
-# Create cycle directory
+# Create cycle directory; once it exists its number is taken, and the lock goes.
 mkdir -p "$cycle_dir/stories"
+lock_release "$CYCLE_LOCK"
 
 # Get current date
 DATE=$(date +%Y-%m-%d)
@@ -267,22 +294,6 @@ if [ -n "$VALUES_FILE" ]; then
     rm -rf "$cycle_dir"
     tracker_error "${values_error#cycle_values.py: }"
   fi
-fi
-
-# Ensure project-wide learnings file exists (create if missing)
-if [ ! -f "${PROJECT_ROOT}/.craft/.learnings.yaml" ]; then
-  cat > "${PROJECT_ROOT}/.craft/.learnings.yaml" << EOF
-# Project learnings - captured during implementation
-# Processed at cycle-complete into harness updates
-# Schema matches commands/references/learnings-schema.md canonical format
-
-conventions: []
-enforcements: []
-behaviors: []
-automations: []
-skills: []
-workflows: []
-EOF
 fi
 
 # Refresh the dashboard graph data. Silenced so callers still read this

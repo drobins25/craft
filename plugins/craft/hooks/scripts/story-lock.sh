@@ -6,6 +6,8 @@
 # commit from its gate check until the gate is closed, a takeover while it edits
 # the gate files. So of two sessions starting one story, one starts it and the
 # other then finds it active; and a story is never taken over mid-commit.
+# create-cycle.sh holds <root>/.craft/.cycle-lock the same way while it numbers
+# and makes a new cycle's folder.
 # A lock whose process is gone was left by a crash and does not count.
 #
 #   lock_is_live <lock file>   its holder process is still running

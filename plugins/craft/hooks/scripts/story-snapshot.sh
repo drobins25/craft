@@ -107,13 +107,11 @@ fi
 [ -f "$STORY_ARG" ] || fail "no story file at: $STORY_ARG"
 
 ROOT="$(cd "$ROOT_ARG" && pwd -P)"
-STORY_DIR="$(cd "$(dirname "$STORY_ARG")" && pwd -P)"
+STORY_DIR="$(cd "$(dirname "$STORY_ARG")" && pwd)"
 STORY_FILE="$STORY_DIR/$(basename "$STORY_ARG")"
 STORY_NAME="$(basename "$STORY_FILE" .md)"
-case "$STORY_FILE" in
-  "$ROOT"/*) ;;
-  *) fail "the story file is not inside the project root: $STORY_FILE" ;;
-esac
+# The story's project root is read from its path as given (story-cycle.sh), so a
+# .craft linked in from another checkout leaves this checkout the project.
 # shellcheck source=story-cycle.sh
 source "$SCRIPT_DIR/story-cycle.sh"
 _own="$(story_project_dir "$STORY_ARG")"

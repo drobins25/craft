@@ -24,7 +24,7 @@
 # in CONTRIBUTING). Outside a git repository there is never a commit. Neither
 # reads standard input.
 # Craft's runtime files and build logs are never committed, whatever the list
-# says: .global-state, .pinned-project, the commit locks, anything
+# says: .global-state, .pinned-project, the commit and cycle locks, anything
 # under .gate/, .session/ or .intake/, a cycle's .state, the full-run record, and
 # the .events logs in a cycle folder or the backlog (and the .usage logs older
 # versions wrote there) are dropped from the list. Once the commit is made (or nothing was left to commit),
@@ -215,7 +215,7 @@ else
     # build log (a story's event or usage log, its own or another's). None of
     # them is this story's work, and nothing reads one from a commit.
     case "$entry" in
-      .craft/.global-state|.craft/.pinned-project|.craft/.commit-lock.*) continue ;;
+      .craft/.global-state|.craft/.pinned-project|.craft/.commit-lock.*|.craft/.cycle-lock|.craft/.cycle-lock.*) continue ;;
       .craft/.gate/*|.craft/.session/*|.craft/.intake/*|.craft/cycles/*/.state|.craft/backlog/.state) continue ;;
       .craft/.full-run|.craft/.full-run.*) continue ;;
       .craft/cycles/*/.events/*|.craft/backlog/.events/*|.craft/cycles/*/.usage/*|.craft/backlog/.usage/*) continue ;;

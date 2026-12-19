@@ -19,7 +19,7 @@ Create a new cycle or detail an existing one — this IS the planning phase. Sto
 ```bash
 bash "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/planning-cycle.sh" set ".craft/cycles/[arg]"
 ```
-A line starting `planning-cycle:` is only a note: say it and go on, since this flow keeps its own `cycle_dir`. Then read `${CLAUDE_PLUGIN_ROOT}/commands/references/cycle-design/default-mode.md` and go to its Step 8, as a cycle the dispatch sent there; its folder, `.craft/cycles/[arg]`, is the flow's `cycle_dir`. Do NOT continue to Philosophy or Step 1.
+A line starting `nothing written:` means this terminal has no project picked: show it and stop. A line starting `planning-cycle:` is only a note: say it and go on, since this flow keeps its own `cycle_dir`. Then read `${CLAUDE_PLUGIN_ROOT}/commands/references/cycle-design/default-mode.md` and go to its Step 8, as a cycle the dispatch sent there; its folder, `.craft/cycles/[arg]`, is the flow's `cycle_dir`. Do NOT continue to Philosophy or Step 1.
 
 **If args are provided AND `.craft/cycles/[arg]/cycle.yaml` exists but status is NOT `planning`** (i.e., cycle is `ready` with every story planned, `active`, or `complete`):
 

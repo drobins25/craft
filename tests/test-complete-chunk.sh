@@ -853,6 +853,27 @@ assert_file_not_exists "no close writes a continuation note" "$TEST_DIR/.craft/.
 cleanup_test_dir
 echo ""
 
+begin_test "a .craft linked from another checkout: the chunk snapshot holds this checkout's files"
+new_build
+# The other checkout is a git repository too, so a snapshot taken there would
+# succeed and hold the wrong files: the bug this guards against was silent.
+MAIN=$(make_tmp)
+git -C "$MAIN" init -q
+mv "$TEST_DIR/.craft" "$MAIN/.craft" && ln -s "$MAIN/.craft" "$TEST_DIR/.craft"
+echo here > "$TEST_DIR/src/here.txt"
+echo there > "$MAIN/there.txt"
+close_as sessA 1
+assert_eq "exit 0" "0" "$EXIT_CODE"
+assert_eq "chunk 1 closes" "Chunk 1 complete. Now on chunk 2 of 3." "$(last_line "$RESULT")"
+TREE=$(sed -n 's/.*"name":"chunk-1","tree":"\([0-9a-f]*\)".*/\1/p' "$MAIN/.craft/cycles/1-c/.events/1-s.jsonl" | tail -1)
+# Taken in the other checkout, the tree is not in this one's git at all.
+FILES=$(git -C "$TEST_DIR" ls-tree -r --name-only "$TREE" 2>/dev/null || true)
+assert_contains "this checkout's new file is in the snapshot" "^src/here.txt$" "$FILES"
+assert_not_contains "the other checkout's file is not" "there.txt" "$FILES"
+rm_tmp "$MAIN"
+cleanup_test_dir
+echo ""
+
 begin_test "a repeated close is idempotent: already closed, nothing redone, the next chunk still closes"
 new_build
 echo c1 > "$TEST_DIR/src/c1.txt"

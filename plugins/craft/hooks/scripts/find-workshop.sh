@@ -103,9 +103,14 @@ _has_sub_projects() {
 # refusal line to stderr naming the projects found and returns 0, and the
 # caller writes nothing. Returns 1 (go ahead) otherwise, including a top level
 # that is itself a project.
-# Usage: craft_refuse_monorepo_top "<what is being filed, e.g. a bug>"
+#
+# Cycle creation and planning (create-cycle.sh, planning-cycle.sh set) call it
+# for every call, whatever project they were handed, and pass that folder as a
+# second argument: the top itself goes ahead, and any other folder is refused
+# with a line that names it.
+# Usage: craft_refuse_monorepo_top "<what is being filed, e.g. a bug>" [<folder named>]
 craft_refuse_monorepo_top() {
-  local what="$1" top names
+  local what="$1" named="${2:-}" top names why named_real top_real
   local fw_dir
   fw_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
   top=$(git rev-parse --show-toplevel 2>/dev/null) || return 1
@@ -115,6 +120,19 @@ craft_refuse_monorepo_top() {
   fi
   names=$(bash "$fw_dir/discover-projects.sh" 2>/dev/null | cut -d'|' -f1 | paste -sd, - | sed 's/,/, /g')
   [ -n "$names" ] || return 1
+  why=""
+  case "$named" in
+    ""|.) ;;
+    *) named_real=$(cd "${named%/}" 2>/dev/null && pwd -P) || named_real="${named%/}"
+       top_real=$(cd "$top" && pwd -P)
+       # The top named outright is the caller's own choice of folder: go ahead.
+       [ "$named_real" != "$top_real" ] || return 1
+       why="this terminal has no project picked, so it changes nothing in ${named_real#"$top_real"/}" ;;
+  esac
+  if [ -n "$why" ]; then
+    echo "nothing written: $top is a monorepo's top level, and $why. Projects found: $names. Pick one with /craft:project." >&2
+    return 0
+  fi
   echo "nothing written: $top is a monorepo's top level, and $what filed here would sit where no project's session lists it. Projects found: $names. Pick one with /craft:project, or set CRAFT_PROJECT_ROOT to the project's folder when a script or agent files it." >&2
   return 0
 }

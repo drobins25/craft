@@ -132,4 +132,30 @@ assert_dir_not_exists "the cycle it made is gone" "$P/.craft/cycles/1-bare"
 assert_file_exists "the story stays in the backlog" "$P/.craft/backlog/bare.md"
 echo ""
 
+begin_test "from a monorepo top with no pick, Create new cycle for a sub-project's story is refused and the story stays in the backlog"
+M=$(make_tmp); TMPS+=("$M")
+git -C "$M" init -q
+mkdir -p "$M/.craft/projects" "$M/b/.craft"
+printf '# Craft Global State\n' > "$M/.craft/.global-state"
+printf '# Craft Global State\n' > "$M/b/.craft/.global-state"
+printf -- '---\nname: a\npath: a\n---\n' > "$M/.craft/projects/a.md"
+printf -- '---\nname: b\npath: b\n---\n' > "$M/.craft/projects/b.md"
+A=$(mkproj); TMPS+=("$A"); mkdir -p "$M/a"; mv "$A/.craft" "$M/a/.craft"
+printf '# Craft Global State\n' > "$M/a/.craft/.global-state"
+RC=0
+OUT=$(cd "$M" && env -u CRAFT_PROJECT_ROOT -u PROJECT_ROOT -u CRAFT_MULTI_PROJECT -u CRAFT_SESSION_ID \
+  CLAUDE_CODE_SESSION_ID=sessNone bash "$PLACE" "$M/a/$STORY_REL" --new 2>&1) || RC=$?
+assert_eq "exit 1" "1" "$RC"
+assert_contains "the shared refusal, naming the project" "^place-story: could not make a cycle: nothing written: .*so it changes nothing in a\." "$OUT"
+assert_eq "no cycle made" "" "$(ls -A "$M/a/.craft/cycles")"
+assert_file_exists "the story stays in the backlog" "$M/a/$STORY_REL"
+mkdir -p "$M/.craft/.session/sessP"
+printf '%s\n%s\n' "$M/a" "a" > "$M/.craft/.session/sessP/pinned-project"
+RC=0
+OUT=$(cd "$M" && env -u CRAFT_PROJECT_ROOT -u PROJECT_ROOT -u CRAFT_MULTI_PROJECT -u CRAFT_SESSION_ID \
+  CLAUDE_CODE_SESSION_ID=sessP bash "$PLACE" "$M/a/$STORY_REL" --new 2>&1) || RC=$?
+assert_eq "with a pick: exit 0" "0" "$RC"
+assert_file_exists "with a pick: the story is in its new cycle" "$M/a/.craft/cycles/1-title-case/stories/1-title-case.md"
+echo ""
+
 finish_tests
