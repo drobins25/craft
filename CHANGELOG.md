@@ -2,6 +2,44 @@
 
 Notable, user-facing changes per version. Internal changes (tests, refactors, contributor tooling) bump the version without an entry, so version numbers here may skip.
 
+## 3.1.0 - 2026-12-20
+
+Craft 3.1 lets several terminals work in one project at once. In 3.0, a project kept one shared record of the story being built, its chunk, the active cycle, the cycle being planned and the monorepo pick, so two terminals overwrote each other. Now each terminal keeps its own: two stories build side by side, each commit holds only its own story's work, and every line Craft shows you is about the work in front of you.
+
+### Several terminals, one project
+
+- Added building two stories at once. Run `/craft:story-implement` on a different story in each terminal, and both build side by side. Each story's commit holds only its own files.
+- Changed what each terminal shows. The prompt line, the session-start summary, the progress band and the stop line name this terminal's own story and chunk, never another terminal's.
+- Added the takeover question. When the story you ask to build is held by another session, Craft asks right there: leave it with the other session, or take it over here. Nothing is built before you answer, and a story is never taken from another terminal on its own.
+- Changed active cycles. Several cycles can be active at once, each card names the cycle it means, and building a story no longer changes which cycle is active.
+- Changed planning to work per terminal. Two terminals can plan two different cycles at once, and only the terminal that is planning shows the planning line, through a compaction too.
+- Fixed starting the same story from two terminals building it twice. The second terminal is told it is already active.
+- Fixed starting a story in a second terminal stopping the first terminal's build.
+- Fixed two terminals creating cycles at the same moment getting the same cycle number or each other's title and goal.
+
+### Monorepos and worktrees
+
+- Changed the monorepo project pick to belong to each terminal. A new terminal at the monorepo top recommends your last pick and switches nothing until you choose.
+- Fixed a build started at a monorepo top after picking a project. It now starts, checks, tests and commits the picked project's story.
+- Changed creating a cycle at a monorepo top with no project picked. Craft refuses and tells you to pick one with `/craft:project`, instead of making a cycle no project will find.
+- Fixed worktrees whose Craft folder is linked from the main checkout. A finished story is committed on the worktree's branch, planning and stopped builds are recorded again, and `/craft:reflect` clears the failure patterns it listed instead of offering the same ones every time.
+- Fixed the write gate letting edits through in a folder nested inside a project that is set up.
+- Fixed Craft treating a stray Craft folder in your home folder as your project. It only takes a project inside the folder you start in or its repository.
+
+### Planning and building
+
+- Changed building a planned backlog story. It builds right where it is, with no move into a cycle first.
+- Changed `/craft:plan-chunks` with no story named to offer stories from every open cycle. It finds a story by its name, never re-plans a story that is being built, and offers "Plan all" for two to four stories.
+- Changed the "What's next?" card after designing a cycle to offer each story by name.
+- Changed the end of an adhoc fix to a short report that says first whether the fix worked.
+- Fixed continuing to plan a cycle whose story list was finalized but not yet planned. It ended in "Cycle is not in planning status" and now offers its unplanned stories.
+- Fixed a story's commit picking up an empty learnings file, or Craft's own state files and build logs.
+- Fixed `/craft` showing a shell error before handing off a build in a project with no requests.
+
+### Updating from 3.0
+
+- Restart every Claude Code terminal open on a project after you update. A terminal still running 3.0 beside updated ones shows "no active cycle", and stories it creates while planning land in the backlog until it restarts. `/craft:cycle-assign` moves them where they belong. Craft clears out 3.0's shared records on its own the next time a session starts.
+
 ## 3.0.0 - 2026-12-13
 
 Craft 3.0 gives every story a senior engineer who owns it. Wright is a crystallized agent, built with `/craft:become`: the master builder who is architect, engineer and UX designer at once. When you build a story, Wright owns it from the first chunk to the commit. It hands each chunk to a builder agent, reads what came back, finishes what the story still needs, and proves the story by running the product. It works in the background, so your conversation stays yours.
