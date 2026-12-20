@@ -2,14 +2,6 @@
 # test-complete-chunk.sh — Tests for complete-chunk.sh
 # Validates chunk completion: state increment, frontmatter update, last-chunk signal
 
-# A holder's terminal is judged gone only by a caller that can see its own
-# Claude process, so this file runs under a process named like one, the same
-# under Claude Code and in CI.
-if [ -z "${CRAFT_TEST_UNDER_CLAUDE:-}" ]; then
-  export CRAFT_TEST_UNDER_CLAUDE=1
-  exec -a claude-test bash "$0" "$@"
-fi
-
 set -e
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -1035,25 +1027,6 @@ close_as sessA 2
 assert_eq "the session that lost the story cannot close chunk 2" "1" "$EXIT_CODE"
 close_as sessB 2
 assert_eq "the session holding it closes chunk 2" "Chunk 2 complete. Now on chunk 3 of 3." "$(last_line "$RESULT")"
-cleanup_test_dir
-echo ""
-
-begin_test "a session judged gone that was alive: after another session picks the story up, its chunk close is refused and nothing moves"
-new_build
-echo c1 > "$TEST_DIR/src/c1.txt"
-# Session A's terminal is recorded as ended, though A goes on: a wrong "gone".
-sleep 0 & DEAD=$!; wait "$DEAD" 2>/dev/null || true
-mkdir -p "$TEST_DIR/.craft/.session/sessA"
-printf '%s\n' "$DEAD" > "$TEST_DIR/.craft/.session/sessA/owner.pid"
-PICK=$(cd "$TEST_DIR" && CLAUDE_CODE_SESSION_ID=sessB bash "$SCRIPTS_DIR/write-gate.sh" --root "$TEST_DIR" claim story "$STORY" --pick-up)
-assert_contains "session B picks the story up" "opened " "$PICK"
-BEFORE=$(fingerprint)
-close_as sessA 1
-assert_eq "session A's close: exit 1" "1" "$EXIT_CODE"
-assert_contains "says another session holds it" "another session holds story 1-s's write gate" "$RESULT"
-assert_eq "nothing moved" "$BEFORE" "$(fingerprint)"
-close_as sessB 1
-assert_eq "session B closes chunk 1" "Chunk 1 complete. Now on chunk 2 of 3." "$(last_line "$RESULT")"
 cleanup_test_dir
 echo ""
 

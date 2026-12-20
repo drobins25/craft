@@ -253,29 +253,34 @@ for f in "$CMD/craft-cycle-design.md" "$CMD/references/tracker-follow.md" "$CMD/
 done
 echo ""
 
-begin_test "/craft names the mark story-readiness.sh prints for a story another terminal holds"
-assert_contains_literal "story-readiness.sh prints the mark" '| being built in another terminal"' "$(cat "$PLUGIN_ROOT/skills/story-implement/scripts/story-readiness.sh")"
-assert_contains_literal "fast path 1 names that mark" '`being built in another terminal`' "$(section "$CRAFT" '**Fast path 1: Build work waiting' '### Step 2.5')"
+begin_test "/craft names the mark story-readiness.sh prints for a story another session holds"
+assert_contains_literal "story-readiness.sh prints the mark" '| held by another session"' "$(cat "$PLUGIN_ROOT/skills/story-implement/scripts/story-readiness.sh")"
+assert_contains_literal "fast path 1 names that mark" '`held by another session`' "$(section "$CRAFT" '**Fast path 1: Build work waiting' '### Step 2.5')"
 echo ""
 
-begin_test "a story another terminal holds: the owner's two lines, printed once, and the takeover only on a named ask"
+begin_test "a story another session holds: the takeover ask word for word, before any launch, wherever the story comes from"
 FP1="$(section "$CRAFT" '**Fast path 1: Build work waiting' '### Step 2.5')"
 SI_TEXT="$(cat "$PLUGIN_ROOT/skills/story-implement/SKILL.md")"
-assert_contains_literal "the readiness script carries the Claude process number" '| being built in another terminal | Claude process ${ans#running }' "$(cat "$PLUGIN_ROOT/skills/story-implement/scripts/story-readiness.sh")"
-assert_contains_literal "/craft: the running line, word for word" '`[title] is being built in another terminal that is open right now (Claude process [number]).`' "$FP1"
-assert_contains_literal "/craft: the not-confirmed line, word for word" '`[title] is being built in another terminal.` and under it `To take it over, run /craft:story-implement [title].`' "$FP1"
-assert_contains_literal "/craft prints them unless it hands off to a bare story-implement, which prints them" 'Unless the route below invokes `craft:story-implement` with no args (which prints these lines itself)' "$FP1"
-assert_contains_literal "story-implement prints them on a bare call" 'is never the one answer, counts in none of the rules above and is never offered. Print its held line once' "$SI_TEXT"
-assert_contains_literal "a builder's held stop with no number reaches the user with the way to take it over, once" 'Wherever an agent'"'"'s message carries the line `[title] is being built in another terminal.`, with no Claude process number, what you pass on puts `To take it over, run /craft:story-implement [title].` under it, once.' "$SI_TEXT"
+assert_contains_literal "the held line, word for word, with the story number" 'Its held line is `Story [N], "[title]", is held by another session.`, where [N] is the number its file name starts with, or `"[title]" is held by another session.` for a story whose file name has no number.' "$SI_TEXT"
+assert_contains_literal "the one question marks a held story" 'then ` (held by another session)` when its line is marked so' "$SI_TEXT"
+assert_contains_literal "the ask opens with the held line, then the warning, word for word" 'The ask'"'"'s text is: its held line, then `If that session is still building it, taking it over here cuts that build off at its next step.`, then `What it was in the middle of stays half-built, and this terminal finishes it.`' "$SI_TEXT"
+assert_contains_literal "the two answers, in order, none recommended" 'in this order every time and neither marked recommended, are `Leave it with the other session` and `Take it over here`' "$SI_TEXT"
+assert_contains_literal "Take it over here takes it over before the launch" 'On `Take it over here`, run `${CLAUDE_PLUGIN_ROOT}/hooks/scripts/write-gate.sh open story "<its full path>" --take-over`, then launch it' "$SI_TEXT"
+assert_contains_literal "Leave it drops it for the conversation, then goes on" 'On `Leave it with the other session`, launch nothing for it, and for the rest of this conversation treat its line as not there until the user names it; then go on with what is left, by the rules above.' "$SI_TEXT"
+assert_contains_literal "a bare call: a held line counts as the resume line it is, and asks" 'counts in the rules above as the `resume` line it is. When it is the one answer, or the user picks it on the one question, it is a takeover (below).' "$SI_TEXT"
+assert_contains_literal "a cycle's ready stories: asked before the first launch" 'with no question but the takeover ask (below) for each line marked `held by another session`, all asked before the first launch' "$SI_TEXT"
+assert_contains_literal "a held story is never the recommended pick" 'and never a story marked `held by another session`' "$SI_TEXT"
+assert_contains_literal "a builder's held stop reaches the user with the way to take it over, once" 'Wherever an agent'"'"'s message carries a held line (`Story [N], "[title]", is held by another session.`, or `"[title]" is held by another session.`), what you pass on puts `To take it over, run /craft:story-implement [title].` under it, once.' "$SI_TEXT"
+assert_contains_literal "a Go run never answers it" 'A takeover ask is never answered by a Go run.' "$SI_TEXT"
+assert_contains_literal "/craft routes a held line like any resume line" 'counts like any other `resume` line: `craft:story-implement` asks whether to take that story over before it builds it.' "$FP1"
+assert_contains_literal "/craft skips one the user left" 'One the user left with the other session in this conversation counts as not there.' "$FP1"
 assert_not_contains "/craft offers no Take over option" 'Take over \[title\]' "$(cat "$CRAFT")"
-assert_contains_literal "story-implement: the running line, word for word" '`[title] is being built in another terminal that is open right now (Claude process [number]).`' "$SI_TEXT"
-assert_contains_literal "story-implement: the not-confirmed line, word for word" '`[title] is being built in another terminal.` followed on its own line by `To take it over, run /craft:story-implement [title].`' "$SI_TEXT"
-assert_contains_literal "a held line is never offered" 'is never the one answer, counts in none of the rules above and is never offered' "$SI_TEXT"
-assert_contains_literal "the warning's second sentence" '`Taking it over here cuts that build off at its next step.`' "$SI_TEXT"
-assert_contains_literal "the warning's third sentence" '`What it was in the middle of stays half-built, and this terminal finishes it.`' "$SI_TEXT"
-assert_contains_literal "the two answers, in order, none recommended" 'in this order every time and neither marked recommended, are `Leave it with the other terminal`, which launches nothing for it, and `Take it over here`' "$SI_TEXT"
-assert_not_contains "the one question no longer offers a held story" '(being built in another terminal)' "$SI_TEXT"
-assert_contains_literal "a story whose build here stopped held is a takeover when named, whatever its line reads now" 'or one whose build in this conversation stopped with `[title] is being built in another terminal.` whatever its line reads now' "$SI_TEXT"
+# assert_not_contains greps with no --, so a needle starting with a dash is written [-]-.
+for f in "$CRAFT" "$PLUGIN_ROOT/skills/story-implement/SKILL.md" "$PLUGIN_ROOT/skills/story-build/SKILL.md" "$PLUGIN_ROOT/skills/story-implement/scripts/story-readiness.sh" "$PLUGIN_ROOT/commands/references/go-run.md" "$PLUGIN_ROOT/docs/decision-tree.md"; do
+  for gone_text in 'being built in another terminal' 'Claude process' 'terminal is gone' '[-]-alive' '[-]-pick-up'; do
+    assert_not_contains "$(basename "$f") no longer says $gone_text" "$gone_text" "$(cat "$f")"
+  done
+done
 echo ""
 
 begin_test "the two README copies are identical"

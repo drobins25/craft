@@ -122,7 +122,7 @@ These prompts sit on the path from pickup to the stage. Each row names where the
 | BT-5 | per-story approval | `Approve`. The batch form answers `Approve all`. |
 | S-6 | offer implementation | `Yes, implement now` at a build stage, `Come back later` at plan |
 | BT-7 | next steps | `Start implementing` at a build stage, `Done for now` at plan |
-| story-implement | the take-over ask for a named story another terminal holds | not answered: it prints `This one has no clear answer from the Go, so it's yours.` |
+| story-implement | the takeover ask for a story another session holds | not answered: it prints `This one has no clear answer from the Go, so it's yours.` |
 | story-implement | a question Wright sends up with its pick | the agent's pick, unless `## What still stops` applies |
 | story-implement | a stopped story's `Question:` | not answered: it prints `This one has no clear answer from the Go, so it's yours.` |
 | story-implement | the end `Question:` that offers a next step, and Wright's `Next:` lines | neither is asked, and nothing they name runs. The `Next:` lines are listed under `Left open:`, and the stage line from `## At the stage ceiling` ends the run. |

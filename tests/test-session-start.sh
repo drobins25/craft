@@ -750,33 +750,28 @@ assert_eq "with no active cycle" "Story in progress: later (chunk 2/2) in the ba
 cleanup_test_dir
 echo ""
 
-begin_test "a start removes ended sessions' folders under the project and the git top, and records itself as its own folder's owner again"
+begin_test "a start leaves every session's folder under the project and the git top as it is, its own included, and writes no process number"
 TOP=$(make_tmp)
 git -C "$TOP" init -q
 mkdir -p "$TOP/.craft" "$TOP/apps/web/.craft"
 printf 'ACTIVE_CYCLE=""\nPLANNING_CYCLE=""\n' > "$TOP/.craft/.global-state"
 printf 'ACTIVE_CYCLE=""\nPLANNING_CYCLE=""\n' > "$TOP/apps/web/.craft/.global-state"
 sleep 0 & DEAD=$!; wait "$DEAD" 2>/dev/null || true
-# A live session's terminal is a process whose command reads as claude.
-( exec -a claude-max sleep 60 ) & LIVE=$!
-for _i in 1 2 3 4 5 6 7 8 9 10; do case "$(ps -o command= -p "$LIVE" 2>/dev/null)" in claude-max*) break ;; esac; sleep 0.1; done
+# A crashed session's folder, with the process number an earlier build of this
+# branch wrote, and this session's own folder from before a resume.
 for r in "$TOP" "$TOP/apps/web"; do
-  mkdir -p "$r/.craft/.session/gone" "$r/.craft/.session/other"
+  mkdir -p "$r/.craft/.session/gone"
   printf '%s\n' "$DEAD" > "$r/.craft/.session/gone/owner.pid"
-  printf '%s\n' "$LIVE" > "$r/.craft/.session/other/owner.pid"
+  printf 'x\n' > "$r/.craft/.session/gone/planning-cycle"
 done
 mkdir -p "$TOP/apps/web/.craft/.session/sessR"
-printf '%s\n' "$DEAD" > "$TOP/apps/web/.craft/.session/sessR/owner.pid"
-# The start runs under a process named like Claude Code, as the hook does.
-FAKE_OUT="$( ( cd "$TOP/apps/web" && unset PROJECT_ROOT CRAFT_PROJECT_ROOT CRAFT_MULTI_PROJECT CLAUDE_ENV_FILE && exec -a claude-max bash -c 'echo "FAKEPID $$"; printf "{\"session_id\":\"sessR\"}" | bash "$1" >/dev/null 2>&1' claude-max "$SESSION_SCRIPT" ) )"
-FAKE_PID="${FAKE_OUT#FAKEPID }"
-assert_dir_not_exists "an ended session's folder goes, in the project" "$TOP/apps/web/.craft/.session/gone"
-assert_dir_not_exists "an ended session's folder goes, at the git top" "$TOP/.craft/.session/gone"
-assert_dir_exists "a live session's folder stays, in the project" "$TOP/apps/web/.craft/.session/other"
-assert_dir_exists "a live session's folder stays, at the git top" "$TOP/.craft/.session/other"
-assert_dir_exists "this session's own folder stays, its old owner dead" "$TOP/apps/web/.craft/.session/sessR"
-assert_eq "its owner is this session again" "$FAKE_PID" "$(cat "$TOP/apps/web/.craft/.session/sessR/owner.pid" 2>/dev/null)"
-kill "$LIVE" 2>/dev/null || true; wait "$LIVE" 2>/dev/null || true
+printf '1-c\n' > "$TOP/apps/web/.craft/.session/sessR/planning-cycle"
+# The start runs under a process named like Claude Code, as the hook does, so a
+# start that still looked for its Claude would find one and write its number.
+( cd "$TOP/apps/web" && unset PROJECT_ROOT CRAFT_PROJECT_ROOT CRAFT_MULTI_PROJECT CLAUDE_ENV_FILE && exec -a claude-max bash -c 'printf "{\"session_id\":\"sessR\"}" | bash "$1" >/dev/null 2>&1' claude-max "$SESSION_SCRIPT" )
+assert_eq "a crashed session's folder stays, in the project" "owner.pid planning-cycle" "$(ls "$TOP/apps/web/.craft/.session/gone" 2>/dev/null | tr '\n' ' ' | sed 's/ $//')"
+assert_eq "and at the git top" "owner.pid planning-cycle" "$(ls "$TOP/.craft/.session/gone" 2>/dev/null | tr '\n' ' ' | sed 's/ $//')"
+assert_eq "this session's own folder keeps what it held, and gains no process number" "planning-cycle" "$(ls "$TOP/apps/web/.craft/.session/sessR" 2>/dev/null | tr '\n' ' ' | sed 's/ $//')"
 rm_tmp "$TOP"
 echo ""
 
@@ -804,28 +799,6 @@ mono_start() {
     -u CRAFT_SESSION_ID -u CLAUDE_CODE_SESSION_ID CLAUDE_ENV_FILE="$ENV_FILE" \
     bash -c 'printf "{\"session_id\":\"%s\"}" "$2" | bash "$1" 2>/dev/null' _ "$SESSION_SCRIPT" "$2")
 }
-
-begin_test "a start refreshes this session's owner record in every root where it has a gate, not only this project and the git top"
-mono_repo
-sleep 0 & DEAD=$!; wait "$DEAD" 2>/dev/null || true
-for p in api web; do
-  mkdir -p "$TOP/apps/$p/.craft/cycles/1-c/stories" "$TOP/apps/$p/.craft/.gate" "$TOP/apps/$p/.craft/.session/sessM"
-  printf -- '---\nstatus: active\n---\n' > "$TOP/apps/$p/.craft/cycles/1-c/stories/1-s.md"
-  printf '%s\n' "$TOP/apps/$p/.craft/cycles/1-c/stories/1-s.md" > "$TOP/apps/$p/.craft/.gate/sessM"
-  printf '%s\n' "$DEAD" > "$TOP/apps/$p/.craft/.session/sessM/owner.pid"
-done
-mkdir -p "$TOP/apps/api/.craft/.session/sessOther"
-printf '%s\n' "$DEAD" > "$TOP/apps/api/.craft/.session/sessOther/owner.pid"
-# A resumed session starts at the monorepo top with gates in two sub-projects (a
-# build stopped in one, another started in the second). The start runs under a
-# process named like Claude Code, as the hook does.
-FAKE_OUT="$( ( cd "$TOP" && unset PROJECT_ROOT CRAFT_PROJECT_ROOT CRAFT_MULTI_PROJECT CLAUDE_ENV_FILE CRAFT_PROJECT_NAME && exec -a claude-max bash -c 'echo "FAKEPID $$"; printf "{\"session_id\":\"sessM\"}" | bash "$1" >/dev/null 2>&1' claude-max "$SESSION_SCRIPT" ) )"
-FAKE_PID="${FAKE_OUT#FAKEPID }"
-assert_eq "the record beside its gate in apps/api names the new process" "$FAKE_PID" "$(cat "$TOP/apps/api/.craft/.session/sessM/owner.pid" 2>/dev/null || echo MISSING)"
-assert_eq "the record beside its gate in apps/web names the new process" "$FAKE_PID" "$(cat "$TOP/apps/web/.craft/.session/sessM/owner.pid" 2>/dev/null || echo MISSING)"
-assert_eq "another session's record there is not this start's to write" "$DEAD" "$(cat "$TOP/apps/api/.craft/.session/sessOther/owner.pid" 2>/dev/null || echo MISSING)"
-assert_dir_not_exists "a root where this session has no gate gets no folder" "$TOP/.craft/.session/sessM"
-echo ""
 
 begin_test "a start inside a monorepo's sub-project records that project as this terminal's pick at the top, and no last pick"
 mono_repo

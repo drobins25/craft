@@ -10,7 +10,7 @@ flowchart TD
     START["/craft invoked"] --> CHECK_CRAFT{".craft/ exists?"}
 
     CHECK_CRAFT -->|No| INIT["Route to /craft:init"]
-    CHECK_CRAFT -->|Yes| CHECK_STORY_FP{"Fast path 1:<br/>readiness lines: a resume or build line<br/>in an active cycle?<br/>(a story being built in another terminal is skipped,<br/>with one line saying so; a gone terminal's story is a plain resume)<br/>(only planning left → craft:plan-chunks)"}
+    CHECK_CRAFT -->|Yes| CHECK_STORY_FP{"Fast path 1:<br/>readiness lines: a resume or build line<br/>in an active cycle?<br/>(a story held by another session counts,<br/>and is taken over only on the user's yes)<br/>(only planning left → craft:plan-chunks)"}
 
     CHECK_STORY_FP -->|Yes| FP1["Hand the build work to the coordinator<br/>→ craft:story-implement"]
     CHECK_STORY_FP -->|No| CHECK_PLACE_FP{"A backlog story to build<br/>(resume or build line in the backlog)?"}
@@ -148,7 +148,7 @@ flowchart TD
     ASK_WHICH -->|"Two or more, nothing named"| ONE_Q["One question card:<br/>which do you want built?"]
     ONE_Q --> PICKED
     ASK_WHICH -->|"Not ready"| HAND_BACK["One-line hand-back:<br/>what the story needs"]
-    ASK_WHICH -->|"Named, held by a running terminal"| TAKE["Warning, then the user's yes<br/>takes it over before launch"]
+    ASK_WHICH -->|"Held by another session"| TAKE["Takeover ask; the user's yes<br/>takes it over before launch"]
     TAKE --> PICKED
 
     PICKED --> LAUNCH["Launch one background Wright<br/>Reply: Building in the background"]
@@ -156,7 +156,7 @@ flowchart TD
 
     BUILD --> GUARD{"Story guard"}
     GUARD -->|"No path, no chunks,<br/>complete"| ONE_LINE["One line, the build ends"]
-    GUARD -->|"Another terminal holds the story"| HELD["One line, the build ends"]
+    GUARD -->|"Another session holds the story"| HELD["One line, the build ends"]
     GUARD -->|"Ready or active"| LOOP["CHUNK LOOP"]
 
     LOOP --> GATE1["1. Write gate"]

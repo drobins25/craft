@@ -10,16 +10,7 @@
 #                              refused while a completion of that story holds it.
 #   close <holder>             give up that holder (a replaced holder gets the gate back)
 #   claim story|workflow <p>   mine / other, or open it when no session names it
-#   claim story <p> --pick-up  the same, and when every other session naming the
-#                              story has a gone terminal, remove their line under
-#                              the story's commit lock and open it (a resume)
 #   check story|workflow <p>   mine / other / free, writes nothing
-#   check story <p> --alive    mine / running <pid> / other / gone / free:
-#                              running when another session naming it has a
-#                              recorded Claude process that is running now (its
-#                              number follows); other when one is not confirmed
-#                              (no record, or Craft cannot judge); gone when every
-#                              other session naming it has a gone terminal
 #   holder                     print this session's line 1
 #   preflight                  fail like open would, write nothing
 # Holders: story <file>, workflow <folder>, adhoc [<record>], or one of
@@ -32,12 +23,7 @@
 #
 # Pure bash with a short tool list (dirname basename mkdir printf rm mv ln cat
 # grep sed head tr mktemp): it runs under start-story.sh's stripped PATH, with no
-# python3 and, when --root is given, no git. ps is optional: without it every
-# other holder reads as other, and no owner is recorded.
-#
-# A story holder's terminal is judged by its owner record,
-# <root>/.craft/.session/<session id>/owner.pid (session-dir.sh), which opening
-# or holding a story's gate makes or refreshes.
+# python3 and, when --root is given, no git.
 
 NAMES="reflect rule-pass become research docs approve"
 NOT_OPENED="CLAUDE_CODE_SESSION_ID is empty or not a session id - the gate was not opened"
@@ -121,18 +107,6 @@ if [ "$VERB" = "open" ] && [ $# -ge 1 ] && [ "${@:$#:1}" = "--take-over" ]; then
   set -- "${@:1:$(($# - 1))}"
 fi
 
-# A trailing --alive on check story judges the other holders' terminals; a
-# trailing --pick-up on claim story picks up a story whose holders are all gone.
-ALIVE=""
-PICK=""
-if [ "$VERB" = "check" ] && [ $# -ge 1 ] && [ "${@:$#:1}" = "--alive" ]; then
-  ALIVE=1
-  set -- "${@:1:$(($# - 1))}"
-elif [ "$VERB" = "claim" ] && [ $# -ge 1 ] && [ "${@:$#:1}" = "--pick-up" ]; then
-  PICK=1
-  set -- "${@:1:$(($# - 1))}"
-fi
-
 case "$VERB" in
   open)
     parse_holder yes "$@"
@@ -147,9 +121,6 @@ case "$VERB" in
       *) fail "$VERB takes story or workflow" ;;
     esac
     parse_holder no "$@"
-    if [ -n "$ALIVE$PICK" ] && [ "$H_KIND" != "story" ]; then
-      fail "--alive and --pick-up go with story"
-    fi
     ;;
   holder|preflight)
     [ $# -eq 0 ] || fail "$VERB takes no argument"
@@ -391,45 +362,6 @@ drop_from_others() {
   done
 }
 
-# --- Holders' terminals ----------------------------------------------------
-# shellcheck source=session-dir.sh
-source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/session-dir.sh"
-
-# others_state <line>: how the other sessions naming the line stand, judged by
-# each one's owner record. running <pid> for the first whose Claude process is
-# running now; with none, other when any is not judged gone (no record, or ps
-# cannot judge); gone when every one is gone.
-others_state() {
-  local f name l1 l2 pid st seen=""
-  for f in "$GATE_DIR"/*; do
-    [ -f "$f" ] && [ -r "$f" ] || continue
-    name="${f##*/}"
-    valid_id "$name" || continue
-    [ "$name" = "$SID" ] && continue
-    l1=""; l2=""
-    { IFS= read -r l1; IFS= read -r l2; } < "$f"
-    [ "$l1" = "$1" ] || [ "$l2" = "$1" ] || continue
-    pid=$(head -c 32 "$ROOT/.craft/.session/$name/owner.pid" 2>/dev/null | tr -d '[:space:]') || pid=""
-    st="$(craft_pid_state "$pid")"
-    if [ "$st" = alive ]; then
-      echo "running $pid"
-      return 0
-    fi
-    [ "$st" = gone ] || seen=1
-  done
-  if [ -n "$seen" ]; then echo other; else echo gone; fi
-}
-
-# record_owner: a story holder's session makes its own folder and records its
-# owner there, so other sessions can judge its gate line. A folder that cannot
-# be made leaves the line unjudgeable (other), never gone; a call that cannot
-# see its own Claude keeps a record it cannot show has ended.
-record_owner() {
-  [ "$H_KIND" = "story" ] || return 0
-  session_dir_record "$ROOT" "$SID" || true
-  return 0
-}
-
 # --- Verbs -----------------------------------------------------------------
 
 do_open() {
@@ -553,31 +485,12 @@ take_commit_lock() { # <story line>: hold the story's commit lock, or fail
     [ "$tries" -lt 5 ] || fail "the story is being committed right now by another session - try again in a moment"
   done
 }
-# take_pickup_lock <story line>: the same lock for a pickup, waiting a few seconds
-# for a start, commit, takeover or another pickup in progress, the way
-# start-story.sh waits, so of two sessions picking one story up at once, one
-# holds it and the other then reads other.
-take_pickup_lock() {
-  local name="${1##*/}" lock tries=0 rc
-  lock="$ROOT/.craft/.commit-lock.${name%.md}"
-  while :; do
-    rc=0; lock_try "$lock" || rc=$?
-    case "$rc" in
-      0) COMMIT_LOCK="$lock"; trap 'lock_release "$COMMIT_LOCK"' EXIT; return 0 ;;
-      2) fail "cannot take the story's commit lock" ;;
-      1) sleep 0.5 ;;
-    esac
-    tries=$((tries + 1))
-    [ "$tries" -lt 10 ] || fail "another session is starting, committing or taking over this story right now - try again in a moment"
-  done
-}
 
 case "$VERB" in
   open)
     build_line
     [ -z "$TAKE" ] || [ "$H_KIND" != "story" ] || take_commit_lock "$H_LINE"
     do_open
-    record_owner
     if [ -n "$TAKE" ]; then
       read_gate "$GATE_FILE"
       if [ "$G1" = "$H_LINE" ] || [ "$G2" = "$H_LINE" ]; then
@@ -592,29 +505,14 @@ case "$VERB" in
   claim)
     build_line
     ans="$(answer_for "$H_LINE")" || exit 1
-    # A pickup: every other session naming the story has a gone terminal. Their
-    # line goes under the story's commit lock, judged again once it is held.
-    if [ "$ans" = other ] && [ -n "$PICK" ] && [ "$(others_state "$H_LINE")" = gone ]; then
-      take_pickup_lock "$H_LINE"
-      ans="$(answer_for "$H_LINE")" || exit 1
-      if [ "$ans" = other ] && [ "$(others_state "$H_LINE")" = gone ]; then
-        drop_from_others "$H_LINE"
-        ans=free
-      fi
-    fi
     case "$ans" in
-      free) do_open; record_owner ;;
-      mine) record_owner; echo mine ;;
+      free) do_open ;;
       *) echo "$ans" ;;
     esac
     ;;
   check)
     build_line
-    ans="$(answer_for "$H_LINE")" || exit 1
-    if [ "$ans" = other ] && [ -n "$ALIVE" ]; then
-      ans="$(others_state "$H_LINE")"
-    fi
-    echo "$ans"
+    answer_for "$H_LINE"
     ;;
   holder)
     read_gate "$GATE_FILE"

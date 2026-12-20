@@ -18,9 +18,6 @@
 #   session_gate <sid>            sets SS_GATE_FILE, SS_GATE_LINE (line 1) and
 #                                 SS_ROOT (the project root the gate sits under),
 #                                 or returns 1 when this session holds no gate
-#   session_gate_all_roots <sid>  every root that holds this session's gate file,
-#                                 one a line, each once (session_gate's search,
-#                                 without stopping at the first)
 #   ss_registry <top>             the top level's .craft/projects registry, one
 #                                 "<root><tab><name>" line per sub-project
 #   ss_project_name <root>        the registry's name for that root, or nothing
@@ -60,22 +57,6 @@ session_gate_roots() {
   [ -n "$top" ] || return 0
   printf '%s\n' "$top"
   ss_registry "$top" | cut -f1
-}
-
-# A session can hold a gate in more than one root (a build stopped in one
-# sub-project, another started in a second); session start refreshes the owner
-# record beside each.
-session_gate_all_roots() { # <sid>
-  local sid="$1" root seen=$'\n'
-  case "$sid" in ''|*[!A-Za-z0-9_-]*) return 0 ;; esac
-  [ "${#sid}" -le 128 ] || return 0
-  while IFS= read -r root; do
-    [ -n "$root" ] && [ -f "$root/.craft/.gate/$sid" ] || continue
-    case "$seen" in *$'\n'"$root"$'\n'*) continue ;; esac
-    seen="$seen$root"$'\n'
-    printf '%s\n' "$root"
-  done < <(session_gate_roots)
-  return 0
 }
 
 ss_registry() { # <top>

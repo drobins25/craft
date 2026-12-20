@@ -119,8 +119,8 @@ echo ""
 begin_test "monorepo: the session's own .craft/.session folder goes from the git top and a sub-project; another id's folder and plain files stay"
 for r in "$M" "$M/apps/a"; do
   mkdir -p "$r/.craft/.session/session-a/x" "$r/.craft/.session/session-b"
-  printf '1\n' > "$r/.craft/.session/session-a/owner.pid"
-  printf '1\n' > "$r/.craft/.session/session-b/owner.pid"
+  printf 'x\n' > "$r/.craft/.session/session-a/planning-cycle"
+  printf 'x\n' > "$r/.craft/.session/session-b/planning-cycle"
   printf 'a\n' > "$r/.craft/.session/last-picked-project"
 done
 (cd "$M/apps/a" && unset CRAFT_PROJECT_ROOT && printf '{"session_id":"session-a"}' | bash "$END") >/dev/null 2>&1; RC=$?

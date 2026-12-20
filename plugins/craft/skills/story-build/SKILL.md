@@ -65,7 +65,7 @@ the story is done.
 ```
 
 **Resume** an active story. Never run `start-story.sh` on it: it refuses a story that is already active.
-   a. Run `${CLAUDE_PLUGIN_ROOT}/hooks/scripts/write-gate.sh claim story "<story file>" --pick-up` before anything else and read its line as Hold This Session's Gate says, so two sessions never build one story. Only this first claim may pick up a story whose terminal is gone.
+   a. Run Hold This Session's Gate (below) before anything else, so two sessions never build one story.
    b. The chunk to build, N, is the story's `chunks_complete` + 1. Built chunks are read from that counter, never from Done When boxes: an open box in a finished chunk is a note from the implementer. Then clear the stop record the stopped build left, so the progress band reads a build again: `bash "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/build-stopped.sh" "<story file>" clear`. Then check the story's start snapshot, because a builder or the finish that starts without it would take what was already in the folder for the story's: `bash "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/fix-checks.sh" changed "<project root>" "$(grep -o '"snapshot":"[0-9a-f]*"' "<build dir>/.events/<story name>.jsonl" | tail -1 | cut -d'"' -f4)" >/dev/null`. A `fix-checks:` line stops (When something is off) with that line. When the line says the start snapshot is missing (`no snapshot id given` or `unknown snapshot id`), Not done also tells the user, in plain words: resuming is unsafe because Craft has no record of what the folder held when the story started, so it cannot tell the story's changes from their own; nothing was changed, committed or removed; to move on, they review the uncommitted work (`git status`, `git diff`) and, as they choose, commit it themselves or set it aside with `git stash -u`; Craft has no command yet that restarts a story already in progress from a fresh start.
    c. N is more than `chunks_total` (the finish was interrupted): the resume line is "Resuming [story title]: every chunk is built, finishing the story." Run the changed-files call (Each chunk, step 3) for Finish's list, then go to Finish; nothing of an earlier finish is reused.
    d. Otherwise, chunk N is half-built when `<build dir>/.events/<story name>.jsonl` has an `implementer_launched` or `usage_recorded` line for chunk N. A `checkpoint_created` line, which older versions wrote before the chunk's implementer was launched, never counts. The resume lines are "Resuming [story title] at chunk [N] of [total]." and, when it is half-built, "Chunk [N] was started, so the implementer finishes what's missing." Go to Each chunk at N, step 1 included.
@@ -144,11 +144,7 @@ the story is done.
 Before every implementer, make sure this session holds the story's write gate. It is safe to repeat.
 `${CLAUDE_PLUGIN_ROOT}/hooks/scripts/write-gate.sh claim story "<story file>"`
 - It prints `opened ...`, `mine`, `held ...` or `skipped`: go on and ask nothing.
-- It prints `other`: another terminal holds this story. Build nothing more, send one Bash call, `${CLAUDE_PLUGIN_ROOT}/hooks/scripts/write-gate.sh check story "<story file>" --alive`, and stop (When something is off) with what stopped it, where [story] is the story's title:
-  - when it printed `running [number]`: `[story] is being built in another terminal that is open right now (Claude process [number]).`
-  - when it printed anything else: `[story] is being built in another terminal.`
-
-  No stop record is written, because that terminal may still be building it. Ask nothing.
+- It prints `other`: another session holds this story. Build nothing more and stop (When something is off) with `Story [N], "[story]", is held by another session.`, where [N] is the number the story file's name starts with and [story] is the story's title, or with `"[story]" is held by another session.` when the file name has no number. No stop record is written, because that session may still be building it. Ask nothing.
 - It exits non-zero: stop before building, with the gate script's message.
 
 ### Contract mismatch

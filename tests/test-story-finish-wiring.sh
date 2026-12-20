@@ -83,9 +83,9 @@ lacks "the stop rule no longer waits for the first checkpoint" "$OFF" "first che
 has "a stop after the gate printed other writes nothing" "$OFF" 'and so is a stop after the gate printed `other`, because the other terminal may still be building the story.'
 HOLD="$(section "$IMPL" '### Hold This Session')"
 has "a held story's stop says it writes no record" "$HOLD" "No stop record is written"
-has "the stop reads check --alive" "$HOLD" 'write-gate.sh check story "<story file>" --alive'
-has "the running line, word for word" "$HOLD" '`[story] is being built in another terminal that is open right now (Claude process [number]).`'
-has "the not-confirmed line, word for word" "$HOLD" '- when it printed anything else: `[story] is being built in another terminal.`'
+has "the held line, word for word, with the story number" "$HOLD" 'stop (When something is off) with `Story [N], "[story]", is held by another session.`'
+has "and without a number" "$HOLD" 'or with `"[story]" is held by another session.` when the file name has no number.'
+lacks "the stop judges no other terminal" "$HOLD" '--alive'
 lacks "the builder never gives the way to take it over: story-implement adds it" "$HOLD" 'To take it over'
 lacks "the builder asks no take-over question" "$HOLD" 'Take it over, or stop?'
 echo ""

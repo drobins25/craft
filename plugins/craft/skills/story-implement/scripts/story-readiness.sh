@@ -10,8 +10,7 @@
 # most recently first), or `active cycle: none`; then one line per waiting story:
 #   resume <path> | <title>
 #   resume <path> | <title> | this terminal's story
-#   resume <path> | <title> | being built in another terminal
-#   resume <path> | <title> | being built in another terminal | Claude process <number>
+#   resume <path> | <title> | held by another session
 #   build <path> | <title>
 #   build <path> | <title> | <date>      a planned story in the backlog
 #   not ready <path> | <title> | <need>
@@ -21,11 +20,9 @@
 # neither. These lines follow the cycles' build lines, newest first, at most 20,
 # then `build: N more in the backlog`. A backlog story being built is a resume
 # line like any other. Resume lines come first: the one this session's own write gate holds, then the
-# ones no session holds, then the ones another terminal holds (marked, never
-# hidden), with that terminal's Claude process number when Craft has just
-# confirmed it is running. A story whose holders' terminals are all gone is a
-# plain resume line. write-gate.sh check --alive answers mine, running <pid>,
-# other, gone or free; with no session id it fails, and that counts as free.
+# ones no session holds, then the ones another session's gate holds (marked, never
+# hidden: that gate may be live or left by a crash). write-gate.sh check answers
+# mine, other or free; with no session id it fails, and that counts as free.
 # Within that, by cycle: the active cycles in the order their lines print, then
 # the other cycles that are not complete, newest (highest number) first, so the
 # cycles being worked in are never the ones the not-ready cap cuts; then by each
@@ -177,7 +174,7 @@ RECORDS=""
 # add_story <file> <group-of-origin: cycle|backlog> <cycle sort rank> <is-active 1|0>
 add_story() {
   local file="$1" kind="$2" cyc="$3" act="$4"
-  local front st ch raw date base rel title verdict need group name num line holder last ans
+  local front st ch raw date base rel title verdict need group name num line holder last
   [ -f "$file" ] || return 0
   front=$(read_front "$file") || return 0
   [ -n "$front" ] || return 0
@@ -220,11 +217,9 @@ add_story() {
   case "$verdict" in
     resume)
       group=0; line="resume $rel | $title"
-      ans=$("$READY_DIR/../../../hooks/scripts/write-gate.sh" --root "$ROOT" check story "$file" --alive 2>/dev/null)
-      case "$ans" in
+      case "$("$READY_DIR/../../../hooks/scripts/write-gate.sh" --root "$ROOT" check story "$file" 2>/dev/null)" in
         mine) holder=0; line="$line | this terminal's story" ;;
-        other) holder=2; line="$line | being built in another terminal" ;;
-        running\ *) holder=2; line="$line | being built in another terminal | Claude process ${ans#running }" ;;
+        other) holder=2; line="$line | held by another session" ;;
       esac
       last=$(last_event "$file")
       ;;
