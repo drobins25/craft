@@ -33,24 +33,28 @@
 exec 2>/dev/null
 
 READY_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# Craft's shared helpers sit in the plugin's hooks/scripts folder, named from
+# this script's own folder (skills/story-implement/scripts) without climbing
+# parent folders, so the plugin directory check can follow every load.
+HOOKS_DIR="${READY_DIR%/skills/story-implement/scripts}/hooks/scripts"
 
 # find-workshop.sh skips resolution when PROJECT_ROOT is already set, so an
 # inherited value would point this script at the wrong project.
 unset PROJECT_ROOT
 # shellcheck disable=SC1091
-if ! source "$READY_DIR/../../../hooks/scripts/find-workshop.sh" >/dev/null 2>&1 \
+if ! source "$HOOKS_DIR/find-workshop.sh" >/dev/null 2>&1 \
   || [ -z "${PROJECT_ROOT:-}" ] || [ ! -d "${PROJECT_ROOT}.craft" ]; then
   echo "readiness: no Craft project found"
   exit 0
 fi
 # shellcheck disable=SC1091
-source "$READY_DIR/../../../hooks/scripts/read-key.sh" >/dev/null 2>&1
+source "$HOOKS_DIR/read-key.sh" >/dev/null 2>&1
 # shellcheck disable=SC1091
-source "$READY_DIR/../../../hooks/scripts/story-dates.sh" >/dev/null 2>&1
+source "$HOOKS_DIR/story-dates.sh" >/dev/null 2>&1
 # shellcheck disable=SC1091
-source "$READY_DIR/../../../hooks/scripts/story-cycle.sh" >/dev/null 2>&1
+source "$HOOKS_DIR/story-cycle.sh" >/dev/null 2>&1
 # shellcheck disable=SC1091
-source "$READY_DIR/../../../hooks/scripts/open-cycles.sh" >/dev/null 2>&1
+source "$HOOKS_DIR/open-cycles.sh" >/dev/null 2>&1
 
 ROOT="${PROJECT_ROOT%/}"
 CYCLES="$ROOT/.craft/cycles"
@@ -217,7 +221,7 @@ add_story() {
   case "$verdict" in
     resume)
       group=0; line="resume $rel | $title"
-      case "$("$READY_DIR/../../../hooks/scripts/write-gate.sh" --root "$ROOT" check story "$file" 2>/dev/null)" in
+      case "$("$HOOKS_DIR/write-gate.sh" --root "$ROOT" check story "$file" 2>/dev/null)" in
         mine) holder=0; line="$line | this terminal's story" ;;
         other) holder=2; line="$line | held by another session" ;;
       esac

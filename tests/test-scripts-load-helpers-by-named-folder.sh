@@ -21,4 +21,12 @@ hits=$(grep -rlE '(^|[;&|([:space:]])(source|\.)[[:space:]]+"?\$\(' "$probe" --i
 assert_eq "only the one-line form is flagged" "bad.sh" "$hits"
 rm_tmp "$probe"
 
+begin_test "No script a command runs directly climbs parent folders to reach a helper"
+# skills/*/scripts and hooks/scripts hold the scripts commands, skills and hooks
+# start; the directory check cannot follow a "../" path in them.
+climbs=$(grep -rnE '\$\{?[A-Za-z_]+\}?/\.\./' "$PLUGIN_ROOT/hooks/scripts" "$PLUGIN_ROOT"/skills/*/scripts \
+  --include='*.sh' 2>/dev/null | grep -vE '^[^:]+:[0-9]+:[[:space:]]*#' \
+  | sed "s|^$PLUGIN_ROOT/||" || true)
+assert_eq "parent-folder climbs in hooks/scripts and skills/*/scripts" "" "$climbs"
+
 finish_tests
