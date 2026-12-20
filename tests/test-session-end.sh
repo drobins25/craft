@@ -205,4 +205,18 @@ assert_eq "B's file survives A's close" "$S" "$(cat "$P/.craft/.gate/session-b")
 rm -rf "$P"
 echo ""
 
+begin_test "a session ending inside a git repository nested in the project removes its gate file and .session folder, and leaves B's"
+P=$(create_minimal_craft); P=$(cd "$P" && pwd -P)
+mkdir -p "$P/.craft/.gate" "$P/.craft/.session/session-a" "$P/sub/app"
+git -C "$P/sub/app" init -q
+printf 'docs\n' > "$P/.craft/.gate/session-a"
+printf 'docs\n' > "$P/.craft/.gate/session-b"
+end_as session-a "$P/sub/app" >/dev/null 2>&1; RC=$?
+assert_eq "exits 0" "0" "$RC"
+assert_file_not_exists "A's file is gone" "$P/.craft/.gate/session-a"
+assert_dir_not_exists "A's session folder is gone" "$P/.craft/.session/session-a"
+assert_eq "B's file is kept" "docs" "$(cat "$P/.craft/.gate/session-b")"
+rm -rf "$P"
+echo ""
+
 finish_tests

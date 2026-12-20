@@ -35,6 +35,19 @@ PROJECT_ROOT=$(unset PROJECT_ROOT; CRAFT_SESSION_ID="$SID"; . "$SCRIPT_DIR/find-
 source "$SCRIPT_DIR/session-story.sh"
 # shellcheck source=session-dir.sh
 source "$SCRIPT_DIR/session-dir.sh"
+# A session that ends inside a git repository nested in the project resolves
+# neither the project nor the git top level to it, so each folder above where
+# it ended is looked in too. Each is only asked for this session's own gate
+# file and folder, which sit nowhere else.
+end_roots() {
+  local d
+  session_gate_roots
+  d=$(pwd)
+  while [ -n "$d" ] && [ "$d" != "/" ]; do
+    printf '%s\n' "$d"
+    d=$(dirname "$d")
+  done
+}
 while IFS= read -r R; do
   GATE_FILE="$R/.craft/.gate/$SID"
   # Only a plain gate file goes; a folder or anything else of that name stays.
@@ -45,6 +58,6 @@ while IFS= read -r R; do
   # id rule.
   SESSION_DIR=$(session_dir_path "$R" "$SID") || SESSION_DIR=""
   case "$SESSION_DIR" in */.craft/.session/"$SID") [ -d "$SESSION_DIR" ] && rm -rf "$SESSION_DIR" 2>/dev/null || true ;; esac
-done < <(session_gate_roots)
+done < <(end_roots)
 
 exit 0
