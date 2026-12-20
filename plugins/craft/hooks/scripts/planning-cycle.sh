@@ -64,7 +64,7 @@ if [ "$ACTION" = "set" ]; then
   # whatever folder it names (create-cycle.sh's rule): the shared refusal's one
   # line, nothing written. Checked first, so a folder that is not a cycle is
   # refused the same way there.
-  named=$(cd "$DIR_IN" 2>/dev/null && pwd -P) || named=""
+  named=$(cd "$DIR_IN" 2>/dev/null && pwd) || named=""
   case "$named" in */.craft/cycles/*) named="${named%/.craft/cycles/*}" ;; *) named="" ;; esac
   if ( unset PROJECT_ROOT
        source "$SCRIPT_DIR/find-workshop.sh" >/dev/null 2>&1 && [ -n "${PROJECT_ROOT:-}" ] \

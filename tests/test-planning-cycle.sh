@@ -171,4 +171,30 @@ assert_eq "from inside a: the record is in a" "1-x" "$(cat "$M/a/.craft/.session
 rm_tmp "$M"
 echo ""
 
+begin_test "in a linked worktree of a monorepo whose top .craft links to the main checkout, set records the top's own cycle and still refuses a sub-project's"
+# The top's .craft is ignored and linked into the worktree; the sub-project's is
+# tracked, so the worktree has its own. No project is picked.
+mono_top
+printf '/.craft/\n' > "$M/.gitignore"
+git -C "$M" add .gitignore a b >/dev/null 2>&1
+git -C "$M" -c user.email=t@t -c user.name=t commit -qm init >/dev/null 2>&1
+WT="$(make_tmp)/wk"
+git -C "$M" worktree add -q "$WT" -b wk >/dev/null 2>&1
+ln -s "$M/.craft" "$WT/.craft"
+assert_dir_exists "the worktree has the sub-project's own .craft" "$WT/a/.craft/cycles/1-x"
+pc_at "$WT" sessWt set .craft/cycles/1-top
+assert_eq "the top's own cycle, as the flows name it: exit 0" "0" "$RC"
+assert_eq "nothing refused" "" "$OUT"
+pc_at "$WT" sessWtAbs set "$WT/.craft/cycles/1-top"
+assert_eq "the same cycle by its full path in the worktree: exit 0" "0" "$RC"
+assert_eq "recorded where the worktree's PLANNING line reads it" "1-top" "$(cat "$WT/.craft/.session/sessWt/planning-cycle" 2>/dev/null)"
+pc_at "$WT" sessWtSub set a/.craft/cycles/1-x
+assert_eq "a sub-project's cycle with no pick: exit 1" "1" "$RC"
+assert_contains "the shared refusal, naming it" "^nothing written: .*changes nothing in a\." "$OUT"
+pc_at "$M" sessMain set .craft/cycles/1-top
+assert_eq "the main checkout's own cycle: exit 0" "0" "$RC"
+pc_at "$M" sessMainSub set a/.craft/cycles/1-x
+assert_eq "a sub-project's cycle from the main top: exit 1" "1" "$RC"
+echo ""
+
 finish_tests
