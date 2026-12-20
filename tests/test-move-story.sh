@@ -408,5 +408,92 @@ assert_file_exists "it is in the backlog" "$TEST_DIR/.craft/backlog/half.md"
 cleanup_test_dir
 echo ""
 
+# --- A story another session holds changes hands only on the user's yes ---
+# A build in one terminal names its story by path. Archiving it, or sending it to
+# another cycle, from a second terminal would rename it under that build.
+source "$SCRIPT_DIR/fixtures/with-story.sh"
+as_session() { local s="$1"; shift; (cd "$TEST_DIR" && CLAUDE_CODE_SESSION_ID="$s" "$@"); }
+held_story() { # session A starts the story; sets TEST_DIR and STORY_FILE
+  TEST_DIR=$(create_craft_with_story "test-cycle" "one" "One" "2" "ready")
+  git -C "$TEST_DIR" init -q
+  STORY_FILE="$TEST_DIR/.craft/cycles/1-test-cycle/stories/1-one.md"
+  as_session sessA bash "$SCRIPTS_DIR/start-story.sh" "$STORY_FILE" >/dev/null 2>&1
+}
+
+begin_test "a story another session holds is not archived, and its build goes on"
+held_story
+BEFORE=$(cat "$STORY_FILE")
+set +e
+OUT=$(as_session sessB "$SCRIPTS_DIR/move-story.sh" "$STORY_FILE" backlog 2>&1)
+RC=$?
+set -e
+assert_eq "exit 1" "1" "$RC"
+assert_eq "it says only the held line and the take-over line" 'Story 1, "One", is held by another session.
+To take it over, run /craft:story-implement One.' "$OUT"
+assert_eq "the story is unchanged where it was" "$BEFORE" "$(cat "$STORY_FILE")"
+assert_file_not_exists "nothing went into the backlog" "$TEST_DIR/.craft/backlog/one.md"
+set +e
+CHUNK=$(as_session sessA bash "$SCRIPTS_DIR/complete-chunk.sh" "$STORY_FILE" 1 2>&1)
+set -e
+assert_not_contains "the holder's next chunk step still finds its story" "refused: no story file" "$CHUNK"
+cleanup_test_dir
+echo ""
+
+begin_test "a story another session holds is not moved to another cycle either"
+held_story
+mkdir -p "$TEST_DIR/.craft/cycles/2-second/stories"
+printf "title: 'Second'\nstatus: active\n" > "$TEST_DIR/.craft/cycles/2-second/cycle.yaml"
+BEFORE=$(cat "$STORY_FILE")
+set +e
+OUT=$(as_session sessB "$SCRIPTS_DIR/move-story.sh" "$STORY_FILE" 2-second 2>&1)
+RC=$?
+set -e
+assert_eq "exit 1" "1" "$RC"
+assert_contains "it says the story is held" 'Story 1, "One", is held by another session.' "$OUT"
+assert_eq "the story is unchanged where it was" "$BEFORE" "$(cat "$STORY_FILE")"
+assert_eq "nothing went into the other cycle" "" "$(ls "$TEST_DIR/.craft/cycles/2-second/stories")"
+cleanup_test_dir
+echo ""
+
+begin_test "a held story whose file name has no number is named by its title alone"
+held_story
+NOPREFIX="$TEST_DIR/.craft/cycles/1-test-cycle/stories/plain.md"
+mv "$STORY_FILE" "$NOPREFIX"
+as_session sessA bash "$SCRIPTS_DIR/write-gate.sh" open story "$NOPREFIX" >/dev/null
+set +e
+OUT=$(as_session sessB "$SCRIPTS_DIR/move-story.sh" "$NOPREFIX" backlog 2>&1)
+RC=$?
+set -e
+assert_eq "exit 1" "1" "$RC"
+assert_eq "its held line has no number" '"One" is held by another session.
+To take it over, run /craft:story-implement One.' "$OUT"
+cleanup_test_dir
+echo ""
+
+begin_test "the session that holds a stopped story still archives it, and the stopped mark goes"
+held_story
+as_session sessA bash "$SCRIPTS_DIR/build-stopped.sh" "$STORY_FILE" set >/dev/null
+set +e
+OUT=$(as_session sessA "$SCRIPTS_DIR/move-story.sh" "$STORY_FILE" backlog 2>&1)
+RC=$?
+set -e
+assert_eq "exit 0" "0" "$RC"
+assert_file_exists "it is in the backlog" "$TEST_DIR/.craft/backlog/one.md"
+assert_file_not_contains "the stopped mark is gone" "build_stopped" "$TEST_DIR/.craft/backlog/one.md"
+cleanup_test_dir
+echo ""
+
+begin_test "a story a second session holds moves once the first has given it up"
+held_story
+as_session sessA bash "$SCRIPTS_DIR/write-gate.sh" close story "$STORY_FILE" >/dev/null
+set +e
+as_session sessB "$SCRIPTS_DIR/move-story.sh" "$STORY_FILE" backlog >/dev/null 2>&1
+RC=$?
+set -e
+assert_eq "exit 0" "0" "$RC"
+assert_file_exists "it is in the backlog" "$TEST_DIR/.craft/backlog/one.md"
+cleanup_test_dir
+echo ""
+
 # --- Summary ---
 finish_tests

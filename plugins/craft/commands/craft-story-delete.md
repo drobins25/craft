@@ -65,6 +65,8 @@ options:
 ${CLAUDE_PLUGIN_ROOT}/hooks/scripts/delete-story.sh "[story-file-path]"
 ```
 
+When the script exits 1, nothing was deleted (a story another session holds prints its held line and the take-over line): say what it printed and stop, without Step 4.
+
 ### Step 4: Confirm
 
 > "**[Story Name]** deleted."

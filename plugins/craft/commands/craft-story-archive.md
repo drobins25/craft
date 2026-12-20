@@ -61,6 +61,8 @@ options:
 ${CLAUDE_PLUGIN_ROOT}/hooks/scripts/move-story.sh ".craft/cycles/[cycle]/stories/[story].md" backlog
 ```
 
+When the script exits 1, nothing moved (a story another session holds prints its held line and the take-over line): say what it printed and stop, without Step 4.
+
 ### Step 4: Confirm
 
 > "**[Story Name]** archived to backlog.

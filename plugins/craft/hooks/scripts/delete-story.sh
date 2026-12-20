@@ -47,6 +47,13 @@ else
   PROJECT_ROOT=""
 fi
 
+# A story another session holds is being built there: deleting it cuts that build
+# off at its next step. Say who holds it and delete nothing. This session's own
+# story is not refused. This runs before the gate close below.
+if ! "$SCRIPT_DIR/story-held.sh" "$STORY_FILE"; then
+  exit 1
+fi
+
 # Give up this session's hold on the story before its file goes; a holder the
 # story replaced gets the gate back.
 "$SCRIPT_DIR/write-gate.sh" --root "${PROJECT_ROOT:-.}" close story "$STORY_FILE" >/dev/null || true

@@ -112,5 +112,28 @@ assert_contains "shows deleted message" "deleted" "$RESULT"
 cleanup_test_dir
 echo ""
 
+begin_test "A story another session holds is not deleted; this session's own story is"
+TEST_DIR=$(create_craft_with_story "test-cycle" "one" "One" "2" "ready")
+git -C "$TEST_DIR" init -q
+STORY_FILE="$TEST_DIR/.craft/cycles/1-test-cycle/stories/1-one.md"
+(cd "$TEST_DIR" && CLAUDE_CODE_SESSION_ID=sessA bash "$SCRIPTS_DIR/start-story.sh" "$STORY_FILE" >/dev/null 2>&1)
+set +e
+OUT=$(cd "$TEST_DIR" && CLAUDE_CODE_SESSION_ID=sessB bash "$DELETE_STORY_SCRIPT" "$STORY_FILE" 2>&1)
+RC=$?
+set -e
+assert_eq "exit 1" "1" "$RC"
+assert_eq "it says only the held line and the take-over line" 'Story 1, "One", is held by another session.
+To take it over, run /craft:story-implement One.' "$OUT"
+assert_file_exists "the story is still there" "$STORY_FILE"
+assert_eq "A still holds it" "mine" "$(cd "$TEST_DIR" && CLAUDE_CODE_SESSION_ID=sessA bash "$SCRIPTS_DIR/write-gate.sh" --root "$TEST_DIR" check story "$STORY_FILE")"
+set +e
+(cd "$TEST_DIR" && CLAUDE_CODE_SESSION_ID=sessA bash "$DELETE_STORY_SCRIPT" "$STORY_FILE" >/dev/null 2>&1)
+RC=$?
+set -e
+assert_eq "the holder deletes its own story" "0" "$RC"
+assert_file_not_exists "and it is gone" "$STORY_FILE"
+cleanup_test_dir
+echo ""
+
 # --- Summary ---
 finish_tests

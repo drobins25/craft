@@ -56,6 +56,13 @@ fi
 story_name=$(basename "$STORY_FILE" .md | sed 's/^[0-9][0-9]*[a-z]\{0,1\}-//')
 DATE=$(date +%Y-%m-%d)
 
+# A story another session holds is being built there, and a build names its story
+# by path: a move renames it and cuts that build off at its next step. Only the
+# user's yes hands it over, so say who holds it and move nothing.
+if ! "$SCRIPT_DIR/story-held.sh" "$STORY_FILE"; then
+  exit 1
+fi
+
 if [ "$DESTINATION" = "backlog" ]; then
   # === MOVE TO BACKLOG ===
 

@@ -104,5 +104,58 @@ assert_eq ".global-state is unchanged" "$BEFORE" "$(cat "$TEST_DIR/.craft/.globa
 rm_tmp "$TEST_DIR"
 echo ""
 
+begin_test "A cycle holding a story another session builds is not completed"
+source "$SCRIPT_DIR/fixtures/with-story.sh"
+as_session() { local s="$1"; shift; (cd "$TEST_DIR" && CLAUDE_CODE_SESSION_ID="$s" "$@"); }
+TEST_DIR=$(create_craft_with_story "test-cycle" "one" "One" "2" "ready")
+git -C "$TEST_DIR" init -q
+STORY_FILE="$TEST_DIR/.craft/cycles/1-test-cycle/stories/1-one.md"
+CYCLE_DIR="$TEST_DIR/.craft/cycles/1-test-cycle"
+as_session sessA bash "$SCRIPTS_DIR/start-story.sh" "$STORY_FILE" >/dev/null 2>&1
+BEFORE=$(cat "$CYCLE_DIR/cycle.yaml")
+set +e
+OUT=$(as_session sessB bash "$COMPLETE_CYCLE_SCRIPT" "$CYCLE_DIR" 2>&1)
+RC=$?
+set -e
+assert_eq "exit 1" "1" "$RC"
+assert_eq "it says only the held line and the take-over line" 'Story 1, "One", is held by another session.
+To take it over, run /craft:story-implement One.' "$OUT"
+assert_eq "cycle.yaml is unchanged" "$BEFORE" "$(cat "$CYCLE_DIR/cycle.yaml")"
+assert_file_exists "the story is where it was" "$STORY_FILE"
+set +e
+CHUNK=$(as_session sessA bash "$SCRIPTS_DIR/complete-chunk.sh" "$STORY_FILE" 1 2>&1)
+set -e
+assert_not_contains "the holder's next chunk step still finds its story" "refused: no story file" "$CHUNK"
+
+as_session sessA bash "$SCRIPTS_DIR/write-gate.sh" close story "$STORY_FILE" >/dev/null
+set +e
+as_session sessB bash "$COMPLETE_CYCLE_SCRIPT" "$CYCLE_DIR" >/dev/null 2>&1
+RC=$?
+set -e
+assert_eq "once the holder gives the story up, the cycle completes" "0" "$RC"
+assert_eq "cycle.yaml says complete" "status: complete" "$(grep '^status:' "$CYCLE_DIR/cycle.yaml")"
+cleanup_test_dir
+echo ""
+
+begin_test "A relative cycle dir and a relative story path are guarded like absolute ones"
+TEST_DIR=$(create_craft_with_story "test-cycle" "one" "One" "2" "ready")
+git -C "$TEST_DIR" init -q
+STORY_FILE="$TEST_DIR/.craft/cycles/1-test-cycle/stories/1-one.md"
+as_session sessA bash "$SCRIPTS_DIR/start-story.sh" "$STORY_FILE" >/dev/null 2>&1
+set +e
+OUT=$(as_session sessB bash "$SCRIPTS_DIR/story-held.sh" ".craft/cycles/1-test-cycle/stories/1-one.md" 2>&1)
+RC=$?
+set -e
+assert_eq "story-held.sh with a relative story: exit 1" "1" "$RC"
+assert_contains "and the held line" 'Story 1, "One", is held by another session.' "$OUT"
+set +e
+OUT=$(as_session sessB bash "$COMPLETE_CYCLE_SCRIPT" ".craft/cycles/1-test-cycle" 2>&1)
+RC=$?
+set -e
+assert_eq "complete-cycle.sh with a relative cycle: exit 1" "1" "$RC"
+assert_eq "cycle.yaml still active" "status: active" "$(grep '^status:' "$TEST_DIR/.craft/cycles/1-test-cycle/cycle.yaml")"
+cleanup_test_dir
+echo ""
+
 # --- Summary ---
 finish_tests

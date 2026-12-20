@@ -137,7 +137,13 @@ If cycle ends with incomplete stories, move them back to backlog:
 
 Use **Grep** with pattern `^status: (ready|active)`, path `$cycle_dir/stories/`, glob `*.md`, output_mode `files_with_matches` → list of incomplete story files.
 
-For each incomplete story file:
+First check every one of them, before moving any:
+```bash
+${CLAUDE_PLUGIN_ROOT}/hooks/scripts/story-held.sh "$story"
+```
+A story another session holds prints its held line and the take-over line and exits 1. When any exits 1, say what it printed for each, move nothing and stop: the cycle stays open.
+
+Then, for each incomplete story file:
 ```bash
 mv "$story" .craft/backlog/
 ```

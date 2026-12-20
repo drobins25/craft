@@ -39,6 +39,13 @@ if [ ! -d "$DASHBOARD_ROOT/.craft" ]; then
   DASHBOARD_ROOT=""
 fi
 
+# A story another session holds is being built there, and completing its cycle
+# sends it back to the backlog under that build. Say who holds it and change nothing.
+for story_file in "$CYCLE_DIR/stories/"*.md; do
+  [ -f "$story_file" ] || continue
+  "$SCRIPT_DIR/story-held.sh" "$story_file" || exit 1
+done
+
 # Update cycle.yaml
 if [ -f "$CYCLE_DIR/cycle.yaml" ]; then
   sed -i.bak "s/^status:.*/status: complete/" "$CYCLE_DIR/cycle.yaml"
