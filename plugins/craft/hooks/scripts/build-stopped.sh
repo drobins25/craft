@@ -41,9 +41,11 @@ if [[ "$STORY_FILE" != /* ]]; then
 fi
 
 # shellcheck source=story-field.sh
-source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/story-field.sh"
+BS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+source "$BS_DIR/story-field.sh"
 # shellcheck source=story-cycle.sh
-source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/story-cycle.sh"
+BS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+source "$BS_DIR/story-cycle.sh"
 if [ "$ACTION" = "clear" ]; then
   story_field "$STORY_FILE" build_stopped || exit 1
   # TEMPORARY - REMOVE ON 2027-03-14 (with session-start.sh's legacy build stopped

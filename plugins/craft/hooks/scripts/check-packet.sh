@@ -143,7 +143,8 @@
 # Exit, verify: 0 when the results and the tree both hold, 1 otherwise.
 set -euo pipefail
 # shellcheck source=craft-out.sh
-source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/craft-out.sh"
+CP_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+source "$CP_DIR/craft-out.sh"
 
 mode="${1:-}"
 
@@ -1105,7 +1106,8 @@ case "$mode" in
     [ -f "$story" ] || { echo "STOP: no such story file: $story"; exit 2; }
     [ -d "$3" ] || { echo "STOP: no such project folder: $3"; exit 2; }
     # shellcheck source=story-cycle.sh
-    source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/story-cycle.sh"
+    CP_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+    source "$CP_DIR/story-cycle.sh"
     _own="$(story_project_dir "$2")"
     if [ -n "$_own" ] && [ -d "$_own" ] && [ "$(cd "$_own" && pwd -P)" != "$(cd "$3" && pwd -P)" ]; then
       echo "STOP: the story's project root is $_own, and this was run for $3: run it for the story's own project root"
@@ -1201,7 +1203,8 @@ case "$mode" in
     [ -f "$2" ] || { echo "STOP: no such story file: $2"; exit 2; }
     [ -d "$3" ] || { echo "STOP: no such project folder: $3"; exit 2; }
     # shellcheck source=story-cycle.sh
-    source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/story-cycle.sh"
+    CP_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+    source "$CP_DIR/story-cycle.sh"
     _own="$(story_project_dir "$2")"
     if [ -n "$_own" ] && [ -d "$_own" ] && [ "$(cd "$_own" && pwd -P)" != "$(cd "$3" && pwd -P)" ]; then
       echo "STOP: the story's project root is $_own, and this was run for $3: run it for the story's own project root"

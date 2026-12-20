@@ -38,7 +38,8 @@ if [[ "$STORY_FILE" != /* ]]; then
 fi
 
 # shellcheck source=story-field.sh
-source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/story-field.sh"
+PS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+source "$PS_DIR/story-field.sh"
 if [ "$STAGE" = "clear" ]; then
   story_field "$STORY_FILE" planning_stage || exit 1
   echo "Planning stage cleared: $STORY_FILE"

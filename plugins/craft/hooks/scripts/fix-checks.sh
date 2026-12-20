@@ -66,7 +66,8 @@ case "$RECORD" in
 esac
 
 # shellcheck source=craft-out.sh
-source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/craft-out.sh"
+FC_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+source "$FC_DIR/craft-out.sh"
 
 ROOT_GIVEN="${ROOT%/}"
 cd "$ROOT"
