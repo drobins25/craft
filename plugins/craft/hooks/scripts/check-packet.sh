@@ -27,7 +27,7 @@
 #         commands.tsv       <n>, exit code and seconds for each command
 #         plan.json          the command list and the Acceptance items
 #         items.count        how many Acceptance items the page numbers
-#         tree.before        a fingerprint of the tree, for verify
+#         tree.before        a fingerprint of the tree outside every .craft/, for verify
 #         scratch/           an empty folder for the reader's own files
 #       Prints "packet: <path>", one "commands: ..." line, "not run, needs a
 #       reader: <n>" when there are such lines, "acceptance items: <n>", and
@@ -44,7 +44,7 @@
 #       "fingerprint: taken" or "fingerprint: none (<why>)", "changed: yes" when
 #       the commands changed what git would stage, "changed: unknown" when that
 #       could not be read before them (else "changed: no"), then what
-#       `git add -A` would stage after them, as `git ls-files -s -z` prints it,
+#       `git add -A` would stage after them outside every .craft/, as `git ls-files -s -z` prints it,
 #       then, after the line "changed paths" and only when "changed: yes", the
 #       paths whose entry the commands changed (NUL-separated),
 #       and last the line "end of record". Before its commands start, an earlier record is overwritten
@@ -55,7 +55,7 @@
 #   check-packet.sh fresh <story-file> <project-dir> <commit-list> [<index-file>]
 #       Checks that the last full run covers the files a commit list names.
 #       Exit 0 when .craft/.full-run.<story name> names this story, its exit is 0 or 3, and
-#       for every listed path outside .craft/ that git does not ignore, what
+#       for every listed path outside every .craft/ that git does not ignore, what
 #       `git add` would stage now (a file's content, a link's target, a
 #       submodule's commit, each file in a folder) is what it would have staged
 #       at the run. Exit 4, with a "refused:"
@@ -142,6 +142,8 @@
 # in <file>.
 # Exit, verify: 0 when the results and the tree both hold, 1 otherwise.
 set -euo pipefail
+# shellcheck source=craft-out.sh
+source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/craft-out.sh"
 
 mode="${1:-}"
 
@@ -150,12 +152,12 @@ usage() { # prints the header above
 }
 
 fingerprint() { # <work-dir> <file>: writes "sha  path" per file, sorted, to <file>
-  # Ignored files are left out, and so is a path git still lists that is not a regular file:
+  # Ignored files and every .craft/ (craft-out.sh) are left out, and so is a path git still lists that is not a regular file:
   # one deleted and not committed, a submodule or nested repository, a link to a folder. Returns 3 outside a git repository and 1 when a listed file
   # could not be read. On either, <file> is removed: a half-taken fingerprint is never compared.
   rm -f "$2" "$2.partial"
   [ "$(cd "$1" && git rev-parse --is-inside-work-tree 2>/dev/null)" = "true" ] || return 3
-  if ( cd "$1" && git ls-files -co --exclude-standard -z | sort -z \
+  if ( cd "$1" && git ls-files -co --exclude-standard -z -- . "${CRAFT_OUT[@]}" | sort -z \
          | perl -0ne 'chomp; print "$_\0" if -f $_' | xargs -0 shasum ) > "$2.partial" 2>/dev/null; then
     mv "$2.partial" "$2"
   else
@@ -164,7 +166,7 @@ fingerprint() { # <work-dir> <file>: writes "sha  path" per file, sorted, to <fi
   fi
 }
 
-staged_view() { # <work-dir> <file>: what `git add -A` would stage under <work-dir>, as `git ls-files -s -z`
+staged_view() { # <work-dir> <file>: what `git add -A` would stage under <work-dir>, every .craft/ left out, as `git ls-files -s -z`
   # Taken in a copy of the index, so nothing the user staged changes. Mode and object id per
   # path: a file's content, a link's target, a submodule's commit, each file in a folder.
   # Returns 3 outside a git repository and 1 when git could not add a path (a file it cannot
@@ -176,7 +178,7 @@ staged_view() { # <work-dir> <file>: what `git add -A` would stage under <work-d
   case "$real" in /*) ;; *) real="$work/$real" ;; esac
   index="$(mktemp -d)/index" || return 1
   [ ! -f "$real" ] || cp "$real" "$index" || rc=1
-  if [ "$rc" = 0 ] && ( cd "$work" && GIT_INDEX_FILE="$index" git add -A -- . >/dev/null 2>&1 \
+  if [ "$rc" = 0 ] && ( cd "$work" && GIT_INDEX_FILE="$index" git add -A -- . "${CRAFT_OUT[@]}" >/dev/null 2>&1 \
        && GIT_INDEX_FILE="$index" git ls-files -s -z ) > "$2.partial"; then
     mv "$2.partial" "$2"
   else
@@ -1227,15 +1229,24 @@ def git(*args, index=None):
                           stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
 
 
+def craft_state(path):
+    """craft-out.sh's rule for a path string: a path with a .craft component, at the
+    start or after a slash, is Craft's state, never the project's work. The full-run
+    record leaves every such path out, so the files a commit holds are judged without
+    them too."""
+    return (path == b'.craft' or path.startswith(b'.craft/')
+            or path.endswith(b'/.craft') or b'/.craft/' in path)
+
+
 def entries(raw):
-    """`git ls-files -s -z` output as {path: (mode, object id)}, .craft/ left out."""
+    """`git ls-files -s -z` output as {path: (mode, object id)}, every .craft left out."""
     found = {}
     for item in raw.split(b'\0'):
         if not item:
             continue
         info, _, path = item.partition(b'\t')
         mode, oid, _stage = info.split(b' ')
-        if not path.startswith(b'.craft/'):
+        if not craft_state(path):
             found[path] = (mode, oid)
     return found
 
@@ -1319,7 +1330,7 @@ with open(commit_list, 'rb') as handle:
             print("cannot verify: the commit list line '%s' is not a plain project-relative path"
                   % p.decode('utf-8', 'replace'))
             sys.exit(5)
-        if not p.startswith(b'.craft/'):
+        if not craft_state(p):
             listed.append(p)
 plain = dict(os.environ)
 plain.pop('GIT_LITERAL_PATHSPECS', None)  # check-ignore refuses literal pathspecs

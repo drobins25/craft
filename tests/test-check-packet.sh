@@ -1036,6 +1036,28 @@ assert_has_line "and still checks the results page" "results: 1 rows and U, all 
 echo ""
 
 # =====================================================================================
+# Other terminals' lock files appear and vanish in .craft/ while the full run is
+# fingerprinted; a file git cannot open stands in for one, without the timing.
+begin_test "the fingerprint and the full-run record leave every .craft/ out, in a project that does not ignore it"
+P="$(new_project craftout)"
+mkdir -p "$P/.craft/cycles/1-c/stories" "$P/apps/api/.craft"
+cp "$ROOT/one-story.md" "$P/.craft/cycles/1-c/stories/1-one.md"
+echo "pid" > "$P/.craft/.commit-lock.other-story"
+echo "pid" > "$P/apps/api/.craft/.commit-lock.api-story"
+[ "$(id -u)" = "0" ] || chmod 000 "$P/.craft/.commit-lock.other-story" "$P/apps/api/.craft/.commit-lock.api-story"
+build "$P/.craft/cycles/1-c/stories/1-one.md" "$P" "$ROOT/craftout-out"
+assert_eq "build exits 0" "0" "$RC"
+assert_lacks "build takes its fingerprint, with files in .craft/ that git cannot open" "no fingerprint" "$OUT"
+assert_lacks "the fingerprint holds nothing from any .craft/" ".craft" "$(cat "$ROOT/craftout-out/tree.before" 2>/dev/null)"
+assert_has_line "the record holds a fingerprint" "fingerprint: taken" "$(head -4 "$P/.craft/.full-run.1-one" 2>/dev/null)"
+chmod 644 "$P/.craft/.commit-lock.other-story" "$P/apps/api/.craft/.commit-lock.api-story"
+one_row_pass "$ROOT/craftout-out"
+run bash "$CHECK_PACKET" verify "$P" "$ROOT/craftout-out"
+assert_eq "verify passes: the record written after the fingerprint is not a change" "0" "$RC"
+assert_has_line "and says the tree is unchanged" "tree: unchanged" "$OUT"
+echo ""
+
+# =====================================================================================
 begin_test "verify holds every cited command against the packet's own results"
 
 P="$(new_project cited)"
@@ -1474,6 +1496,32 @@ printf 'story: ownfiles\nexit: 0\nfingerprint: taken\nchanged: yes\nend of recor
 fresh "$S" "$P" "$M"
 assert_eq "a record that says changed with no list of paths is refused" "4" "$RC"
 assert_contains_literal "and says to run it again" "refused: the last full run changed the files it checks; run it again" "$OUT"
+echo ""
+
+# =====================================================================================
+# The full-run record leaves every .craft out, so the commit-time check does too:
+# a sub-project's tracked .craft file, named on its own or inside a listed folder,
+# is never judged, and so never refused forever.
+begin_test "at a monorepo top, a commit list that names a sub-project's .craft file is judged without it"
+P="$(new_project subcraft)"
+mkdir -p "$P/.craft/cycles/1-c/stories" "$P/apps/api/.craft/design" "$P/apps/api/src"
+echo "tokens: 1" > "$P/apps/api/.craft/design/tokens.yaml"; echo b > "$P/apps/api/src/b.txt"
+( cd "$P" && git add -A && git commit -q -m sub ) > /dev/null 2>&1
+S="$P/.craft/cycles/1-c/stories/1-sub.md"; cp "$ROOT/one-story.md" "$S"
+echo "tokens: 2" > "$P/apps/api/.craft/design/tokens.yaml"; echo more >> "$P/apps/api/src/b.txt"
+M="$ROOT/subcraft-list"
+printf 'story: 1-sub\napps/api/src/b.txt\napps/api/.craft/design/tokens.yaml\n' > "$M"
+build "$S" "$P" "$ROOT/subcraft-out"
+fresh "$S" "$P" "$M"
+assert_eq "the commit's files are covered by the run" "0" "$RC"
+assert_lacks "and the sub-project's .craft file is never called changed" "tokens.yaml" "$OUT"
+printf 'story: 1-sub\napps/api\n' > "$M"
+fresh "$S" "$P" "$M"
+assert_eq "a listed folder that holds a sub-project's .craft is covered too" "0" "$RC"
+echo more >> "$P/apps/api/src/b.txt"
+fresh "$S" "$P" "$M"
+assert_eq "while a product file in it changed since the run is still refused" "4" "$RC"
+assert_has_line "and named" "  apps/api/src/b.txt" "$OUT"
 echo ""
 
 begin_test "an earlier pass never outlives a run that starts"

@@ -574,7 +574,8 @@ race_rounds() {
     if [ -n "$loser" ] && grep -q "already active" "$race_dir/$loser.out" && [ "$gates" = 1 ] && [ "$started" = 1 ] && [ "$snaps" = 1 ]; then
       GOOD=$((GOOD + 1))
     else
-      BAD="${BAD:-round $round: exits $rcs, gates $gates, started $started, snapshots $snaps}"
+      # What each session was told, so a bad round names its cause.
+      BAD="${BAD:-round $round: exits $rcs, gates $gates, started $started, snapshots $snaps; A was told: $(tr '\n' ' ' < "$race_dir/sessA.out"); B was told: $(tr '\n' ' ' < "$race_dir/sessB.out")}"
     fi
   done
   rm_tmp "$race_dir"

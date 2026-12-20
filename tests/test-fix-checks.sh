@@ -123,6 +123,66 @@ assert_eq "the file added since" "b.txt " "$OUT"
 rm -rf "$TEST_DIR"
 echo ""
 
+# Other terminals' lock files appear and vanish in .craft/ while a snapshot is
+# taken; a file git cannot open stands in for one, without needing the timing.
+begin_test "a snapshot never reads .craft/, whether the project ignores it, commits it or neither"
+make_repo
+mkdir -p "$TEST_DIR/.craft/cycles" && echo "s" > "$TEST_DIR/.craft/cycles/story.md"
+echo "pid" > "$TEST_DIR/.craft/.commit-lock.other-story"
+[ "$(id -u)" = "0" ] || chmod 000 "$TEST_DIR/.craft/.commit-lock.other-story"
+set +e
+SNAP=$(bash "$FIX_CHECKS" snapshot "$TEST_DIR" 2>"$TEST_DIR/err"); CODE=$?
+set -e
+assert_eq "it is taken, with a file in .craft/ that git cannot open" "0" "$CODE"
+assert_eq "and holds nothing from .craft/" "" "$(git -C "$TEST_DIR" ls-tree --name-only "$SNAP" -- .craft 2>/dev/null)"
+assert_contains "and the project's own files" "src/keep.txt" "$(git -C "$TEST_DIR" ls-tree -r --name-only "$SNAP" 2>/dev/null)"
+chmod 600 "$TEST_DIR/.craft/.commit-lock.other-story"
+rm -rf "$TEST_DIR"
+make_repo
+echo ".craft/" >> "$TEST_DIR/.gitignore"
+echo "s" > "$TEST_DIR/.craft/story.md"
+set +e
+SNAP=$(bash "$FIX_CHECKS" snapshot "$TEST_DIR" 2>"$TEST_DIR/err"); CODE=$?
+set -e
+assert_eq "in a project that ignores .craft/, it is taken" "0" "$CODE"
+assert_eq "and holds nothing from .craft/" "" "$(git -C "$TEST_DIR" ls-tree --name-only "$SNAP" -- .craft 2>/dev/null)"
+rm -rf "$TEST_DIR"
+make_repo
+mkdir -p "$TEST_DIR/.craft/cycles" && echo "committed" > "$TEST_DIR/.craft/cycles/story.md"
+git -C "$TEST_DIR" add .craft/cycles/story.md && git -C "$TEST_DIR" commit -qm "craft state"
+echo "edited" > "$TEST_DIR/.craft/cycles/story.md"
+SNAP=$(bash "$FIX_CHECKS" snapshot "$TEST_DIR")
+assert_eq "in a project that commits .craft/, it holds the committed copy, not the edit" "committed" "$(git -C "$TEST_DIR" show "$SNAP:.craft/cycles/story.md")"
+echo "edited again" > "$TEST_DIR/.craft/cycles/story.md"
+echo "fix" >> "$TEST_DIR/src/keep.txt"
+assert_eq "and the changed list still names only the project file" "src/keep.txt" "$(bash "$FIX_CHECKS" changed "$TEST_DIR" "$SNAP")"
+echo ".craft/" >> "$TEST_DIR/.gitignore"
+echo "pid" > "$TEST_DIR/.craft/.commit-lock.other-story"
+set +e
+SNAP=$(bash "$FIX_CHECKS" snapshot "$TEST_DIR" 2>"$TEST_DIR/err"); CODE=$?
+set -e
+assert_eq "in a project that commits .craft/ and then ignores it, it is taken" "0" "$CODE"
+assert_eq "and holds no lock file" "" "$(git -C "$TEST_DIR" ls-tree -r --name-only "$SNAP" -- .craft 2>/dev/null | grep commit-lock || true)"
+rm -rf "$TEST_DIR"
+make_repo
+mkdir -p "$TEST_DIR/apps/api/.craft/cycles" && echo "s" > "$TEST_DIR/apps/api/.craft/cycles/story.md"
+echo "pid" > "$TEST_DIR/apps/api/.craft/.commit-lock.api-story"
+[ "$(id -u)" = "0" ] || chmod 000 "$TEST_DIR/apps/api/.craft/.commit-lock.api-story"
+set +e
+SNAP=$(bash "$FIX_CHECKS" snapshot "$TEST_DIR" 2>"$TEST_DIR/err"); CODE=$?
+set -e
+assert_eq "at a monorepo top, with a file git cannot open in a sub-project's .craft/, it is taken" "0" "$CODE"
+assert_eq "and holds nothing from the sub-project's .craft/" "" "$(git -C "$TEST_DIR" ls-tree -r --name-only "$SNAP" 2>/dev/null | grep '\.craft' || true)"
+chmod 600 "$TEST_DIR/apps/api/.craft/.commit-lock.api-story"
+# What a sub-project's terminal leaves while the top's story builds: its story
+# edited, a new event log, and its lock held at the moment the list is made.
+echo "more" >> "$TEST_DIR/apps/api/.craft/cycles/story.md"
+mkdir -p "$TEST_DIR/apps/api/.craft/cycles/.events" && echo '{"type":"story_started"}' > "$TEST_DIR/apps/api/.craft/cycles/.events/story.jsonl"
+echo "fix" >> "$TEST_DIR/src/keep.txt"
+assert_eq "and the changed list names only the project file, nothing from the sub-project's .craft/" "src/keep.txt" "$(bash "$FIX_CHECKS" changed "$TEST_DIR" "$SNAP")"
+rm -rf "$TEST_DIR"
+echo ""
+
 # --- run: check 3, undeclared paths ---
 
 begin_test "a fix that changed only its declared files finds nothing"

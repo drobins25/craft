@@ -79,6 +79,8 @@ STORY_NAME="$(basename "$STORY_FILE" .md)"
 STORY_FILE="$STORY_DIR/$STORY_NAME.md"
 # shellcheck source=story-cycle.sh
 source "$SCRIPT_DIR/story-cycle.sh"
+# shellcheck source=craft-out.sh
+source "$SCRIPT_DIR/craft-out.sh"
 BUILD_DIR="$(story_build_dir "$STORY_FILE")"
 [ -n "$BUILD_DIR" ] || refuse "the story file is not in a cycle's stories folder or the backlog: $STORY_FILE"
 # The project root is the folder that holds the .craft the story is in, read from
@@ -177,13 +179,13 @@ if ! TAKE_OUT=$(bash "$SCRIPT_DIR/story-snapshot.sh" take "$STORY_FILE" "$ROOT" 
 fi
 if [ "$TAKE_OUT" = "kept: chunk-$N" ]; then
   # An earlier attempt at this close took it and then stopped. It still marks
-  # where chunk N ended only when no product file (outside .craft/) changed since.
+  # where chunk N ended only when no product file (outside every .craft/) changed since.
   KEPT="$(chunk_snapshot)"
   if [ -z "$KEPT" ] || ! NOW_TREE=$(bash "$SCRIPT_DIR/fix-checks.sh" snapshot "$ROOT" 2>/dev/null); then
     refuse "chunk $N's earlier snapshot could not be compared with the files now. Nothing was changed: run the same call again once the project can be read"
   fi
   SAME=0
-  (cd "$ROOT" && git diff --quiet --no-ext-diff --no-renames "$KEPT" "$NOW_TREE" -- . ':(exclude).craft') || SAME=$?
+  (cd "$ROOT" && git diff --quiet --no-ext-diff --no-renames "$KEPT" "$NOW_TREE" -- . "${CRAFT_OUT[@]}") || SAME=$?
   if [ "$SAME" -eq 1 ]; then
     refuse "chunk $N's snapshot was taken by an earlier attempt to close it, and files have changed since, so it no longer shows where chunk $N ended. Nothing was changed. To close the chunk, remove the story_snapshot_named line named chunk-$N from $LOG and run the same call again"
   elif [ "$SAME" -ne 0 ]; then
