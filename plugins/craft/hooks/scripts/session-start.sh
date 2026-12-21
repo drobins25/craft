@@ -270,7 +270,8 @@ while IFS="$US" read -r _g _t _folder _done _total _planning _status _title; do
       [ -n "$newest_open" ] || newest_open="$_title ($_done of $_total done)"
       active_dirs+=("${PROJECT_ROOT}.craft/cycles/$_folder/stories")
       ;;
-    finished) active_dirs+=("${PROJECT_ROOT}.craft/cycles/$_folder/stories") ;;
+    # A finished cycle has no story at status active (every story is complete or
+    # superseded), so its stories are not read here.
   esac
 done <<< "$CYCLE_ROWS"
 active_dirs+=("${PROJECT_ROOT}.craft/backlog")
