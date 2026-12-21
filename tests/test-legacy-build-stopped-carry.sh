@@ -103,4 +103,19 @@ assert_eq "no carry file is left" "" "$(ls -a "$CYCLE" | grep carry || true)"
 cleanup_test_dir
 echo ""
 
+begin_test "a clear leaves a .state git tracks as it is, and git stays clean"
+new_project
+printf 'CURRENT_STORY="a"\nBUILD_STOPPED="a"\nCURRENT_CHUNK="2"\n' > "$CYCLE/.state"
+printf -- '---\ntitle: "A"\nstatus: active\nbuild_stopped: true\n---\nbody a\n' > "$CYCLE/stories/a.md"
+(cd "$TEST_DIR" && git init -q && git config user.name t && git config user.email t@example.com \
+  && git add -A .craft/cycles && git commit -qm base)
+cp "$CYCLE/.state" "$TEST_DIR/state.before"
+bash "$SCRIPTS_DIR/build-stopped.sh" "$CYCLE/stories/a.md" clear >/dev/null
+assert_eq "the story is cleared" "" "$(grep '^build_stopped:' "$CYCLE/stories/a.md" || true)"
+assert_eq "the .state is byte-identical" "same" "$(cmp -s "$CYCLE/.state" "$TEST_DIR/state.before" && echo same || echo differs)"
+assert_eq "git shows no change to the .state" "" "$(cd "$TEST_DIR" && git status --porcelain -- .craft/cycles/c/.state)"
+assert_eq "no carry file is left" "" "$(ls -a "$CYCLE" | grep carry || true)"
+cleanup_test_dir
+echo ""
+
 finish_tests

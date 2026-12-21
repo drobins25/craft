@@ -52,9 +52,11 @@ if [ "$ACTION" = "clear" ]; then
   # .state. A build resumed in a session moved to this version without a session
   # start still has that line, and the next session start would carry it back
   # onto the story mid-build. A clear drops the line when it names this story.
-  # A story in no cycle has no cycle .state to carry from.
+  # A story in no cycle has no cycle .state to carry from. A .state git tracks is
+  # left as it is, as session-start.sh leaves it: complete-story.sh never commits
+  # a .state, so a change would sit in the working tree for good.
   _cycle=$(story_cycle_dir "$STORY_FILE")
-  if [ -n "$_cycle" ]; then
+  if [ -n "$_cycle" ] && ! git -C "$_cycle" ls-files --error-unmatch -- .state >/dev/null 2>&1; then
     _state="$_cycle/.state"
     _stopped=$(sed -n 's/^BUILD_STOPPED="\{0,1\}\([^"]*\)"\{0,1\}[[:space:]]*$/\1/p' "$_state" 2>/dev/null | tail -1)
     if [ -n "$_stopped" ] && [ "$_stopped" = "$(basename "$STORY_FILE" .md)" ]; then
