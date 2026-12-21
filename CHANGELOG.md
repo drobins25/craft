@@ -38,7 +38,7 @@ Craft 3.1 lets several terminals work in one project at once. In 3.0, a project 
 
 ### Updating from 3.0
 
-- Restart every Claude Code terminal open on a project after you update. A terminal still running 3.0 beside updated ones shows "no active cycle", and stories it creates while planning land in the backlog until it restarts. `/craft:cycle-assign` moves them where they belong. Craft clears out 3.0's shared records on its own the next time a session starts.
+- Restart every Claude Code terminal open on a project after you update. A terminal still running 3.0 beside updated ones reads the project's old shared records, which 3.1 leaves in place but no longer keeps up to date.
 
 ## 3.0.0 - 2026-12-13
 
