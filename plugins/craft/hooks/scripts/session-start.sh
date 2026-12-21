@@ -67,10 +67,9 @@ fi
 rm -f "${PROJECT_ROOT}.craft/.continuation"
 # END TEMPORARY legacy hand-off note cleanup
 
-# TEMPORARY - REMOVE ON 2027-03-18 (delete this whole block together with the
-# "TEMPORARY legacy cycle state files" block below; the build stopped carry, which
-# also reads it, goes earlier).
-# The cycle .state files git tracks. Both blocks below leave a tracked one exactly
+# TEMPORARY - REMOVE ON 2027-03-14 (delete this whole block together with the
+# "TEMPORARY legacy build stopped carry" block below, which reads it).
+# The cycle .state files git tracks. The carry below leaves a tracked one exactly
 # as it is: complete-story.sh never commits a .state, so any change to a tracked
 # one would sit in the working tree for good. Read once, and only when a cycle
 # has a .state.
@@ -98,8 +97,9 @@ _state_tracked() { # <.state path>
 # names, then drop the line. A resume left an empty one, and a story deleted or
 # finished with --no-commit after its stop leaves one that names no build: those
 # lines just go. A record that could not be carried keeps its line for the next
-# start, and the removal below keeps its file. A .state git tracks is never
-# carried from or rewritten.
+# start. The .state file itself is never removed, and the old cycle keys in
+# .global-state stay too: a terminal still on Craft 3.0.0 reads both. A .state git
+# tracks is never carried from or rewritten.
 for _state in "${PROJECT_ROOT}".craft/cycles/*/.state; do
   [ -f "$_state" ] && grep -q '^BUILD_STOPPED=' "$_state" 2>/dev/null || continue
   if _state_tracked "$_state"; then continue; fi
@@ -117,49 +117,6 @@ for _state in "${PROJECT_ROOT}".craft/cycles/*/.state; do
   rm -f "$_tmp"
 done
 # END TEMPORARY legacy build stopped carry
-
-# TEMPORARY - REMOVE ON 2027-03-18 (delete this whole block, and delete
-# tests/test-legacy-cycle-state-files.sh with it; nothing else depends on either).
-# Craft 3.0.0 kept a .state file in each cycle beside cycle.yaml. Nothing here
-# reads it; cycle.yaml says the cycle's status. Remove each one, after the
-# build-stopped carry above, except while it may still be needed:
-#   - it still holds a BUILD_STOPPED line the carry could not move;
-#   - a story in its cycle is active: a terminal still on Craft 3.0.0 may be
-#     building it, and that version's complete-chunk.sh refuses without the file.
-#     A later start removes it once no story there is active;
-#   - git tracks it (the tracked list above).
-for _state in "${PROJECT_ROOT}".craft/cycles/*/.state; do
-  [ -f "$_state" ] || continue
-  if _state_tracked "$_state"; then continue; fi
-  if grep -q '^BUILD_STOPPED=' "$_state" 2>/dev/null; then continue; fi
-  _cy=$(dirname "$_state")
-  _busy=""
-  for _st in "$_cy"/stories/*.md; do
-    if [ -f "$_st" ] && [ "$(read_field "$_st" status)" = "active" ]; then _busy=1; break; fi
-  done
-  if [ -n "$_busy" ]; then continue; fi
-  rm -f "$_state"
-done
-# END TEMPORARY legacy cycle state files
-
-# TEMPORARY - REMOVE ON 2027-03-18 (delete this whole block, and delete
-# tests/test-legacy-global-state-keys.sh with it; nothing else depends on either).
-# Craft 3.0.0 kept which cycle and story were current, which cycle was being
-# planned, and some timestamps, as lines in .global-state that every session
-# shared. Each terminal now keeps its own, so nothing reads them, and nothing
-# sets a key any more that would drop them. A file is rewritten only when it
-# holds one of them.
-_gs="${PROJECT_ROOT}.craft/.global-state"
-if [ -f "$_gs" ] && grep -qE '^(ACTIVE_CYCLE|PLANNING_CYCLE|CURRENT_STORY|LAST_ACTIVITY|HARNESS_CHECKED|CURRENT_WORKFLOW_SESSION)=' "$_gs" 2>/dev/null \
-   && _base=$(session_dir_base "$PROJECT_ROOT"); then
-  # The working copy sits in .craft/.session/, which is never committed.
-  _tmp=$(mktemp "$_base/global-state.XXXXXX" 2>/dev/null) && {
-    _rc=0; grep -vE '^(ACTIVE_CYCLE|PLANNING_CYCLE|CURRENT_STORY|LAST_ACTIVITY|HARNESS_CHECKED|CURRENT_WORKFLOW_SESSION)=' "$_gs" > "$_tmp" 2>/dev/null || _rc=$?
-    if [ "$_rc" -le 1 ]; then mv -f "$_tmp" "$_gs" 2>/dev/null || true; fi
-    rm -f "$_tmp"
-  }
-fi
-# END TEMPORARY legacy global state keys
 
 # TEMPORARY - REMOVE ON 2027-03-14 (delete this whole block, and delete
 # tests/test-legacy-list-files-cleanup.sh with it; nothing else depends on either).

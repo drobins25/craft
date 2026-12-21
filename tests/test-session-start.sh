@@ -408,15 +408,15 @@ set -e
 
 assert_eq "exits 0" "0" "$SESSION_EXIT"
 assert_eq "gate files byte-identical" "$BEFORE" "$(gate_snapshot "$TEST_DIR")"
-assert_eq "the old shared workflow pointer is dropped, the session's own folder kept" "|yes" "$(read_state_key CURRENT_WORKFLOW_SESSION "$TEST_DIR")|$([ -f "$WF_DIR/session.md" ] && echo yes)"
+assert_eq "the old shared workflow pointer stays untouched, the session's own folder kept" "$WF_DIR|yes" "$(read_state_key CURRENT_WORKFLOW_SESSION "$TEST_DIR")|$([ -f "$WF_DIR/session.md" ] && echo yes)"
 
 rm -f "$ENV_FILE"
 cleanup_test_dir
 echo ""
 
 # Test 14: the old shared workflow pointer is no longer repaired at session start:
-# a stale one goes with the other retired keys, and the gate files stay
-begin_test "a stale workflow pointer is dropped, and gate files stay"
+# a stale one is left as it is (a 3.0 terminal still reads it), and the gate files stay
+begin_test "a stale workflow pointer is left alone, and gate files stay"
 
 TEST_DIR=$(create_minimal_craft)
 ENV_FILE=$(mktemp)
@@ -446,7 +446,7 @@ set -e
 
 assert_eq "exits 0" "0" "$SESSION_EXIT"
 WF_VALUE=$(read_state_key CURRENT_WORKFLOW_SESSION "$TEST_DIR")
-assert_eq "the stale pointer is dropped" "" "$WF_VALUE"
+assert_eq "the stale pointer is left untouched" "$WF_DIR" "$WF_VALUE"
 assert_eq "gate files byte-identical" "$BEFORE" "$(gate_snapshot "$TEST_DIR")"
 
 rm -f "$ENV_FILE"
