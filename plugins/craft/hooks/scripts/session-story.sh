@@ -60,13 +60,23 @@ session_gate_roots() {
 }
 
 ss_registry() { # <top>
-  local reg sub name
+  local regs=() reg
   for reg in "$1"/.craft/projects/*.md; do
-    [ -f "$reg" ] || continue
-    sub=$(sed -n '/^---$/,/^---$/{s/^path:[[:space:]]*//p;}' "$reg" | head -1 | tr -d "\"'\r")
-    name=$(sed -n '/^---$/,/^---$/{s/^name:[[:space:]]*//p;}' "$reg" | head -1 | tr -d "\"'\r")
-    [ -n "$sub" ] && printf '%s\t%s\n' "$1/$sub" "$name"
+    [ -f "$reg" ] && regs+=("$reg")
   done
+  [ "${#regs[@]}" -gt 0 ] || return 0
+  # One awk reads every registry file (a process per file made the lookup grow
+  # with each registered project): the first path: and name: lines of each file's
+  # front matter, quotes and carriage returns dropped.
+  SS_TOP="$1" awk '
+    function val(l) { sub(/^[^:]*:[[:space:]]*/, "", l); gsub(/["\047\r]/, "", l); return l }
+    function flush() { if (sub_path != "") printf "%s/%s\t%s\n", ENVIRON["SS_TOP"], sub_path, name }
+    FNR == 1 { if (NR > 1) flush(); fm = 0; seen_path = 0; seen_name = 0; sub_path = ""; name = "" }
+    /^---$/ { fm = !fm; next }
+    fm && !seen_path && /^path:/ { sub_path = val($0); seen_path = 1 }
+    fm && !seen_name && /^name:/ { name = val($0); seen_name = 1 }
+    END { if (NR > 0) flush() }
+  ' "${regs[@]}"
 }
 
 ss_project_name() { # <root>

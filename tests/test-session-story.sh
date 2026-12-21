@@ -137,6 +137,38 @@ assert_eq "found from the top level" "1-x|chunk 1 of 2" "$FOUND"
 rm_tmp "$TOP"
 echo ""
 
+begin_test "monorepo: a session holding no gate costs the same however many projects the top level registers"
+# Counts the programs the lookup starts (sed, head, tr, awk, cut, git) through
+# logging stand-ins first on PATH.
+count_lookup_programs() { # <number of registered projects>
+  local n="$1" top bin i count tool real
+  top=$(make_tmp); top=$(cd "$top" && pwd -P)
+  bin="$top/.shim"; mkdir -p "$bin"
+  for tool in sed head tr awk cut git; do
+    real=$(command -v "$tool")
+    printf '#!/bin/bash\necho %s >> "%s/.calls"\nexec "%s" "$@"\n' "$tool" "$top" "$real" > "$bin/$tool"
+    chmod +x "$bin/$tool"
+  done
+  (
+    cd "$top"
+    git init -q
+    mkdir -p .craft/projects
+    for i in $(seq 1 "$n"); do
+      mkdir -p "p$i/.craft"
+      printf -- '---\nname: p%s\npath: p%s\n---\n' "$i" "$i" > ".craft/projects/p$i.md"
+    done
+  )
+  : > "$top/.calls"
+  (cd "$top" && PATH="$bin:$PATH" bash -c 'PROJECT_ROOT="$1/p1/"; source "$2"; session_story sessNone; session_workflow sessNone; true' _ "$top" "$LOOKUP") || true
+  count=$(wc -l < "$top/.calls" | tr -d ' ')
+  rm_tmp "$top"
+  printf '%s' "$count"
+}
+SMALL=$(count_lookup_programs 2)
+LARGE=$(count_lookup_programs 12)
+assert_eq "12 registered projects start no more programs than 2" "$SMALL" "$LARGE"
+echo ""
+
 begin_test "the prompts that ask for this session's story name the lookup that exists"
 for F in skills/adhoc/SKILL.md commands/references/mockup-inline.md commands/references/mockup-into-story.md commands/references/dial-inline.md commands/craft-ask.md; do
   assert_contains_literal "$F names it" 'hooks/scripts/session-story.sh' "$(cat "$PLUGIN_ROOT/$F")"
