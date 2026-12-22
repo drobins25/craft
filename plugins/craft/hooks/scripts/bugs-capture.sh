@@ -25,8 +25,6 @@ if [ -n "$CRAFT_PROJECT_ROOT" ]; then
   ROOT="${CRAFT_PROJECT_ROOT%/}"
 else
   source "$SCRIPT_DIR/find-workshop.sh" >/dev/null 2>&1 || true
-  # A monorepo's top level is no project: refuse before anything is read or written.
-  if craft_refuse_monorepo_top "a bug"; then exit 2; fi
   # The shared lookup picks the folder, so filing works before /craft:init. A
   # non-git landing spot is announced - an orphaned bug must be loud - but only
   # after the record exists, so a refused filing never claims a file.

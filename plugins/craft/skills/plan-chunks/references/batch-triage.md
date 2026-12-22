@@ -310,8 +310,8 @@ After writing each story file:
 ${CLAUDE_PLUGIN_ROOT}/hooks/scripts/update-story-status.sh [story-file-path] ready
 ```
 
-This updates `.state` tracking and any hook-managed state.
+This updates the story's status.
 
 ### Write Order
 
-Stories are written in story_number order (same as implementation order). This ensures `.state` progression is clean and any cross-story references are consistent.
+Stories are written in story_number order (same as implementation order). This keeps the order clean and any cross-story references are consistent.

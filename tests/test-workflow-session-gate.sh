@@ -15,7 +15,6 @@ START_STORY="$SCRIPTS_DIR/start-story.sh"
 COMPLETE_STORY="$SCRIPTS_DIR/complete-story.sh"
 GATE="$SCRIPTS_DIR/write-gate.sh"
 HOOK="$SCRIPTS_DIR/check-write-permission.py"
-INJECT="$SCRIPTS_DIR/inject-craft-context.sh"
 
 SESSION_A="session-a"
 SESSION_B="session-b"
@@ -89,28 +88,31 @@ assert_not_contains "the hook allows the session's write" "deny" "$(hook_decisio
 assert_contains "the hook denies another session's write" "deny" "$(hook_decision "$P" $SESSION_B)"
 rm -rf "$P"; echo ""
 
-begin_test "start and complete run from a folder outside the project still write that project's state and gate"
+begin_test "start and complete run from a folder outside the project still write that project's gate, and never its shared state"
 P=$(fresh_project); make_wf_session "$P" ready
+STATE_BEFORE=$(cat "$P/.craft/.global-state")
 OUTSIDE=$(mktemp -d)
 set +e; OUT=$(cd "$OUTSIDE" && as $SESSION_A bash "$START_WF" "$P/.craft/workflows/wf/sessions/s1" 2>&1); RC=$?; set -e
 assert_eq "start exits 0" "0" "$RC"
-assert_contains "state names the session" "CURRENT_WORKFLOW_SESSION=\"$P/.craft/workflows/wf/sessions/s1\"" "$(cat "$P/.craft/.global-state")"
+assert_eq "start leaves .global-state as it was" "$STATE_BEFORE" "$(cat "$P/.craft/.global-state")"
 assert_eq "gate written" "workflow $P/.craft/workflows/wf/sessions/s1" "$(gate_of "$P" $SESSION_A)"
 set +e; OUT=$(cd "$OUTSIDE" && as $SESSION_A bash "$COMPLETE_WF" "$P/.craft/workflows/wf/sessions/s1" 2>&1); RC=$?; set -e
 assert_eq "complete exits 0" "0" "$RC"
 assert_contains "report printed" "Status: complete" "$OUT"
-assert_contains "state cleared" 'CURRENT_WORKFLOW_SESSION=""' "$(cat "$P/.craft/.global-state")"
+assert_eq "complete leaves .global-state as it was" "$STATE_BEFORE" "$(cat "$P/.craft/.global-state")"
 assert_eq "gate released" "<none>" "$(gate_of "$P" $SESSION_A)"
 rm -rf "$P" "$OUTSIDE"; echo ""
 
-begin_test "start run from a monorepo top level writes the sub-project's state, not the top project's"
+begin_test "start run from a monorepo top level writes the sub-project's gate, and neither state file"
 TOP=$(fresh_project); SUB="$TOP/sub"; mkdir -p "$SUB"
 mkdir -p "$SUB/.craft"; printf 'ACTIVE_CYCLE=""\nCURRENT_WORKFLOW_SESSION=""\n' > "$SUB/.craft/.global-state"
+SUB_BEFORE=$(cat "$SUB/.craft/.global-state"); TOP_BEFORE=$(cat "$TOP/.craft/.global-state")
 make_wf_session "$SUB" ready
 set +e; (cd "$TOP" && as $SESSION_A bash "$START_WF" "$SUB/.craft/workflows/wf/sessions/s1" >/dev/null 2>&1); RC=$?; set -e
 assert_eq "start exits 0" "0" "$RC"
-assert_contains "sub-project state names the session" "CURRENT_WORKFLOW_SESSION=\"$SUB/.craft/workflows/wf/sessions/s1\"" "$(cat "$SUB/.craft/.global-state")"
-assert_contains "top state untouched" 'CURRENT_WORKFLOW_SESSION=""' "$(cat "$TOP/.craft/.global-state")"
+assert_eq "the sub-project's gate names the session" "workflow $SUB/.craft/workflows/wf/sessions/s1" "$(gate_of "$SUB" $SESSION_A)"
+assert_eq "sub-project state untouched" "$SUB_BEFORE" "$(cat "$SUB/.craft/.global-state")"
+assert_eq "top state untouched" "$TOP_BEFORE" "$(cat "$TOP/.craft/.global-state")"
 rm -rf "$TOP"; echo ""
 
 begin_test "start-workflow-session with no session id exits 1, leaves session.md byte-identical, writes no gate"
@@ -230,32 +232,6 @@ assert_eq "B has no file" "<none>" "$(gate_of "$P" $SESSION_B)"
 (cd "$P" && as $SESSION_A bash "$COMPLETE_WF" "$WF" >/dev/null 2>&1)
 OUT=$(as $SESSION_B bash "$GATE" --root "$P" claim workflow "$WF")
 assert_eq "opened after A's completion" "opened workflow $WF" "$OUT"
-rm -rf "$P"; echo ""
-
-begin_test "inject: only the holding session's prompt says writes allowed"
-P=$(fresh_project); make_wf_session "$P" active
-WF="$P/.craft/workflows/wf/sessions/s1"
-printf 'ACTIVE_CYCLE=""\nCURRENT_STORY=""\nPLANNING_CYCLE=""\nCURRENT_WORKFLOW_SESSION="%s"\n' "$WF" > "$P/.craft/.global-state"
-mkdir -p "$P/.craft/.gate"; printf 'workflow %s\n' "$WF" > "$P/.craft/.gate/$SESSION_A"
-inject() { # <stdin json> [env id]
-  set +e
-  OUT=$(cd "$P" && printf '%s' "$1" | env -u CRAFT_PROJECT_ROOT CLAUDE_CODE_SESSION_ID="${2-}" bash "$INJECT" 2>/dev/null); RC=$?
-  set -e
-}
-inject "{\"session_id\":\"$SESSION_A\"}" "$SESSION_B"
-assert_contains "holder sees writes allowed" "writes allowed (active session)" "$OUT"
-inject "{\"session_id\":\"$SESSION_B\"}" "$SESSION_A"
-assert_contains "other session still sees the stage line" "stage 1/2" "$OUT"
-assert_not_contains "other session has no writes-allowed phrase" "writes allowed" "$OUT"
-inject "{\"session_id\":\"../x\"}" "$SESSION_A"
-assert_eq "bad id exits 0" "0" "$RC"
-assert_not_contains "bad id has no phrase, whatever the environment holds" "writes allowed" "$OUT"
-set +e
-OUT=$(cd "$P" && env -u CRAFT_PROJECT_ROOT CLAUDE_CODE_SESSION_ID="$SESSION_A" bash "$INJECT" 2>/dev/null </dev/null); RC=$?
-set -e
-assert_eq "no stdin exits 0" "0" "$RC"
-assert_not_contains "no stdin has no phrase" "writes allowed" "$OUT"
-assert_contains "no stdin keeps the stage line" "stage 1/2]" "$OUT"
 rm -rf "$P"; echo ""
 
 finish_tests

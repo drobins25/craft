@@ -7,13 +7,13 @@
 #   fix-checks.sh snapshot <project-root>
 #       Run before the fix starts. Prints one snapshot id (a git tree hash of
 #       the working tree as it is now: tracked and untracked files, ignored
-#       files left out), so the user's own uncommitted work is not later taken
-#       for the fix's.
+#       files and every .craft/ left out, as craft-out.sh says), so the user's
+#       own uncommitted work is not later taken for the fix's.
 #
 #   fix-checks.sh changed <project-root> <snapshot-id>
 #       Prints every path under <project-root> added, changed or deleted since
 #       that snapshot, one per line, relative to <project-root>, leaving out
-#       .craft/. Prints nothing when nothing changed.
+#       every .craft/. Prints nothing when nothing changed.
 #
 #   fix-checks.sh run <project-root> <snapshot-id|-> <fix-record>
 #       Prints one line per thing found, then a closing line:
@@ -65,6 +65,9 @@ case "$RECORD" in
   *) RECORD="$(pwd)/$RECORD" ;;
 esac
 
+# shellcheck source=craft-out.sh
+source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/craft-out.sh"
+
 ROOT_GIVEN="${ROOT%/}"
 cd "$ROOT"
 ROOT_REAL="$(pwd -P)"
@@ -81,7 +84,7 @@ snapshot_tree() {
   # starts empty and holds only what the working tree holds.
   GIT_INDEX_FILE="$idx" git read-tree HEAD 2>/dev/null || true
   # git's own message stays on stderr, so a file it cannot read is named.
-  if ! GIT_INDEX_FILE="$idx" git add -A . >/dev/null; then
+  if ! GIT_INDEX_FILE="$idx" git add -A . "${CRAFT_OUT[@]}" >/dev/null; then
     rm -f "$idx"
     echo "fix-checks: could not read the working tree (git's message is above)" >&2
     return 2
@@ -102,7 +105,7 @@ changed_paths() {
   local after
   after="$(snapshot_tree)" || return 2
   git diff -z --name-only --no-renames --relative \
-    "$1" "$after" -- . ':(exclude).craft' | tr '\0' '\n' || return 2
+    "$1" "$after" -- . "${CRAFT_OUT[@]}" | tr '\0' '\n' || return 2
 }
 
 # Prints the lines of one bold-labelled record field: the label's own line and

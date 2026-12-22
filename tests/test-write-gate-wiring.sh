@@ -68,7 +68,6 @@ assert_eq "annotate never opens or closes the gate" "" "$ANNOTATE_HITS"
 echo ""
 
 begin_test "the story scripts call write-gate.sh and the old key is gone from every script"
-has_text "start-story checks the id first" "$REPO/hooks/scripts/start-story.sh" 'write-gate.sh" --root "${PROJECT_ROOT:-.}" preflight'
 has_text "start-story opens the story" "$REPO/hooks/scripts/start-story.sh" 'open story "$STORY_FILE"'
 has_text "complete-story closes the story" "$REPO/hooks/scripts/complete-story.sh" 'close story "$STORY_FILE"'
 has_text "delete-story closes the story" "$REPO/hooks/scripts/delete-story.sh" 'close story "$STORY_FILE"'
@@ -85,15 +84,17 @@ HOLD_LINE=$(grep -nF "### Hold This Session's Gate" "$IMPL" | head -1 | cut -d: 
 RESUME_LINE=$(grep -nF '**Resume** an active story' "$IMPL" | head -1 | cut -d: -f1)
 RESUME_HOLD=$(grep -nF "a. Run Hold This Session's Gate (below) before anything else" "$IMPL" | head -1 | cut -d: -f1)
 if [ -n "$RESUME_LINE" ] && [ -n "$RESUME_HOLD" ] && [ -n "$HOLD_LINE" ] && [ "$RESUME_HOLD" -eq $((RESUME_LINE + 1)) ] && [ "$HOLD_LINE" -gt "$RESUME_HOLD" ]; then echo "  PASS: Resume runs Hold This Session's Gate as its first step"; PASS=$((PASS + 1)); else echo "  FAIL: Resume does not run Hold This Session's Gate first"; FAIL=$((FAIL + 1)); fi
+assert_eq "no claim picks a story up" "0" "$(grep -cF -- '--pick-up' "$IMPL" || true)"
 CLAIM_LINE=$(grep -nF 'write-gate.sh claim story' "$IMPL" | head -1 | cut -d: -f1)
-OPEN_LINE=$(grep -nF 'write-gate.sh open story' "$IMPL" | head -1 | cut -d: -f1)
 FIRST_IMPLEMENTER=$(grep -nF 'subagent_type: "craft:implementer"' "$IMPL" | head -1 | cut -d: -f1)
-CHECKPOINT_CALLS=$(grep -cF 'create-checkpoint.sh' "$IMPL" || true)
-CHECKPOINT_CLAIMS=$(grep -F 'create-checkpoint.sh' "$IMPL" | grep -cF '&& ${CLAUDE_PLUGIN_ROOT}/hooks/scripts/write-gate.sh claim story' || true)
-if [ "$CHECKPOINT_CALLS" -ge 1 ] && [ "$CHECKPOINT_CALLS" = "$CHECKPOINT_CLAIMS" ] && [ -n "$CLAIM_LINE" ] && [ -n "$FIRST_IMPLEMENTER" ] && [ "$CLAIM_LINE" -lt "$FIRST_IMPLEMENTER" ]; then echo "  PASS: claim story is in the same Bash call as every checkpoint, above the first implementer launch"; PASS=$((PASS + 1)); else echo "  FAIL: claim story is not in every checkpoint call above the first implementer launch ($CHECKPOINT_CLAIMS of $CHECKPOINT_CALLS)"; FAIL=$((FAIL + 1)); fi
-HOLD_END=$(awk -v s="$HOLD_LINE" 'NR > s && /^#/ {print NR; exit}' "$IMPL")
-if [ -n "$OPEN_LINE" ] && [ -n "$HOLD_LINE" ] && [ -n "$HOLD_END" ] && [ "$OPEN_LINE" -gt "$HOLD_LINE" ] && [ "$OPEN_LINE" -lt "$HOLD_END" ]; then echo "  PASS: open story sits inside Hold This Session's Gate"; PASS=$((PASS + 1)); else echo "  FAIL: open story not inside Hold This Session's Gate"; FAIL=$((FAIL + 1)); fi
+if [ -n "$CLAIM_LINE" ] && [ -n "$FIRST_IMPLEMENTER" ] && [ "$CLAIM_LINE" -lt "$FIRST_IMPLEMENTER" ]; then echo "  PASS: claim story sits above the first implementer launch"; PASS=$((PASS + 1)); else echo "  FAIL: claim story is not above the first implementer launch"; FAIL=$((FAIL + 1)); fi
+# A held story is never taken over by the builder: only the user's yes to the takeover ask does that, in story-implement.
+assert_eq "the builder opens no story's gate" "0" "$(grep -cF 'write-gate.sh open story' "$IMPL")"
+assert_eq "the builder carries no --take-over" "0" "$(grep -cF -- '--take-over' "$IMPL")"
+assert_eq "the builder judges no other terminal" "0" "$(grep -cF -- '--alive' "$IMPL" || true)"
 EACH_LINE=$(grep -n '^## Each chunk' "$IMPL" | head -1 | cut -d: -f1)
+# Each chunk's own claim: the first one after the section starts.
+CLAIM_LINE=$(grep -nF 'write-gate.sh claim story' "$IMPL" | cut -d: -f1 | awk -v s="$EACH_LINE" '$1 > s {print; exit}')
 GATE_READ=$(grep -nF "read its line as Hold This Session's Gate says before launching anything" "$IMPL" | head -1 | cut -d: -f1)
 LAUNCH_AFTER=$(grep -nF "**Launch the implementer** in the message after the gate's line is read" "$IMPL" | head -1 | cut -d: -f1)
 IMPLEMENTER_TASK=$(grep -nF 'subagent_type: "craft:implementer"' "$IMPL" | cut -d: -f1 | awk -v s="$EACH_LINE" '$1 > s {print; exit}')
@@ -127,7 +128,7 @@ every_line_has_flag() {
   if [ "$total" -ge 1 ] && [ "$total" = "$with" ]; then echo "  PASS: $1"; PASS=$((PASS + 1))
   else echo "  FAIL: $1"; echo "    $with of $total lines with '$3' in $2 carry --take-over"; FAIL=$((FAIL + 1)); fi
 }
-every_line_has_flag "story-implement's Take it over line" "$IMPL" 'write-gate.sh open story'
+every_line_has_flag "story-implement's Take it over here line" "$REPO/skills/story-implement/SKILL.md" 'write-gate.sh open story'
 every_line_has_flag "workflow-run's Take it over line" "$WFRUN" 'write-gate.sh open workflow "<session folder>"'
 every_line_has_flag "workflow-run's unanswered-question line" "$WFRUN" 'run the same `open workflow'
 echo ""

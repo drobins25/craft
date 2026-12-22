@@ -10,24 +10,16 @@ flowchart TD
     START["/craft invoked"] --> CHECK_CRAFT{".craft/ exists?"}
 
     CHECK_CRAFT -->|No| INIT["Route to /craft:init"]
-    CHECK_CRAFT -->|Yes| CHECK_STORY_FP{"Fast path 1:<br/>CURRENT_STORY set?"}
+    CHECK_CRAFT -->|Yes| CHECK_STORY_FP{"Fast path 1:<br/>readiness lines: a resume or build line<br/>in an active cycle?<br/>(a story held by another session counts,<br/>and is taken over only on the user's yes)<br/>(only planning left → craft:plan-chunks)"}
 
-    CHECK_STORY_FP -->|Yes| FP1["Hand the story in progress to the coordinator<br/>→ craft:story-implement"]
-    CHECK_STORY_FP -->|No| CHECK_PLANNING_FP{"Fast path 2:<br/>PLANNING_CYCLE set?"}
-
-    CHECK_PLANNING_FP -->|Yes| FP2["Resume cycle planning<br/>→ /craft:cycle-design"]
-    CHECK_PLANNING_FP -->|No| CHECK_INSPIRATION_FP{"Fast path 3:<br/>.inspiration-session exists?"}
+    CHECK_STORY_FP -->|Yes| FP1["Hand the build work to the coordinator<br/>→ craft:story-implement"]
+    CHECK_STORY_FP -->|No| CHECK_PLACE_FP{"A backlog story to build<br/>(resume or build line in the backlog)?"}
+    CHECK_PLACE_FP -->|"Yes, and a cycle is being planned<br/>(whats-next.sh: choose)"| WHAT_NEXT["What next? card:<br/>keep planning or build a story,<br/>the most recently touched recommended"]
+    CHECK_PLACE_FP -->|"Yes, nothing being planned"| FP1
+    CHECK_PLACE_FP -->|No| CHECK_INSPIRATION_FP{"Fast path 3:<br/>.inspiration-session exists?"}
 
     CHECK_INSPIRATION_FP -->|Yes| FP3["AskUserQuestion:<br/>• Resume inspiration session<br/>• Start fresh<br/>• Skip"]
-    CHECK_INSPIRATION_FP -->|No| READ_STATE{"Read .global-state"}
-
-    READ_STATE -->|Missing/Corrupt| RECOVER["State Recovery:<br/>1. Scan cycles for active<br/>2. Scan stories for active<br/>3. Rebuild state file"]
-    RECOVER --> AMBIGUOUS{"Ambiguous?"}
-    AMBIGUOUS -->|Yes| ASK_WHICH["AskUserQuestion:<br/>Which is current?"]
-    AMBIGUOUS -->|No| CHECK_REQUESTS
-    ASK_WHICH --> CHECK_REQUESTS
-
-    READ_STATE -->|OK| CHECK_REQUESTS{"Step 2.5: Pending requests<br/>in .craft/requests/?"}
+    CHECK_INSPIRATION_FP -->|No| CHECK_REQUESTS{"Step 2.5: Pending requests<br/>in .craft/requests/?"}
 
     CHECK_REQUESTS -->|Yes| REQUESTS_GATE["AskUserQuestion:<br/>• Review N pending requests<br/>• Continue to full state scan"]
     REQUESTS_GATE -->|Review| ROUTE_5B["Step 5b inline (in /craft):<br/>review and route requests<br/>(NOT a separate command)"]
@@ -42,7 +34,7 @@ flowchart TD
 
     CHECK_LEARNINGS -->|No| CHECK_PENDING{"Pending findings?"}
 
-    CHECK_PENDING --> CHECK_CYCLE{"ACTIVE_CYCLE set?"}
+    CHECK_PENDING --> CHECK_CYCLE{"An open cycle?"}
 
     CHECK_CYCLE -->|Yes| ASK_PICK["Ready stories: no card,<br/>hand the cycle to the coordinator<br/>→ craft:story-implement"]
     CHECK_CYCLE -->|No| CHECK_BACKLOG{"Backlog has stories?"}
@@ -138,8 +130,8 @@ flowchart TD
 
     PLACE{"Step 12: Where should it go?"}
     PLACE -->|"Save to backlog"| DONE_BACKLOG["Stays in .craft/backlog/<br/>Ready for later (user decides when to implement)"]
-    PLACE -->|"Add to current cycle"| MOVE["Run move-story.sh<br/>Move to cycle/stories/<br/>(does NOT auto-implement)"]
-    PLACE -->|"Create new cycle"| ROUTE_CD["/craft:cycle-design"]
+    PLACE -->|"Add to [cycle]"| MOVE["Run move-story.sh<br/>Move to cycle/stories/<br/>(does NOT auto-implement)"]
+    PLACE -->|"Create new cycle"| NEW_CYCLE["place-story.sh --new<br/>A cycle named after the story;<br/>the story moves there"]
 ```
 
 ---
@@ -149,25 +141,26 @@ flowchart TD
 ```mermaid
 %%{init: {'theme': 'dark'}}%%
 flowchart TD
-    IMPL["/craft:story-implement<br/>(the coordinator)"] --> READY["Readiness script lines<br/>resume / build / not ready"]
+    IMPL["/craft:story-implement<br/>(the coordinator)"] --> READY["Readiness script lines<br/>resume / build / not ready<br/>(a backlog story is built where it is)"]
 
     READY --> ASK_WHICH{"Which stories?"}
     ASK_WHICH -->|"Named, a cycle's ready stories,<br/>or one answer"| PICKED["Stories to build, in order"]
     ASK_WHICH -->|"Two or more, nothing named"| ONE_Q["One question card:<br/>which do you want built?"]
     ONE_Q --> PICKED
     ASK_WHICH -->|"Not ready"| HAND_BACK["One-line hand-back:<br/>what the story needs"]
+    ASK_WHICH -->|"Held by another session"| TAKE["Takeover ask; the user's yes<br/>takes it over before launch"]
+    TAKE --> PICKED
 
     PICKED --> LAUNCH["Launch one background Wright<br/>Reply: Building in the background"]
     LAUNCH --> BUILD["Wright runs the builder skill<br/>on the story's path"]
 
     BUILD --> GUARD{"Story guard"}
-    GUARD -->|"No path, backlog,<br/>no chunks, complete"| ONE_LINE["One line, the build ends"]
-    GUARD -->|"Another session holds the story"| TAKEOVER["Take-over question<br/>sent up to the coordinator"]
-    TAKEOVER --> BUILD
+    GUARD -->|"No path, no chunks,<br/>complete"| ONE_LINE["One line, the build ends"]
+    GUARD -->|"Another session holds the story"| HELD["One line, the build ends"]
     GUARD -->|"Ready or active"| LOOP["CHUNK LOOP"]
 
-    LOOP --> CHECKPOINT["1. Checkpoint and write gate"]
-    CHECKPOINT --> DELEGATE["2. Implementer builds the chunk"]
+    LOOP --> GATE1["1. Write gate"]
+    GATE1 --> DELEGATE["2. Implementer builds the chunk"]
     DELEGATE --> LOOK["3. Look at the chunk<br/>A leftover goes back to its builder"]
     LOOK --> CLOSE["4. Close the chunk<br/>complete-chunk.sh"]
     CLOSE --> MORE_CHUNKS{"More chunks?"}
@@ -221,7 +214,7 @@ flowchart TD
     GATE -->|"Actually this is freeform"| GATE
     GATE -->|"Confirm and proceed"| CREATE_FILES
 
-    CREATE_FILES["Create cycle.yaml + .state IMMEDIATELY<br/>(create-cycle.sh, 5th arg = source-concept-paths)<br/>Set PLANNING_CYCLE in .global-state<br/>(prevents orphaned dirs on interrupt)"]
+    CREATE_FILES["Create cycle.yaml IMMEDIATELY<br/>(create-cycle.sh, 5th arg = source-concept-paths)<br/>(prevents orphaned dirs on interrupt)"]
     CREATE_FILES --> DEPTH{"Step 1b: Planning depth?"}
 
     DEPTH -->|"Add stories now"| DEFAULT["Read references/cycle-design/<br/>default-mode.md"]
@@ -267,8 +260,8 @@ flowchart TD
     REVISIT --> REVIEW
     CERTAINTY -->|Yes| ACTIVATE{"Activate now?"}
 
-    ACTIVATE -->|Yes| SET_ACTIVE["Clear PLANNING_CYCLE<br/>Route to /craft:cycle-start"]
-    ACTIVATE -->|No| KEEP_READY["Clear PLANNING_CYCLE<br/>Cycle stays in ready state"]
+    ACTIVATE -->|Yes| SET_ACTIVE["Route to /craft:cycle-start"]
+    ACTIVATE -->|No| KEEP_READY["Cycle stays in ready state"]
 
     ROADMAP --> ROADMAP_DONE["Story titles sketched.<br/>Detail later via<br/>/craft:cycle-design [name]<br/>(re-enters via Detailing Mode)"]
 ```
@@ -302,7 +295,7 @@ flowchart TD
     PLAN_DONE -->|"Implement now (story chosen)"| ACTIVATE
     PLAN_DONE -->|"Planning finished"| SHOW_OVERVIEW
 
-    ACTIVATE["Step 3: start-cycle.sh<br/>ACTIVE_CYCLE set, PLANNING_CYCLE cleared"] --> CHOSEN{"Story already chosen?"}
+    ACTIVATE["Step 3: start-cycle.sh<br/>cycle.yaml active"] --> CHOSEN{"Story already chosen?"}
     CHOSEN -->|"Yes (implement now)"| ROUTE_IMPL["craft:story-implement<br/>for that story, no re-ask"]
     CHOSEN -->|No| ROUTE_IMPL_CYCLE["Step 4: craft:story-implement<br/>with the cycle, nothing named"]
 ```
@@ -340,7 +333,7 @@ flowchart TD
     OBS_COUNT -->|No| ARCHIVE
     OBS_SURFACE --> ARCHIVE
 
-    ARCHIVE["Step 4: Run complete-cycle.sh<br/>Cycle status complete<br/>Clear ACTIVE_CYCLE and CURRENT_STORY"]
+    ARCHIVE["Step 4: Run complete-cycle.sh<br/>Cycle status complete"]
 
     ARCHIVE --> SUMMARY["Step 5: Cycle Complete Summary<br/>Stories, Duration,<br/>Bugs filed (only when any)"]
 
@@ -356,7 +349,7 @@ Reflect does the work itself. Cycle-complete only offers it.
 ```mermaid
 %%{init: {'theme': 'dark'}}%%
 flowchart TD
-    REFLECT["/craft:reflect"] --> LOAD["Step 1: Load pending learnings,<br/>failure patterns from the active cycle,<br/>and ungraduated fix records"]
+    REFLECT["/craft:reflect"] --> LOAD["Step 1: Load pending learnings,<br/>failure patterns from every cycle<br/>and the backlog,<br/>and ungraduated fix records"]
 
     LOAD --> ACTIONABLE{"Anything actionable?<br/>(fix queue counts only when<br/>FIX_COUNT >= rule_pass_threshold, default 10)"}
 
@@ -670,12 +663,12 @@ stateDiagram-v2
     NO_CRAFT --> INITIALIZED: /craft:init
 
     INITIALIZED --> HAS_BACKLOG: /craft:story-new
-    INITIALIZED --> PLANNING_CYCLE: /craft:cycle-design
+    INITIALIZED --> CYCLE_PLANNING: /craft:cycle-design
 
-    HAS_BACKLOG --> PLANNING_CYCLE: /craft:cycle-design
+    HAS_BACKLOG --> CYCLE_PLANNING: /craft:cycle-design
     HAS_BACKLOG --> HAS_BACKLOG: /craft:story-new (more stories)
 
-    PLANNING_CYCLE --> CYCLE_READY: 95% alignment + create files
+    CYCLE_PLANNING --> CYCLE_READY: 95% alignment + create files
 
     CYCLE_READY --> CYCLE_ACTIVE: /craft:cycle-start
 
@@ -691,7 +684,7 @@ stateDiagram-v2
     CYCLE_COMPLETE --> HARNESS_UPDATED: Optional /craft:reflect converts learnings → CLAUDE.md, rules, hooks, skills, commands
     HARNESS_UPDATED --> ANALYZING: /craft:analyze
     HARNESS_UPDATED --> HAS_BACKLOG: Create stories from analysis
-    HARNESS_UPDATED --> PLANNING_CYCLE: /craft:cycle-design
+    HARNESS_UPDATED --> CYCLE_PLANNING: /craft:cycle-design
 
     ANALYZING --> HAS_BACKLOG: Create stories from findings
     ANALYZING --> HARNESS_UPDATED: Done analyzing
@@ -699,10 +692,10 @@ stateDiagram-v2
     note right of NO_CRAFT: .craft/ doesn't exist
     note right of INITIALIZED: .craft/ exists, empty
     note right of HAS_BACKLOG: Stories in .craft/backlog/
-    note right of PLANNING_CYCLE: PLANNING_CYCLE set in .global-state
+    note right of CYCLE_PLANNING: the design flow keeps its own cycle folder
     note right of CYCLE_READY: Cycle files created, not active
-    note right of CYCLE_ACTIVE: ACTIVE_CYCLE set
-    note right of STORY_ACTIVE: CURRENT_STORY set
+    note right of CYCLE_ACTIVE: cycle.yaml status: active
+    note right of STORY_ACTIVE: story status active, its builder's write gate names it
     note right of CYCLE_COMPLETE: All stories done, reflect offered when due, bugs filed if a UI walkthrough finds any
     note right of HARNESS_UPDATED: Written by the reflect command (CLAUDE.md, rules, hooks, skills, commands), not cycle-complete
 ```
@@ -799,7 +792,6 @@ flowchart LR
 | `/craft:annotate` | Point at anything in a live browser tab - each pin you send gets a live attempt on the page, the run is kept as a record, and it leaves as a tweak, story or todo. User-invoked only. See [Annotate Flow](#annotate-flow-craftannotate) |
 | `/craft:riff` | Two-player thinking game in the main loop - pass an idea in small beats until it's ready to build; bare invocation opens from the oldest open notebook idea |
 | `/craft:planning` | Feature roadmap and planning - initiatives, concepts, open questions |
-| `/craft:project` | Switch projects or cross-project dashboard |
 | `/craft:browser` | Interactive browser session via playwright-cli (a skill invoked as a command) |
 
 <!-- skill-commands: adhoc, browser, story-implement -->
@@ -885,12 +877,10 @@ See `docs/agent-catalog.md` for full descriptions, model assignments, and usage 
 
 | File | Purpose | Key Fields |
 |------|---------|------------|
-| `.craft/.global-state` | Global state | ACTIVE_CYCLE, PLANNING_CYCLE, CURRENT_STORY |
-| `.craft/.continuation` | Breadcrumb for a nested skill invocation (30-min TTL, one-shot) | caller path |
+| `.craft/.global-state` | Global config | VOCAB_GATE |
 | `.craft/.gate/<session id>` | One session's write gate, written only by `write-gate.sh` and removed by the SessionEnd hook | line 1 the holder; line 2 only under a story, the holder it replaced |
 | `.craft/settings.yaml` | User preferences | rule_pass_threshold, taste_pass_enabled, taste_pass_threshold, map (enabled, token_budget), dev_mode (true lets writes past the write gate) |
 | `.craft/requests/*.md` | Pending requests surfaced at the `/craft` entry (Step 2.5) | request files |
-| `.craft/cycles/[N]-[name]/.state` | Cycle runtime state | CURRENT_STORY, CURRENT_CHUNK, TOTAL_CHUNKS |
 | `.craft/cycles/[N]-[name]/.learnings.yaml` | Accumulated learnings | errors, corrections, patterns, conventions, automations |
 | `.craft/cycles/[N]-[name]/cycle.yaml` | Cycle metadata | status, goals, target, focus (no stories array) |
 | `.craft/cycles/[N]-[name]/stories/[N]-[name].md` | Story details | status, chunks, decisions (typed), acceptance |
@@ -911,14 +901,13 @@ See `docs/agent-catalog.md` for full descriptions, model assignments, and usage 
 
 ```
 .craft/                          ← EXISTS? → If no, route to /craft:init
-├── .global-state                ← READ for ACTIVE_CYCLE, PLANNING_CYCLE, CURRENT_STORY
+├── .global-state                ← global config (VOCAB_GATE)
 ├── settings.yaml                ← READ for rule_pass_threshold, taste_pass_*, map, dev_mode
 ├── backlog/                     ← COUNT stories here
 │   └── *.md                     ← Each is a ready story
 ├── cycles/                      ← LIST available cycles
 │   └── [N]-[name]/
 │       ├── cycle.yaml           ← READ status (ready/active/complete)
-│       ├── .state               ← READ CURRENT_STORY, CURRENT_CHUNK (runtime only)
 │       ├── .learnings.yaml      ← READ/WRITE during cycle for learnings
 │       └── stories/
 │           └── *.md             ← READ status, chunks

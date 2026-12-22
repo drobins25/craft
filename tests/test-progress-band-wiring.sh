@@ -2,7 +2,7 @@
 # test-progress-band-wiring.sh - wiring coverage for the progress band's hooks module
 #
 # Freezes the seams CI can check without network or the claude CLI:
-#   1. hooks.json names the module beside its eight classic events
+#   1. hooks.json names the module beside its seven classic events
 #   2. plugin.json names the types contract and the file exists
 #   3. the module registers /craft-progress, and only that command
 #   4. the engine-written types folder is never tracked
@@ -46,10 +46,10 @@ with open(sys.argv[2], encoding="utf-8") as f:
 PY
 }
 
-echo "=== hooks.json keeps eight events and names the module ==="
+echo "=== hooks.json keeps seven events and names the module ==="
 if jq -e . "$HOOKS_JSON" >/dev/null 2>&1; then pass "hooks.json parses"; else fail "hooks.json parses"; fi
 EVENTS=$(jq '.hooks | length' "$HOOKS_JSON" 2>/dev/null || echo "invalid")
-if [ "$EVENTS" = "8" ]; then pass "hooks still holds eight events"; else fail "hooks still holds eight events" "8" "$EVENTS"; fi
+if [ "$EVENTS" = "7" ]; then pass "hooks still holds seven events"; else fail "hooks still holds seven events" "7" "$EVENTS"; fi
 # The band lives in mod/, away from the scripts, and plugin.json points Claude Code at it.
 HOOKS_MODULES=$(jq -c '.modules // empty' "$HOOKS_JSON" 2>/dev/null || echo "invalid")
 if [ -z "$HOOKS_MODULES" ]; then pass "hooks.json names no module"; else fail "hooks.json names no module" "" "$HOOKS_MODULES"; fi
@@ -126,8 +126,6 @@ if grep -q "from './take'" "$MODULE" && grep -q "from './draw'" "$MODULE"; then 
 if grep -nE '\bimport\(' $BAND_FILES >/dev/null; then fail "no dynamic import() in the module's files" "none" "$(grep -nE '\bimport\(' $BAND_FILES | head -3)"; else pass "no dynamic import() in the module's files"; fi
 if ! grep -nE 'EngineInterface|\$\.' "$DRAW" >/dev/null; then pass "draw.tsx touches no engine call"; else fail "draw.tsx touches no engine call" "none" "$(grep -nE 'EngineInterface|\$\.' "$DRAW" | head -3)"; fi
 if ! grep -nE '^(let|var) ' "$TAKE" "$DRAW" >/dev/null; then pass "take.ts and draw.tsx hold no module memory"; else fail "take.ts and draw.tsx hold no module memory" "no top-level let or var" "$(grep -nE '^(let|var) ' "$TAKE" "$DRAW" | head -3)"; fi
-SHAPES=$(grep -c "shape: 'progress-4'" "$MODULE" || true)
-if [ "$SHAPES" -eq 2 ]; then pass "progress and ownPlanning both carry shape 'progress-4'"; else fail "progress and ownPlanning both carry shape 'progress-4'" "2" "$SHAPES"; fi
 if ! grep -q "progress-1" $BAND_FILES; then pass "the old shape tag is gone from the module's files"; else fail "the old shape tag is gone from the module's files"; fi
 CATCHES=$(grep -c '\.catch((\$, e, next) => next(e))' "$MODULE" || true)
 if [ "$CATCHES" -eq 2 ]; then pass "both tool.call hooks carry the catch guard"; else fail "both tool.call hooks carry the catch guard" "2" "$CATCHES"; fi
@@ -162,7 +160,7 @@ if ! grep -nE '\b(autoFocus|action|variant)=|<(Input|Select)\b|ui\.focus' $BAND_
 HOTKEYS=$(cat $BAND_FILES | grep -oE 'hotkey=[^ ]+' | sort | tr '\n' ' ')
 if [ "$HOTKEYS" = 'hotkey="n" hotkey="x" ' ]; then pass "the chooser's only hotkeys are x (cancel) and n (back), one each"; else fail "the chooser's only hotkeys are x (cancel) and n (back), one each" 'hotkey="n" hotkey="x"' "$HOTKEYS"; fi
 if grep -q "<Button label={READY} plain onPress={onPress}>" "$DRAW"; then pass "the ready control is a plain Button with its label"; else fail "the ready control is a plain Button with its label"; fi
-if grep -q "starting" "$MODULE" && grep -q "whyNotStart" "$MODULE" && grep -q 'prompt\.read()' "$MODULE" && sed -n '/^export async function whyNotStart/,/^}/p' "$TAKE" | grep -q "readSlot"; then pass "start is guarded while it checks, re-reads the story slot, and reads the prompt box before filling it"; else fail "start is guarded while it checks, re-reads the story slot, and reads the prompt box before filling it"; fi
+if grep -q "starting" "$MODULE" && grep -q "whyNotStart" "$MODULE" && grep -q 'prompt\.read()' "$MODULE"; then pass "start is guarded while it checks, checks the chosen story again, and reads the prompt box before filling it"; else fail "start is guarded while it checks, checks the chosen story again, and reads the prompt box before filling it"; fi
 
 echo "=== the band watches no agent by name ==="
 if ! grep -nE "chunk-validator|claims-auditor|agent\.list" "$MODULE" >/dev/null; then pass "register.tsx names no agent type"; else fail "register.tsx names no agent type" "none" "$(grep -nE "chunk-validator|claims-auditor|agent\.list" "$MODULE" | head -3)"; fi

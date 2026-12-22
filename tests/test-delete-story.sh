@@ -21,6 +21,7 @@ begin_test "Deletes story file"
 TEST_DIR=$(create_craft_with_story "test-cycle" "test-story" "Test Story" "3" "active")
 trap cleanup_test_dir EXIT
 STORY_FILE="$TEST_DIR/.craft/cycles/1-test-cycle/stories/1-test-story.md"
+GLOBAL_BEFORE=$(cat "$TEST_DIR/.craft/.global-state")
 
 assert_file_exists "story file exists before delete" "$STORY_FILE"
 
@@ -31,24 +32,19 @@ set -e
 
 assert_eq "exits 0" "0" "$EXIT_CODE"
 assert_file_not_exists "story file deleted" "$STORY_FILE"
+assert_eq "delete-story writes no LAST_ACTIVITY: .global-state is unchanged" "$GLOBAL_BEFORE" "$(cat "$TEST_DIR/.craft/.global-state")"
 
 cleanup_test_dir
 echo ""
 
-# Test 2: Clears state when deleting active story, closes only this session's gate
-begin_test "Clears state when deleting active story and closes this session's gate"
+# Test 2: Deleting a story closes only this session's gate naming it
+begin_test "Deleting a story closes this session's gate and leaves another session's"
 
 TEST_DIR=$(create_craft_with_story "test-cycle" "test-story" "Test Story" "3" "active")
 STORY_FILE="$TEST_DIR/.craft/cycles/1-test-cycle/stories/1-test-story.md"
 CYCLE_DIR="$TEST_DIR/.craft/cycles/1-test-cycle"
 CANON_STORY="$(cd "$(dirname "$STORY_FILE")" && pwd -P)/1-test-story.md"
 
-# Set this story as active
-cat > "$TEST_DIR/.craft/.global-state" << 'EOF'
-ACTIVE_CYCLE="1-test-cycle"
-CURRENT_STORY="test-story"
-LAST_ACTIVITY=""
-EOF
 mkdir -p "$TEST_DIR/.craft/.gate"
 printf '%s\n' "$CANON_STORY" > "$TEST_DIR/.craft/.gate/craft-test-session"
 printf '%s\n' "$CANON_STORY" > "$TEST_DIR/.craft/.gate/other-session"
@@ -57,8 +53,6 @@ printf '%s\n' "$CANON_STORY" > "$TEST_DIR/.craft/.gate/other-session"
 # The fixture creates stories with cycle field already set
 bash "$DELETE_STORY_SCRIPT" "$STORY_FILE" >/dev/null 2>&1
 
-source "$TEST_DIR/.craft/.global-state"
-assert_eq "CURRENT_STORY cleared" "" "$CURRENT_STORY"
 assert_file_not_exists "this session's gate removed" "$TEST_DIR/.craft/.gate/craft-test-session"
 assert_eq "session B's gate untouched" "$CANON_STORY" "$(cat "$TEST_DIR/.craft/.gate/other-session")"
 
@@ -71,82 +65,11 @@ begin_test "Deleting the story over a workflow holder leaves the workflow's gate
 TEST_DIR=$(create_craft_with_story "test-cycle" "test-story" "Test Story" "3" "active")
 STORY_FILE="$TEST_DIR/.craft/cycles/1-test-cycle/stories/1-test-story.md"
 CANON_STORY="$(cd "$(dirname "$STORY_FILE")" && pwd -P)/1-test-story.md"
-cat > "$TEST_DIR/.craft/.global-state" << 'EOF'
-ACTIVE_CYCLE="1-test-cycle"
-CURRENT_STORY="test-story"
-EOF
 mkdir -p "$TEST_DIR/.craft/.gate"
 printf '%s\nworkflow /some/session\n' "$CANON_STORY" > "$TEST_DIR/.craft/.gate/craft-test-session"
 
 bash "$DELETE_STORY_SCRIPT" "$STORY_FILE" >/dev/null 2>&1
 assert_eq "the workflow holds the gate again" "workflow /some/session" "$(cat "$TEST_DIR/.craft/.gate/craft-test-session")"
-
-cleanup_test_dir
-echo ""
-
-# Test 2c: a story that is not the current one still has its gate closed
-begin_test "Deleting a non-current story still closes this session's gate naming it"
-
-TEST_DIR=$(create_craft_with_story "test-cycle" "test-story" "Test Story" "3" "active")
-STORY_FILE="$TEST_DIR/.craft/cycles/1-test-cycle/stories/1-test-story.md"
-CANON_STORY="$(cd "$(dirname "$STORY_FILE")" && pwd -P)/1-test-story.md"
-cat > "$TEST_DIR/.craft/.global-state" << 'EOF'
-ACTIVE_CYCLE="1-test-cycle"
-CURRENT_STORY="different-story"
-EOF
-mkdir -p "$TEST_DIR/.craft/.gate"
-printf '%s\n' "$CANON_STORY" > "$TEST_DIR/.craft/.gate/craft-test-session"
-
-bash "$DELETE_STORY_SCRIPT" "$STORY_FILE" >/dev/null 2>&1
-assert_file_not_exists "gate closed" "$TEST_DIR/.craft/.gate/craft-test-session"
-source "$TEST_DIR/.craft/.global-state"
-assert_eq "CURRENT_STORY of another story unchanged" "different-story" "$CURRENT_STORY"
-
-cleanup_test_dir
-echo ""
-
-# Test 3: Clears cycle state when deleting active story
-begin_test "Clears cycle state when deleting active story"
-
-TEST_DIR=$(create_craft_with_story "test-cycle" "test-story" "Test Story" "3" "active")
-STORY_FILE="$TEST_DIR/.craft/cycles/1-test-cycle/stories/1-test-story.md"
-CYCLE_DIR="$TEST_DIR/.craft/cycles/1-test-cycle"
-
-cat > "$TEST_DIR/.craft/.global-state" << 'EOF'
-ACTIVE_CYCLE="1-test-cycle"
-CURRENT_STORY="test-story"
-EOF
-
-# Set cycle state
-bash "$SCRIPTS_DIR/update-cycle-state.sh" "$CYCLE_DIR" CURRENT_STORY "test-story"
-bash "$SCRIPTS_DIR/update-cycle-state.sh" "$CYCLE_DIR" CURRENT_CHUNK "2"
-
-bash "$DELETE_STORY_SCRIPT" "$STORY_FILE" >/dev/null 2>&1
-
-source "$CYCLE_DIR/.state"
-assert_eq "cycle CURRENT_STORY cleared" "" "$CURRENT_STORY"
-assert_eq "cycle CURRENT_CHUNK reset" "0" "$CURRENT_CHUNK"
-
-cleanup_test_dir
-echo ""
-
-# Test 4: Non-active story — deletes without touching state
-begin_test "Non-active story — deletes without touching state"
-
-TEST_DIR=$(create_craft_with_story "test-cycle" "test-story" "Test Story" "3" "active")
-STORY_FILE="$TEST_DIR/.craft/cycles/1-test-cycle/stories/1-test-story.md"
-
-# Set a DIFFERENT story as active
-cat > "$TEST_DIR/.craft/.global-state" << 'EOF'
-ACTIVE_CYCLE="1-test-cycle"
-CURRENT_STORY="different-story"
-EOF
-
-bash "$DELETE_STORY_SCRIPT" "$STORY_FILE" >/dev/null 2>&1
-
-assert_file_not_exists "file deleted" "$STORY_FILE"
-source "$TEST_DIR/.craft/.global-state"
-assert_eq "CURRENT_STORY unchanged" "different-story" "$CURRENT_STORY"
 
 cleanup_test_dir
 echo ""
@@ -181,12 +104,34 @@ STORY_FILE="$TEST_DIR/.craft/cycles/1-test-cycle/stories/1-test-story.md"
 
 cat > "$TEST_DIR/.craft/.global-state" << 'EOF'
 ACTIVE_CYCLE=""
-CURRENT_STORY=""
 EOF
 
 RESULT=$(bash "$DELETE_STORY_SCRIPT" "$STORY_FILE" 2>/dev/null)
 assert_contains "shows deleted message" "deleted" "$RESULT"
 
+cleanup_test_dir
+echo ""
+
+begin_test "A story another session holds is not deleted; this session's own story is"
+TEST_DIR=$(create_craft_with_story "test-cycle" "one" "One" "2" "ready")
+git -C "$TEST_DIR" init -q
+STORY_FILE="$TEST_DIR/.craft/cycles/1-test-cycle/stories/1-one.md"
+(cd "$TEST_DIR" && CLAUDE_CODE_SESSION_ID=sessA bash "$SCRIPTS_DIR/start-story.sh" "$STORY_FILE" >/dev/null 2>&1)
+set +e
+OUT=$(cd "$TEST_DIR" && CLAUDE_CODE_SESSION_ID=sessB bash "$DELETE_STORY_SCRIPT" "$STORY_FILE" 2>&1)
+RC=$?
+set -e
+assert_eq "exit 1" "1" "$RC"
+assert_eq "it says only the held line and the take-over line" 'Story 1, "One", is held by another session.
+To take it over, run /craft:story-implement One.' "$OUT"
+assert_file_exists "the story is still there" "$STORY_FILE"
+assert_eq "A still holds it" "mine" "$(cd "$TEST_DIR" && CLAUDE_CODE_SESSION_ID=sessA bash "$SCRIPTS_DIR/write-gate.sh" --root "$TEST_DIR" check story "$STORY_FILE")"
+set +e
+(cd "$TEST_DIR" && CLAUDE_CODE_SESSION_ID=sessA bash "$DELETE_STORY_SCRIPT" "$STORY_FILE" >/dev/null 2>&1)
+RC=$?
+set -e
+assert_eq "the holder deletes its own story" "0" "$RC"
+assert_file_not_exists "and it is gone" "$STORY_FILE"
 cleanup_test_dir
 echo ""
 

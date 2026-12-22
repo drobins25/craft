@@ -1,8 +1,0 @@
-This updates:
-- Global: `ACTIVE_CYCLE` set, `PLANNING_CYCLE` cleared
-- Cycle: `CYCLE_STATUS = active`
-- cycle.yaml: `status: active`
-
-**Confirm activation** in one line: "[cycle title] is now the active cycle." Nothing else is shown and nothing is asked.
-
-### Step 4: Hand Off to the Coordinator

@@ -40,7 +40,7 @@ plugins/craft/
 │   ├── verifier.md            ← Adversarial claim checker (primary sources only)
 │   ├── walkthrough-analyzer.md ← First-time user simulation (chrome-devtools MCP)
 │   └── wright.md              ← Builds a story in the background and finishes it with Story Final
-├── commands/                  ← Slash command definitions (33 commands)
+├── commands/                  ← Slash command definitions (32 commands)
 │   ├── craft.md               ← Main entry point
 │   ├── craft-ask.md           ← Consult a workshop agent (intelligent routing)
 │   ├── craft-become.md        ← Agent crystallization (4-phase: research→checkpoint→crystallize→save)
@@ -57,7 +57,6 @@ plugins/craft/
 │   ├── craft-riff.md          ← Riff: the game - two-player idea passing in the main loop; bare invocation seeds from the oldest open notebook idea
 │   ├── craft-planning.md
 │   ├── craft-status.md
-│   ├── craft-project.md
 │   ├── craft-review.md        ← PR-style review with standard and --maze modes; writes a record per run (commands/references/review-record.md)
 │   ├── craft-research.md
 │   ├── craft-research-verify.md ← Verify research findings against primary sources
@@ -125,7 +124,6 @@ plugins/craft/
 │   │   └── pending/           ← Analysis queue templates
 │   ├── cycle/
 │   │   └── learnings.yaml
-│   ├── cycle-state
 │   ├── cycle.yaml
 │   ├── planning/
 │   ├── request.md
@@ -244,7 +242,7 @@ Write access restricted to `.craft/` and `.claude/`. Used for story creation, de
 
 **Included skills:** content-spark, creative-spark, design-vibe, lock-decision, plan-chunks, adhoc, approve, browser, story-implement, story-build
 **Included agents:** plan-chunks-agent, project-scanner, muse, riff, alchemist, conductor, doc-writer, product-anthropologist, pr-reviewer-expert, maze-architect, researcher, research-synthesizer, verifier, practitioner-reviewer, playwright-browser, become-researcher, crystallizer, guide
-**Included commands:** craft, craft:init, craft:cycle-design, craft:cycle-start, craft:cycle-complete, craft:cycle-assign, craft:story-new, craft:story-archive, craft:story-delete, craft:status, craft:update-docs, craft:docs, craft:project, craft:review, craft:become, craft:ask, craft:workflow, craft:workflow-run, craft:workflow-design, craft:research, craft:research-verify, craft:adhoc, craft:mockup, craft:dial, craft:annotate, craft:bugs, craft:dashboard, craft:decisions, craft:guide, craft:notebook, craft:planning, craft:reflect, craft:riff
+**Included commands:** craft, craft:init, craft:cycle-design, craft:cycle-start, craft:cycle-complete, craft:cycle-assign, craft:story-new, craft:story-archive, craft:story-delete, craft:status, craft:update-docs, craft:docs, craft:review, craft:become, craft:ask, craft:workflow, craft:workflow-run, craft:workflow-design, craft:research, craft:research-verify, craft:adhoc, craft:mockup, craft:dial, craft:annotate, craft:bugs, craft:dashboard, craft:decisions, craft:guide, craft:notebook, craft:planning, craft:reflect, craft:riff
 
 ### Implement Phase
 
@@ -268,13 +266,13 @@ Triggered by `/craft:analyze` after a cycle ships. No restricted write scope - r
 All hooks defined in `hooks/hooks.json`. Scripts in `hooks/scripts/`.
 
 ### SessionStart
-- **`session-start.sh`** (once) - Detects active cycle, sets status line, loads context, runs the annotate sweep
+- **`session-start.sh`** (once) - Summarizes the open cycles, sets status line, loads context, and runs the annotate sweep
 
 ### SessionEnd
-- **`session-end.sh`** - Removes the ending session's gate file, so a session that ends does not leave its gate behind. A crashed session's file stays until that session is resumed and ends, or until another session takes over its story or workflow, which removes that line from it (and the file, when nothing else is on it). Does the least it can inside the hook's short time budget and always exits 0.
+- **`session-end.sh`** - Removes the ending session's gate file and its own `.craft/.session/<session id>/` folder, so a session that ends does not leave them behind. A crashed session's folder stays, gitignored and read by no other session, until that session is resumed and ends. A crashed session's file stays until that session is resumed and ends, or until another session takes over its story or workflow, which removes that line from it (and the file, when nothing else is on it). Does the least it can inside the hook's short time budget and always exits 0.
 
 ### PreToolUse (Write|Edit)
-- **`write-gate.sh`** - Not a hook: the one script that opens, closes and reports a session's gate file, called by stories, adhoc, approve, workflow sessions, and the reflect, rule pass, become, research and docs flows. Line 1 of `.craft/.gate/<session id>` names the holder; line 2 exists only under a story and keeps the holder the story replaced, or a workflow opened while the story held the gate, so that holder holds the gate again when the story closes. Continuing a story or workflow asks before taking over a gate another session holds; a takeover (`open ... --take-over`) also removes that story or workflow from the other session's file, the one place a session edits another's file.
+- **`write-gate.sh`** - Not a hook: the one script that opens, closes and reports a session's gate file (a story's gate opens in the project the terminal is in, and checking, claiming, taking over and closing it also read the story's project and every project folder above it), called by stories, adhoc, approve, workflow sessions, and the reflect, rule pass, become, research and docs flows. Line 1 of `.craft/.gate/<session id>` names the holder; line 2 exists only under a story and keeps the holder the story replaced, or a workflow opened while the story held the gate, so that holder holds the gate again when the story closes. A story another session holds is taken over only on the user's yes, asked before its build is launched, and continuing a workflow still asks. A takeover (`open ... --take-over`) also removes that story or workflow from the other session's file, the one place a session edits another's file.
 - **`check-write-permission.py`** - Enforces write permission gating. Checks for active story/cycle context, whether the writing session holds a gate file (`.craft/.gate/<session id>`, opened and closed only through `write-gate.sh`; a workflow session's writes pass on the gate of the session that holds it), and allowed paths. Also denies the Write tool on an existing `.craft/design/tokens.yaml` (merge target - redirects to `merge-tokens.py`; Edit and creation stay allowed). Uses hardcoded logic (no external config file).
 - **`check-craft-vocab.py`** - Denies writes whose code comments carry craft planning citations ("Chunk 3", "Story 4", tokens.yaml key paths). Off switch: `VOCAB_GATE=false` in the written file's project `.global-state`. Also a CLI: `--scan <files>` reports leaks for validation sweeps, checking only the lines each file adds against the last commit and falling back to the whole file when git cannot tell; `--scan --all` reads whole files. A comma-joined argument is split into paths; a path it cannot read (and git does not show deleted) is printed as not scanned, and the scan fails when it could read none of its files.
 - **`merge-tokens.py`** - Not a hook: a CLI invoked by craft-init's token phases. The sole writer for merges into an existing tokens.yaml - `report` mode emits a mechanical per-key CONFLICT/NEW/SAME diff for the token AUQs; `merge` mode does a line-surgical keyed union (snapshot, self-verify, restore-on-violation). Lives here beside the hook that enforces it.
@@ -288,18 +286,15 @@ All hooks defined in `hooks/hooks.json`. Scripts in `hooks/scripts/`.
 ### PreToolUse (all tools)
 - **`annotate-external-gate.sh pre-tool`** - Deny-only boundary for annotate sessions on a page outside the project. While `annotate-run.sh` has marked a session external (`external.json` plus a pointer in `~/.cache/craft/annotate-boundary/` keyed by the conversation's pid, found by walking the hook's ancestors), every tool call outside a closed allowlist is denied, unless the user typed a message this turn (see `annotate-external-gate.sh prompt` below). The allowlist: `ToolSearch`, `TaskOutput` and `TaskStop`; `Read` of an absolute path inside the plugin; `Bash` or `Monitor` running exactly `bash <plugin>/hooks/scripts/annotate-run.sh <verb>` with one of `arm`, `listen`, `ready`, `status`, `ensure`, `begin`, `watch`, `wait`, `sheet`, `apply`, `stamp`, `loader`, `kind`, `send`, `announce`, `review-clear` or `style`, or `annotate-resolve.sh where`, on one line with arguments holding no shell syntax beyond words and double quotes (one quoted heredoc may follow), and any `--root` or `--owner-pid` naming the owner's own session project or the owner's own pid; and from the chrome-devtools browser tools: `list_pages`, `wait_for`, `take_snapshot` / `take_screenshot` only when they return their result inline (a call that saves to a `filePath` is denied), and `evaluate_script` only when it returns its result inline (a call that saves to a `filePath` is denied, even for craft's own page script) and only for craft's own page scripts (a line `loader`, `stamp`, `sheet`, `apply`, `style`, `review-clear` or `annotate-resolve.sh probe` printed, each data slot holding exactly one value of its kind, or a snippet fence from the annotate references pasted as the body of `() => { ... }`; any other script waits for a typed yes). Never answers allow or ask. If the process list cannot be read while any conversation's boundary is live, the call cannot be matched to its owner and is held; any other error while checking a call also holds it. A pointer 12 hours past its last refresh, or whose session folder is gone, is removed with a visible message. Costs one bash glob per call when no boundary exists. Calls from subagents abstain.
 
-### PostToolUse (Write|Edit)
-- **`update-progress.py`** (async) - Tracks which files were modified, updates story progress counts
-
 ### PostToolUseFailure
 - **`handle-tool-failure.py`** (async) - Logs tool failures to the cycle's `.failures` file
 
 ### UserPromptSubmit
-- **`inject-craft-context.sh`** - Injects active cycle/story context into every prompt
+- **`inject-craft-context.sh`** - Finds the project and prints the routing index and the plugin root line into every prompt, or the cold-start index outside a set-up project. It prints no project state
 - **`annotate-external-gate.sh prompt`** - Lifts the external-page boundary for one turn when the user types a message: records that turn's `prompt_id`, and a tool call is lifted only when its own `prompt_id` matches. Prompts that open with a task notification or another session's message, or carry an `EXTERNAL ADDED` / `EXTERNAL EDITED` line, never lift and remove any lift. Prints nothing. `annotate-run.sh` also removes the lift before it prints or sends any external pin, so a pin never rides an earlier yes.
 
 ### Stop
-- **`stop-hook-guard.sh`** - Guards against unclean session stops, ensures state consistency
+- **`gate-open-warning.sh`** - At every stop, says when this session's write gate is open: always for anything but a story, and for a story only once its build has stopped. Prints nothing while a story is being built
 
 ### Hooks module
 `mod/register.tsx`, listed under `modules` in `mod/modules.json` (which `plugin.json` names under `hooks`), runs on Claude Code 2.1.287 and later; older versions skip it and the rest of craft is unaffected (the ready row's button needs 2.1.295). It draws one progress band above the prompt with two views, planning and building, and registers one command. The module is split three ways along the I/O line: `register.tsx` wires the hooks and holds the session state, `take.ts` reads craft's files and decides what the band shows, and `draw.tsx` turns that into the two lines.
@@ -310,19 +305,18 @@ All hooks defined in `hooks/hooks.json`. Scripts in `hooks/scripts/`.
 - **`turn.start` / `turn.complete`** - A new main-loop turn clears a question card an aborted turn left open; a subagent's turns only forward
 - **`tool.call`** - A question card up in this session adds `waiting on you` and freezes the sheen; a call to the stage script (`planning-stage.sh`) names the story this session is planning
 
-Both views read `✶ <View> Story N · <state> · <title>` with the second line indented under the view word. The building view draws one ball per chunk of the story being built (a green ring on the chunk in progress, a filled green ball once it passes) and the state `building` while chunks are being built, `validating` once every chunk in the story file is built and the story is not complete, `complete` once it is, or `stopped` (with a still sheen) after story implement stops the build. The building view draws only in the terminal whose own write gate file (`.craft/.gate/<session id>`, the id from the engine's `$.session.id()`) names the story, matched by its path ending; any other terminal draws no build row and shows what it would with no build running, and the band never lists the gate folder or reads another session's gate file. A session that crashed and resumes under the same id reads `building` until the build continues. It names no agent. The planning view draws one ball per step of the six-step planning flow, `step k of 6`, the minutes since the stage first appeared and `next: <step>`; with several stories mid-planning and none of them this session's it reads `Planning N stories`. Precedence: the story this session is planning, then this session's own build (building, validating or stopped), then any story carrying a stage, then this session's ready row, then the finished story's complete row, then nothing.
+Both views read `✶ <View> Story N · <state> · <title>` with the second line indented under the view word. The building view draws one ball per chunk of the story being built (a green ring on the chunk in progress, a filled green ball once it passes) and the state `building` while chunks are being built, `validating` once every chunk in the story file is built and the story is not complete, `complete` once it is, or `stopped` (with a still sheen) after story implement stops the build. The building view draws only in the terminal whose own write gate file (`.craft/.gate/<session id>`, the id from the engine's `$.session.id()`) names the story, matched by its path ending; any other terminal draws no build row and shows what it would with no build running, and the band never lists the gate folder or reads another session's gate file. A session that crashed and resumes under the same id reads `building` until the build continues. It names no agent. The planning view draws one ball per step of the six-step planning flow, `step k of 6`, the minutes since the stage first appeared and `next: <step>`; with several stories this session is planning it reads `Planning N stories`. Precedence: the story this session is planning, then this session's own build (building, validating or stopped), then this session's ready row, then the story this session finished (its complete row), then nothing. A terminal shows only its own work: another terminal's planning or build never draws here.
 
-The planning view reads the `planning_stage` field in story frontmatter, which plan-chunks writes at each phase through `planning-stage.sh` and clears when planning ends or stops by a path the flow handles (a killed session leaves it until the story's status changes), so every terminal on the project sees it and nothing is added to the state files. A story on this session's own list of planned stories (the same list that marks planning views as this session's, kept in session memory) that reads ready with no planning step left draws a still `ready to implement` row in this terminal alone, writing nothing to disk. The row follows its story and nothing else: it stays while another story becomes the cycle's current one, goes when its story's file stops reading ready (the build began), and shows the lowest story number when several on the list read ready; a story another session planned never gets one here. While this terminal builds, the band shows the build and the row for the next story returns when that build is finished. The row's state text is a button that turns the band into a two-line chooser: the row's own story first, then the active cycle's ready stories. Choosing one asks for confirmation; start re-checks the story and the slot, then puts `/craft:story-implement` with the story's `.craft/` path in the prompt box for the user to run with Enter. The band runs no command itself (the directory refuses a mod that does). Text already in the box stays: the command goes on its own line after it, and a box that already holds that command is left as it is. The row reads `ready to implement` and stays pressable while another story is the cycle's current one; a press then opens the chooser with line 1 saying `Story N is building`, or `Story N is stopped` when the cycle's stop note names that story, and nothing starts.
+The planning view reads the `planning_stage` field in story frontmatter, which plan-chunks writes at each phase through `planning-stage.sh` and clears when planning ends or stops by a path the flow handles (a killed session leaves it until the story's status changes), so the story file itself says where its planning stands and nothing is added to the state files. The band shows it only in the terminal planning the story: the stories this session's own calls to `planning-stage.sh` named, kept in session memory, so a restarted Claude starts with none. A story on that list that reads ready with no planning step left draws a still `ready to implement` row in this terminal alone, writing nothing to disk. The row follows its story and nothing else: it stays while another story becomes the cycle's current one, goes when its story's file stops reading ready (the build began), and shows the lowest story number when several on the list read ready; a story another session planned never gets one here. While this terminal builds, the band shows the build and the row for the next story returns when that build is finished. The row's state text is a button that turns the band into a two-line chooser: the row's own story first, then the ready stories beside it (its cycle's, or the backlog's). Choosing one asks for confirmation; start re-checks the story and the slot, then puts `/craft:story-implement` with the story's `.craft/` path in the prompt box for the user to run with Enter. The band runs no command itself (the directory refuses a mod that does). Text already in the box stays: the command goes on its own line after it, and a box that already holds that command is left as it is. The row reads `ready to implement` and stays pressable while another story is the cycle's current one; a press then opens the chooser with line 1 saying `Story N is building`, or `Story N is stopped` when the cycle's stop note names that story, and nothing starts.
 
-The sheen is a two-letter highlight sweeping the view word, 12 frames at 5 a second. It follows the story, not the conversation: it keeps moving while the story builds in background agents, and freezes while a card is up, for another session's planning story, and on the `ready to implement` and `complete` rows. `progress_band_motion: false` in `.craft/settings.yaml` stops all movement; an absent key means on and craft never writes it.
+The sheen is a two-letter highlight sweeping the view word, 12 frames at 5 a second. It follows the story, not the conversation: it keeps moving while the story builds in background agents, and freezes while a card is up and on the `ready to implement` and `complete` rows. `progress_band_motion: false` in `.craft/settings.yaml` stops all movement; an absent key means on and craft never writes it.
 
-The band reads `.craft/.global-state`, the active cycle's `.state`, story files' frontmatter and `.craft/settings.yaml`, and writes nothing of craft's: the hidden flag, the list of stories this session planned, the chooser and the snapshot live only in session memory. Its value shapes are typed in `types/index.d.ts`.
+The band reads `.craft/.global-state`, story files' frontmatter and `.craft/settings.yaml`, and writes nothing of craft's: the hidden flag, the list of stories this session planned, the chooser and the snapshot live only in session memory. Its value shapes are typed in `types/index.d.ts`.
 
 ### Utility Scripts (called by hooks or commands)
 | Script | Purpose |
 |--------|---------|
-| `create-checkpoint.sh` | YAML state snapshots before chunks (no commit; git commit at complete-story.sh) |
-| `create-cycle.sh` | Scaffold a new cycle directory |
+| `create-cycle.sh` | Scaffold a new cycle directory, numbered one above the highest in use, under the project's cycle lock so two terminals never share a number |
 | `create-story.sh` | Create story file from template |
 | `resolve-go.py` | Read a copied tracker issue's comments, find the newest Go, print the stage it grants (plan, build, build and open the PR, or hold) and the first line to show |
 | `go-brief.py` | Read a copied Go, or a tracker cycle's newest copy, into the pickup brief and whether Craft answers its own prompts |
@@ -333,32 +327,42 @@ The band reads `.craft/.global-state`, the active cycle's `.state`, story files'
 | `follow-issue.py` | Tell a planning flow whether a tracker cycle still matches its issue (`commands/references/tracker-follow.md`): `check` records a rewritten title or description in the cycle, and `keep` or `update` answer the card, mark the context README's issue copies `(current)` or `(superseded)`, and clear the record |
 | `question-answers.py` | List which questions Craft posted on the issue now have answers |
 | `delete-story.sh` | Remove a story file |
-| `move-story.sh` | Move story between backlog and cycle |
-| `start-cycle.sh` | Set active cycle in .global-state |
-| `start-story.sh` | Take and record the story's start snapshot, then set the story active and enable writes; refuses a story already active, and moves nothing when the snapshot cannot be taken or recorded |
+| `move-story.sh` | Move story between backlog and cycle; refuses to move a backlog story into a cycle while it is being built |
+| `whats-next.sh` | Whether a cycle being planned and planned backlog stories compete, and the facts for /craft's "What next?" card: the cycle, the newest stories with their dates, the rest counted, and which was touched most recently |
+| `open-cycles.sh` | Every cycle that is not complete: its group (open, every story done, planned), its story counts and the date it was last touched. Sourced, it gives the rows story readiness and session start read; run, it prints the list a card shows above itself, then one line per cycle |
+| `story-dates.sh` | Sourced: the date a story or cycle file carries (`updated:`, else `created:`) and how Craft shows it ("today", "Dec 14") |
+| `story-cycle.sh` | Sourced: the one answer to which cycle a story is in (its folder is `stories`, under `cycles/<cycle>`), or none for a backlog story; and where its build records live (its cycle folder, or the backlog, where a backlog story is built) |
+| `place-story.sh` | Make a cycle named after a backlog story and move the story there ("Create new cycle"); it places nothing on its own, since a backlog story is built where it is |
+| `start-cycle.sh` | Mark the cycle active (cycle.yaml); several cycles can be active. `--for-story` skips the dashboard refresh |
+| `start-story.sh` | Take and record the story's start snapshot, then set the story active and enable writes in the project the terminal is in (creating `.global-state` in a project never set up, so its gate is on), for a story in a cycle or in the backlog, where it is built; marks a not-yet-active cycle active; refuses a story already active, and moves nothing when the snapshot cannot be taken or recorded |
 | `complete-chunk.sh` | Close chunk N of a named story in one step: checks the story, the chunk and the gate, takes the chunk's snapshot, then ticks its Done When boxes (with the open-box list), sets the counters and records the event; refuses with nothing moved on a wrong story or N, and a repeat close is idempotent |
-| `complete-story.sh` | Mark story complete, disable writes. With a build's manifest it first asks `check-packet.sh fresh`, and refuses (exit 4 or 5, nothing changed) when the last full run does not cover the files to commit |
-| `complete-cycle.sh` | Complete cycle, trigger learnings |
+| `complete-story.sh` | Mark story complete, disable writes. With a build's manifest it first asks `check-packet.sh fresh`, and refuses (exit 4 or 5, nothing changed) when the last full run does not cover the files to commit. Craft's runtime files (`.global-state`, `.pinned-project`, commit and cycle locks, anything under `.gate/`, `.session/` or `.intake/`, a cycle's `.state`) and build logs (`.events`, and the `.usage` logs older versions wrote) never go in the commit; once the commit is made, the story's own event log is deleted |
+| `complete-cycle.sh` | Mark the named cycle complete |
 | `start-workflow-session.sh` | Initialize a workflow session directory and state |
 | `complete-workflow-session.sh` | Mark a workflow session complete |
 | `complete-workflow-stage.sh` | Advance workflow to the next stage |
 | `get-latest-cycle.sh` | Resolve the most recent cycle directory path (`--status=` filters by cycle status) |
 | `update-global-state.sh` | Update .global-state key-value pairs |
 | `fix-checks.sh` | The checks an adhoc fix passes before it is committed: a snapshot of the working tree before the fix, then its undecided readers, its hits marked wrong, the files it changed that it did not declare, a record not yet validated, and files the user had already staged |
-| `story-snapshot.sh` | Name moments of a story's build and show which product files changed between two of them: one snapshot as each chunk closes, read back by story name so no id is carried around. Leaves `.craft/` out on purpose |
-| `check-packet.sh` | Run a finished story's commands and write one page of their results (Story Final runs `build`): the commands come from the story's Run lists, or from the project's lint, build, test and verified gate commands when the story has none, and the page holds each command's result, what changed and the story's Acceptance items, numbered; `list` prints the commands without running them, and `break` and `verify` check a reader's results against that page; every `build` that ran its commands leaves `.craft/.full-run` (the story, the exit and what git would stage), and `fresh` checks a commit manifest against it |
-| `update-cycle-state.sh` | Update cycle .state file |
+| `story-snapshot.sh` | Name moments of a story's build and show which product files changed between two of them: one snapshot as each chunk closes, read back by story name so no id is carried around. Leaves every `.craft/` under the project root out on purpose, its own and any sub-project's |
+| `craft-out.sh` | Sourced by `fix-checks.sh`, `story-snapshot.sh`, `complete-chunk.sh` and `check-packet.sh`: the one definition of what a snapshot, every comparison of two snapshots and Story Final's fingerprint leave out, which is every `.craft/` under the project root, its own and any sub-project's, never read, whether or not the project ignores it |
+| `check-packet.sh` | Run a finished story's commands and write one page of their results (Story Final runs `build`): the commands come from the story's Run lists, or from the project's lint, build, test and verified gate commands when the story has none, and the page holds each command's result, what changed and the story's Acceptance items, numbered; `list` prints the commands without running them, and `break` and `verify` check a reader's results against that page; every `build` that ran its commands leaves `.craft/.full-run.<story name>` (the story, the exit, what git would stage and which paths the run changed), and `fresh` checks a commit manifest against it |
 | `update-story-status.sh` | Change story status in frontmatter; clears the story's planning stage on ready, active and complete |
 | `planning-stage.sh` | Write, rewrite or clear a story's `planning_stage` frontmatter field, the one line the progress band's planning view reads |
+| `build-stopped.sh` | Set or clear a story's `build_stopped` frontmatter field: a build that stops while its session holds the story sets it, a resume clears it, and the progress band's building view reads it as `stopped` |
+| `story-field.sh` | Sourced by `planning-stage.sh`, `build-stopped.sh` and `update-story-status.sh`: the one writer of a story's own frontmatter field, atomic (its temp file sits in the ignored `.craft/.gate` folder, so an interrupted write leaves nothing a commit picks up), with no write when nothing changes and a refusal for a story with no closed frontmatter block or under no `.craft` folder |
+| `session-story.sh` | The one shell lookup of this session's story: the story file line 1 of this session's write gate names (line 1 read directly, the way `write-gate.sh holder` reads it, under every root a gate can sit in a monorepo), with its cycle from its path and its chunk numbers from its own file. Hooks source it with the session id from their input; prompts run it |
+| `session-dir.sh` | Sourced: one folder per terminal, `.craft/.session/<session id>/`, for what belongs to that terminal only. Makes it (the first one seeds an ignore file). Only its own session reads it or removes it, at session end; a crashed session's folder stays |
 | `story-rules.sh` | Print the extra rules a story's sources bring, for the planner or the builder. Each source a story carries (a mockup, decisions in its header, planning sources, a Motion line) gets the facts checked about it and that reader's part of the source's `*-story-rules.md` file. The same script tells the planner when the project is empty and gives the builder the interface rules on a user-interface story. The plan-chunks skill runs it as a third reader before planning, and hears only about a story whose look was settled in a mockup, an annotate run or a dial and whose binding table is missing. A story with none of these prints nothing |
-| `statusline.sh` | Generate status line display |
-| `find-workshop.sh` | Locate .craft/ directory. Also owns the shared before-init lookup (`craft_before_init_root`: the set-up project, then the git top level, then the current folder) and the monorepo-top refusal (`craft_refuse_monorepo_top`) that bugs and notebook captures use |
-| `discover-projects.sh` | Find all craft projects |
+| `find-workshop.sh` | Locate the project for the folder the terminal is in. Also owns the shared before-init lookup (`craft_before_init_root`: the set-up project, then the git top level, then the current folder) |
+| `story-root.sh` | A story's full path and its project root, for a build that may run from another folder (a repository's top, for a story in a project beneath it). A relative path is looked up only in this terminal's project, never by climbing past it; start-story and complete-story resolve one through it |
 | `count-requests.sh` | Count pending items in requests queue |
 | `process-request.sh` | Route a request to a story or cycle |
 | `read-events.sh` | Read from the event log |
 | `append-event.sh` | Append an entry to the event log |
 | `aggregate-failures.py` | Aggregate failure records for triage |
+| `backlog-waiting.sh` | Count or list the backlog's waiting stories: every backlog story but complete and superseded ones, which stay where they were built |
+| `failure-patterns.sh` | List every cycle's and the backlog's aggregated failure patterns for /craft:reflect, and clear the ones it processed |
 | `gate-signals.sh` | Fingerprint the project's stack signals and report recorded decisions about them |
 | `check-polish.sh` | Check polish requirements |
 | `self-critique.sh` | Self-critique against locked patterns |
@@ -379,12 +383,11 @@ project-root/
 │   │   └── 1-auth/
 │   │       ├── cycle.yaml     ← Cycle metadata (name, goal, dates, optional source_concept)
 │   │       ├── context/           ← Verbatim tracker snapshot, only on tracker-sourced cycles
-│   │       ├── .state         ← Current story/chunk progress
 │   │       ├── .failures      ← Tool failures, collected for /craft:reflect
 │   │       ├── .learnings.yaml ← Cycle learnings for reflection
 │   │       └── stories/
 │   │           └── 1-story-name.md
-│   ├── checkpoints/           ← Chunk state snapshots (YAML)
+│   ├── checkpoints/           ← Contract mismatch reports (one per stopped chunk)
 │   ├── fixes/                 ← Adhoc fix records (created by /craft:adhoc, bug path)
 │   │   └── fix-name.md        ← category, root cause, solution, lesson
 │   ├── tweaks/                ← Tweak records (created by /craft:adhoc, open until accepted)
@@ -450,8 +453,7 @@ project-root/
 │   ├── project.md             ← Project DNA
 │   ├── quality.yaml           ← Quality gates
 │   ├── settings.yaml          ← Craft settings
-│   ├── .global-state          ← Active cycle, global config
-│   └── .continuation          ← Breadcrumb for skill continuation (transient, 30-min TTL)
+│   └── .global-state          ← Global config
 └── src/
 ```
 
@@ -462,20 +464,16 @@ When the mockup builder needs material it can't fake (a real typeface, a specifi
 ### .global-state Fields
 
 ```
-LAST_ACTIVITY="2026-04-14T00:11:52Z"
-ACTIVE_CYCLE="8-token-lifecycle-v3"
-CURRENT_STORY=""
 DEFAULT_MODE="creative"
 BACKLOG_COUNT="10"
-PLANNING_CYCLE=""
 CYCLE_STATUS=""
-CURRENT_WORKFLOW_SESSION=""
 ```
 
 Key fields:
 - The write gate is not a `.global-state` field: each session holds its own file, `.craft/.gate/<session id>`, written only through `write-gate.sh`. No file means closed.
-- `CURRENT_WORKFLOW_SESSION` - active workflow session path (set when a workflow session is running).
-- `CYCLE_STATUS` - current state of the active cycle.
+- Neither is the story being built: each session's story is the one line 1 of its own gate file names (`session-story.sh`), and a story's progress is its own `chunks_complete` and `chunks_total`.
+- Nor is the workflow a session runs: it is the one its own gate file names, on line 1, or on line 2 when the workflow opened while a story held the gate (`session_workflow` in `session-story.sh`).
+- `CYCLE_STATUS` - current state of that cycle.
 
 ### cycle.yaml Schema
 

@@ -6,8 +6,6 @@ set -e
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$SCRIPT_DIR/test_helper.sh"
-source "$SCRIPT_DIR/fixtures/minimal.sh"
-source "$SCRIPT_DIR/fixtures/with-story.sh"
 source "$SCRIPT_DIR/fixtures/with-cycle.sh"
 
 INJECT_CONTEXT_SCRIPT="$SCRIPTS_DIR/inject-craft-context.sh"
@@ -15,67 +13,6 @@ INJECT_CONTEXT_SCRIPT="$SCRIPTS_DIR/inject-craft-context.sh"
 # --- Tests ---
 
 echo "=== test-inject-craft-context.sh ==="
-echo ""
-
-# Test 1: Active story — shows cycle + story + chunk
-begin_test "Active story — shows cycle, story, chunk"
-
-TEST_DIR=$(create_craft_with_story "test-cycle" "test-story" "Test Story" "3" "active")
-trap cleanup_test_dir EXIT
-
-cat > "$TEST_DIR/.craft/.global-state" << 'EOF'
-ACTIVE_CYCLE="1-test-cycle"
-CURRENT_STORY="test-story"
-PLANNING_CYCLE=""
-EOF
-
-# Create cycle.yaml for title lookup
-mkdir -p "$TEST_DIR/.craft/cycles/1-test-cycle"
-echo 'title: "Test Cycle"' > "$TEST_DIR/.craft/cycles/1-test-cycle/cycle.yaml"
-
-# Set chunk progress
-cat > "$TEST_DIR/.craft/cycles/1-test-cycle/.state" << 'EOF'
-CYCLE_NAME="test-cycle"
-CYCLE_STATUS="active"
-CURRENT_STORY="test-story"
-CURRENT_CHUNK="2"
-TOTAL_CHUNKS="3"
-EOF
-
-set +e
-RESULT=$(cd "$TEST_DIR" && unset CRAFT_PROJECT_ROOT && bash "$INJECT_CONTEXT_SCRIPT" 2>/dev/null)
-EXIT_CODE=$?
-set -e
-
-assert_eq "exits 0" "0" "$EXIT_CODE"
-assert_contains "shows cycle name" "Test Cycle" "$RESULT"
-assert_contains "shows story name" "test-story" "$RESULT"
-assert_contains "shows chunk progress" "2/3" "$RESULT"
-
-cleanup_test_dir
-echo ""
-
-# Test 2: Planning cycle — shows planning context
-begin_test "Planning cycle — shows planning context"
-
-TEST_DIR=$(create_craft_with_cycle "plan-cycle" "Plan Cycle" "1")
-
-cat > "$TEST_DIR/.craft/.global-state" << 'EOF'
-ACTIVE_CYCLE=""
-CURRENT_STORY=""
-PLANNING_CYCLE="1-plan-cycle"
-EOF
-
-echo 'title: "Plan Cycle"' > "$TEST_DIR/.craft/cycles/1-plan-cycle/cycle.yaml"
-
-set +e
-RESULT=$(cd "$TEST_DIR" && unset CRAFT_PROJECT_ROOT && bash "$INJECT_CONTEXT_SCRIPT" 2>/dev/null)
-set -e
-
-assert_contains "shows PLANNING" "PLANNING" "$RESULT"
-assert_contains "shows cycle name" "Plan Cycle" "$RESULT"
-
-cleanup_test_dir
 echo ""
 
 # Test 3: No .craft/ — exits 0, emits the cold-start index (not silence)
@@ -92,83 +29,6 @@ assert_eq "exits 0" "0" "$EXIT_CODE"
 assert_contains "cold index header" "v1|craft-cold-start-index" "$RESULT"
 assert_not_contains "no full orchestration index" "v1|craft-orchestration-index" "$RESULT"
 
-rm -rf "$TEST_DIR"
-echo ""
-
-# Test 4: Active cycle, no story — shows cycle only
-begin_test "Active cycle, no story — shows cycle only"
-
-TEST_DIR=$(create_craft_with_cycle "test-cycle" "Test Cycle" "1")
-
-cat > "$TEST_DIR/.craft/.global-state" << 'EOF'
-ACTIVE_CYCLE="1-test-cycle"
-CURRENT_STORY=""
-PLANNING_CYCLE=""
-EOF
-
-echo 'title: "Test Cycle"' > "$TEST_DIR/.craft/cycles/1-test-cycle/cycle.yaml"
-
-set +e
-RESULT=$(cd "$TEST_DIR" && unset CRAFT_PROJECT_ROOT && bash "$INJECT_CONTEXT_SCRIPT" 2>/dev/null)
-set -e
-
-# Check just the breadcrumb line (first line), not the full output (which includes orchestration index)
-BREADCRUMB=$(echo "$RESULT" | head -1)
-assert_contains "shows cycle name" "Test Cycle" "$BREADCRUMB"
-assert_not_contains "no story shown" "Story" "$BREADCRUMB"
-
-cleanup_test_dir
-echo ""
-
-# Test 5: No active cycle, stories in backlog — shows backlog count
-begin_test "No active cycle, backlog — shows backlog count"
-
-TEST_DIR=$(create_minimal_craft)
-cat > "$TEST_DIR/.craft/.global-state" << 'EOF'
-ACTIVE_CYCLE=""
-CURRENT_STORY=""
-PLANNING_CYCLE=""
-EOF
-
-# Create backlog stories
-mkdir -p "$TEST_DIR/.craft/backlog"
-echo "---" > "$TEST_DIR/.craft/backlog/story-1.md"
-echo "---" > "$TEST_DIR/.craft/backlog/story-2.md"
-
-set +e
-RESULT=$(cd "$TEST_DIR" && unset CRAFT_PROJECT_ROOT && bash "$INJECT_CONTEXT_SCRIPT" 2>/dev/null)
-set -e
-
-assert_contains "shows backlog count" "2" "$RESULT"
-assert_contains "mentions backlog" "backlog" "$RESULT"
-
-cleanup_test_dir
-echo ""
-
-# Workflow line: "writes allowed" shows only in the session whose gate names the workflow
-begin_test "Active workflow session - writes allowed only in the holding session"
-
-TEST_DIR=$(create_minimal_craft)
-WF="$(cd "$TEST_DIR" && pwd -P)/.craft/workflows/wf/sessions/s1"
-mkdir -p "$WF" "$TEST_DIR/.craft/.gate"
-printf -- '---\nname: One\nworkflow: wf\nstatus: active\ncurrent_stage: 1\n---\n| 1 | A | active |\n| 2 | B | pending |\n' > "$WF/session.md"
-printf 'ACTIVE_CYCLE=""\nCURRENT_STORY=""\nPLANNING_CYCLE=""\nCURRENT_WORKFLOW_SESSION="%s"\n' "$WF" > "$TEST_DIR/.craft/.global-state"
-printf 'workflow %s\n' "$WF" > "$TEST_DIR/.craft/.gate/holder-session"
-
-set +e
-HOLDER=$(cd "$TEST_DIR" && printf '{"session_id":"holder-session"}' | env -u CRAFT_PROJECT_ROOT CLAUDE_CODE_SESSION_ID=other-session bash "$INJECT_CONTEXT_SCRIPT" 2>/dev/null)
-OTHER=$(cd "$TEST_DIR" && printf '{"session_id":"other-session"}' | env -u CRAFT_PROJECT_ROOT CLAUDE_CODE_SESSION_ID=holder-session bash "$INJECT_CONTEXT_SCRIPT" 2>/dev/null)
-NOSTDIN=$(cd "$TEST_DIR" && env -u CRAFT_PROJECT_ROOT CLAUDE_CODE_SESSION_ID=holder-session bash "$INJECT_CONTEXT_SCRIPT" 2>/dev/null </dev/null)
-NOSTDIN_RC=$?
-set -e
-
-assert_contains "holder sees writes allowed" "stage 1/2 - writes allowed (active session)]" "$HOLDER"
-assert_contains "another session sees the stage line" "stage 1/2]" "$OTHER"
-assert_not_contains "another session has no writes-allowed phrase" "writes allowed" "$OTHER"
-assert_eq "no stdin exits 0" "0" "$NOSTDIN_RC"
-assert_not_contains "no stdin never borrows the environment's id" "writes allowed" "$NOSTDIN"
-
-cleanup_test_dir
 rm -rf "$TEST_DIR"
 echo ""
 
@@ -258,26 +118,16 @@ fi
 
 echo ""
 
-# Test 10: Orchestration index — all 6 sections present
-begin_test "Orchestration index — all 6 sections present"
+# Test 10: Orchestration index — all 5 sections present
+begin_test "Orchestration index — all 5 sections present"
 
 INDEX_FILE="$PLUGIN_ROOT/reference/orchestration-index.min"
 
 assert_file_contains "has =ROUTING" "=ROUTING" "$INDEX_FILE"
-assert_file_contains "has =LOOP" "=LOOP" "$INDEX_FILE"
 assert_file_contains "has =CHAINS" "=CHAINS" "$INDEX_FILE"
 assert_file_contains "has =RULES" "=RULES" "$INDEX_FILE"
 assert_file_contains "has =SCRIPTS" "=SCRIPTS" "$INDEX_FILE"
 assert_file_contains "has =STATE" "=STATE" "$INDEX_FILE"
-
-echo ""
-
-# Test 11: Orchestration index — implement loop continuation rule present
-begin_test "Orchestration index — implement loop continuation rule"
-
-INDEX_FILE="$PLUGIN_ROOT/reference/orchestration-index.min"
-
-assert_file_contains "has continuation rule" "!stop after a chunk completes—continue to the next chunk; after a story the coordinator offers one next step" "$INDEX_FILE"
 
 echo ""
 

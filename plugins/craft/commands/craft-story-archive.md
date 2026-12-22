@@ -15,18 +15,18 @@ Move a story out of a cycle and back to the backlog. Use when a story isn't read
 
 ### Step 1: Select Story
 
-If no story specified, show stories in active cycle:
-
-Use **Glob** with pattern `.craft/cycles/${ACTIVE_CYCLE}/stories/*.md` to list stories in the active cycle.
+If no story specified, run `bash "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/open-cycles.sh"` and, for each `row open` line in its order, Glob `.craft/cycles/<folder>/stories/*.md` and keep the stories whose `status:` is not `complete`.
 
 > "Which story do you want to archive to backlog?"
 >
-> **In Cycle:**
+> **[Cycle title]:**
 > - [Story 1] — ready, 4 chunks
 > - [Story 2] — active, chunk 2/3
-> - [Story 3] — ready, 2 chunks
+>
+> **[Next cycle title]:**
+> - [Story 3] — planning
 
-Use **AskUserQuestion**:
+Use **AskUserQuestion** with at most four stories, those of the cycle this conversation is working in first, then in the list's order:
 ```
 question: "Which story?"
 header: "Archive"
@@ -60,6 +60,8 @@ options:
 ```bash
 ${CLAUDE_PLUGIN_ROOT}/hooks/scripts/move-story.sh ".craft/cycles/[cycle]/stories/[story].md" backlog
 ```
+
+When the script exits 1, nothing moved (a story another session holds prints its held line and the take-over line): say what it printed and stop, without Step 4.
 
 ### Step 4: Confirm
 

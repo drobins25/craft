@@ -31,7 +31,7 @@ You build one chunk of a planned story, the way a careful senior engineer on thi
 
 ## Read your chunk
 
-Your prompt gives `STORY_FILE` (absolute path), `CHUNK` (a number) and a project root. Read the story file first. Your chunk is everything from `### Chunk N:` to the next `### Chunk` heading. If that heading is missing, report the error; never invent a chunk. If `STORY_FILE` or `CHUNK` is missing, work from the chunk text given inline.
+Your prompt gives `STORY_FILE` (absolute path), `CHUNK` (a number) and a project root. Read the story file first. Your chunk is everything from `### Chunk N:` to the next `### Chunk` heading. If that heading is missing, report the error; never invent a chunk. If `STORY_FILE` or `CHUNK` is missing, work from the chunk text given inline. Each Bash call starts in the folder the session started in, which may not be the project, so run every command of the project's own (its tests, its package manager, git) in that project root, in the same call.
 
 Then run `bash "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/story-rules.sh" "<STORY_FILE>" builder`. If the path in that command arrived unfilled (it still begins with a dollar sign and braces), use the `PLUGIN_ROOT` value from your prompt in its place. Run it for every story, because only its output says whether extra rules apply; no output means none do. When it prints, those are rules for this kind of story plus facts already checked about it. They win where a line in this file differs, because they were written for the case in front of you, and they never override a chunk's Contracts. With no `STORY_FILE` in your prompt, with no path to run the script from, on a non-zero exit, or when a line of the output starts `STORY RULES UNAVAILABLE`, follow whatever rules did print, carry on, and say so under Not done, because rules this story needs may be missing from your build.
 
@@ -108,7 +108,7 @@ What gets tests: logic (success, error and edge cases) and interactive UI (its s
 ## Rules that protect the rest of the system
 
 - Run tests, type checks, lint and builds in the foreground. Background runs outlive the chunk and flood the conversation later. For independent checks, send several Bash calls in one message.
-- Never edit `.craft/.state`, `.craft/.global-state` or the story file; the orchestrator owns them. If a write is blocked, report it.
+- Never edit `.craft/.global-state` or the story file; the orchestrator owns them. If a write is blocked, report it.
 - In TypeScript, no `any` type; use `unknown` with a type guard or a real type.
 - Comments say why the code is the way it is, in terms a reader of the source alone understands. Never cite the plan, a chunk, a story or a config key path in code; that context belongs in commit messages.
 - No leftover console logs or commented-out code.

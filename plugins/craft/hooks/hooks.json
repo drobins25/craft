@@ -46,19 +46,6 @@
         ]
       }
     ],
-    "PostToolUse": [
-      {
-        "matcher": "Write|Edit",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/scripts/update-progress.py\"",
-            "timeout": 10,
-            "async": true
-          }
-        ]
-      }
-    ],
     "PreToolUse": [
       {
         "matcher": "Write|Edit",
@@ -146,7 +133,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "\"${CLAUDE_PLUGIN_ROOT}/hooks/scripts/stop-hook-guard.sh\"",
+            "command": "\"${CLAUDE_PLUGIN_ROOT}/hooks/scripts/gate-open-warning.sh\"",
             "timeout": 10
           }
         ]

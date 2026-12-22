@@ -116,8 +116,24 @@ for r in "$M" "$M/apps/a" "$M/apps/b" "$M/apps/c"; do
 done
 echo ""
 
+begin_test "monorepo: the session's own .craft/.session folder goes from the git top and a sub-project; another id's folder and plain files stay"
+for r in "$M" "$M/apps/a"; do
+  mkdir -p "$r/.craft/.session/session-a/x" "$r/.craft/.session/session-b"
+  printf 'x\n' > "$r/.craft/.session/session-a/planning-cycle"
+  printf 'x\n' > "$r/.craft/.session/session-b/planning-cycle"
+  printf 'a\n' > "$r/.craft/.session/last-picked-project"
+done
+(cd "$M/apps/a" && unset CRAFT_PROJECT_ROOT && printf '{"session_id":"session-a"}' | bash "$END") >/dev/null 2>&1; RC=$?
+assert_eq "exit 0" "0" "$RC"
+for r in "$M" "$M/apps/a"; do
+  assert_dir_not_exists "A's folder removed in ${r#$M}" "$r/.craft/.session/session-a"
+  assert_dir_exists "B's folder kept in ${r#$M}" "$r/.craft/.session/session-b"
+  assert_file_exists "plain file kept in ${r#$M}" "$r/.craft/.session/last-picked-project"
+done
+echo ""
+
 begin_test "session-end finishes in under 1000 ms on the monorepo fixture"
-for r in "$M" "$M/apps/a" "$M/apps/b" "$M/apps/c"; do printf 'docs\n' > "$r/.craft/.gate/session-a"; done
+for r in "$M" "$M/apps/a" "$M/apps/b" "$M/apps/c"; do printf 'docs\n' > "$r/.craft/.gate/session-a"; mkdir -p "$r/.craft/.session/session-a"; done
 MS=$(python3 - "$END" "$M" <<'PY'
 import subprocess, sys, time
 end, cwd = sys.argv[1], sys.argv[2]
@@ -162,9 +178,9 @@ assert_eq "gate folder unchanged" "$BEFORE" "$(SNAP)"
 rm -rf "$P"
 echo ""
 
-begin_test "session-end.sh is executable; hooks.json has 8 events and one SessionEnd entry with timeout 2"
+begin_test "session-end.sh is executable; hooks.json has 7 events and one SessionEnd entry with timeout 2"
 if [ -x "$END" ]; then echo "  PASS: executable"; PASS=$((PASS + 1)); else echo "  FAIL: not executable"; FAIL=$((FAIL + 1)); fi
-assert_eq "8 events" "8" "$(jq '.hooks | length' "$HOOKS_JSON")"
+assert_eq "7 events" "7" "$(jq '.hooks | length' "$HOOKS_JSON")"
 assert_eq "one SessionEnd group" "1" "$(jq '.hooks.SessionEnd | length' "$HOOKS_JSON")"
 assert_eq "one SessionEnd hook" "1" "$(jq '[.hooks.SessionEnd[].hooks[]] | length' "$HOOKS_JSON")"
 assert_eq "it runs session-end.sh with timeout 2" "1" \
@@ -186,6 +202,20 @@ assert_eq "B's claim now prints mine" "mine" "$(gate_as session-b "$P" claim sto
 assert_eq "A's file byte-identical" "$A_BEFORE" "$(cat "$P/.craft/.gate/session-a")"
 gate_as session-a "$P" close story "$S" >/dev/null
 assert_eq "B's file survives A's close" "$S" "$(cat "$P/.craft/.gate/session-b")"
+rm -rf "$P"
+echo ""
+
+begin_test "a session ending inside a git repository nested in the project removes its gate file and .session folder, and leaves B's"
+P=$(create_minimal_craft); P=$(cd "$P" && pwd -P)
+mkdir -p "$P/.craft/.gate" "$P/.craft/.session/session-a" "$P/sub/app"
+git -C "$P/sub/app" init -q
+printf 'docs\n' > "$P/.craft/.gate/session-a"
+printf 'docs\n' > "$P/.craft/.gate/session-b"
+end_as session-a "$P/sub/app" >/dev/null 2>&1; RC=$?
+assert_eq "exits 0" "0" "$RC"
+assert_file_not_exists "A's file is gone" "$P/.craft/.gate/session-a"
+assert_dir_not_exists "A's session folder is gone" "$P/.craft/.session/session-a"
+assert_eq "B's file is kept" "docs" "$(cat "$P/.craft/.gate/session-b")"
 rm -rf "$P"
 echo ""
 

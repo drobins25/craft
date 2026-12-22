@@ -1,29 +1,38 @@
 #!/bin/bash
 # complete-story.sh — Transition: Mark a story as complete
-# Usage: complete-story.sh [--no-commit] <story-file>
+# Usage: complete-story.sh [--no-commit] <story-file> [< commit list]
 #
 # Updates:
 # - Story: status = complete (via frontmatter)
-# - Cycle: CURRENT_STORY cleared, CURRENT_CHUNK cleared
-# - Global: CURRENT_STORY cleared
+# - This session's write gate gives the story up; no other story's state moves
 #
-# In a git repository the story is committed first, from .craft/.commit-manifest,
-# and only a story whose commit is made (or has nothing left to commit) is marked
-# complete. Every refusal changes nothing: the story stays active, its gate stays
-# held and its manifest stays on disk, and the exit says why:
+# In a git repository the story is committed first, from the commit list on
+# standard input, and only a story whose commit is made (or has nothing left to
+# commit) is marked complete. The list comes in the same call, so no other
+# session can change it. Every refusal changes nothing: the story stays active
+# and its gate stays held, the same call with the same list is the retry, and
+# the exit says why:
 #   4  the files to commit changed after the last full run, or no run of this
 #      story is on record: run it again, then complete again
-#   5  anything else that keeps the commit from being made: no manifest, a
+#   5  anything else that keeps the commit from being made: no list, a
 #      malformed one or one for another story, a line that is not a plain
 #      project-relative path, a check that cannot be made, a path git cannot
 #      stage, a repository git cannot read, a signature that cannot be made, a
 #      failed commit, another session taking the story over, or HEAD moving
 #      to another branch
-# --no-commit completes the story with no commit and no manifest (the manual
-# path in CONTRIBUTING). Outside a git repository there is never a commit.
+# --no-commit completes the story with no commit and no list (the manual path
+# in CONTRIBUTING). Outside a git repository there is never a commit. Neither
+# reads standard input.
+# Craft's runtime files and build logs are never committed, whatever the list
+# says: .global-state, .pinned-project, the commit and cycle locks, anything
+# under .gate/, .session/ or .intake/, a cycle's .state, the full-run record, and
+# the .events logs in a cycle folder or the backlog (and the .usage logs older
+# versions wrote there) are dropped from the list. Once the commit is made (or nothing was left to commit),
+# the story's own event log is deleted: nothing reads it after the commit. A
+# refused commit keeps it, so the retry still has the story's start snapshot.
 # Exit 1 is a bad call, or the story is committed but a later step failed (a
-# decision record that could not be flipped, state that could not be written);
-# every later step still runs, and each failure is named.
+# decision record that could not be flipped, or the story's commit lock that
+# could not be removed); every later step still runs, and each failure is named.
 
 set -e
 
@@ -36,23 +45,27 @@ if [ "${1:-}" = "--no-commit" ]; then
 fi
 STORY_FILE="$1"
 
+# The commit list. git and the scripts run below inherit fd 0, so the list moves
+# to fd 3 now and fd 0 reads nothing; it is read only when the story commits. A
+# terminal is never waited on: no list. Run by hand (CONTRIBUTING's manual path)
+# with standard input closed, the copy fails quietly and there is no list, so the
+# script's own refusal is what prints, not "Bad file descriptor".
+LIST_FD=""
+if [ "$NO_COMMIT" = "0" ] && [ ! -t 0 ]; then
+  if { exec 3<&0; } 2>/dev/null; then LIST_FD=3; fi
+  exec </dev/null
+fi
+
 if [ -z "$STORY_FILE" ]; then
   echo "Usage: complete-story.sh [--no-commit] <story-file>"
   exit 1
 fi
 
-# Convert relative paths to absolute — walk up to find actual file
+# A relative path is this terminal's project's story (story-root.sh, the one rule
+# for that): never a story found by climbing past the project.
 if [[ "$STORY_FILE" != /* ]]; then
-  _dir="$(pwd)"
-  _found=""
-  while [ "$_dir" != "/" ]; do
-    if [ -f "$_dir/$STORY_FILE" ]; then
-      _found="$_dir/"
-      break
-    fi
-    _dir=$(dirname "$_dir")
-  done
-  STORY_FILE="${_found:-$(pwd)/}${STORY_FILE}"
+  _where=$(bash "$SCRIPT_DIR/story-root.sh" "$STORY_FILE") || { printf '%s\n' "$_where"; exit 1; }
+  STORY_FILE="${_where%%$'\n'*}"
 fi
 
 if [ ! -f "$STORY_FILE" ]; then
@@ -71,15 +84,32 @@ fi
 # --- The commit comes first, and nothing changes unless it is made ---
 #
 # The commit is a receipt of validated work, not a working-tree snapshot.
-# Staging is driven entirely by .craft/.commit-manifest (written by the build's
-# Commit step): first line is a "story: <name>" identity header, then one
+# Staging is driven entirely by the commit list (sent by the build's Commit step
+# on standard input): first line is a "story: <name>" identity header, then one
 # project-relative path per line. It is built in a separate index that starts
-# from HEAD, so the commit holds the manifest's paths and nothing else: a file
+# from HEAD, so the commit holds the list's paths and nothing else: a file
 # someone else staged is neither committed nor unstaged. Every refusal below
 # exits before the story's status, the cycle, the global state or the gate is
 # touched.
 
 STORY_NAME=$(basename "$STORY_FILE" .md)
+
+# Whether a project-relative path sits behind a link inside the project. Git
+# addresses nothing under a linked folder ("beyond a symbolic link"), so such a
+# path can never be staged from this repository: a .craft/ linked from another
+# checkout keeps its files in the repository the link points to.
+beyond_link() { # <project-relative path>
+  local d
+  d=$(dirname "$1")
+  while [ "$d" != "." ] && [ "$d" != "/" ]; do
+    [ -L "${PROJECT_ROOT%/}/$d" ] && return 0
+    d=$(dirname "$d")
+  done
+  return 1
+}
+link_warning() { # <path>
+  echo "Warning: skipping commit list entry behind a link: $1 (it belongs to the repository the link points to)" >&2
+}
 
 refuse() { # <exit> <line>...: print why, say nothing changed, exit
   local code="$1"
@@ -89,58 +119,36 @@ refuse() { # <exit> <line>...: print why, say nothing changed, exit
   exit "$code"
 }
 
-# The story's commit lock, the file .craft/.commit-lock.<story name> holding its
-# holder's process id, held from the gate check below until the gate is closed:
-# write-gate.sh refuses to take the story over while it is held, so the story
+# The story's lock (story-lock.sh), the file .craft/.commit-lock.<story name>
+# holding its holder's process id, held from the gate check below until the gate
+# is closed: write-gate.sh refuses to take the story over while it is held, so the story
 # cannot change hands in the middle of its commit or its state cleanup. A
 # takeover holds the same lock for the moment it edits the gate files, so this
 # waits a few seconds for one. A lock whose process is gone was left by a crash.
 COMMIT_LOCK=""
 INDEX_LOCK=""   # git's index.lock while this run holds it (sync_shared_index), so an exit releases it
-lock_is_live() { # <lock file>: its holder process is still running
-  local pid=""
-  [ -r "$1" ] && IFS= read -r pid < "$1"
-  case "$pid" in ''|*[!0-9]*) return 1 ;; esac
-  kill -0 "$pid" 2>/dev/null
-}
-lock_try() { # <lock file>: 0 taken, 1 held by a live process, 2 cannot, 3 look again
-  local lock="$1" new claimed
-  # The lock file holds its holder from the moment it exists: written under a
-  # temporary name, then linked into place, which fails when the lock exists.
-  new=$(mktemp "$lock.new.XXXXXX" 2>/dev/null) || return 2
-  printf '%s\n' "$$" > "$new" 2>/dev/null || { rm -f "$new"; return 2; }
-  if ln "$new" "$lock" 2>/dev/null; then rm -f "$new"; return 0; fi
-  rm -f "$new"
-  [ -e "$lock" ] || return 3
-  lock_is_live "$lock" && return 1
-  # Left by a crash: claim it under a name only this process uses (one renamer
-  # wins), look at its holder again there, and only then remove it. A lock that
-  # turns out live was taken in between: it goes straight back.
-  claimed="$lock.stale.$$"
-  mv "$lock" "$claimed" 2>/dev/null || return 3
-  if lock_is_live "$claimed"; then
-    ln "$claimed" "$lock" 2>/dev/null
-    rm -f "$claimed"
-    return 1
-  fi
-  rm -f "$claimed"
-  return 3
-}
-lock_release() { # <lock file>: remove it only while it still names this process
-  local pid=""
-  [ -r "$1" ] && IFS= read -r pid < "$1"
-  [ "$pid" != "$$" ] || rm -f "$1" 2>/dev/null
-}
+# shellcheck source=story-lock.sh
+source "$SCRIPT_DIR/story-lock.sh"
 release_index_lock() { # drop git's index.lock if this run still holds it
   [ -z "$INDEX_LOCK" ] || rm -f "$INDEX_LOCK"
   INDEX_LOCK=""
+}
+release_locks() { # on exit: both locks go; a commit lock that cannot be removed is named
+  local rc=$? lock_rc=0
+  if [ -n "$COMMIT_LOCK" ] && ! lock_release "$COMMIT_LOCK"; then
+    echo "Error: the story's commit lock could not be removed: $COMMIT_LOCK" >&2
+    lock_rc=1
+  fi
+  release_index_lock
+  # A run that would have exited 0 exits 1 instead; any other exit keeps its code.
+  if [ "$rc" = 0 ] && [ "$lock_rc" != 0 ]; then exit 1; fi
 }
 take_commit_lock() { # holds the story's commit lock, or refuses
   local lock="${PROJECT_ROOT}.craft/.commit-lock.${STORY_NAME}" tries=0 rc
   while :; do
     rc=0; lock_try "$lock" || rc=$?
     case "$rc" in
-      0) COMMIT_LOCK="$lock"; trap 'lock_release "$COMMIT_LOCK"; release_index_lock' EXIT; return 0 ;;
+      0) COMMIT_LOCK="$lock"; trap release_locks EXIT; return 0 ;;
       2) refuse 5 "refused: could not take the story's commit lock ($lock)" ;;
       3) ;;
       1) sleep 0.5 ;;
@@ -163,7 +171,6 @@ if [ -n "$PROJECT_ROOT" ]; then
 fi
 
 COMMIT_PLAN=none
-MANIFEST=""
 if [ "$NO_COMMIT" = "1" ] || [ -z "$PROJECT_ROOT" ]; then
   :
 elif ! GIT_PROBE=$(git -C "$PROJECT_ROOT" rev-parse --is-inside-work-tree 2>&1 >/dev/null); then
@@ -177,17 +184,19 @@ elif ! GIT_PROBE=$(git -C "$PROJECT_ROOT" rev-parse --is-inside-work-tree 2>&1 >
   [ -z "$_dir" ] || refuse 5 "refused: git cannot read this repository: $(printf '%s' "$GIT_PROBE" | tail -1)"
   echo "not a git repository, no commit made"
 else
-  MANIFEST="${PROJECT_ROOT}.craft/.commit-manifest"
-  [ -f "$MANIFEST" ] || refuse 5 "refused: no commit manifest for this story (.craft/.commit-manifest)"
-  MANIFEST_HEADER=$(head -1 "$MANIFEST")
-  MANIFEST_STORY="${MANIFEST_HEADER#story: }"
-  MANIFEST_BODY=$(tail -n +2 "$MANIFEST")
-  [ "$MANIFEST_STORY" = "$STORY_NAME" ] \
-    || refuse 5 "refused: the commit manifest is for story '$MANIFEST_STORY', not '$STORY_NAME'"
+  COMMIT_LIST=""
+  [ -z "$LIST_FD" ] || COMMIT_LIST=$(cat <&3)
+  [ -n "$(printf '%s' "$COMMIT_LIST" | LC_ALL=C tr -d '[:space:]')" ] \
+    || refuse 5 "refused: no commit list was given for this story"
+  LIST_HEADER=$(printf '%s\n' "$COMMIT_LIST" | head -1)
+  LIST_STORY="${LIST_HEADER#story: }"
+  LIST_BODY=$(printf '%s\n' "$COMMIT_LIST" | tail -n +2)
+  [ "$LIST_STORY" = "$STORY_NAME" ] \
+    || refuse 5 "refused: the commit list is for story '$LIST_STORY', not '$STORY_NAME'"
   # A comma means an unsplit comma-joined file list leaked in.
-  ! grep -q ',' <<< "$MANIFEST_BODY" || refuse 5 "refused: malformed commit manifest (a line holds a comma)"
+  ! grep -q ',' <<< "$LIST_BODY" || refuse 5 "refused: malformed commit list (a line holds a comma)"
 
-  # The exact paths the commit will take: the manifest's lines minus gitignored
+  # The exact paths the commit will take: the commit list's lines minus gitignored
   # ones, plus the old name of a rename staged in the shared index whose new name
   # is listed, so the commit carries the rename and not a copy.
   COMMIT_PATHS=""
@@ -199,18 +208,57 @@ else
     # is a.txt. Anything else that is not a plain project-relative path is refused.
     while [ "${entry#./}" != "$entry" ]; do entry="${entry#./}"; done
     case "/$entry/" in
-      //*|*/../*|*/./*|*//*) refuse 5 "refused: the manifest line '$entry' is not a plain project-relative path" ;;
+      //*|*/../*|*/./*|*//*) refuse 5 "refused: the commit list line '$entry' is not a plain project-relative path" ;;
     esac
-    [ "$entry" = ".craft/.full-run" ] && continue
+    # Never committed: Craft's own runtime state (files every session writes,
+    # and per-session or per-story working files), the full-run record, and any
+    # build log (a story's event or usage log, its own or another's). None of
+    # them is this story's work, and nothing reads one from a commit.
+    case "$entry" in
+      .craft/.global-state|.craft/.pinned-project|.craft/.commit-lock.*|.craft/.cycle-lock|.craft/.cycle-lock.*) continue ;;
+      .craft/.gate/*|.craft/.session/*|.craft/.intake/*|.craft/cycles/*/.state|.craft/backlog/.state) continue ;;
+      .craft/.full-run|.craft/.full-run.*) continue ;;
+      .craft/cycles/*/.events/*|.craft/backlog/.events/*|.craft/cycles/*/.usage/*|.craft/backlog/.usage/*) continue ;;
+    esac
+    # TEMPORARY - REMOVE ON 2027-03-14 (delete these lines; the test "A leftover
+    # commit-manifest or chunk-not-done file named in the list is not committed"
+    # in tests/test-complete-story.sh goes with them).
+    # Craft 3.0.0 and earlier wrote these two list files. /reload-plugins moves a
+    # running session to this version with no session start, so a leftover can
+    # still sit in .craft/ and reach the commit list through the changed-files call.
+    case "$entry" in .craft/.commit-manifest|.craft/.chunk-not-done.txt) continue ;; esac
+    # END TEMPORARY legacy list files skip
+    # TEMPORARY - REMOVE ON 2027-03-18 (delete these lines with session-start.sh's
+    # "TEMPORARY legacy hand-off note cleanup" block; the test "A hand-off note an
+    # older Craft left, named in the list, is not committed" in
+    # tests/test-complete-story.sh goes with them).
+    # Craft 3.1.0 and earlier wrote .craft/.continuation. /reload-plugins moves a
+    # running session to this version with no session start, so a leftover can
+    # still sit in .craft/ and be named in the list.
+    case "$entry" in .craft/.continuation) continue ;; esac
+    # END TEMPORARY legacy hand-off note skip
+    # Craft's own files behind a link are committed where the link points. A
+    # product file behind one is not skipped: staging it fails and refuses, so the
+    # user's work is never left out unnoticed.
+    case "$entry" in .craft/*) if beyond_link "$entry"; then link_warning "$entry"; continue; fi ;; esac
     if git -C "$PROJECT_ROOT" check-ignore -q -- "$entry" 2>/dev/null; then
-      echo "Warning: skipping gitignored manifest entry: $entry" >&2
+      echo "Warning: skipping gitignored commit list entry: $entry" >&2
       continue
     fi
     COMMIT_PATHS="${COMMIT_PATHS}${entry}"$'\n'
     while IFS=$'\t' read -r old new; do
       [ -n "$new" ] && [ "$new" = "$entry" ] && COMMIT_PATHS="${COMMIT_PATHS}${old}"$'\n'
     done <<< "$RENAMES"
-  done <<< "$MANIFEST_BODY"
+  done <<< "$LIST_BODY"
+  # The story's own file is always this story's: this script marks it complete
+  # just before the commit, so it goes in whatever the list says. A path the list
+  # already holds is staged once.
+  STORY_REL="${STORY_FILE#"${PROJECT_ROOT%/}"/}"
+  if beyond_link "$STORY_REL"; then
+    link_warning "$STORY_REL"
+  elif ! git -C "$PROJECT_ROOT" check-ignore -q -- "$STORY_REL" 2>/dev/null; then
+    COMMIT_PATHS="${COMMIT_PATHS}${STORY_REL}"$'\n'
+  fi
 
   # The full run must cover every one of those paths: check-packet.sh fresh
   # compares the record the last full run left with them now.
@@ -248,7 +296,7 @@ commit_attempt() { # <scratch-dir>: one try at the story's commit on top of HEAD
   fi || { COMMIT_ERROR="refused: could not read HEAD into a fresh index"; return 1; }
 
   # Each path takes its working-tree state: new, changed, deleted or renamed.
-  # A path git has no record of anywhere is a bad manifest line.
+  # A path git has no record of anywhere is a bad commit list line.
   while IFS= read -r entry; do
     [ -z "$entry" ] && continue
     case "$seen" in *$'\n'"$entry"$'\n'*) continue ;; esac
@@ -261,7 +309,7 @@ commit_attempt() { # <scratch-dir>: one try at the story's commit on top of HEAD
       continue
     fi
     if ! env "$lit" GIT_INDEX_FILE="$index" git add -A -- "$entry" >/dev/null 2>&1; then
-      COMMIT_ERROR="refused: failed to stage manifest entry '$entry'"
+      COMMIT_ERROR="refused: failed to stage commit list entry '$entry'"
       return 1
     fi
   done <<< "$COMMIT_PATHS"
@@ -410,11 +458,11 @@ ${chunk_body}"
 STORY_BACKUP=$(mktemp)
 cp "$STORY_FILE" "$STORY_BACKUP"
 "$SCRIPT_DIR/update-story-status.sh" "$STORY_FILE" complete
+STORY_COMMITTED=0
 if [ "$COMMIT_PLAN" = "commit" ]; then
   if commit_story; then
+    STORY_COMMITTED=1
     rm -f "$FRESH_LIST" 2>/dev/null || true
-    # The commit is made: a manifest that cannot be removed is only a leftover.
-    rm -f "$MANIFEST" 2>/dev/null || echo "Warning: committed, but $MANIFEST could not be removed" >&2
   else
     rm -f "$FRESH_LIST" 2>/dev/null || true
     # Put the story file back before anything else; a copy that fails is said out
@@ -431,15 +479,16 @@ fi
 rm -f "$STORY_BACKUP" 2>/dev/null || true
 
 # From here on the story is committed. A step that fails after that point warns
-# and the rest still run, so one unwritable file never strands the others; the
-# exit at the end reports it.
-FINALIZE_FAILED=0
-finalize() { # <command...>: run one finalization step, warn when it fails
-  "$@" || { echo "Warning: committed, but this step failed: ${*##*/}" >&2; FINALIZE_FAILED=1; }
-}
+# and the rest still run, so one unwritable file never strands the others.
 
-# Aggregate knowledge-gap failures for reflect pipeline
-python3 "$SCRIPT_DIR/aggregate-failures.py" "$PROJECT_ROOT" 2>/dev/null || true
+# The story's own build folder, from its path (story-cycle.sh): its cycle's, or
+# the backlog's for a backlog story, which is built where it is.
+# shellcheck source=story-cycle.sh
+source "$SCRIPT_DIR/story-cycle.sh"
+build_dir=$(story_build_dir "$STORY_FILE")
+
+# Aggregate knowledge-gap failures for reflect pipeline, from the story's own folder
+[ -z "$build_dir" ] || python3 "$SCRIPT_DIR/aggregate-failures.py" "$build_dir" 2>/dev/null || true
 
 # --- The flip: mark every decision record this story carries as crafted ---
 #
@@ -484,38 +533,36 @@ if [ -n "$DECISIONS_RAW" ]; then
   done
 fi
 
-# Get cycle from story frontmatter
-cycle_name=$(grep "^cycle:" "$STORY_FILE" 2>/dev/null | sed 's/cycle: *//' | tr -d '\r')
-
-if [ -n "$cycle_name" ]; then
-  cycle_dir=$(find "${PROJECT_ROOT}.craft/cycles" -maxdepth 1 -type d -name "*${cycle_name}*" 2>/dev/null | head -1)
-
-  if [ -n "$cycle_dir" ] && [ -d "$cycle_dir" ]; then
-    # Clear current story/chunk in cycle state
-    finalize "$SCRIPT_DIR/update-cycle-state.sh" "$cycle_dir" CURRENT_STORY ""
-    finalize "$SCRIPT_DIR/update-cycle-state.sh" "$cycle_dir" CURRENT_CHUNK "0"
-    finalize "$SCRIPT_DIR/update-cycle-state.sh" "$cycle_dir" TOTAL_CHUNKS "0"
-  fi
-fi
-
-# Clear current story in global state
-finalize "$SCRIPT_DIR/update-global-state.sh" CURRENT_STORY "" "$PROJECT_ROOT"
-finalize "$SCRIPT_DIR/update-global-state.sh" LAST_ACTIVITY "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$PROJECT_ROOT"
 # Give up only this session's hold on the story; a holder it replaced gets the
 # gate back. A close never fails a story end.
 "$SCRIPT_DIR/write-gate.sh" --root "${PROJECT_ROOT:-.}" close story "$STORY_FILE" >/dev/null || true
 
-# Emit event
-if [ -n "$cycle_name" ] && [ -n "$cycle_dir" ]; then
-  STORY_NAME=$(basename "$STORY_FILE" .md)
-  chunks_complete=$(grep "^chunks_complete:" "$STORY_FILE" 2>/dev/null | sed 's/chunks_complete: *//' || echo "0")
-  EVENTS_DIR="$cycle_dir/.events"
-  "$SCRIPT_DIR/append-event.sh" "$EVENTS_DIR" "story_completed" "$STORY_NAME" chunks_complete="$chunks_complete" || true
+# The story is committed: its own event log has no reader now (start-story,
+# story-snapshot, a resume and the readiness script read it only during the
+# build), so it goes. Only this story's file, by its name; one git tracks is left
+# alone, because deleting it would leave a change in the next story's commit. So is
+# one behind a link: this repository cannot tell whether the one the link points to
+# tracks it.
+if [ "$STORY_COMMITTED" = 1 ] && [ -n "$build_dir" ] && ! beyond_link "${STORY_REL:-}"; then
+  STORY_LOG="$build_dir/.events/$STORY_NAME.jsonl"
+  case "$STORY_LOG" in
+    */.events/"$STORY_NAME".jsonl)
+      if [ -f "$STORY_LOG" ] && ! git -C "$PROJECT_ROOT" ls-files --error-unmatch -- "$STORY_LOG" >/dev/null 2>&1; then
+        rm -f -- "$STORY_LOG" || echo "Warning: committed, but the story's event log could not be removed: $STORY_LOG" >&2
+      fi
+      ;;
+  esac
 fi
 
-# Clean up checkpoint YAML files — no longer needed after story commit
-rm -f "${PROJECT_ROOT}.craft/checkpoints/"*.yaml 2>/dev/null || true
-rm -f "${PROJECT_ROOT}.craft/.full-run" 2>/dev/null || echo "Warning: ${PROJECT_ROOT}.craft/.full-run could not be removed" >&2
+# TEMPORARY - REMOVE ON 2027-03-14 (delete these lines, the "TEMPORARY legacy
+# checkpoint files" block in complete-cycle.sh, and the checkpoint lines of the
+# test "Finishing one of two active stories" in tests/test-complete-story.sh).
+# Craft 3.1.0 and earlier wrote a YAML checkpoint per chunk under
+# .craft/checkpoints/. A story mid-build at the upgrade still has its own; they go
+# when it completes, so they never reach a later story's commit list.
+rm -f "${PROJECT_ROOT}.craft/checkpoints/${STORY_NAME}-chunk-"*.yaml 2>/dev/null || true
+# END TEMPORARY legacy checkpoint files
+rm -f "${PROJECT_ROOT}.craft/.full-run.${STORY_NAME}" 2>/dev/null || echo "Warning: ${PROJECT_ROOT}.craft/.full-run.${STORY_NAME} could not be removed" >&2
 
 # Refresh the dashboard graph data - before the deferred flip-failure exit,
 # because the story's state did change. Silenced so callers still read this
@@ -529,13 +576,8 @@ printf '%s' "$CRAFTED_LINES"
 
 # Deferred exit: the story is committed, so what failed after the commit is
 # reported last, each failure with its own message.
-if [ "${DECISIONS_FLIP_FAILED:-0}" = "1" ] || [ "$FINALIZE_FAILED" = "1" ]; then
-  if [ "${DECISIONS_FLIP_FAILED:-0}" = "1" ]; then
-    echo "Error: story state transitions completed, but ${DECISIONS_FAIL_COUNT} decision record(s) could not be flipped to crafted - see messages above" >&2
-  fi
-  if [ "$FINALIZE_FAILED" = "1" ]; then
-    echo "Error: the story is committed, but some of its state could not be updated - see the warnings above" >&2
-  fi
+if [ "${DECISIONS_FLIP_FAILED:-0}" = "1" ]; then
+  echo "Error: story state transitions completed, but ${DECISIONS_FAIL_COUNT} decision record(s) could not be flipped to crafted - see messages above" >&2
   exit 1
 fi
 

@@ -573,7 +573,7 @@ assert_eq "graduated_to stays empty" "" "$(fm "$ROOT/.craft/annotations/$OLD/rec
 
 # --- session start ---
 ss() { # <root> - runs session-start from the root, prints its output
-  (cd "$1" && unset PROJECT_ROOT CRAFT_PROJECT_ROOT CRAFT_MULTI_PROJECT && export CLAUDE_ENV_FILE="$(mktemp)" && bash "$SESSION_SCRIPT" 2>/dev/null) || true
+  (cd "$1" && unset PROJECT_ROOT CRAFT_PROJECT_ROOT && export CLAUDE_ENV_FILE="$(mktemp)" && bash "$SESSION_SCRIPT" 2>/dev/null) || true
 }
 mkrec() { # <root> <name> <status>
   mkdir -p "$1/.craft/annotations/$2"

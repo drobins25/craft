@@ -49,13 +49,13 @@ new_repo() {
 # in_dir <dir> <script> <args...> - run a script from <dir> with no root hints
 in_dir() {
   local dir="$1" script="$2"; shift 2
-  ( cd "$dir" && env -u CRAFT_PROJECT_ROOT -u PROJECT_ROOT -u CRAFT_MULTI_PROJECT \
+  ( cd "$dir" && env -u CRAFT_PROJECT_ROOT -u PROJECT_ROOT \
       bash "$script" "$@" 2>&1 ) || true
 }
 
 # arm_at <dir> <id> - arm a session with an explicit root (detached, today's launch)
 arm_at() {
-  ( cd "$1" && env -u CRAFT_PROJECT_ROOT -u PROJECT_ROOT -u CRAFT_MULTI_PROJECT \
+  ( cd "$1" && env -u CRAFT_PROJECT_ROOT -u PROJECT_ROOT \
       bash "$RUN" arm --root "$1" --session "$2" --owner-pid "$$" 2>&1 ) || true
 }
 
@@ -93,10 +93,10 @@ begin_test "with --root, commands reach the session from an unrelated folder"
 # --since is the session's current seq, so a reached session answers WAITING (nothing newer);
 # a lookup miss would die with a message instead.
 LK2_SEQ="$(grep -o '"seq": *[0-9]*' "$G/.craft/annotations/lk2/current.json" 2>/dev/null | grep -o '[0-9]*$' || echo 0)"
-OUT="$(cd "$BOUNDARY_ROOT" && env -u CRAFT_PROJECT_ROOT -u PROJECT_ROOT -u CRAFT_MULTI_PROJECT bash "$RUN" wait --root "$G" --session lk2 --since "${LK2_SEQ:-0}" --timeout 0 2>&1 || true)"
+OUT="$(cd "$BOUNDARY_ROOT" && env -u CRAFT_PROJECT_ROOT -u PROJECT_ROOT bash "$RUN" wait --root "$G" --session lk2 --since "${LK2_SEQ:-0}" --timeout 0 2>&1 || true)"
 assert_eq "the read beat's wait reaches the session from outside the project" "WAITING" "$OUT"
 set +e
-(cd "$BOUNDARY_ROOT" && env -u CRAFT_PROJECT_ROOT -u PROJECT_ROOT -u CRAFT_MULTI_PROJECT bash "$RUN" clear --root "$G" --session lk2 >/dev/null 2>&1)
+(cd "$BOUNDARY_ROOT" && env -u CRAFT_PROJECT_ROOT -u PROJECT_ROOT bash "$RUN" clear --root "$G" --session lk2 >/dev/null 2>&1)
 CLEAR_RC=$?
 set -e
 assert_eq "the acceptance clear reaches the session from outside the project" "0" "$CLEAR_RC"

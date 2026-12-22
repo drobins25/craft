@@ -39,7 +39,9 @@ If no story specified:
 
 > "Which story do you want to assign?"
 
-Use **AskUserQuestion** (options based on actual backlog):
+Run `bash "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/backlog-waiting.sh" list`: the backlog stories still waiting, one path a line. A finished backlog story stays in the backlog where it was built and is never offered.
+
+Use **AskUserQuestion** (options from that list):
 ```
 question: "Which story do you want to assign?"
 header: "Story"
@@ -58,36 +60,32 @@ If story specified: proceed directly.
 
 ### Step 2: Select Cycle
 
-If no cycle specified:
+If no cycle specified, print the open-cycles list as story-new's Step 12 does, then:
 
-> "Which cycle?"
-
-Use **AskUserQuestion** (options based on existing cycles, sorted by numeric prefix):
+Use **AskUserQuestion**:
 ```
 question: "Which cycle?"
 header: "Cycle"
 options:
-  - label: "[1-auth] (Recommended)"
-    description: "active, 3 stories"
-  - label: "[2-dashboard]"
-    description: "planning, 6 stories"
+  - label: "[cycle title] (Recommended)"
+    description: "[done] of [total] done"
+  - label: "[next open cycle title]"
+    description: "[done] of [total] done"
+  - label: "[newest planned cycle title]"
+    description: "planned, [N] stories"
   - label: "Create new cycle"
     description: "Start a new cycle for this story"
 ```
 
-**If user provides custom text:** Ask a clarifying AskUserQuestion to confirm which cycle.
+**Which cycles, in order:** the recommended cycle (the one this conversation is working in, else the first `row open` line), then the next `open` row, then the first `planned` row, then `Create new cycle`: at most four, leaving out a slot no cycle fills. A planned cycle's description is `planned, [N] stories`. Every other cycle on the list can be picked by typing its name, and a cycle the user names in their own words is taken, as long as it is not complete.
 
-**Cycle selection logic:**
-- Sort cycles by numeric prefix (e.g., `1-auth` < `2-dashboard`)
-- If active cycle exists: mark it as "(Recommended)"
-- If no active cycle: recommend the lowest-numbered incomplete cycle
-- If only one cycle exists: use it directly
+**If "Create new cycle":** run `bash "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/place-story.sh" ".craft/backlog/[story].md" --new`. It makes a cycle named after the story and moves the story there: its first line is `new <folder> | <cycle title>` and its last line is the story's new path. Skip Step 3 and go to Step 4 with that cycle. A line starting `place-story:` is a refusal: say it and stop.
 
 ### Step 3: Move the Story
 
 Run the move script:
 ```bash
-${CLAUDE_PLUGIN_ROOT}/hooks/scripts/move-story.sh .craft/backlog/[story].md [cycle-name]
+${CLAUDE_PLUGIN_ROOT}/hooks/scripts/move-story.sh .craft/backlog/[story].md "${CRAFT_PROJECT_ROOT:-.}/.craft/cycles/[folder]"
 ```
 
 This handles:
@@ -216,7 +214,7 @@ Run the move script:
 ${CLAUDE_PLUGIN_ROOT}/hooks/scripts/move-story.sh .craft/cycles/[cycle]/stories/[story].md backlog
 ```
 
-This handles moving the file and updating status/counts.
+This handles moving the file and updating status/counts. When it exits 1, nothing moved (a story another session holds prints its held line and the take-over line): say what it printed and stop.
 
 ## Remember
 

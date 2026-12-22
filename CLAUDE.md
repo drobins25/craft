@@ -6,7 +6,7 @@ Open-source Claude Code plugin: a development harness.
 - **DESIGN.md** - architecture, file layout, internals
 - **CONTRIBUTING.md** - contribution workflow for craft itself
 
-This file is the operating contract for Claude working in this repo. Routing and live state are injected on every prompt via the UserPromptSubmit hook (the `v1|craft-orchestration-index` block) - don't duplicate that here.
+This file is the operating contract for Claude working in this repo. Routing is injected on every prompt via the UserPromptSubmit hook (the `v1|craft-orchestration-index` block) - don't duplicate that here.
 
 ## Conventions
 

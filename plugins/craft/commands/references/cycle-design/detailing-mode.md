@@ -15,15 +15,12 @@ Entered when `/craft` routes here with an existing cycle directory name as arg. 
 If args are provided:
 1. Check if `.craft/cycles/[arg]/` exists
 2. Check if `cycle.yaml` has `status: planning`
-3. If valid: set PLANNING_CYCLE, **capture cycle.yaml's `source_concept`** into context, and proceed to Step D1
+3. If valid: **capture cycle.yaml's `source_concept`** into context, and proceed to Step D1
 4. If invalid: show error and offer cycle picker
 
 Use **Read** to read `.craft/cycles/[arg]/cycle.yaml`. Parse `status:` AND `source_concept:` values.
 
-If the file exists and `status == "planning"`:
-```bash
-${CLAUDE_PLUGIN_ROOT}/hooks/scripts/update-global-state.sh PLANNING_CYCLE "[arg]"
-```
+If the file exists and `status == "planning"`, that folder, `.craft/cycles/[arg]`, is this flow's `cycle_dir` from here on: every later step that names `cycle_dir` uses it, and `[cycle]` below is its folder name. If `cycle_dir` is no longer in view (after a compaction), it is the cycle folder this conversation has been designing; if the conversation no longer says which, ask the user.
 
 Remember the cycle's `source_concept` for the rest of this session - it determines routing for any NEW stories added during detailing (see Step D2b).
 
@@ -175,14 +172,9 @@ Progress indicator between stories:
 After all stories have sparks, continue with the existing cycle finalization flow:
 
 - **Step 5: Cycle Review** — Review all stories as a whole
-- **Step 6: Finalize Cycle** — Create/update cycle.yaml and .state
+- **Step 6: Finalize Cycle** — Create/update cycle.yaml
 - **Step 7: Visual Cohesion** — Optional design-vibe review
 - **Step 8: Confirm Cycle** — Next steps
-
-**Clear PLANNING_CYCLE when done:**
-```bash
-${CLAUDE_PLUGIN_ROOT}/hooks/scripts/update-global-state.sh PLANNING_CYCLE ""
-```
 
 ---
 

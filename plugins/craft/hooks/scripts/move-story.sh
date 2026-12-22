@@ -1,7 +1,8 @@
 #!/bin/bash
 # Move-story: Move a story between backlog and cycle
 # Usage: move-story.sh <story-file> <destination> [project-root]
-# destination: "backlog" or cycle name like "auth" or "1-auth"
+# destination: "backlog", a cycle name like "auth" or "1-auth", or the path of a
+#              cycle folder under .craft/cycles/ (taken exactly)
 #
 # Updates story frontmatter only. No cycle.yaml manipulation.
 # Stories are discovered by directory scan, not stored in cycle.yaml.
@@ -55,6 +56,13 @@ fi
 story_name=$(basename "$STORY_FILE" .md | sed 's/^[0-9][0-9]*[a-z]\{0,1\}-//')
 DATE=$(date +%Y-%m-%d)
 
+# A story another session holds is being built there, and a build names its story
+# by path: a move renames it and cuts that build off at its next step. Only the
+# user's yes hands it over, so say who holds it and move nothing.
+if ! "$SCRIPT_DIR/story-held.sh" "$STORY_FILE"; then
+  exit 1
+fi
+
 if [ "$DESTINATION" = "backlog" ]; then
   # === MOVE TO BACKLOG ===
 
@@ -81,7 +89,21 @@ if [ "$DESTINATION" = "backlog" ]; then
 else
   # === MOVE TO CYCLE ===
 
-  cycle_dir=$(find "${PROJECT_ROOT}.craft/cycles" -maxdepth 1 -type d -name "*$DESTINATION*" 2>/dev/null | head -1)
+  # A backlog story is built where it is: its write gate and its event log in
+  # .craft/backlog/.events name this file. A move renames it, so a backlog story
+  # being built stays put until its build finishes or stops.
+  if [ "$(basename "$(dirname "$STORY_FILE")")" = "backlog" ] \
+     && [ "$(grep -m1 '^status:' "$STORY_FILE" | sed 's/^status: *//' | tr -d '\r')" = "active" ]; then
+    echo "Error: $(basename "$STORY_FILE" .md) is being built in the backlog: finish or stop building it first"
+    exit 1
+  fi
+
+  # A cycle folder given as a path is taken exactly; a name is matched as before.
+  if [ -d "$DESTINATION" ] && [ "$(dirname "${DESTINATION%/}")" -ef "${PROJECT_ROOT}.craft/cycles" ]; then
+    cycle_dir="${DESTINATION%/}"
+  else
+    cycle_dir=$(find "${PROJECT_ROOT}.craft/cycles" -maxdepth 1 -type d -name "*$DESTINATION*" 2>/dev/null | head -1)
+  fi
 
   if [ -z "$cycle_dir" ] || [ ! -d "$cycle_dir" ]; then
     echo "Error: Cycle not found: $DESTINATION"

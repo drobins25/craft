@@ -31,16 +31,12 @@ CYCLE_DIR="$TEST_DIR/.craft/cycles/1-test-cycle"
 # Reset state so start-story sets it fresh
 cat > "$TEST_DIR/.craft/.global-state" << 'EOF'
 ACTIVE_CYCLE="1-test-cycle"
-CURRENT_STORY=""
 PLANNING_CYCLE=""
 LAST_ACTIVITY=""
 EOF
 cat > "$CYCLE_DIR/.state" << 'EOF'
 CYCLE_NAME="test-cycle"
 CYCLE_STATUS="active"
-CURRENT_STORY=""
-CURRENT_CHUNK="0"
-TOTAL_CHUNKS="0"
 LAST_VALIDATION=""
 LAST_CHECKPOINT=""
 EOF
@@ -56,15 +52,12 @@ assert_eq "exits 0" "0" "$EXIT_CODE"
 STATUS=$(grep "^status:" "$STORY_FILE" | sed 's/status: *//')
 assert_eq "story status is active" "active" "$STATUS"
 
-# Global state should have CURRENT_STORY set
-source "$TEST_DIR/.craft/.global-state"
-assert_eq "global CURRENT_STORY set" "1-login-form" "$CURRENT_STORY"
-
-# Cycle state should have CURRENT_STORY, CURRENT_CHUNK=1, TOTAL_CHUNKS=3
-source "$CYCLE_DIR/.state"
-assert_eq "cycle CURRENT_STORY set" "1-login-form" "$CURRENT_STORY"
-assert_eq "cycle CURRENT_CHUNK is 1" "1" "$CURRENT_CHUNK"
-assert_eq "cycle TOTAL_CHUNKS is 3" "3" "$TOTAL_CHUNKS"
+# This session's gate names the story; no shared state does
+assert_eq "this session's gate names the story" "$(cd "$(dirname "$STORY_FILE")" && pwd -P)/1-login-form.md" "$(head -1 "$TEST_DIR/.craft/.gate/craft-test-session")"
+assert_eq "the cycle's state is as it was" 'CYCLE_NAME="test-cycle"
+CYCLE_STATUS="active"
+LAST_VALIDATION=""
+LAST_CHECKPOINT=""' "$(cat "$CYCLE_DIR/.state")"
 
 cleanup_test_dir
 echo ""
@@ -114,26 +107,35 @@ echo ""
 # Test 2c: A failure after the id check leaves no gate file and keeps a held gate
 begin_test "Later failure leaves no gate file and a held gate as it was"
 
+if [ "$(id -u)" = "0" ]; then
+  echo "  SKIP: running as root, which writes any folder"
+else
 TEST_DIR=$(create_story_repo "test-cycle" "signup" "Signup" "2" "ready")
 STORY_FILE="$TEST_DIR/.craft/cycles/1-test-cycle/stories/1-signup.md"
 CYCLE_DIR="$TEST_DIR/.craft/cycles/1-test-cycle"
-rm -f "$CYCLE_DIR/.state"
-mkdir "$CYCLE_DIR/.state"
+# The global state cannot be rewritten: its folder takes no new file. The gate
+# folder already exists, so only the step after the status change fails.
+mkdir -p "$TEST_DIR/.craft/.gate"
+chmod 555 "$TEST_DIR/.craft"
 
 set +e
 (cd "$TEST_DIR" && bash "$START_SCRIPT" "$STORY_FILE" >/dev/null 2>&1)
 EXIT_CODE=$?
 set -e
-assert_not_eq "start fails when the cycle state cannot be written" "0" "$EXIT_CODE"
+chmod 755 "$TEST_DIR/.craft"
+assert_not_eq "start fails when the global state cannot be written" "0" "$EXIT_CODE"
 assert_file_not_exists "no gate file" "$TEST_DIR/.craft/.gate/craft-test-session"
 
-mkdir -p "$TEST_DIR/.craft/.gate"
+sed -i.bak 's/^status:.*/status: ready/' "$STORY_FILE"; rm -f "$STORY_FILE.bak"
 printf 'workflow /some/session\n' > "$TEST_DIR/.craft/.gate/craft-test-session"
 HELD_BEFORE=$(cat "$TEST_DIR/.craft/.gate/craft-test-session")
+chmod 555 "$TEST_DIR/.craft"
 set +e
 (cd "$TEST_DIR" && bash "$START_SCRIPT" "$STORY_FILE" >/dev/null 2>&1)
 set -e
+chmod 755 "$TEST_DIR/.craft"
 assert_eq "held gate is byte-identical" "$HELD_BEFORE" "$(cat "$TEST_DIR/.craft/.gate/craft-test-session")"
+fi
 
 cleanup_test_dir
 echo ""
@@ -216,9 +218,107 @@ set +e
 (cd "$TEST_DIR" && bash "$START_SCRIPT" "$STORY_FILE" 2>/dev/null)
 set -e
 
-source "$CYCLE_DIR/.state"
-assert_eq "TOTAL_CHUNKS is 0" "0" "$TOTAL_CHUNKS"
+assert_eq "the story is active" "active" "$(grep '^status:' "$STORY_FILE" | sed 's/status: *//')"
 
+cleanup_test_dir
+echo ""
+
+# --- A backlog story is in no cycle, so it never starts ---
+
+# refused <label> <story file>: the start exits 1 and nothing moves: the story
+# keeps its status, no event log or gate file appears, and neither the cycle's
+# nor the backlog's event folder gains anything.
+refused() {
+  local before
+  before=$(grep '^status:' "$2")
+  set +e
+  (cd "$TEST_DIR" && bash "$START_SCRIPT" "$2" >/dev/null 2>&1)
+  EXIT_CODE=$?
+  set -e
+  assert_eq "$1: exits 1" "1" "$EXIT_CODE"
+  assert_eq "$1: the story keeps its status" "$before" "$(grep '^status:' "$2")"
+  assert_file_not_exists "$1: no event log under .craft" "$TEST_DIR/.craft/.events"
+  assert_file_not_exists "$1: no gate file" "$TEST_DIR/.craft/.gate/craft-test-session"
+  assert_eq "$1: the cycle's events gain nothing" "" "$(ls "$TEST_DIR/.craft/cycles/1-test-cycle/.events" 2>/dev/null || true)"
+  assert_eq "$1: the backlog's events gain nothing" "" "$(ls "$TEST_DIR/.craft/backlog/.events" 2>/dev/null || true)"
+}
+
+# started_in_backlog <label> <story file> <name>: the start exits 0, the story is
+# active where it is, its start snapshot is in the backlog's log, and the cycle's
+# event folder and .global-state are untouched.
+started_in_backlog() {
+  local global_before
+  global_before=$(cat "$TEST_DIR/.craft/.global-state")
+  set +e
+  (cd "$TEST_DIR" && bash "$START_SCRIPT" "$2" >/dev/null 2>&1)
+  EXIT_CODE=$?
+  set -e
+  assert_eq "$1: exits 0" "0" "$EXIT_CODE"
+  assert_eq "$1: the story is active where it is" "status: active" "$(grep '^status:' "$2")"
+  assert_contains "$1: its start snapshot is in the backlog's log" '"type":"story_snapshot"' "$(cat "$TEST_DIR/.craft/backlog/.events/$3.jsonl" 2>/dev/null)"
+  assert_eq "$1: the cycle's events gain nothing" "" "$(ls "$TEST_DIR/.craft/cycles/1-test-cycle/.events" 2>/dev/null || true)"
+  assert_eq "$1: .global-state is unchanged" "$global_before" "$(cat "$TEST_DIR/.craft/.global-state")"
+}
+
+begin_test "A backlog story starts where it is"
+TEST_DIR=$(create_craft_with_cycle "test-cycle" "Test Cycle" "1")
+git -C "$TEST_DIR" init -q
+mkdir -p "$TEST_DIR/.craft/backlog"
+printf -- '---\nname: plain\nstatus: ready\nchunks_total: 2\nchunks_complete: 0\ncurrent_chunk: 0\n---\n' > "$TEST_DIR/.craft/backlog/plain.md"
+started_in_backlog "plain backlog story" "$TEST_DIR/.craft/backlog/plain.md" plain
+cleanup_test_dir
+echo ""
+
+begin_test "A backlog story carrying cycle and story number lines starts in the backlog, not in that cycle"
+TEST_DIR=$(create_craft_with_cycle "test-cycle" "Test Cycle" "1")
+git -C "$TEST_DIR" init -q
+mkdir -p "$TEST_DIR/.craft/backlog"
+printf -- '---\nname: edited\nstatus: ready\ncycle: test-cycle\nstory_number: 2\nchunks_total: 2\nchunks_complete: 0\ncurrent_chunk: 0\n---\n' > "$TEST_DIR/.craft/backlog/edited.md"
+started_in_backlog "edited backlog story" "$TEST_DIR/.craft/backlog/edited.md" edited
+cleanup_test_dir
+echo ""
+
+begin_test "A backlog story with no current_chunk line is refused, with nothing moved"
+TEST_DIR=$(create_craft_with_cycle "test-cycle" "Test Cycle" "1")
+git -C "$TEST_DIR" init -q
+mkdir -p "$TEST_DIR/.craft/backlog"
+printf -- '---\nname: bare\nstatus: ready\nchunks_total: 2\nchunks_complete: 0\n---\n' > "$TEST_DIR/.craft/backlog/bare.md"
+refused "backlog story missing current_chunk" "$TEST_DIR/.craft/backlog/bare.md"
+cleanup_test_dir
+echo ""
+
+begin_test "A story in a backlog sub-folder naming a cycle is refused, not started in that cycle"
+TEST_DIR=$(create_craft_with_cycle "test-cycle" "Test Cycle" "1")
+git -C "$TEST_DIR" init -q
+mkdir -p "$TEST_DIR/.craft/backlog/sub"
+printf -- '---\nname: nested\nstatus: ready\ncycle: test-cycle\nstory_number: 2\nchunks_total: 2\nchunks_complete: 0\ncurrent_chunk: 0\n---\n' > "$TEST_DIR/.craft/backlog/sub/nested.md"
+refused "backlog sub-folder story" "$TEST_DIR/.craft/backlog/sub/nested.md"
+cleanup_test_dir
+echo ""
+
+begin_test "A story started in a cycle that is not active marks that cycle active"
+TEST_DIR=$(create_story_repo "test-cycle" "wake" "Wake" "2" "ready")
+CYCLE_DIR="$TEST_DIR/.craft/cycles/1-test-cycle"
+sed -i.bak 's/^status:.*/status: ready/' "$CYCLE_DIR/cycle.yaml"; rm -f "$CYCLE_DIR/cycle.yaml.bak"
+printf 'DEFAULT_MODE="creative"\n' > "$TEST_DIR/.craft/.global-state"
+set +e
+(cd "$TEST_DIR" && CLAUDE_CODE_SESSION_ID=sessW bash "$START_SCRIPT" "$CYCLE_DIR/stories/1-wake.md" >/dev/null 2>&1)
+EXIT_CODE=$?
+set -e
+assert_eq "exits 0" "0" "$EXIT_CODE"
+assert_eq "the cycle is active" "status: active" "$(grep '^status:' "$CYCLE_DIR/cycle.yaml")"
+assert_eq ".global-state is unchanged" 'DEFAULT_MODE="creative"' "$(cat "$TEST_DIR/.craft/.global-state")"
+assert_contains "the cycle's start is in its log" '"type":"cycle_started"' "$(cat "$CYCLE_DIR/.events/_cycle.jsonl" 2>/dev/null)"
+cleanup_test_dir
+echo ""
+
+begin_test "A story started in an active cycle leaves the cycle's files as they were"
+TEST_DIR=$(create_story_repo "test-cycle" "calm" "Calm" "2" "ready")
+CYCLE_DIR="$TEST_DIR/.craft/cycles/1-test-cycle"
+BEFORE=$(cat "$CYCLE_DIR/cycle.yaml")
+(cd "$TEST_DIR" && bash "$START_SCRIPT" "$CYCLE_DIR/stories/1-calm.md" >/dev/null 2>&1)
+assert_eq "cycle.yaml unchanged" "$BEFORE" "$(cat "$CYCLE_DIR/cycle.yaml")"
+assert_file_not_exists "no cycle_started event" "$CYCLE_DIR/.events/_cycle.jsonl"
 cleanup_test_dir
 echo ""
 
@@ -373,38 +473,232 @@ rm -rf "$PAUSED" "$PAUSE_DIR"
 cleanup_test_dir
 echo ""
 
-begin_test "Known limit, demonstrated: A and B both pass the active check before either sets the story active"
-# Not closed by design: it needs two sessions starting one story within the
-# same moment. This test pins exactly what happens then.
+begin_test "Interleaved: A holds the story lock past its active check; B waits, then is refused with nothing written"
 TEST_DIR=$(create_story_repo "test-cycle" "race" "Race" "2" "ready")
 STORY_FILE="$TEST_DIR/.craft/cycles/1-test-cycle/stories/1-race.md"
 PAUSE_DIR="$(mktemp -d)"; export PAUSE_DIR
 PAUSED="$(paused_scripts preflight)"
-PIDS=""
-for s in sessA sessB; do
-  (cd "$TEST_DIR" && { CLAUDE_CODE_SESSION_ID=$s bash "$PAUSED/start-story.sh" "$STORY_FILE" > "$PAUSE_DIR/$s.out" 2>&1 && echo 0 || echo $?; } > "$PAUSE_DIR/$s.rc") &
-  PIDS="$PIDS $!"
-done
-wait_at sessA; wait_at sessB
+(cd "$TEST_DIR" && { CLAUDE_CODE_SESSION_ID=sessA bash "$PAUSED/start-story.sh" "$STORY_FILE" > "$PAUSE_DIR/sessA.out" 2>&1 && echo 0 || echo $?; } > "$PAUSE_DIR/sessA.rc") &
+A_PID=$!
+wait_at sessA
 assert_file_exists "A is held after its active check" "$PAUSE_DIR/sessA.at"
-assert_file_exists "B is held after its active check" "$PAUSE_DIR/sessB.at"
-# One at a time, so the outcome never depends on two writers at once: A goes
-# through to the end, then B, which has already passed its active check.
-A_PID="${PIDS# }"; A_PID="${A_PID%% *}"; B_PID="${PIDS##* }"
+(cd "$TEST_DIR" && { CLAUDE_CODE_SESSION_ID=sessB bash "$PAUSED/start-story.sh" "$STORY_FILE" > "$PAUSE_DIR/sessB.out" 2>&1 && echo 0 || echo $?; } > "$PAUSE_DIR/sessB.rc") &
+B_PID=$!
+sleep 1
+assert_file_not_exists "B waits for A's lock and never reaches its own active check" "$PAUSE_DIR/sessB.at"
 touch "$PAUSE_DIR/sessA.go"; wait "$A_PID" || true
-assert_eq "the story is active once A is through" "active" "$(grep '^status:' "$STORY_FILE" | sed 's/status: *//')"
 touch "$PAUSE_DIR/sessB.go"; wait "$B_PID" || true
 assert_eq "A's start succeeds" "0" "$(cat "$PAUSE_DIR/sessA.rc")"
-assert_eq "B's start succeeds too" "0" "$(cat "$PAUSE_DIR/sessB.rc")"
-assert_eq "the log holds two start snapshots" "2" "$(log_of "$TEST_DIR" 1-race | grep -c '"type":"story_snapshot"' || true)"
-assert_eq "both sessions' gates name the story" "mine mine" \
+assert_eq "B is refused" "1" "$(cat "$PAUSE_DIR/sessB.rc")"
+assert_contains "because the story is already active" "already active" "$(cat "$PAUSE_DIR/sessB.out")"
+assert_eq "the log holds A's start snapshot alone" "1" "$(log_of "$TEST_DIR" 1-race | grep -c '"type":"story_snapshot"' || true)"
+assert_eq "and one story_started" "1" "$(log_of "$TEST_DIR" 1-race | grep -c '"type":"story_started"' || true)"
+assert_eq "A holds the story and B does not" "mine other" \
   "$(cd "$TEST_DIR" && CLAUDE_CODE_SESSION_ID=sessA bash "$SCRIPTS_DIR/write-gate.sh" --root "$TEST_DIR" check story "$STORY_FILE") $(cd "$TEST_DIR" && CLAUDE_CODE_SESSION_ID=sessB bash "$SCRIPTS_DIR/write-gate.sh" --root "$TEST_DIR" check story "$STORY_FILE")"
-echo "work after both starts" > "$TEST_DIR/a.txt"
-CHANGES=$(bash "$SCRIPTS_DIR/story-snapshot.sh" changes "$STORY_FILE" "$TEST_DIR" start)
-assert_contains "both snapshots predate any work, so the story's changes still hold it" "a.txt" "$CHANGES"
+assert_file_not_exists "B opened no gate" "$TEST_DIR/.craft/.gate/sessB"
+assert_eq "no lock is left behind" "" "$(ls "$TEST_DIR/.craft" | grep commit-lock || true)"
 rm -rf "$PAUSED" "$PAUSE_DIR"
 cleanup_test_dir
 echo ""
 
+begin_test "A lock left by a crashed start does not stop the next start"
+TEST_DIR=$(create_story_repo "test-cycle" "race" "Race" "2" "ready")
+STORY_FILE="$TEST_DIR/.craft/cycles/1-test-cycle/stories/1-race.md"
+sh -c 'exit 0' & DEAD=$!; wait "$DEAD" 2>/dev/null || true
+printf '%s\n' "$DEAD" > "$TEST_DIR/.craft/.commit-lock.1-race"
+set +e
+OUT=$(cd "$TEST_DIR" && CLAUDE_CODE_SESSION_ID=sessA bash "$START_SCRIPT" "$STORY_FILE" 2>&1)
+RC=$?
+set -e
+assert_eq "the start succeeds" "0" "$RC"
+assert_eq "the story is active" "active" "$(grep '^status:' "$STORY_FILE" | sed 's/status: *//')"
+assert_eq "and the dead lock is gone" "" "$(ls "$TEST_DIR/.craft" | grep commit-lock || true)"
+cleanup_test_dir
+echo ""
+
+begin_test "A start whose dashboard refresh outlasts the wait: a second start is still told already active"
+TEST_DIR=$(create_story_repo "test-cycle" "race" "Race" "2" "ready")
+STORY_FILE="$TEST_DIR/.craft/cycles/1-test-cycle/stories/1-race.md"
+# A plugin folder whose scripts are the real ones and whose dashboard refresh
+# takes 7 seconds, longer than a waiting start's 5.
+SLOW="$(make_tmp)"
+mkdir -p "$SLOW/hooks/scripts" "$SLOW/scripts/dashboard"
+for f in "$SCRIPTS_DIR"/*; do ln -s "$f" "$SLOW/hooks/scripts/$(basename "$f")"; done
+printf '#!/bin/bash\nsleep 7\n' > "$SLOW/scripts/dashboard/dashboard-run.sh"
+OUTS="$(make_tmp)"
+(cd "$TEST_DIR" && { CLAUDE_CODE_SESSION_ID=sessA bash "$SLOW/hooks/scripts/start-story.sh" "$STORY_FILE" > "$OUTS/A.out" 2>&1 && echo 0 || echo $?; } > "$OUTS/A.rc") &
+A_PID=$!
+sleep 0.3
+set +e
+B_OUT=$(cd "$TEST_DIR" && CLAUDE_CODE_SESSION_ID=sessB bash "$START_SCRIPT" "$STORY_FILE" 2>&1)
+B_RC=$?
+set -e
+wait "$A_PID" || true
+assert_eq "A starts the story" "0" "$(cat "$OUTS/A.rc")"
+assert_eq "B is refused" "1" "$B_RC"
+assert_contains "as already active, so it goes to Resume and its gate claim" "already active" "$B_OUT"
+rm_tmp "$SLOW" "$OUTS"
+cleanup_test_dir
+echo ""
+
+# race_rounds <form>: 50 rounds of two sessions starting one ready story at the same
+# moment, run from the project root; <form> says how each names the story file:
+# absolute, relative (the readiness script's .craft/... form) or mixed (one each).
+race_rounds() {
+  local form="$1" round s rcs loser gates started snaps path_a path_b
+  TEST_DIR=$(create_story_repo "test-cycle" "race" "Race" "2" "ready")
+  STORY_FILE="$TEST_DIR/.craft/cycles/1-test-cycle/stories/1-race.md"
+  local rel=".craft/cycles/1-test-cycle/stories/1-race.md" ready_text race_dir
+  ready_text="$(cat "$STORY_FILE")"
+  race_dir="$(make_tmp)" || exit 1
+  case "$form" in
+    absolute) path_a="$STORY_FILE"; path_b="$STORY_FILE" ;;
+    relative) path_a="$rel"; path_b="$rel" ;;
+    mixed) path_a="$STORY_FILE"; path_b="$rel" ;;
+  esac
+  GOOD=0; BAD=""
+  for round in $(seq 1 50); do
+    printf '%s\n' "$ready_text" > "$STORY_FILE"
+    rm -rf "${TEST_DIR:?}/.craft/.gate" "${TEST_DIR:?}/.craft/cycles/1-test-cycle/.events" "${TEST_DIR:?}"/.craft/.commit-lock.*
+    rm -f "${race_dir:?}"/*
+    (cd "$TEST_DIR" && { CLAUDE_CODE_SESSION_ID=sessA bash "$START_SCRIPT" "$path_a" > "$race_dir/sessA.out" 2>&1 && echo 0 || echo $?; } > "$race_dir/sessA.rc") &
+    (cd "$TEST_DIR" && { CLAUDE_CODE_SESSION_ID=sessB bash "$START_SCRIPT" "$path_b" > "$race_dir/sessB.out" 2>&1 && echo 0 || echo $?; } > "$race_dir/sessB.rc") &
+    wait
+    rcs="$(cat "$race_dir/sessA.rc") $(cat "$race_dir/sessB.rc")"
+    loser=""; [ "$rcs" = "0 1" ] && loser=sessB; [ "$rcs" = "1 0" ] && loser=sessA
+    gates=$(grep -l "1-race.md" "$TEST_DIR"/.craft/.gate/* 2>/dev/null | wc -l | tr -d ' ')
+    started=$(grep -c '"type":"story_started"' "$TEST_DIR/.craft/cycles/1-test-cycle/.events/1-race.jsonl" 2>/dev/null || true)
+    snaps=$(grep -c '"type":"story_snapshot"' "$TEST_DIR/.craft/cycles/1-test-cycle/.events/1-race.jsonl" 2>/dev/null || true)
+    if [ -n "$loser" ] && grep -q "already active" "$race_dir/$loser.out" && [ "$gates" = 1 ] && [ "$started" = 1 ] && [ "$snaps" = 1 ]; then
+      GOOD=$((GOOD + 1))
+    else
+      # What each session was told, so a bad round names its cause.
+      BAD="${BAD:-round $round: exits $rcs, gates $gates, started $started, snapshots $snaps; A was told: $(tr '\n' ' ' < "$race_dir/sessA.out"); B was told: $(tr '\n' ' ' < "$race_dir/sessB.out")}"
+    fi
+  done
+  rm_tmp "$race_dir"
+  cleanup_test_dir
+}
+
+for FORM in absolute relative mixed; do
+  begin_test "Two sessions start one ready story at the same moment, 50 times, $FORM paths: each time exactly one starts it"
+  race_rounds "$FORM"
+  echo "  race rounds with exactly one start ($FORM): $GOOD of 50"
+  assert_eq "every round: one exits 0, the other is told already active, one gate, one story_started, one start snapshot" "50" "$GOOD"
+  [ -z "$BAD" ] || echo "    first bad round: $BAD"
+  echo ""
+done
+
 # --- Summary ---
+# --- A project never set up: the first start turns its write gate on ---
+
+# never_set_up: a git repository whose .craft holds stories and nothing init writes.
+never_set_up() {
+  TEST_DIR=$(make_tmp)
+  git -C "$TEST_DIR" init -q
+  mkdir -p "$TEST_DIR/.craft/cycles/1-c/stories" "$TEST_DIR/.craft/backlog" "$TEST_DIR/src"
+  printf 'name: c\ntitle: C\nstatus: ready\n' > "$TEST_DIR/.craft/cycles/1-c/cycle.yaml"
+}
+
+# never_story <cycle|backlog>: writes a ready story of that kind and sets STORY_FILE.
+never_story() {
+  if [ "$1" = cycle ]; then
+    STORY_FILE="$TEST_DIR/.craft/cycles/1-c/stories/1-s.md"
+    printf -- '---\nname: s\nstatus: ready\ncycle: c\nstory_number: 1\nchunks_total: 1\nchunks_complete: 0\ncurrent_chunk: 1\n---\n' > "$STORY_FILE"
+  else
+    STORY_FILE="$TEST_DIR/.craft/backlog/s.md"
+    printf -- '---\nname: s\nstatus: ready\nchunks_total: 1\nchunks_complete: 0\ncurrent_chunk: 1\n---\n' > "$STORY_FILE"
+  fi
+}
+
+# may_edit <folder> <session id>: what the write hook says to that session editing src/a
+may_edit() {
+  local out
+  out=$(cd "$1" && printf '{"session_id":"%s","tool_name":"Write","cwd":"%s","tool_input":{"file_path":"%s","content":"x"}}' "$2" "$1" "$TEST_DIR/src/a" \
+    | python3 "$SCRIPTS_DIR/check-write-permission.py" 2>/dev/null)
+  case "$out" in *'"deny"'*) echo blocked ;; *) echo allowed ;; esac
+}
+
+# gate_count: the sessions holding a gate anywhere under the project
+gate_count() { find "$TEST_DIR" -path '*/.craft/.gate/*' -type f ! -name '.*' | wc -l | tr -d ' '; }
+
+for KIND in cycle backlog; do
+  for FROM in top src; do
+    begin_test "A folder never set up: starting its first $KIND story from $FROM turns the gate on, and it stays on"
+    never_set_up; never_story "$KIND"
+    AT="$TEST_DIR"; [ "$FROM" = top ] || AT="$TEST_DIR/src"
+    assert_eq "before the start an edit is allowed" "allowed" "$(may_edit "$AT" sessA)"
+    set +e
+    (cd "$AT" && CLAUDE_CODE_SESSION_ID=sessA bash "$START_SCRIPT" "$STORY_FILE" >/dev/null 2>&1)
+    RC=$?
+    set -e
+    assert_eq "the start succeeds" "0" "$RC"
+    assert_file_exists ".global-state is created" "$TEST_DIR/.craft/.global-state"
+    assert_eq "one gate is open" "1" "$(gate_count)"
+    assert_eq "the starting session may edit" "allowed" "$(may_edit "$AT" sessA)"
+    assert_eq "a second session is told the story is held" "other" \
+      "$(cd "$AT" && CLAUDE_CODE_SESSION_ID=sessB bash "$SCRIPTS_DIR/write-gate.sh" claim story "$STORY_FILE")"
+    assert_eq "and may not edit" "blocked" "$(may_edit "$AT" sessB)"
+    (cd "$AT" && CLAUDE_CODE_SESSION_ID=sessA bash "$SCRIPTS_DIR/complete-story.sh" --no-commit "$STORY_FILE" </dev/null >/dev/null 2>&1) || true
+    assert_eq "the story is complete" "status: complete" "$(grep '^status:' "$STORY_FILE")"
+    assert_eq "no gate is left" "0" "$(gate_count)"
+    assert_eq "with no story open an edit is blocked" "blocked" "$(may_edit "$AT" sessA)"
+    cleanup_test_dir
+    echo ""
+  done
+done
+
+begin_test "A folder never set up: saving a story turns nothing on"
+never_set_up
+(cd "$TEST_DIR" && bash "$SCRIPTS_DIR/create-story.sh" saved "Saved" >/dev/null 2>&1) || true
+assert_file_exists "the story was saved" "$TEST_DIR/.craft/backlog/saved.md"
+assert_file_not_exists "no .global-state" "$TEST_DIR/.craft/.global-state"
+assert_eq "an edit is still allowed" "allowed" "$(may_edit "$TEST_DIR" sessA)"
+cleanup_test_dir
+echo ""
+
+# refused_start <label> <session id or -> [status the story keeps]: the start
+# fails and leaves no .global-state, no gate and the story as it was.
+refused_start() {
+  local label="$1" sid="$2" keeps="${3:-status: ready}" rc
+  set +e
+  if [ "$sid" = - ]; then
+    (cd "$TEST_DIR" && env -u CLAUDE_CODE_SESSION_ID bash "$START_SCRIPT" "$STORY_FILE" >/dev/null 2>&1)
+  else
+    (cd "$TEST_DIR" && CLAUDE_CODE_SESSION_ID="$sid" bash "$START_SCRIPT" "$STORY_FILE" >/dev/null 2>&1)
+  fi
+  rc=$?
+  set -e
+  assert_eq "$label: the start is refused" "1" "$rc"
+  assert_file_not_exists "$label: no .global-state" "$TEST_DIR/.craft/.global-state"
+  assert_eq "$label: no gate" "0" "$(gate_count)"
+  assert_eq "$label: the story is as it was" "$keeps" "$(grep '^status:' "$STORY_FILE")"
+}
+
+begin_test "A folder never set up: a refused start leaves no .global-state it created"
+never_set_up; never_story cycle
+refused_start "no session id" -
+refused_start "unusable session id" 'a/b'
+printf 'x\n' > "$TEST_DIR/.craft/.gate"
+refused_start "gate folder is a file" sessA
+rm -f "$TEST_DIR/.craft/.gate"
+if [ "$(id -u)" != "0" ]; then
+  mkdir "$TEST_DIR/.craft/.gate"; chmod 500 "$TEST_DIR/.craft/.gate"
+  refused_start "gate folder takes no file" sessA
+  chmod 700 "$TEST_DIR/.craft/.gate"; rmdir "$TEST_DIR/.craft/.gate"
+fi
+printf 'x\n' > "$TEST_DIR/.craft/cycles/1-c/.events"
+refused_start "start snapshot cannot be recorded" sessA
+rm -f "$TEST_DIR/.craft/cycles/1-c/.events"
+printf '%s\n' "$$" > "$TEST_DIR/.craft/.commit-lock.1-s"
+refused_start "story lock held" sessA
+rm -f "$TEST_DIR/.craft/.commit-lock.1-s"
+sed -i.bak 's/^status:.*/status: active/' "$STORY_FILE"; rm -f "$STORY_FILE.bak"
+refused_start "story already active" sessA "status: active"
+never_story cycle
+rm -rf "$TEST_DIR/.git"
+refused_start "no start snapshot without git" sessA
+cleanup_test_dir
+echo ""
+
 finish_tests

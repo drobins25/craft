@@ -10,7 +10,7 @@ source "$SCRIPT_DIR/fixtures/minimal.sh"
 
 GATE="$SCRIPTS_DIR/write-gate.sh"
 HOOK="$SCRIPTS_DIR/check-write-permission.py"
-STOP="$SCRIPTS_DIR/stop-hook-guard.sh"
+STOP="$SCRIPTS_DIR/gate-open-warning.sh"
 
 # gate_as <session id> <project> <args...>: run the gate script as one session
 gate_as() {
@@ -67,7 +67,7 @@ gate_as session-a "$TEST_DIR" open reflect >/dev/null
 BEFORE=$(cat "$TEST_DIR/.craft/.gate/session-a")
 
 set +e
-(cd "$TEST_DIR" && unset PROJECT_ROOT CRAFT_PROJECT_ROOT CRAFT_MULTI_PROJECT && export CLAUDE_ENV_FILE="$ENV_FILE" && bash "$SCRIPTS_DIR/session-start.sh" >/dev/null 2>&1)
+(cd "$TEST_DIR" && unset PROJECT_ROOT CRAFT_PROJECT_ROOT && export CLAUDE_ENV_FILE="$ENV_FILE" && bash "$SCRIPTS_DIR/session-start.sh" >/dev/null 2>&1)
 START_EXIT=$?
 set -e
 

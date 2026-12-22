@@ -24,14 +24,14 @@ echo ""
 # --- The build's command text ---
 
 # Start: the one Bash call.
-START_CMD="$(grep -F '**Start** a ready story.' "$IMPL" | sed -n 's/.*Then run one Bash call: `\([^`]*\)`.*/\1/p')"
+START_CMD="$(grep -F '**Start** a ready story.' "$IMPL" | sed -n 's/.*Run one Bash call: `\([^`]*\)`.*/\1/p')"
 # Each chunk, step 3: the changed-files call.
-CHANGED_CMD="$(grep -F 'fix-checks.sh" changed' "$IMPL" | grep -F 'git ls-files' | sed 's/^ *//')"
+CHANGED_CMD="$(grep -F 'fix-checks.sh" changed' "$IMPL" | grep -F 'ls-files --others' | sed 's/^ *//')"
 # Resume step b: the start-snapshot check.
 RESUME_CMD="$(grep -F "Then check the story's start snapshot" "$IMPL" \
   | sed -n 's/.*Then check the story.s start snapshot[^`]*`\([^`]*\)`.*/\1/p')"
 # Finish step 1: the whole story's changes for Story Final.
-FINAL_CMD="$(grep -F 'story-snapshot.sh" changes "<story file>" "${CRAFT_PROJECT_ROOT:-.}" start' "$IMPL" | sed 's/^ *//')"
+FINAL_CMD="$(grep -F 'story-snapshot.sh" changes "<story file>" "<project root>" start' "$IMPL" | sed 's/^ *//')"
 # Each chunk, step 4: the close call, its last line standing in for whatever runs next.
 CLOSE_CMD="$(awk '/Then this Bash call\./ { on = 1; next }
   on && /```bash/ { inside = 1; next }
@@ -41,7 +41,7 @@ CLOSE_CMD="$(awk '/Then this Bash call\./ { on = 1; next }
 begin_test "the build's three snapshot calls are found in the command file"
 assert_contains_literal "Start runs start-story.sh" 'start-story.sh' "$START_CMD"
 assert_contains_literal "the changed-files call compares with the snapshot" 'fix-checks.sh" changed' "$CHANGED_CMD"
-assert_contains_literal "the close is one call to complete-chunk.sh, which takes the chunk's snapshot" 'complete-chunk.sh" --not-done "<story file>" <N>' "$CLOSE_CMD"
+assert_contains_literal "the close is one call to complete-chunk.sh, which takes the chunk's snapshot" 'complete-chunk.sh" --not-done "<story file>" <N> <<'"'"'LIST'"'"'' "$CLOSE_CMD"
 assert_not_contains "the prompt takes no chunk snapshot of its own" 'story-snapshot.sh" take' "$CLOSE_CMD"
 assert_not_contains "and writes no continuation note" '.craft/.continuation' "$CLOSE_CMD"
 assert_contains_literal "the close's next step stands in as NEXT-LAUNCH" 'echo NEXT-LAUNCH' "$CLOSE_CMD"
@@ -71,7 +71,7 @@ LOG=".craft/cycles/c/.events/s1.jsonl"
 # Fills the placeholders the way the build would for story s1: chunk 1 closing,
 # or a resume at chunk 2 (so <N-1> is chunk 1).
 fill() {
-  printf '%s\n' "$1" | sed -e 's|<cycle>|c|g' -e 's|<story name>|s1|g' \
+  printf '%s\n' "$1" | sed -e 's|<build dir>|.craft/cycles/c|g' -e 's|<cycle>|c|g' -e 's|<story name>|s1|g' \
     -e "s|<story file>|$STORY_FILE|g" -e 's|<N>|1|g' -e 's|<N-1>|1|g'
 }
 
@@ -109,7 +109,7 @@ fm() { grep -m1 "^$1:" "$STORY_FILE" | sed "s/^$1: *//"; }
 run_cmd() {
   RC=0
   CLAUDE_PLUGIN_ROOT="$PLUGIN" CRAFT_PROJECT_ROOT="$PROJ" \
-    bash -c "$1" >"$TMP_ROOT/out" 2>"$TMP_ROOT/err" || RC=$?
+    bash -c "${1//<project root>/$PROJ}" >"$TMP_ROOT/out" 2>"$TMP_ROOT/err" || RC=$?
   OUT="$(cat "$TMP_ROOT/out")"
   ERR="$(cat "$TMP_ROOT/err")"
 }

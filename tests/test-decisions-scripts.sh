@@ -1049,7 +1049,6 @@ write_flip_story() {
 
   cat > "$ROOT/.craft/.global-state" <<EOF
 ACTIVE_CYCLE="1-flip-cycle"
-CURRENT_STORY="$name"
 PLANNING_CYCLE=""
 LAST_ACTIVITY=""
 EOF
@@ -1058,9 +1057,6 @@ EOF
   cat > "$ROOT/.craft/cycles/1-flip-cycle/.state" <<EOF
 CYCLE_NAME="flip-cycle"
 CYCLE_STATUS="active"
-CURRENT_STORY="$name"
-CURRENT_CHUNK="1"
-TOTAL_CHUNKS="1"
 LAST_VALIDATION=""
 LAST_CHECKPOINT=""
 EOF
@@ -1068,12 +1064,19 @@ EOF
 
 # run_flip — runs complete-story.sh against $STORY_FILE from $ROOT, leaving
 # FLIP_STDOUT, FLIP_STDERR and FLIP_RC set.
+# The commit list the build sends complete-story.sh on standard input: written
+# by a test to FLIP_LIST, used up by the next run_flip.
+FLIP_LIST_DIR="$(mktemp -d)" || exit 1
+FLIP_LIST="$FLIP_LIST_DIR/list"
+trap 'case "$FLIP_LIST_DIR" in /tmp/?*|/private/tmp/?*|/var/folders/?*|/private/var/folders/?*) rm -rf -- "$FLIP_LIST_DIR" ;; esac' EXIT
 run_flip() { # [--no-commit]
-  local stderr_file="$ROOT/.flip-stderr"
+  local stderr_file="$ROOT/.flip-stderr" in=/dev/null
+  [ ! -f "$FLIP_LIST" ] || in="$FLIP_LIST"
   set +e
-  FLIP_STDOUT=$(cd "$ROOT" && bash "$COMPLETE_STORY" "$@" "$STORY_FILE" 2>"$stderr_file")
+  FLIP_STDOUT=$(cd "$ROOT" && bash "$COMPLETE_STORY" "$@" "$STORY_FILE" 2>"$stderr_file" < "$in")
   FLIP_RC=$?
   set -e
+  rm -f "$FLIP_LIST"
   FLIP_STDERR=$(cat "$stderr_file" 2>/dev/null || true)
 }
 
@@ -1144,7 +1147,7 @@ fresh_root
   && git commit -q -m init --no-verify --allow-empty)
 write_record "approved" "abort-record" "2026-01-01" "Abort record" "accepted" "tag-a"
 write_flip_story "2026-01-01-abort-record" 1
-printf 'story: some-other-story\n' > "$ROOT/.craft/.commit-manifest"
+printf 'story: some-other-story\n' > "$FLIP_LIST"
 run_flip
 [ "$FLIP_RC" -eq 5 ] && pass "refused commit: exits 5" || fail "refused commit: exits 5" "5" "$FLIP_RC"
 echo "$FLIP_STDOUT" | grep -q "^Crafted:" && fail "refused commit: no Crafted line" "(none)" "$FLIP_STDOUT" || pass "refused commit: no Crafted line"
@@ -1175,17 +1178,14 @@ echo "$FLIP_STDERR" | grep -q -- "- continuing$" && pass "unresolvable slug: war
 echo "$FLIP_STDOUT" | grep -q "^Crafted: Resolvable$" && pass "unresolvable slug: the resolvable record still flips" || fail "unresolvable slug: the resolvable record still flips" "Crafted: Resolvable" "$FLIP_STDOUT"
 rm -rf "$ROOT"
 
-echo "-- Test: after an unresolvable slug the cycle state, global state and event log are still written --"
+echo "-- Test: after an unresolvable slug complete-story writes no LAST_ACTIVITY --"
 fresh_root
 write_flip_story "2026-01-01-does-not-exist" 1
 run_flip
 [ "$FLIP_RC" -eq 1 ] && pass "unresolvable slug (non-stranding): exits 1" || fail "unresolvable slug (non-stranding): exits 1" "1" "$FLIP_RC"
+LAST_ACTIVITY=""
 source "$ROOT/.craft/.global-state"
-[ -z "$CURRENT_STORY" ] && pass "unresolvable slug: global CURRENT_STORY cleared" || fail "unresolvable slug: global CURRENT_STORY cleared" "" "$CURRENT_STORY"
-unset CURRENT_STORY
-source "$ROOT/.craft/cycles/1-flip-cycle/.state"
-[ -z "$CURRENT_STORY" ] && pass "unresolvable slug: cycle CURRENT_STORY cleared" || fail "unresolvable slug: cycle CURRENT_STORY cleared" "" "$CURRENT_STORY"
-[ -f "$ROOT/.craft/cycles/1-flip-cycle/.events/1-flip-story.jsonl" ] && pass "unresolvable slug: event log written" || fail "unresolvable slug: event log written" "present" "missing"
+[ -z "$LAST_ACTIVITY" ] && pass "unresolvable slug: global LAST_ACTIVITY not written" || fail "unresolvable slug: global LAST_ACTIVITY not written" "empty" "$LAST_ACTIVITY"
 rm -rf "$ROOT"
 
 echo "-- Test: the flip-failure error message is distinct from the commit-abort message --"
@@ -1201,7 +1201,7 @@ fresh_root
 (cd "$ROOT" && git init -q && git config user.email "t@example.com" && git config user.name "t" \
   && git commit -q -m init --no-verify --allow-empty)
 write_flip_story "2026-01-01-does-not-exist" 1
-printf 'story: some-other-story\n' > "$ROOT/.craft/.commit-manifest"
+printf 'story: some-other-story\n' > "$FLIP_LIST"
 run_flip
 [ "$FLIP_RC" -eq 5 ] && pass "refused + failing slug: exits 5" || fail "refused + failing slug: exits 5" "5" "$FLIP_RC"
 echo "$FLIP_STDERR" | grep -q "decision record(s) could not be flipped" && fail "refused + failing slug: the flip never ran" "(no flip message)" "$FLIP_STDERR" || pass "refused + failing slug: the flip never ran"

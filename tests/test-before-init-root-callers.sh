@@ -34,7 +34,7 @@ run_in() {
   local cwd="$1" handed="$2" script="$3" errf
   shift 3
   errf=$(mktemp)
-  OUT=$(cd "$cwd" && env -u PROJECT_ROOT -u CRAFT_PROJECT_NAME -u CRAFT_MULTI_PROJECT \
+  OUT=$(cd "$cwd" && env -u PROJECT_ROOT -u CRAFT_PROJECT_NAME \
     CRAFT_PROJECT_ROOT="$handed" bash "$SCRIPTS_DIR/$script" "$@" 2>"$errf")
   RC=$?
   ERR=$(cat "$errf")

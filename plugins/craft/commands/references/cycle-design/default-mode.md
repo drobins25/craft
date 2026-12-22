@@ -6,7 +6,9 @@ The orchestrator command (`commands/craft-cycle-design.md`) defines the routing 
 
 ---
 
-**Tracker issue check**: read `.craft/cycles/[PLANNING_CYCLE]/cycle.yaml`. If it has a non-empty `source_issue`, Read `${CLAUDE_PLUGIN_ROOT}/commands/references/tracker-follow.md` with that cycle's directory and continue only through its `## Continue`. A cycle without a `source_issue` skips this and nothing below changes.
+`cycle_dir` is the folder of the cycle this flow is designing, and `[cycle]` and `[cycle-name]` below are its folder name. If `cycle_dir` is no longer in view (after a compaction), it is the cycle folder this conversation has been designing; if the conversation no longer says which, ask the user.
+
+**Tracker issue check**: read `[cycle_dir]/cycle.yaml`. If it has a non-empty `source_issue`, Read `${CLAUDE_PLUGIN_ROOT}/commands/references/tracker-follow.md` with that cycle's directory and continue only through its `## Continue`. A cycle without a `source_issue` skips this and nothing below changes.
 
 ### Step 2: Story Brainstorm
 
@@ -85,11 +87,10 @@ Don't proceed until the user confirms the story list is complete.
 
 A design-tied story skips the planning routing below and the Step 3a-3e / Step 3-Fast template. Handle the kept list in order, so each moved story's number follows the one before it. A candidate the user dropped from the list leaves its record untouched and still waiting; nothing is graduated until its story is written.
 
-**Before doing per-story work in Step 3 or Step 3-Fast**, read `cycle.yaml` to check whether this cycle has `source_concept` set. This cycle is the one being designed - the cycle Step 1 created and recorded as `PLANNING_CYCLE` - not the active cycle, which can be a different cycle still being built.
+**Before doing per-story work in Step 3 or Step 3-Fast**, read `cycle.yaml` to check whether this cycle has `source_concept` set. This cycle is the one being designed - Step 1's `cycle_dir` - not necessarily the cycle being built.
 
 ```bash
-PLANNING_CYCLE=$(grep "^PLANNING_CYCLE=" "${CRAFT_PROJECT_ROOT}/.craft/.global-state" | cut -d= -f2 | tr -d '"')
-CYCLE_SOURCE_CONCEPT=$(grep "^source_concept:" "${CRAFT_PROJECT_ROOT}/.craft/cycles/${PLANNING_CYCLE}/cycle.yaml" | sed 's/^source_concept: //')
+CYCLE_SOURCE_CONCEPT=$(grep "^source_concept:" "[cycle_dir]/cycle.yaml" | sed 's/^source_concept: //')
 ```
 
 If `source_concept` is `[]` or empty: this cycle is freeform. Skip the rest of this step and proceed to Step 3 / Step 3-Fast as usual.
@@ -297,7 +298,7 @@ current_chunk: 0
 
 The `decisions:` line holds only the approved decision records the user named for this story in the conversation, each as its full dated slug (the record's file name without `.md`): never add a record by tag, by topic, or by judged relevance, and never scan the store for candidates - any record the user did not name is NOT LAW for this story - it is history; write `[]` when the user named none.
 
-**Tracker-sourced cycle:** read `.craft/cycles/[cycle-name]/cycle.yaml` - the cycle this story is written into, which is not necessarily the active cycle. If it has a non-empty `source_issue`, add a `## Reference Materials` section between `## Content Direction` and `## Acceptance`, built as `${CLAUDE_PLUGIN_ROOT}/commands/references/tracker-intake.md` `## Story citations` describes. The frontmatter keys and the writers' rule above stay as they are.
+**Tracker-sourced cycle:** read `.craft/cycles/[cycle-name]/cycle.yaml` - the cycle this story is written into, which is not necessarily the cycle being built. If it has a non-empty `source_issue`, add a `## Reference Materials` section between `## Content Direction` and `## Acceptance`, built as `${CLAUDE_PLUGIN_ROOT}/commands/references/tracker-intake.md` `## Story citations` describes. The frontmatter keys and the writers' rule above stay as they are.
 
 **Note:** Stories are saved with `status: planning`. They become `status: ready` after `plan-chunks` is run.
 
@@ -309,7 +310,7 @@ Go through Step 3 for each story. Each story is saved immediately with `status: 
 >
 > Ready for **Story 3: [Name]**?"
 
-**If context compacts:** Read existing story files from `.craft/cycles/[cycle-name]/stories/`, resume with next unwritten story.
+**If context compacts:** Read existing story files from `.craft/cycles/[cycle-name]/stories/`, resume with next unwritten story. If `cycle_dir` is no longer in view, it is the cycle folder this conversation has been designing; if the conversation no longer says which, ask the user.
 
 ### Step 5: Cycle Review
 
@@ -366,7 +367,6 @@ Stories are already saved. Update the cycle metadata created in Step 1 with fina
 ```
 .craft/cycles/[N]-[name]/
 ├── cycle.yaml          ✓ created in Step 1 — update now with final goals/notes
-├── .state              ✓ created in Step 1 — no changes needed
 └── stories/            ← Already populated
     ├── 1-[story].md    ✓ saved in Step 3
     ├── 2-[story].md    ✓ saved in Step 3
@@ -385,12 +385,14 @@ sed -i.bak "s/^updated:.*/updated: $(date +%Y-%m-%d)/" "$cycle_yaml"
 rm -f "$cycle_yaml.bak"
 ```
 
-Focus and goals can carry a ticket's own words, so they never go into a typed shell command. Write them with the Write tool to `${CRAFT_PROJECT_ROOT:-.}/.craft/.intake/cycle-values.txt`: one `focus:` line, then one `goal:` line per goal. Each line is the field name, `: `, then the text exactly as it should read, with no quotes or escapes added (a quote you type becomes part of the text). Leave the `goal:` lines out to keep the existing `- TBD` untouched. Then run the writer and delete the file:
+Focus and goals can carry a ticket's own words, so the shell must never read them. Pass them in the call as a here-document: one `focus:` line, then one `goal:` line per goal. Each line is the field name, `: `, then the text exactly as it should read, with no quotes or escapes added (a quote you type becomes part of the text). Leave the `goal:` lines out to keep the existing `- TBD` untouched. The here-document's end marker is `VALUES_` followed by 12 random letters and digits you make up for this call; the same marker opens and closes it, quoted where it opens and alone at the very start of the closing line. The marker is random because ticket text comes from outside this terminal: no line of it can then end the values early and run as a command. The call:
 ```bash
-python3 "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/cycle_values.py" write "[cycle_dir]" "${CRAFT_PROJECT_ROOT:-.}/.craft/.intake/cycle-values.txt"
-rm -f "${CRAFT_PROJECT_ROOT:-.}/.craft/.intake/cycle-values.txt"
+python3 "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/cycle_values.py" write "[cycle_dir]" - <<'VALUES_[random]'
+focus: [focus]
+goal: [goal]
+VALUES_[random]
 ```
-The writer replaces the whole `focus:` value and the whole `goals:` list and leaves every other line alone. If it prints a refusal, fix the values file and run it again.
+The writer replaces the whole `focus:` value and the whole `goals:` list and leaves every other line alone. If it prints a refusal, fix the values and run the call again.
 
 For notes, use the Edit tool to replace the existing `notes:` section.
 
@@ -527,6 +529,10 @@ This hands off to `design-vibe` which reviews visual direction across all storie
 
 ### Step 8: Confirm Cycle
 
+[N] is the number of stories that still need a plan (`status: planning`), and they are the only stories this step offers.
+
+Coming from Step 7, the cycle was just finalized:
+
 > "**Cycle: [Name]** created!
 >
 > - [N] stories captured (all `status: planning`)
@@ -534,22 +540,14 @@ This hands off to `design-vibe` which reviews visual direction across all storie
 >
 > What's next?"
 
+Sent here by the cycle-design dispatch, the cycle was finalized earlier and some of its stories may already be planned, so open with this line instead: "**[Cycle name]**: [N] stories still need a plan." (with N = 1: "1 story still needs a plan.").
+
 Use **AskUserQuestion** (options vary based on story count):
 
-**If N > 1 (multiple stories):**
-```
-question: "What's next?"
-header: "Next step"
-options:
-  - label: "Plan all [N] stories"
-    description: "Reads dependency graph, plans chains sequentially, parallelizes independent stories"
-  - label: "Plan a specific story"
-    description: "Run plan-chunks on one story interactively"
-  - label: "Review visual cohesion"
-    description: "Run design-vibe to ensure consistent visual language"
-  - label: "Keep in planning"
-    description: "I'll come back to plan stories later"
-```
+**If N > 1 (multiple stories):** one card, question "What's next?", header "Next step", at most four options in this order:
+1. "Plan all [N] stories", always, because a Go run picks it by that label.
+2. Each story that still needs a plan, as its own choice named by its number and title, in story order, as many as fit. Picking one starts planning it without asking which story.
+3. With room left: "Keep in planning", then "Review visual cohesion".
 
 **If N = 1 (single story):**
 ```
@@ -568,9 +566,9 @@ options:
 
 Leave "Explore a story creatively" off that card when the story's look is already settled: its header has a non-empty `mockup:`, `annotate:` or `dial:` line, its `## Visual Direction` has a filled-in binding table, or its own text names the look to copy. The other three options stand.
 
-**If user selects "Other" or provides custom text:** Ask a clarifying AskUserQuestion to understand their intent before proceeding.
+**If user selects "Other" or provides custom text:** When it names a story that still needs a plan, such as one left off the card for room, plan that story as if it were picked on the card. Otherwise ask a clarifying AskUserQuestion to understand their intent before proceeding.
 
-**Note:** Cycle stays in `planning` status until stories are planned and you're ready to implement.
+**Note:** This step leaves the cycle's status as it is; stories still need planning before the cycle can be implemented.
 
 **If user wants to explore a story creatively:**
 
@@ -639,23 +637,8 @@ Include the story path, cycle context, sibling stories, and any relevant discuss
 
 This hands off to `plan-chunks` which produces detailed chunk-by-chunk implementation plans. Do NOT replicate planning inline. Story becomes `status: ready` when chunks are complete.
 
-**After plan-chunks returns:** Check if all stories in the cycle are now `status: ready`. If so, clear PLANNING_CYCLE — the cycle is implementation-ready:
-
-Use **Glob** with pattern `.craft/cycles/[cycle]/stories/*.md` → count → `stories_total`.
-
-Use **Grep** with pattern `^status: ready`, path `.craft/cycles/[cycle]/stories/`, glob `*.md`, output_mode `files_with_matches` → count → `stories_ready`.
-
-If `stories_total > 0` and `stories_total == stories_ready`:
-```bash
-${CLAUDE_PLUGIN_ROOT}/hooks/scripts/update-global-state.sh PLANNING_CYCLE ""
-```
-
 **If kept for later:**
-- Clear PLANNING_CYCLE:
-```bash
-${CLAUDE_PLUGIN_ROOT}/hooks/scripts/update-global-state.sh PLANNING_CYCLE ""
-```
-- Cycle stays `status: planning` until activated
+- The cycle's status stays as it is until activated
 
 ---
 

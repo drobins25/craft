@@ -144,7 +144,7 @@ When the issue is copied again later, the README's What cell for each issue copy
 
 ## Story citations
 
-Every story written into a cycle whose `cycle.yaml` has a non-empty `source_issue` cites the copied files under `<cycle_dir>/context/`, with absolute paths. Read that cycle's `cycle.yaml` (the cycle the story is written into, not the active cycle). Detailing mode writes through the same step, so it cites the same way.
+Every story written into a cycle whose `cycle.yaml` has a non-empty `source_issue` cites the copied files under `<cycle_dir>/context/`, with absolute paths. Read that cycle's `cycle.yaml` (the cycle the story is written into, not necessarily the cycle being built). Detailing mode writes through the same step, so it cites the same way.
 
 Add a `## Reference Materials` section between `## Content Direction` and `## Acceptance`, with this group:
 

@@ -22,7 +22,6 @@ if [ -n "$CRAFT_PROJECT_ROOT" ]; then
   ROOT="${CRAFT_PROJECT_ROOT%/}"
 else
   source "$SCRIPT_DIR/find-workshop.sh" >/dev/null 2>&1 || true
-  if craft_refuse_monorepo_top "a review"; then exit 2; fi
   craft_before_init_root >/dev/null
   ROOT="$CRAFT_BEFORE_INIT_ROOT"
 fi

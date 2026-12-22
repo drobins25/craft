@@ -97,18 +97,6 @@ options:
 
 This step runs only when the user selected Muse, Alchemist, or Full Workshop. The agents enrich the creative brief - they do NOT generate options. Creative-spark still generates all options in Step 3.
 
-**Before invoking any agent, write a continuation breadcrumb:**
-
-```bash
-cat > "${CRAFT_PROJECT_ROOT:-.}/.craft/.continuation" << CRUMB
-ACTION: Continue creative-spark - agent interrogation complete, proceed to Step 2 (Reframe and Find the Tension) with enriched brief
-SKILL: craft:creative-spark
-ARGS: Continue from agent interrogation - brief enriched, generate options
-WRITTEN_BY: creative-spark
-TIMESTAMP: $(date -u +%Y-%m-%dT%H:%M:%S)
-CRUMB
-```
-
 **Muse Invocation:**
 
 ```
@@ -187,12 +175,11 @@ Task tool:
 
 **Full Workshop:** Invoke both Muse and Alchemist via parallel Task calls. Combine both briefings into one enriched brief for Step 2.
 
-**After agent(s) return:**
+**After agent(s) return,** carry on in the same turn (or, for an agent that ran in the background, as soon as it hands back), with no stop in between:
 
-1. Clean up the breadcrumb: `rm -f "${CRAFT_PROJECT_ROOT:-.}/.craft/.continuation"`
-2. **Show the user the take before it disappears into the brief.** Quote 2-3 verbatim lines of the muse briefing in the message body, prefixed "Muse's take: ..." - pull the vivid lines (the Underlying Emotional Job and the Mechanic That Carries Feeling), not boilerplate. In Full Workshop, the alchemist briefing gets the identical treatment, prefixed "Alchemist's take: ..." (quote the Physical Metaphor / easing personality lines) - both briefings surfaced when both return. This is prose only - it adds no AskUserQuestion and no confirmation beat; the user reads it and the flow moves on. The user invoked these agents; this is the one moment they hear them speak.
-3. Store the agent briefing(s) as `ENRICHED_BRIEF` - this feeds into Step 2
-4. Proceed immediately to Step 2
+1. **Show the user the take before it disappears into the brief.** Quote 2-3 verbatim lines of the muse briefing in the message body, prefixed "Muse's take: ..." - pull the vivid lines (the Underlying Emotional Job and the Mechanic That Carries Feeling), not boilerplate. In Full Workshop, the alchemist briefing gets the identical treatment, prefixed "Alchemist's take: ..." (quote the Physical Metaphor / easing personality lines) - both briefings surfaced when both return. This is prose only - it adds no AskUserQuestion and no confirmation beat; the user reads it and the flow moves on. The user invoked these agents; this is the one moment they hear them speak.
+2. Store the agent briefing(s) as `ENRICHED_BRIEF` - this feeds into Step 2
+3. Proceed immediately to Step 2
 
 ### 2. Reframe and Find the Tension
 

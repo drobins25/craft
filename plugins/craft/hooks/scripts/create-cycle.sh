@@ -1,7 +1,10 @@
 #!/bin/bash
 # Create-cycle: Create a new cycle directory and files
-# Usage: create-cycle.sh [--values <file>] <cycle-name> [cycle-title] [cycle-target] [project-root] [source-concepts]
+# Usage: create-cycle.sh [--values <file>|-] <cycle-name> [cycle-title] [cycle-target] [project-root] [source-concepts]
 #                        [source-issue] [authorized-stage] [go-author] [go-date]
+#   project-root:    the project folder, used as given. "." or empty means the
+#                    project this terminal is in, found the way the hooks find
+#                    it; with no project found, the current folder.
 #   source-concepts: optional comma-separated planning doc paths (e.g.,
 #                    "planning/04-company-onboarding.md" or
 #                    "planning/a.md,planning/b.md"). Written to cycle.yaml
@@ -18,10 +21,15 @@
 #                    need a stage; required for both build stages, optional
 #                    for plan.
 #   --values <file>: the first two arguments; the title (and optionally the
-#                    target) come from a values file written with the Write
-#                    tool (see cycle_values.py), so ticket text is never typed
-#                    into a shell command. Then cycle-title and cycle-target
-#                    must be empty. The title keeps its "Cycle NN: " label.
+#                    target) come from a values file (see cycle_values.py), so
+#                    ticket text is never typed into a shell command. Then
+#                    cycle-title and cycle-target must be empty. The title keeps
+#                    its "Cycle NN: " label.
+#   --values -:      the same values, read once from standard input. A prompt
+#                    passes them as a here-document whose quoted end marker is
+#                    made fresh for each call, so the text is never typed into
+#                    the shell command line (the here-document carries it), and
+#                    no file is shared between terminals.
 #
 # title and target are written as one-line single-quoted values, each ' doubled.
 
@@ -48,6 +56,24 @@ if [ "$1" = "--values" ]; then
   fi
 fi
 
+# Values on standard input are read once, here, before any other command can
+# read from it; the text stays in a variable and only ever reaches cycle_values.py
+# through printf '%s', so the shell never interprets it. The x keeps trailing
+# newlines.
+VALUES_TEXT=""
+if [ "$VALUES_FILE" = "-" ]; then
+  VALUES_TEXT=$(cat; printf x); VALUES_TEXT="${VALUES_TEXT%x}"
+fi
+# cycle_values.py <args>, with the values on its standard input when they came
+# on this script's.
+cycle_values() {
+  if [ "$VALUES_FILE" = "-" ]; then
+    printf '%s' "$VALUES_TEXT" | python3 "$SCRIPT_DIR/cycle_values.py" "$@"
+  else
+    python3 "$SCRIPT_DIR/cycle_values.py" "$@"
+  fi
+}
+
 CYCLE_NAME="$1"
 CYCLE_TITLE="${2:-$CYCLE_NAME}"
 CYCLE_TARGET="${3:-TBD}"
@@ -62,6 +88,18 @@ GO_DATE="${9:-}"
 PROJECT_ROOT="${PROJECT_ROOT%/}"
 if [ -z "$PROJECT_ROOT" ]; then
   PROJECT_ROOT="."
+fi
+
+# "." is this terminal's project, found the way the hooks find it; with none
+# found, the current folder. A named project is used as given (place-story.sh
+# names the story's own).
+if [ "$PROJECT_ROOT" = "." ]; then
+  unset PROJECT_ROOT
+  if source "$SCRIPT_DIR/find-workshop.sh" >/dev/null 2>&1 && [ -n "${PROJECT_ROOT:-}" ]; then
+    PROJECT_ROOT="${PROJECT_ROOT%/}"
+  else
+    PROJECT_ROOT="."
+  fi
 fi
 
 if [ -z "$CYCLE_NAME" ]; then
@@ -102,7 +140,7 @@ else
 fi
 
 # Validate the tracker source before anything is created: a rejected call must
-# leave no directory behind, because cycle numbers come from counting them.
+# leave no directory behind, which would take a cycle number.
 tracker_error() { echo "Error: $1"; exit 1; }
 
 for value in "$SOURCE_ISSUE" "$GRANTED_STAGE" "$GO_BY" "$GO_DATE"; do
@@ -135,7 +173,7 @@ fi
 
 # A bad values file must leave no directory behind either.
 if [ -n "$VALUES_FILE" ]; then
-  if ! values_error=$(python3 "$SCRIPT_DIR/cycle_values.py" check "$VALUES_FILE" --need title 2>&1); then
+  if ! values_error=$(cycle_values check "$VALUES_FILE" --need title 2>&1); then
     tracker_error "${values_error#cycle_values.py: }"
   fi
 fi
@@ -146,16 +184,38 @@ if [ ! -d "${PROJECT_ROOT}/.craft" ]; then
   exit 1
 fi
 
-# Determine cycle number
-existing_cycles=$(ls -d "${PROJECT_ROOT}/.craft/cycles"/*/ 2>/dev/null | wc -l | tr -d ' ')
-cycle_num=$((existing_cycles + 1))
+# The number and the folder are one step under the project's cycle lock
+# (story-lock.sh), so two terminals creating a cycle at once never share a
+# number. The number is one above the highest in use, as create-story.sh numbers
+# stories, so a deleted cycle's number is never given again. A terminal that
+# finds the lock held waits a few seconds; a lock left by a crash does not count.
+# shellcheck source=story-lock.sh
+source "$SCRIPT_DIR/story-lock.sh"
+CYCLE_LOCK="${PROJECT_ROOT}/.craft/.cycle-lock"
+lock_tries=0
+while :; do
+  lock_rc=0; lock_try "$CYCLE_LOCK" || lock_rc=$?
+  case "$lock_rc" in
+    0) trap 'lock_release "$CYCLE_LOCK"' EXIT; break ;;
+    2) echo "Error: could not take the cycle lock ($CYCLE_LOCK); nothing was made"; exit 1 ;;
+    1) sleep 0.5 ;;
+  esac
+  lock_tries=$((lock_tries + 1))
+  if [ "$lock_tries" -ge 10 ]; then
+    echo "Error: another terminal is creating a cycle in this project right now; nothing was made. Try again in a moment."
+    exit 1
+  fi
+done
+highest=$(ls -d "${PROJECT_ROOT}/.craft/cycles"/*/ 2>/dev/null | sed 's|/$||; s|.*/||' | grep -o '^[0-9]*' | sed 's/^0*//' | sort -n | tail -1)
+cycle_num=$(( ${highest:-0} + 1 ))
 cycle_dir="${PROJECT_ROOT}/.craft/cycles/${cycle_num}-${CYCLE_NAME}"
 
 # Format title with cycle number (e.g., "Cycle 08: Stability & Quality")
 CYCLE_TITLE="Cycle $(printf '%02d' $cycle_num): $CYCLE_TITLE"
 
-# Create cycle directory
+# Create cycle directory; once it exists its number is taken, and the lock goes.
 mkdir -p "$cycle_dir/stories"
+lock_release "$CYCLE_LOCK"
 
 # Get current date
 DATE=$(date +%Y-%m-%d)
@@ -221,43 +281,10 @@ fi
 
 # Ticket-derived title and target: the one writer sets them, keeping the label.
 if [ -n "$VALUES_FILE" ]; then
-  if ! values_error=$(python3 "$SCRIPT_DIR/cycle_values.py" write "$cycle_dir" "$VALUES_FILE" 2>&1); then
+  if ! values_error=$(cycle_values write "$cycle_dir" "$VALUES_FILE" 2>&1); then
     rm -rf "$cycle_dir"
     tracker_error "${values_error#cycle_values.py: }"
   fi
-fi
-
-# Create .state from template
-if [ -f "$TEMPLATES_DIR/cycle-state" ]; then
-  sed "s|{{CYCLE_NAME}}|$(printf '%s' "$CYCLE_NAME" | sed 's/[&\\|]/\\&/g')|g" "$TEMPLATES_DIR/cycle-state" > "$cycle_dir/.state"
-else
-  # Fallback: create minimal .state
-  cat > "$cycle_dir/.state" << EOF
-# Cycle State
-CYCLE_NAME="$CYCLE_NAME"
-CYCLE_STATUS="planning"
-CURRENT_STORY=""
-CURRENT_CHUNK=0
-TOTAL_CHUNKS=0
-LAST_VALIDATION=""
-LAST_CHECKPOINT=""
-EOF
-fi
-
-# Ensure project-wide learnings file exists (create if missing)
-if [ ! -f "${PROJECT_ROOT}/.craft/.learnings.yaml" ]; then
-  cat > "${PROJECT_ROOT}/.craft/.learnings.yaml" << EOF
-# Project learnings - captured during implementation
-# Processed at cycle-complete into harness updates
-# Schema matches commands/references/learnings-schema.md canonical format
-
-conventions: []
-enforcements: []
-behaviors: []
-automations: []
-skills: []
-workflows: []
-EOF
 fi
 
 # Refresh the dashboard graph data. Silenced so callers still read this

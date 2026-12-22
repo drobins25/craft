@@ -88,11 +88,14 @@ Then exactly these two lines:
 
 `Say yes to save, or tell me what to change.`
 
-A correction redraws only the field the user named, shows the diff fence again and asks the save question again. Run `update` only after a yes. Ticket text never goes into a typed shell command: write the values with the Write tool to `${CRAFT_PROJECT_ROOT:-.}/.craft/.intake/cycle-values.txt`, one `target:` line, one `focus:` line, one `goal:` line per goal, and a `title:` line only when the user corrected the title (otherwise the update takes the title from the issue copy and keeps the cycle's label). Each line is the field name, `: `, then the text exactly as it should read, with no quotes or escapes added. Then run the update and delete the file:
+A correction redraws only the field the user named, shows the diff fence again and asks the save question again. Run `update` only after a yes. Ticket text is never read by the shell: pass the values in the call as a here-document: one `target:` line, one `focus:` line, one `goal:` line per goal, and a `title:` line only when the user corrected the title (otherwise the update takes the title from the issue copy and keeps the cycle's label). Each line is the field name, `: `, then the text exactly as it should read, with no quotes or escapes added. The here-document's end marker is `VALUES_` followed by 12 random letters and digits you make up for this call; the same marker opens and closes it, quoted where it opens and alone at the very start of the closing line. The marker is random because ticket text comes from outside this terminal: no line of it can then end the values early and run as a command. The call:
 
 ```bash
-python3 "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/follow-issue.py" update <cycle-dir> --values "${CRAFT_PROJECT_ROOT:-.}/.craft/.intake/cycle-values.txt"
-rm -f "${CRAFT_PROJECT_ROOT:-.}/.craft/.intake/cycle-values.txt"
+python3 "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/follow-issue.py" update <cycle-dir> --values - <<'VALUES_[random]'
+target: [target]
+focus: [focus]
+goal: [goal]
+VALUES_[random]
 ```
 
 Print update's `say`, then go to `## Continue`. If it exits non-zero, print its stderr line and stop: the cycle is unchanged and the card returns at the next guarded step.

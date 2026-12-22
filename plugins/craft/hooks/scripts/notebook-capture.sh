@@ -23,8 +23,6 @@ if [ -n "$CRAFT_PROJECT_ROOT" ]; then
 else
   SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
   source "$SCRIPT_DIR/find-workshop.sh" 2>/dev/null || true
-  # A monorepo's top level is no project: refuse before anything is written.
-  if craft_refuse_monorepo_top "a notebook entry"; then exit 1; fi
   # The shared lookup picks the folder, so one-line capture works before
   # /craft:init. A non-git landing spot is announced - an orphaned capture must
   # be loud, since nothing recalls it until the project is initialized.

@@ -433,6 +433,23 @@ assert_exit_code "changes from src/ with the relative path exits 0" 0 "$RC"
 assert_contains "it names the story" "^story: s1" "$(cat "$SANDBOX/rel.out")"
 echo ""
 
+begin_test "a .craft linked from another checkout: take and changes run for this checkout"
+build_project ignored
+OTHER="$SANDBOX/other"
+mkdir -p "$OTHER"
+mv "$PROJ/.craft" "$OTHER/.craft" && ln -s "$OTHER/.craft" "$PROJ/.craft"
+echo "new here" > "$PROJ/src/here.txt"
+take chunk-1
+assert_exit_code "take exits 0" 0 "$RC"
+assert_eq "take prints taken" "taken: chunk-1" "$OUT"
+changes start
+assert_exit_code "changes exits 0" 0 "$RC"
+assert_contains "this checkout's new file is listed" "^  src/here.txt  +1 -0 (new)$" "$OUT"
+run changes "$STORY" "$OTHER" start
+assert_exit_code "run for the checkout the link points to: exit 2" 2 "$RC"
+assert_contains "it names the story's own root" "the story's project root is $PROJ" "$ERR"
+echo ""
+
 # --- 17 ---
 begin_test "take when the log cannot be written exits 2"
 build_project ignored

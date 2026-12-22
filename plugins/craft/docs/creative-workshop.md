@@ -112,9 +112,9 @@ The purpose of the interrogation is to catch the question you weren't asking. A 
 
 ## Continuation After Interrogation
 
-When Muse or Alchemist (or both) run, creative-spark writes a breadcrumb before invoking them. After the agent returns, the breadcrumb is cleaned up and the enriched brief is passed to Step 2. This prevents the orchestrator from stopping after the agent returns.
+When Muse or Alchemist (or both) run, creative-spark carries on as soon as they return: it shows you their take and passes the enriched brief to Step 2, with no stop in between.
 
-You don't need to do anything. The breadcrumb pattern is handled automatically.
+You don't need to do anything.
 
 ---
 

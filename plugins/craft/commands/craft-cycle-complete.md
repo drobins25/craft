@@ -17,7 +17,13 @@ Complete and archive a cycle. Ensures learnings are reflected before archiving.
 
 ### Step 1: Verify Cycle State
 
-Set `cycle_dir` to `.craft/cycles/${ACTIVE_CYCLE}`.
+**Which cycle.** The cycle folder the args name is the one to complete, and it is never asked again: set `cycle_dir` to `.craft/cycles/<that folder>`. With none named, print the open-cycles list as story-new's Step 12 does, then ask:
+```
+question: "Which cycle do you want to complete?"
+header: "Cycle"
+options: one per cycle, the `finished` rows first, then the `open` rows, each in the list's order, at most four
+```
+Each label is `[cycle title]`; each description is `[total] stories, every one done` for a finished row and `[done] of [total] done` for an open one. End the label of the cycle this conversation is working in with " (Recommended)", else the first `finished` row's, else the first `open` row's. Set `cycle_dir` to `.craft/cycles/<the picked folder>`. With no `finished` or `open` row, say `No cycle is open, so there is nothing to complete.` and stop.
 
 Use **Grep** with pattern `^status: complete`, path `$cycle_dir/stories/`, glob `*.md`, output_mode `files_with_matches` → count results → `stories_complete`.
 
@@ -131,7 +137,13 @@ If cycle ends with incomplete stories, move them back to backlog:
 
 Use **Grep** with pattern `^status: (ready|active)`, path `$cycle_dir/stories/`, glob `*.md`, output_mode `files_with_matches` → list of incomplete story files.
 
-For each incomplete story file:
+First check every one of them, before moving any:
+```bash
+${CLAUDE_PLUGIN_ROOT}/hooks/scripts/story-held.sh "$story"
+```
+A story another session holds prints its held line and the take-over line and exits 1. When any exits 1, say what it printed for each, move nothing and stop: the cycle stays open.
+
+Then, for each incomplete story file:
 ```bash
 mv "$story" .craft/backlog/
 ```
@@ -149,11 +161,11 @@ The following stories were returned to backlog:
 
 ### Step 3c: Surface Unread Observations
 
-Before archiving, surface any unread implementer observations for this cycle - cycle-complete is a human-step-in moment. This must run BEFORE Step 4 (Archive), while `ACTIVE_CYCLE` is still set (complete-cycle.sh clears it).
+Before archiving, surface any unread implementer observations for this cycle - cycle-complete is a human-step-in moment. This must run BEFORE Step 4 (Archive), while the cycle is still open.
 
 Recompute the count:
 ```bash
-bash ${CLAUDE_PLUGIN_ROOT}/hooks/scripts/observations-count.sh ".craft/cycles/$ACTIVE_CYCLE"
+bash ${CLAUDE_PLUGIN_ROOT}/hooks/scripts/observations-count.sh "$cycle_dir"
 ```
 If it prints a non-empty `N unread / M stories`, **Read `${CLAUDE_PLUGIN_ROOT}/commands/references/observations-surfacing.md` and run it inline** (cluster -> prose digest -> route each cluster to the user's choice -> mark surfaced LAST). If empty, say nothing and continue to Step 4.
 
@@ -163,13 +175,11 @@ If it prints a non-empty `N unread / M stories`, **Read `${CLAUDE_PLUGIN_ROOT}/c
 
 **Run the transition script:**
 ```bash
-${CLAUDE_PLUGIN_ROOT}/hooks/scripts/complete-cycle.sh
+${CLAUDE_PLUGIN_ROOT}/hooks/scripts/complete-cycle.sh "$cycle_dir"
 ```
 
 This updates:
-- Cycle: `CYCLE_STATUS = complete`, `CURRENT_STORY` cleared
 - cycle.yaml: `status: complete`, `updated: [date]`
-- Global: `ACTIVE_CYCLE` cleared, `CURRENT_STORY` cleared
 
 ---
 

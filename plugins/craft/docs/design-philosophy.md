@@ -1198,10 +1198,7 @@ Continuously improve the project's Claude harness as we learn.
 ### Global State (`.craft/.global-state`)
 
 ```bash
-ACTIVE_CYCLE="1-auth"
-CURRENT_STORY=""
 DEFAULT_MODE="creative"
-LAST_ACTIVITY="2024-01-31T10:30:00Z"
 BACKLOG_COUNT=3
 ```
 

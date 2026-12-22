@@ -23,10 +23,8 @@ The listener is lazy and per-session. It starts the first time a flow needs it a
 **The project folder.** When `CRAFT_PROJECT_ROOT` is set the project is set up and every script finds it; skip this paragraph. Otherwise run this once and hold the folder it prints as `<project root>`:
 
 ```bash
-bash -c 'source "$1" >/dev/null 2>&1; craft_refuse_monorepo_top "an annotate session" && exit 1; craft_before_init_root' _ "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/find-workshop.sh"
+bash -c 'source "$1" >/dev/null 2>&1; craft_before_init_root' _ "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/find-workshop.sh"
 ```
-
-When it exits 1 it printed a `nothing written:` line on stderr and no folder: say that line to the user verbatim and stop before `arm`, with nothing armed and nothing written.
 
 **Saved runs.** Once per conversation, before anything else in this step arms or marks a page, list the runs an earlier session left cut short (leave `--root` off when `CRAFT_PROJECT_ROOT` is set):
 

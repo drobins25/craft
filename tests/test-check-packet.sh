@@ -1036,6 +1036,28 @@ assert_has_line "and still checks the results page" "results: 1 rows and U, all 
 echo ""
 
 # =====================================================================================
+# Other terminals' lock files appear and vanish in .craft/ while the full run is
+# fingerprinted; a file git cannot open stands in for one, without the timing.
+begin_test "the fingerprint and the full-run record leave every .craft/ out, in a project that does not ignore it"
+P="$(new_project craftout)"
+mkdir -p "$P/.craft/cycles/1-c/stories" "$P/apps/api/.craft"
+cp "$ROOT/one-story.md" "$P/.craft/cycles/1-c/stories/1-one.md"
+echo "pid" > "$P/.craft/.commit-lock.other-story"
+echo "pid" > "$P/apps/api/.craft/.commit-lock.api-story"
+[ "$(id -u)" = "0" ] || chmod 000 "$P/.craft/.commit-lock.other-story" "$P/apps/api/.craft/.commit-lock.api-story"
+build "$P/.craft/cycles/1-c/stories/1-one.md" "$P" "$ROOT/craftout-out"
+assert_eq "build exits 0" "0" "$RC"
+assert_lacks "build takes its fingerprint, with files in .craft/ that git cannot open" "no fingerprint" "$OUT"
+assert_lacks "the fingerprint holds nothing from any .craft/" ".craft" "$(cat "$ROOT/craftout-out/tree.before" 2>/dev/null)"
+assert_has_line "the record holds a fingerprint" "fingerprint: taken" "$(head -4 "$P/.craft/.full-run.1-one" 2>/dev/null)"
+chmod 644 "$P/.craft/.commit-lock.other-story" "$P/apps/api/.craft/.commit-lock.api-story"
+one_row_pass "$ROOT/craftout-out"
+run bash "$CHECK_PACKET" verify "$P" "$ROOT/craftout-out"
+assert_eq "verify passes: the record written after the fingerprint is not a change" "0" "$RC"
+assert_has_line "and says the tree is unchanged" "tree: unchanged" "$OUT"
+echo ""
+
+# =====================================================================================
 begin_test "verify holds every cited command against the packet's own results"
 
 P="$(new_project cited)"
@@ -1254,6 +1276,7 @@ fresh() { run bash "$CHECK_PACKET" fresh "$1" "$2" "$3"; }
 P="$(new_project fresh)"
 mkdir -p "$P/.craft"
 S="$P/.craft/lantern-shelf.md"; old_story "$S"
+record_of() { printf '%s\n' "$P/.craft/.full-run.$(basename "$1" .md)"; } # the story's own full-run record
 echo one > "$P/a.txt"; echo two > "$P/sp ace.txt"; printf 'x' > "$P/back\\slash.txt"
 mkdir -p "$P/dir"; echo c1 > "$P/dir/child.txt"; ln -s dir "$P/dirlink"
 echo target1 > "$P/t1.txt"; echo target2 > "$P/t2.txt"; ln -s t1.txt "$P/link"
@@ -1266,7 +1289,7 @@ echo target1 > "$P/t1.txt"; echo target2 > "$P/t2.txt"; ln -s t1.txt "$P/link"
 build "$S" "$P" "$ROOT/fresh-out"
 assert_eq "a story with nothing to run exits 3" "3" "$RC"
 assert_lacks "a nested repository and a link to a folder no longer stop the fingerprint" "no fingerprint taken" "$OUT"
-REC="$(head -3 "$P/.craft/.full-run" 2>/dev/null)"
+REC="$(head -3 "$(record_of "$S")" 2>/dev/null)"
 assert_has_line "the record names the story" "story: lantern-shelf" "$REC"
 assert_has_line "the record keeps the run's exit" "exit: 3" "$REC"
 assert_has_line "the record holds a fingerprint" "fingerprint: taken" "$REC"
@@ -1312,17 +1335,28 @@ build "$S" "$P" "$ROOT/fresh-out"
 fresh "$S" "$P" "$M"
 assert_eq "a new run after the changes covers them" "0" "$RC"
 
-cp "$P/.craft/.full-run" "$ROOT/fresh-record"
+cp "$(record_of "$S")" "$ROOT/fresh-record"
 CHECK_PACKET_REUSE=1 build "$S" "$P" "$ROOT/fresh-out"
-if cmp -s "$ROOT/fresh-record" "$P/.craft/.full-run"; then ok "a reuse build, which runs nothing, leaves the record alone"; else no "a reuse build rewrote the record"; fi
+if cmp -s "$ROOT/fresh-record" "$(record_of "$S")"; then ok "a reuse build, which runs nothing, leaves the record alone"; else no "a reuse build rewrote the record"; fi
 
-sed -i.bak 's/^story: .*/story: another-story/' "$P/.craft/.full-run"
+sed -i.bak 's/^story: .*/story: another-story/' "$(record_of "$S")"
 fresh "$S" "$P" "$M"
 assert_eq "a record of another story does not cover this one" "4" "$RC"
 assert_has_line "and fresh says so" "refused: no full run of this story on record" "$OUT"
-rm -f "$P/.craft/.full-run" "$P/.craft/.full-run.bak"
+rm -f "$(record_of "$S")" "$(record_of "$S").bak"
 fresh "$S" "$P" "$M"
 assert_eq "no record is refused" "4" "$RC"
+
+# Two stories built in one project each keep their own record.
+S2="$P/.craft/other-shelf.md"; old_story "$S2"
+build "$S" "$P" "$ROOT/fresh-out"
+cp "$(record_of "$S")" "$ROOT/first-record"
+build "$S2" "$P" "$ROOT/fresh2-out"
+assert_has_line "the second story's record names it" "story: other-shelf" "$(head -3 "$(record_of "$S2")")"
+if cmp -s "$ROOT/first-record" "$(record_of "$S")"; then ok "the second story's build leaves the first story's record alone"; else no "the second story's build rewrote the first story's record"; fi
+fresh "$S" "$P" "$M"
+assert_eq "the first story's fresh passes after the second story's build" "0" "$RC"
+rm -f "$S2" "$(record_of "$S2")"
 
 gates_file "$P" <<'GATES'
 gates:
@@ -1333,7 +1367,7 @@ gates:
     verified: 2026-03-04
 GATES
 build "$S" "$P" "$ROOT/fresh-out"
-assert_has_line "a failed run is recorded as failed" "exit: 1" "$(head -3 "$P/.craft/.full-run")"
+assert_has_line "a failed run is recorded as failed" "exit: 1" "$(head -3 "$(record_of "$S")")"
 fresh "$S" "$P" "$M"
 assert_eq "a failed run covers nothing" "4" "$RC"
 assert_has_line "and fresh says so" "refused: the last full run failed" "$OUT"
@@ -1346,7 +1380,7 @@ gates:
     verified: 2026-03-04
 GATES
 build "$S" "$P" "$ROOT/fresh-out"
-assert_has_line "a passing run is recorded as passing" "exit: 0" "$(head -3 "$P/.craft/.full-run")"
+assert_has_line "a passing run is recorded as passing" "exit: 0" "$(head -3 "$(record_of "$S")")"
 fresh "$S" "$P" "$M"
 assert_eq "a passing run covers the files" "0" "$RC"
 
@@ -1355,7 +1389,7 @@ if [ -r "$P/locked.txt" ]; then
   echo "  (skipped: this user can read a file with no permissions)"
 else
   build "$S" "$P" "$ROOT/fresh-out"
-  assert_has_line "a run that cannot read a file records no fingerprint" "fingerprint: none (git could not read every file)" "$(head -3 "$P/.craft/.full-run")"
+  assert_has_line "a run that cannot read a file records no fingerprint" "fingerprint: none (git could not read every file)" "$(head -3 "$(record_of "$S")")"
   fresh "$S" "$P" "$M"
   assert_eq "a record with no fingerprint cannot verify anything" "5" "$RC"
   assert_has_line "and fresh says why" "cannot verify: the full run took no fingerprint (git could not read every file)" "$OUT"
@@ -1403,8 +1437,8 @@ EOF
 printf 'story: rewrites\ngen.txt\n' > "$P/.craft/.commit-manifest"
 build "$S" "$P" "$ROOT/rewrites-out"
 assert_eq "every command passed" "0" "$RC"
-assert_has_line "build says the commands changed files" "changed: the commands changed files they check; the commit needs a run that changes nothing" "$OUT"
-assert_has_line "the record says so" "changed: yes" "$(head -4 "$P/.craft/.full-run")"
+assert_contains_literal "the record lists the path the run changed" "gen.txt" "$(tr '\0' '\n' < "$(record_of "$S")" | sed -n '/^changed paths$/,$p')"
+assert_has_line "the record says so" "changed: yes" "$(head -4 "$(record_of "$S")")"
 run bash "$CHECK_PACKET" fresh "$S" "$P" "$P/.craft/.commit-manifest"
 assert_eq "fresh refuses a run that changed what it checked" "4" "$RC"
 assert_contains_literal "and says to run it again" "refused: the last full run changed the files it checks; run it again" "$OUT"
@@ -1415,9 +1449,79 @@ assert_eq "and a failed run covers nothing" "4" "$RC"
 echo good > "$P/gen.txt"; printf 'echo good > gen.txt\n' > "$P/gen.sh"
 build "$S" "$P" "$ROOT/rewrites-out"
 build "$S" "$P" "$ROOT/rewrites-out"
-assert_has_line "a run that writes what is already there changes nothing" "changed: no" "$(head -4 "$P/.craft/.full-run")"
+assert_has_line "a run that writes what is already there changes nothing" "changed: no" "$(head -4 "$(record_of "$S")")"
 run bash "$CHECK_PACKET" fresh "$S" "$P" "$P/.craft/.commit-manifest"
 assert_eq "and covers the files" "0" "$RC"
+echo ""
+
+begin_test "a commit is judged on its own files: only a change to a listed path refuses it"
+
+P="$(new_project ownfiles)"
+mkdir -p "$P/.craft" "$P/dir"
+echo one > "$P/mine.txt"; echo two > "$P/other.txt"; echo three > "$P/dir/inner.txt"
+S="$P/.craft/ownfiles.md"
+write_own_story() { # <command>: a story whose only Run command is the given one
+  printf -- '---\nname: ownfiles\ntitle: "Own files"\nstatus: active\n---\n\n# Story: Own files\n\n## Acceptance\n- [ ] ok\n\n## Chunks\n\n### Chunk 1: Ok\n\n**Run:**\n- `%s`\n' "$1" > "$S"
+}
+M="$P/.craft/.commit-manifest"
+printf 'story: ownfiles\nmine.txt\ndir\n' > "$M"
+
+write_own_story 'echo changed > other.txt'
+build "$S" "$P" "$ROOT/own-out"
+assert_has_line "the record says the run changed something" "changed: yes" "$(head -4 "$(record_of "$S")")"
+fresh "$S" "$P" "$M"
+assert_eq "a run that changed a file the commit does not list does not refuse it" "0" "$RC"
+echo two > "$P/other.txt"
+
+write_own_story 'echo rewritten > mine.txt'
+build "$S" "$P" "$ROOT/own-out"
+fresh "$S" "$P" "$M"
+assert_eq "a run that rewrote a listed file is refused" "4" "$RC"
+assert_contains_literal "with the old first sentence" "refused: the last full run changed the files it checks; run it again" "$OUT"
+assert_has_line "and names the file" "  mine.txt" "$OUT"
+echo one > "$P/mine.txt"
+
+write_own_story 'echo new > dir/added.txt'
+build "$S" "$P" "$ROOT/own-out"
+fresh "$S" "$P" "$M"
+assert_eq "a file the run added inside a listed folder is refused" "4" "$RC"
+assert_has_line "and named" "  dir/added.txt" "$OUT"
+rm -f "$P/dir/added.txt"
+
+write_own_story 'true'
+build "$S" "$P" "$ROOT/own-out"
+fresh "$S" "$P" "$M"
+assert_eq "a run that changed nothing still covers the files" "0" "$RC"
+printf 'story: ownfiles\nexit: 0\nfingerprint: taken\nchanged: yes\nend of record\n' > "$(record_of "$S")"
+fresh "$S" "$P" "$M"
+assert_eq "a record that says changed with no list of paths is refused" "4" "$RC"
+assert_contains_literal "and says to run it again" "refused: the last full run changed the files it checks; run it again" "$OUT"
+echo ""
+
+# =====================================================================================
+# The full-run record leaves every .craft out, so the commit-time check does too:
+# a sub-project's tracked .craft file, named on its own or inside a listed folder,
+# is never judged, and so never refused forever.
+begin_test "at a monorepo top, a commit list that names a sub-project's .craft file is judged without it"
+P="$(new_project subcraft)"
+mkdir -p "$P/.craft/cycles/1-c/stories" "$P/apps/api/.craft/design" "$P/apps/api/src"
+echo "tokens: 1" > "$P/apps/api/.craft/design/tokens.yaml"; echo b > "$P/apps/api/src/b.txt"
+( cd "$P" && git add -A && git commit -q -m sub ) > /dev/null 2>&1
+S="$P/.craft/cycles/1-c/stories/1-sub.md"; cp "$ROOT/one-story.md" "$S"
+echo "tokens: 2" > "$P/apps/api/.craft/design/tokens.yaml"; echo more >> "$P/apps/api/src/b.txt"
+M="$ROOT/subcraft-list"
+printf 'story: 1-sub\napps/api/src/b.txt\napps/api/.craft/design/tokens.yaml\n' > "$M"
+build "$S" "$P" "$ROOT/subcraft-out"
+fresh "$S" "$P" "$M"
+assert_eq "the commit's files are covered by the run" "0" "$RC"
+assert_lacks "and the sub-project's .craft file is never called changed" "tokens.yaml" "$OUT"
+printf 'story: 1-sub\napps/api\n' > "$M"
+fresh "$S" "$P" "$M"
+assert_eq "a listed folder that holds a sub-project's .craft is covered too" "0" "$RC"
+echo more >> "$P/apps/api/src/b.txt"
+fresh "$S" "$P" "$M"
+assert_eq "while a product file in it changed since the run is still refused" "4" "$RC"
+assert_has_line "and named" "  apps/api/src/b.txt" "$OUT"
 echo ""
 
 begin_test "an earlier pass never outlives a run that starts"
@@ -1449,10 +1553,10 @@ printf 'story: oldpass\napp.txt\n' > "$P/.craft/.commit-manifest"
 printf '#!/bin/sh\necho ok\n' > "$ROOT/oldpass-bin/checker"; chmod +x "$ROOT/oldpass-bin/checker"
 OUT="$(PATH="$ROOT/oldpass-bin:$PATH" bash "$CHECK_PACKET" build "$S" "$P" "$ROOT/oldpass-out" 2>&1)"; RC=$?
 assert_eq "the first run passes" "0" "$RC"
-printf '#!/bin/sh\ncat .craft/.full-run > during.txt; echo down >&2; exit 1\n' > "$ROOT/oldpass-bin/checker"
+printf '#!/bin/sh\ncat .craft/.full-run.oldpass > during.txt; echo down >&2; exit 1\n' > "$ROOT/oldpass-bin/checker"
 OUT="$(PATH="$ROOT/oldpass-bin:$PATH" bash "$CHECK_PACKET" build "$S" "$P" "$ROOT/oldpass-out" 2>&1)"; RC=$?
 assert_has_line "while a run is going, the record says it has not finished" "exit: running" "$(cat "$P/during.txt" 2>/dev/null)"
-assert_has_line "after the failed run, the record holds its failure" "exit: 1" "$(head -2 "$P/.craft/.full-run")"
+assert_has_line "after the failed run, the record holds its failure" "exit: 1" "$(head -2 "$(record_of "$S")")"
 run bash "$CHECK_PACKET" fresh "$S" "$P" "$P/.craft/.commit-manifest"
 assert_eq "the earlier pass no longer covers the files" "4" "$RC"
 rm -f "$P/during.txt"
@@ -1463,8 +1567,8 @@ if [ -w "$P/.craft" ]; then
 else
   OUT="$(PATH="$ROOT/oldpass-bin:$PATH" bash "$CHECK_PACKET" build "$S" "$P" "$ROOT/oldpass-out" 2>&1)"; RC=$?
   assert_eq "with .craft/ locked, the record is still written in place" "0" "$RC"
-  assert_has_line "and holds the new run" "exit: 0" "$(head -2 "$P/.craft/.full-run")"
-  chmod 755 "$P/.craft"; rm -f "$P/.craft/.full-run"; chmod 555 "$P/.craft"
+  assert_has_line "and holds the new run" "exit: 0" "$(head -2 "$(record_of "$S")")"
+  chmod 755 "$P/.craft"; rm -f "$(record_of "$S")"; chmod 555 "$P/.craft"
   OUT="$(PATH="$ROOT/oldpass-bin:$PATH" bash "$CHECK_PACKET" build "$S" "$P" "$ROOT/oldpass-out" 2>&1)"; RC=$?
   assert_eq "a record that cannot be written at all is a tool error" "2" "$RC"
   assert_contains_literal "and build says so" "STOP: could not write the full-run record" "$OUT"
@@ -1498,7 +1602,7 @@ if [ -r "$P/locked.txt" ]; then
   echo "  (skipped: this user can read a file with no permissions)"
 else
   build "$S" "$P" "$ROOT/unseen-out"
-  assert_has_line "the record cannot say it changed nothing" "changed: unknown" "$(head -4 "$P/.craft/.full-run")"
+  assert_has_line "the record cannot say it changed nothing" "changed: unknown" "$(head -4 "$(record_of "$S")")"
   run bash "$CHECK_PACKET" fresh "$S" "$P" "$P/.craft/.commit-manifest"
   assert_eq "fresh refuses it" "4" "$RC"
   assert_contains_literal "and says to run it again" "could not tell whether it changed the files it checks" "$OUT"
@@ -1534,20 +1638,20 @@ echo a > "$P/a.txt"; echo z > "$P/z.txt"
 S="$P/.craft/cutoff.md"
 printf -- '---\nname: cutoff\ntitle: "Cutoff"\nstatus: active\n---\n\n# Story: Cutoff\n\n## Acceptance\n- [ ] ok\n\n## Chunks\n\n### Chunk 1: Ok\n\n**Run:**\n- `true`\n' > "$S"
 build "$S" "$P" "$ROOT/cutoff-out"
-assert_eq "the whole record ends with its end line" "end of record" "$(tail -c 14 "$P/.craft/.full-run")"
-cp "$P/.craft/.full-run" "$ROOT/cutoff-full"
+assert_eq "the whole record ends with its end line" "end of record" "$(tail -c 14 "$(record_of "$S")")"
+cp "$(record_of "$S")" "$ROOT/cutoff-full"
 printf 'story: cutoff\nz.txt\n' > "$ROOT/cutoff-manifest"
 python3 -c "
 import sys
 data = open(sys.argv[1], 'rb').read()
 cut = data.index(b'a.txt\0') + len(b'a.txt\0')
 open(sys.argv[2], 'wb').write(data[:cut])
-" "$ROOT/cutoff-full" "$P/.craft/.full-run"
+" "$ROOT/cutoff-full" "$(record_of "$S")"
 rm "$P/z.txt"
 run bash "$CHECK_PACKET" fresh "$S" "$P" "$ROOT/cutoff-manifest"
 assert_eq "cut before z.txt, then z.txt deleted: refused" "4" "$RC"
 assert_contains_literal "because the record is incomplete" "the full run record is incomplete" "$OUT"
-cp "$ROOT/cutoff-full" "$P/.craft/.full-run"
+cp "$ROOT/cutoff-full" "$(record_of "$S")"
 run bash "$CHECK_PACKET" fresh "$S" "$P" "$ROOT/cutoff-manifest"
 assert_eq "the whole record still catches the deletion" "4" "$RC"
 echo ""

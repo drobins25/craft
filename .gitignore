@@ -23,7 +23,6 @@ evals/
 # (Previous fine-grained patterns below are now redundant under the blanket .craft/ rule.
 # Kept commented out for reference; remove during a follow-up cleanup if desired.)
 # .craft/.global-state
-# .craft/.continuation
 # .craft/.chunk-state
 # .craft/.active-fix
 # .craft/.pinned-project

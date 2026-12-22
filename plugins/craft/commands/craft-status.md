@@ -83,11 +83,10 @@ If found:
 ## Data Sources
 
 Read from:
-- `.craft/.global-state` — active cycle, global config
+- `.craft/.global-state` — global config
 - `.craft/cycles/*/cycle.yaml` — cycle details
-- `.craft/cycles/*/.state` — cycle state
 - `.craft/cycles/*/stories/*.md` — story details
-- `.craft/backlog/*.md` — backlog stories
+- `.craft/backlog/` — the backlog stories still waiting: `bash "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/backlog-waiting.sh" list "$PROJECT"` lists them for the backlog list (`--backlog`, `/b`) and its `count` counts them, so the list and the count agree. A finished backlog story stays in the backlog where it was built and is left out of both.
 - `.craft/planning/active.md` — planning live state (if exists)
 - `.craft/planning/README.md` — planning roadmap index (if exists)
 - `.craft/planning/*/README.md` — initiative details (if exists)
@@ -150,26 +149,26 @@ If a bare `.craft/` exists (cold captures or mockups), count what's in `.craft/n
 
 Otherwise (initialized project):
 
-Use **Read** to read `$PROJECT/.craft/.global-state`. Parse key=value pairs to extract `ACTIVE_CYCLE`, `CURRENT_STORY`, etc.
+Use **Read** to read `$PROJECT/.craft/.global-state`. Parse key=value pairs for global config.
 
 Use **Glob** with pattern `$PROJECT/.craft/cycles/*/cycle.yaml` to find all cycles.
-For each cycle, use **Read** to read `cycle.yaml` for status and **Read** to read `.state` for progress.
+For each cycle, use **Read** to read `cycle.yaml` for status. Each story's progress is its own frontmatter: a story with `status: active` is in work, shown `◐` with `chunk [chunks_complete + 1]/[chunks_total]`, or `all [chunks_total] chunks built` once every chunk is closed. Several stories can be in work at once; show each.
 Use **Glob** with pattern `$PROJECT/.craft/cycles/[cycle-name]/stories/*.md` to list stories per cycle.
 
-Use **Glob** with pattern `$PROJECT/.craft/backlog/*.md` → count results → `backlog_count`.
+Run `bash "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/backlog-waiting.sh" count "$PROJECT"` → `backlog_count`: the backlog stories still waiting. A finished backlog story stays in the backlog where it was built, so it is not counted.
 
 ## Options
 
 - `/craft status` — Full dashboard (default)
-- `/craft status --cycle` — Current cycle only
+- `/craft status --cycle` — Open cycles only
 - `/craft status --backlog` — Backlog list only
-- `/craft status --story` — Current story details
+- `/craft status --story` — Details of the stories in work
 
 ## Quick Aliases
 
 For convenience, these shortcuts should also work:
-- `/s` — Current story details
-- `/c` — Current cycle overview
+- `/s` — Details of the stories in work
+- `/c` — Open cycles overview
 - `/b` — Backlog list
 
 ## Output

@@ -392,7 +392,7 @@ make_monorepo() {
   printf '%s' "$top"
 }
 
-begin_test "Monorepo, no pin, several active sub-projects: gate opened for A allows A's write"
+begin_test "Monorepo, several active sub-projects: gate opened for A allows A's write"
 
 TOP=$(make_monorepo)
 (unset CRAFT_PROJECT_ROOT; CLAUDE_CODE_SESSION_ID=$SESSION_A "$SCRIPTS_DIR/write-gate.sh" --root "$TOP/A" open docs >/dev/null)
@@ -406,31 +406,17 @@ assert_contains "A's gate does not cover B's folder" "deny" "$RESULT"
 rm -rf "$TOP"
 echo ""
 
-begin_test "Monorepo, pin names A: a gate opened at the top level still allows A's write"
-
-TOP=$(make_monorepo)
-printf '%s\na\n' "$TOP/A" > "$TOP/.craft/.pinned-project"
-hold_gate "$TOP" "$SESSION_A"
-RESULT=$(run_hook_in "$TOP" "$(hook_json $SESSION_A "$TOP" A/src/x.ts)")
-assert_not_contains "top-level gate allows A's write" "deny" "$RESULT"
-RESULT=$(run_hook_in "$TOP" "$(hook_json $SESSION_B "$TOP" A/src/x.ts)")
-assert_contains "session B denied" "deny" "$RESULT"
-
-rm -rf "$TOP"
-echo ""
-
-begin_test "Monorepo, pin names B: only a gate in B lets B's write through"
-
-TOP=$(make_monorepo)
-printf '%s\nb\n' "$TOP/B" > "$TOP/.craft/.pinned-project"
-hold_gate "$TOP/A" "$SESSION_A"
-hold_gate "$TOP/B" "$SESSION_B"
-RESULT=$(run_hook_in "$TOP" "$(hook_json $SESSION_A "$TOP" B/src/x.ts)")
-assert_contains "gate only in A: B's write denied" "deny" "$RESULT"
-RESULT=$(run_hook_in "$TOP" "$(hook_json $SESSION_B "$TOP" B/src/x.ts)")
-assert_not_contains "gate in B: B's write allowed" "deny" "$RESULT"
-
-rm -rf "$TOP"
+begin_test "A stray .craft/ in the home folder or above the repository never gates a write"
+FW=$(make_tmp)
+mkdir -p "$FW/home/.craft" "$FW/home/work" "$FW/above/.craft" "$FW/above/repo/src"
+printf 'ACTIVE_CYCLE="1-c"\n' > "$FW/home/.craft/.global-state"
+printf 'ACTIVE_CYCLE="1-c"\n' > "$FW/above/.craft/.global-state"
+git -C "$FW/above/repo" init -q
+RESULT=$(cd "$FW/home/work" && unset CRAFT_PROJECT_ROOT && run_check_write "$(hook_json sessX "$FW/home/work" notes.txt)" HOME="$FW/home")
+assert_not_contains "a folder under the home folder: the write is allowed" "deny" "$RESULT"
+RESULT=$(cd "$FW/above/repo/src" && unset CRAFT_PROJECT_ROOT && run_check_write "$(hook_json sessX "$FW/above/repo/src" app.js)" HOME="$FW/home")
+assert_not_contains "a repository under a stray: the write is allowed" "deny" "$RESULT"
+rm_tmp "$FW"
 echo ""
 
 # --- Summary ---

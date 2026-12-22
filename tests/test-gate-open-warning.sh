@@ -1,6 +1,6 @@
 #!/bin/bash
-# test-stop-hook-guard.sh — Tests for stop-hook-guard.sh
-# Validates Stop hook: marker file logic + active story warning
+# test-gate-open-warning.sh - Tests for gate-open-warning.sh, the Stop hook
+# Validates the gate rail and the stopped-story gate warning
 
 set -e
 
@@ -8,29 +8,15 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$SCRIPT_DIR/test_helper.sh"
 source "$SCRIPT_DIR/fixtures/with-story.sh"
 
-STOP_HOOK_SCRIPT="$SCRIPTS_DIR/stop-hook-guard.sh"
-
-# Session id for a test dir, matching stop-hook-guard.sh:19's computation for
-# the same input (echo keeps the trailing newline the hook's hash includes).
-# Linux-tool-first with an empty-check fallback: a piped `md5` before `||` can
-# never reach the fallback (a pipeline's exit status is its last command's),
-# which silently broke this file on GNU userland.
-session_id_for_dir() {
-  local id
-  id=$(echo "$1" | md5sum 2>/dev/null | cut -c1-8)
-  if [ -z "$id" ]; then
-    id=$(echo "$1" | md5 2>/dev/null | cut -c1-8)
-  fi
-  printf '%s' "$id"
-}
+STOP_HOOK_SCRIPT="$SCRIPTS_DIR/gate-open-warning.sh"
 
 # --- Tests ---
 
-echo "=== test-stop-hook-guard.sh ==="
+echo "=== test-gate-open-warning.sh ==="
 echo ""
 
-# Test 1: No active story — exits 0 quietly (creates marker)
-begin_test "No active story — exits 0 (creates marker)"
+# Test 1: No active story — exits 0 quietly
+begin_test "No active story — exits 0"
 
 TEST_DIR=$(create_craft_with_story "test-cycle" "test-story" "Test Story" "3" "active")
 trap cleanup_test_dir EXIT
@@ -39,10 +25,6 @@ cat > "$TEST_DIR/.craft/.global-state" << 'EOF'
 ACTIVE_CYCLE="1-test-cycle"
 CURRENT_STORY=""
 EOF
-
-# Clean up any existing marker for this test dir
-SESSION_ID=$(session_id_for_dir "$TEST_DIR")
-rm -f "/tmp/craft-stop-suggested-${SESSION_ID}"
 
 JSON='{"stop_hook_active": false}'
 set +e
@@ -55,35 +37,68 @@ assert_eq "exits 0" "0" "$EXIT_CODE"
 cleanup_test_dir
 echo ""
 
-# Test 2: Active story — warns about persisting
-begin_test "Active story — warns about persisting"
+# stop_twice <dir> <session id>: two stops in a row, as within a minute of each
+# other; sets FIRST, SECOND and EXIT_CODE (the second's).
+stop_twice() {
+  local json='{"stop_hook_active": false,"session_id":"'"$2"'"}'
+  set +e
+  FIRST=$(cd "$1" && unset CRAFT_PROJECT_ROOT && echo "$json" | bash "$STOP_HOOK_SCRIPT" 2>/dev/null)
+  SECOND=$(cd "$1" && unset CRAFT_PROJECT_ROOT && echo "$json" | bash "$STOP_HOOK_SCRIPT" 2>/dev/null)
+  EXIT_CODE=$?
+  set -e
+}
+
+# Test 2: this session's story is being built - no stop says anything about it
+begin_test "A story being built, in a cycle or the backlog - the first and the second stop print nothing"
 
 TEST_DIR=$(create_craft_with_story "test-cycle" "test-story" "Test Story" "3" "active")
+STORY="$TEST_DIR/.craft/cycles/1-test-cycle/stories/1-test-story.md"
+hold_story "$TEST_DIR" sessA "$STORY"
+# Older versions left a per-session marker here; none may appear now.
+rm -f /tmp/craft-chunk-continue-sessA /tmp/craft-chunk-continue-sessL
+stop_twice "$TEST_DIR" sessA
+assert_eq "cycle: exits 0" "0" "$EXIT_CODE"
+assert_eq "cycle: the first stop prints nothing" "" "$FIRST"
+assert_eq "cycle: the second stop prints nothing" "" "$SECOND"
 
-cat > "$TEST_DIR/.craft/.global-state" << 'EOF'
-ACTIVE_CYCLE="1-test-cycle"
-CURRENT_STORY="test-story"
-EOF
+mkdir -p "$TEST_DIR/.craft/backlog"
+BL="$TEST_DIR/.craft/backlog/later.md"
+printf -- '---\nname: later\nstatus: active\nchunks_total: 2\nchunks_complete: 0\ncurrent_chunk: 1\n---\n' > "$BL"
+hold_story "$TEST_DIR" sessL "$BL"
+stop_twice "$TEST_DIR" sessL
+assert_eq "backlog: the first stop prints nothing" "" "$FIRST"
+assert_eq "backlog: the second stop prints nothing" "" "$SECOND"
+assert_eq "no marker file is written" "" "$(ls /tmp/craft-chunk-continue-sessA /tmp/craft-chunk-continue-sessL 2>/dev/null || true)"
+cleanup_test_dir
+echo ""
 
-# Zero CURRENT_CHUNK so the guard reaches the Layer 2 persistence path this test asserts
-# (the fixture's CURRENT_CHUNK="1" triggers the Layer 1 mid-implementation block instead)
-sed -i.bak 's/^CURRENT_CHUNK=.*/CURRENT_CHUNK="0"/' "$TEST_DIR/.craft/cycles/1-test-cycle/.state"
-rm -f "$TEST_DIR/.craft/cycles/1-test-cycle/.state.bak"
+# Test 2b: a stopped build keeps its gate: every stop says so, in a cycle or the backlog
+begin_test "A stopped story (build_stopped: true), in a cycle or the backlog - every stop says the gate is open"
 
-# Clean marker to ensure this is "first time"
-SESSION_ID=$(session_id_for_dir "$TEST_DIR")
-rm -f "/tmp/craft-stop-suggested-${SESSION_ID}"
+TEST_DIR=$(create_craft_with_story "test-cycle" "test-story" "Test Story" "3" "active")
+STORY="$TEST_DIR/.craft/cycles/1-test-cycle/stories/1-test-story.md"
+hold_story "$TEST_DIR" sessA "$STORY"
+bash "$SCRIPTS_DIR/build-stopped.sh" "$STORY" set >/dev/null
+stop_twice "$TEST_DIR" sessA
+assert_eq "cycle: exits 0" "0" "$EXIT_CODE"
+assert_eq "cycle: the first stop warns" '{"systemMessage": "⚠ write gate open · 1-test-story stopped"}' "$FIRST"
+assert_eq "cycle: the second stop warns too" '{"systemMessage": "⚠ write gate open · 1-test-story stopped"}' "$SECOND"
+bash "$SCRIPTS_DIR/build-stopped.sh" "$STORY" clear >/dev/null
+stop_twice "$TEST_DIR" sessA
+assert_eq "cycle: once a resume clears the stop, nothing again" "" "$FIRST$SECOND"
 
-JSON='{"stop_hook_active": false}'
-set +e
-RESULT=$(cd "$TEST_DIR" && unset CRAFT_PROJECT_ROOT && echo "$JSON" | bash "$STOP_HOOK_SCRIPT" 2>/dev/null)
-EXIT_CODE=$?
-set -e
+mkdir -p "$TEST_DIR/.craft/backlog"
+BL="$TEST_DIR/.craft/backlog/later.md"
+printf -- '---\nname: later\nstatus: active\nchunks_total: 2\nchunks_complete: 0\ncurrent_chunk: 1\nbuild_stopped: true\n---\n' > "$BL"
+hold_story "$TEST_DIR" sessL "$BL"
+stop_twice "$TEST_DIR" sessL
+assert_eq "backlog: the first stop warns" '{"systemMessage": "⚠ write gate open · later stopped"}' "$FIRST"
+assert_eq "backlog: the second stop warns too" '{"systemMessage": "⚠ write gate open · later stopped"}' "$SECOND"
 
-assert_eq "exits 0" "0" "$EXIT_CODE"
-assert_contains "warns about active story" "test-story" "$RESULT"
-assert_contains "names the command that picks it back up" "/craft:story-implement" "$RESULT"
-
+# Only the story's front matter counts: the same words in its body are not a stop.
+printf -- '---\nname: later\nstatus: active\nchunks_total: 2\n---\nbuild_stopped: true\n' > "$BL"
+stop_twice "$TEST_DIR" sessL
+assert_eq "backlog: build_stopped in the body only prints nothing" "" "$FIRST$SECOND"
 cleanup_test_dir
 echo ""
 
@@ -110,48 +125,12 @@ assert_not_contains "no warning when stop_hook_active" "test-story" "$RESULT"
 cleanup_test_dir
 echo ""
 
-# Test 4: Recent marker — allows stop without warning
-begin_test "Recent marker — allows stop (already warned)"
-
-TEST_DIR=$(create_craft_with_story "test-cycle" "test-story" "Test Story" "3" "active")
-
-cat > "$TEST_DIR/.craft/.global-state" << 'EOF'
-ACTIVE_CYCLE="1-test-cycle"
-CURRENT_STORY="test-story"
-EOF
-
-# Zero CURRENT_CHUNK so the guard reaches the Layer 2 marker-suppression path this test asserts
-sed -i.bak 's/^CURRENT_CHUNK=.*/CURRENT_CHUNK="0"/' "$TEST_DIR/.craft/cycles/1-test-cycle/.state"
-rm -f "$TEST_DIR/.craft/cycles/1-test-cycle/.state.bak"
-
-# Create a recent marker
-SESSION_ID=$(session_id_for_dir "$TEST_DIR")
-touch "/tmp/craft-stop-suggested-${SESSION_ID}"
-
-JSON='{"stop_hook_active": false}'
-set +e
-RESULT=$(cd "$TEST_DIR" && unset CRAFT_PROJECT_ROOT && echo "$JSON" | bash "$STOP_HOOK_SCRIPT" 2>/dev/null)
-EXIT_CODE=$?
-set -e
-
-assert_eq "exits 0" "0" "$EXIT_CODE"
-# Should NOT warn again — marker is recent
-assert_eq "no output (already warned)" "" "$RESULT"
-
-# Clean up marker
-rm -f "/tmp/craft-stop-suggested-${SESSION_ID}"
-
-cleanup_test_dir
-echo ""
-
 # Test 5: No .craft/ — exits 0 quietly
 begin_test "No .craft/ — exits 0 quietly"
 
 TEST_DIR=$(mktemp -d)
 
 # Clean marker
-SESSION_ID=$(session_id_for_dir "$TEST_DIR")
-rm -f "/tmp/craft-stop-suggested-${SESSION_ID}"
 
 JSON='{"stop_hook_active": false}'
 set +e
@@ -160,8 +139,6 @@ EXIT_CODE=$?
 set -e
 
 assert_eq "exits 0 with no .craft/" "0" "$EXIT_CODE"
-
-rm -f "/tmp/craft-stop-suggested-${SESSION_ID}"
 rm -rf "$TEST_DIR"
 echo ""
 
@@ -212,9 +189,6 @@ begin_test "Session A's adhoc gate, no story - rail stamps every stop; session B
 TEST_DIR=$(no_story_project)
 hold_gate "$TEST_DIR" "$SESS_A" "adhoc"
 
-# Recent marker present - the rail must print anyway
-SESSION_ID=$(session_id_for_dir "$TEST_DIR")
-touch "/tmp/craft-stop-suggested-${SESSION_ID}"
 
 set +e
 RESULT=$(run_stop "$TEST_DIR" "$(stop_json $SESS_A)")
@@ -225,8 +199,6 @@ assert_eq "rail line prints despite recent marker" "{\"systemMessage\": \"◔ Ad
 
 RESULT=$(run_stop "$TEST_DIR" "$(stop_json $SESS_B)")
 assert_eq "session B holds no gate and prints nothing" "" "$RESULT"
-
-rm -f "/tmp/craft-stop-suggested-${SESSION_ID}"
 rm -rf "$TEST_DIR"
 echo ""
 
@@ -263,11 +235,11 @@ for PAIR in "docs|◔ Docs in flight" "rule-pass|◔ Rule pass in flight" "appro
   assert_eq "$HOLDER" "{\"systemMessage\": \"$WANT · ⚠ write gate open\"}" "$RESULT"
 done
 
-mkdir -p "$TEST_DIR/stories"
-: > "$TEST_DIR/stories/my-story.md"
-hold_gate "$TEST_DIR" "$SESS_A" "$TEST_DIR/stories/my-story.md" "workflow $TEST_DIR/.craft/workflows/w/sessions/s"
+mkdir -p "$TEST_DIR/.craft/cycles/1-c/stories"
+printf -- '---\nstatus: active\nchunks_total: 2\nchunks_complete: 0\n---\n' > "$TEST_DIR/.craft/cycles/1-c/stories/my-story.md"
+hold_gate "$TEST_DIR" "$SESS_A" "$TEST_DIR/.craft/cycles/1-c/stories/my-story.md" "workflow $TEST_DIR/.craft/workflows/w/sessions/s"
 RESULT=$(run_stop "$TEST_DIR" "$(stop_json $SESS_A)")
-assert_eq "a two-line story gate names the story only" "{\"systemMessage\": \"◔ my-story in flight · ⚠ write gate open\"}" "$RESULT"
+assert_eq "a two-line story gate, the story being built, prints nothing" "" "$RESULT"
 
 rm -rf "$TEST_DIR"
 echo ""
@@ -287,7 +259,7 @@ rm -rf "$TEST_DIR"
 echo ""
 
 # Test 7d: another session's story is current - a non-story holder keeps its own rail
-begin_test "Another session's story is current - B's adhoc rail shows, A's story gate keeps the story line"
+begin_test "Another session's story is current - B's adhoc rail shows, A's gate keeps its own line"
 
 TEST_DIR=$(create_craft_with_story "test-cycle" "test-story" "Test Story" "3" "active")
 cat > "$TEST_DIR/.craft/.global-state" << 'EOF'
@@ -296,51 +268,35 @@ CURRENT_STORY="test-story"
 EOF
 hold_gate "$TEST_DIR" "$SESS_A" "$TEST_DIR/.craft/cycles/1-test-cycle/stories/test-story.md"
 hold_gate "$TEST_DIR" "$SESS_B" "adhoc"
-SESSION_ID=$(session_id_for_dir "$TEST_DIR")
 RAIL_B="{\"systemMessage\": \"◔ Adhoc in flight · ⚠ write gate open\"}"
 
 for CHUNK in 0 2; do
   sed -i.bak "s/^CURRENT_CHUNK=.*/CURRENT_CHUNK=\"$CHUNK\"/" "$TEST_DIR/.craft/cycles/1-test-cycle/.state"
   rm -f "$TEST_DIR/.craft/cycles/1-test-cycle/.state.bak"
-  rm -f "/tmp/craft-stop-suggested-${SESSION_ID}" "/tmp/craft-chunk-continue-${SESSION_ID}"
   RESULT=$(run_stop "$TEST_DIR" "$(stop_json $SESS_B)")
   assert_eq "chunk $CHUNK: B's first stop shows the adhoc rail" "$RAIL_B" "$RESULT"
   RESULT=$(run_stop "$TEST_DIR" "$(stop_json $SESS_B)")
   assert_eq "chunk $CHUNK: B's second stop shows it too" "$RAIL_B" "$RESULT"
-  rm -f "/tmp/craft-stop-suggested-${SESSION_ID}" "/tmp/craft-chunk-continue-${SESSION_ID}"
   RESULT=$(run_stop "$TEST_DIR" "$(stop_json $SESS_A)")
-  assert_contains "chunk $CHUNK: A's story gate still shows the story" "test-story" "$RESULT"
+  assert_contains "chunk $CHUNK: A's gate, naming a story path that is not a story file, still shows it" "test-story in flight · ⚠ write gate open" "$RESULT"
   assert_not_contains "chunk $CHUNK: A's line is not the adhoc rail" "Adhoc in flight" "$RESULT"
 done
 
-rm -f "/tmp/craft-stop-suggested-${SESSION_ID}" "/tmp/craft-chunk-continue-${SESSION_ID}"
 cleanup_test_dir
 echo ""
 
-# Test 8: Idle story - only the session holding a gate gets the warning
-begin_test "Idle story - A (holding a gate) warns, B does not"
+# Test 8: two sessions - only the session whose gate names the stopped story sees it
+begin_test "Two sessions - A's stopped story warns A; B, holding no gate, sees nothing"
 
 TEST_DIR=$(create_craft_with_story "test-cycle" "test-story" "Test Story" "3" "active")
-cat > "$TEST_DIR/.craft/.global-state" << 'EOF'
-ACTIVE_CYCLE="1-test-cycle"
-CURRENT_STORY="test-story"
-EOF
-hold_gate "$TEST_DIR" "$SESS_A" "/some/story.md"
-sed -i.bak 's/^CURRENT_CHUNK=.*/CURRENT_CHUNK="0"/' "$TEST_DIR/.craft/cycles/1-test-cycle/.state"
-rm -f "$TEST_DIR/.craft/cycles/1-test-cycle/.state.bak"
-
-SESSION_ID=$(session_id_for_dir "$TEST_DIR")
-rm -f "/tmp/craft-stop-suggested-${SESSION_ID}"
+STORY="$TEST_DIR/.craft/cycles/1-test-cycle/stories/1-test-story.md"
+hold_story "$TEST_DIR" "$SESS_A" "$STORY"
+bash "$SCRIPTS_DIR/build-stopped.sh" "$STORY" set >/dev/null
 RESULT=$(run_stop "$TEST_DIR" "$(stop_json $SESS_A)")
-assert_contains "A's set-down line names the story" "test-story" "$RESULT"
-assert_contains "A's line carries the forgotten-gate warning" "⚠ write gate open" "$RESULT"
-
-rm -f "/tmp/craft-stop-suggested-${SESSION_ID}"
+assert_eq "A's line names the story and the open gate" '{"systemMessage": "⚠ write gate open · 1-test-story stopped"}' "$RESULT"
 RESULT=$(run_stop "$TEST_DIR" "$(stop_json $SESS_B)")
-assert_contains "B's set-down line names the story" "test-story" "$RESULT"
-assert_not_contains "B's line has no gate warning" "write gate open" "$RESULT"
+assert_eq "B sees no story" "" "$RESULT"
 
-rm -f "/tmp/craft-stop-suggested-${SESSION_ID}"
 cleanup_test_dir
 echo ""
 
@@ -349,8 +305,6 @@ begin_test "Input with no session_id and no story stays silent"
 
 TEST_DIR=$(no_story_project)
 hold_gate "$TEST_DIR" "$SESS_A" "adhoc"
-SESSION_ID=$(session_id_for_dir "$TEST_DIR")
-rm -f "/tmp/craft-stop-suggested-${SESSION_ID}"
 
 set +e
 RESULT=$(run_stop "$TEST_DIR" "$(stop_json -)")
@@ -358,8 +312,6 @@ EXIT_CODE=$?
 set -e
 assert_eq "exits 0" "0" "$EXIT_CODE"
 assert_eq "no output without a session id" "" "$RESULT"
-
-rm -f "/tmp/craft-stop-suggested-${SESSION_ID}"
 rm -rf "$TEST_DIR"
 echo ""
 
@@ -432,31 +384,58 @@ assert_eq "B sees nothing" "" "$RESULT"
 rm -rf "$TOP"
 echo ""
 
-# Test 11: a backslash in a hand-off note still gives a valid JSON message,
-# and the note's text reads back exactly
-begin_test "Hand-off note with a backslash stays valid JSON"
+# Test 11: a stopped story whose name holds a quote and a backslash still gives
+# a valid JSON message, and the name reads back exactly
+begin_test "Stopped story named with a quote and a backslash stays valid JSON"
 
-TEST_DIR=$(create_craft_with_story "test-cycle" "test-story" "Test Story" "3" "active")
+TEST_DIR=$(no_story_project)
 BS='\'
-printf 'ACTION: Continue workflow session "dir%sx" from stage 2\nSKILL: craft:workflow-run\n' "$BS" > "$TEST_DIR/.craft/.continuation"
-
-JSON='{"stop_hook_active": false}'
-set +e
-RESULT=$(cd "$TEST_DIR" && unset CRAFT_PROJECT_ROOT && echo "$JSON" | bash "$STOP_HOOK_SCRIPT" 2>/dev/null)
-EXIT_CODE=$?
-set -e
-
-assert_eq "exits 0" "0" "$EXIT_CODE"
-# Exact comparisons: grep would read the backslash as a pattern character
+NASTY="we\"ird${BS}name"
+mkdir -p "$TEST_DIR/.craft/backlog"
+printf -- '---\nname: x\nstatus: active\nchunks_total: 2\nchunks_complete: 0\nbuild_stopped: true\n---\n' > "$TEST_DIR/.craft/backlog/$NASTY.md"
+hold_story "$TEST_DIR" "$SESS_A" "$TEST_DIR/.craft/backlog/$NASTY.md"
+RESULT=$(run_stop "$TEST_DIR" "$(stop_json $SESS_A)")
 MESSAGE=$(printf '%s' "$RESULT" | python3 -c 'import json,sys; sys.stdout.write(json.loads(sys.stdin.read())["systemMessage"])' 2>/dev/null || echo "INVALID JSON")
-assert_eq "note reads back with its backslash" "Continue workflow session dir${BS}x from stage 2" "${MESSAGE##* · }"
-case "$MESSAGE" in *"handing off → craft:workflow-run · "*) SKILL_SHOWN=yes ;; *) SKILL_SHOWN=no ;; esac
-assert_eq "skill named" "yes" "$SKILL_SHOWN"
-LINE_BREAKS=$(printf '%s' "$RESULT" | python3 -c 'import json,sys; print(json.loads(sys.stdin.read())["systemMessage"].count("\n"))' 2>/dev/null || echo "INVALID JSON")
-assert_eq "no stray line break in the message" "0" "$LINE_BREAKS"
+assert_eq "parses and names the story" "⚠ write gate open · ${NASTY} stopped" "$MESSAGE"
 
 rm -rf "$TEST_DIR"
 echo ""
 
-# --- Summary ---
+# A stopped story whose file name is not UTF-8 (Linux file systems allow one):
+# the stop hook still exits 0 and prints valid JSON. A file system that refuses
+# the name (macOS) skips the case.
+begin_test "Stopped story whose file name is not UTF-8 - exits 0 with valid JSON"
+TEST_DIR=$(no_story_project)
+mkdir -p "$TEST_DIR/.craft/cycles/1-c/stories"
+BADNAME=$(printf 'a\xff')
+if { printf -- '---\nname: a\nstatus: active\nchunks_total: 2\nchunks_complete: 0\nbuild_stopped: true\n---\n' > "$TEST_DIR/.craft/cycles/1-c/stories/$BADNAME.md"; } 2>/dev/null; then
+  hold_gate "$TEST_DIR" "$SESS_A" "$TEST_DIR/.craft/cycles/1-c/stories/$BADNAME.md"
+  set +e
+  RESULT=$(run_stop "$TEST_DIR" "$(stop_json $SESS_A)")
+  EXIT_CODE=$?
+  set -e
+  assert_eq "exits 0" "0" "$EXIT_CODE"
+  assert_eq "prints one line" "1" "$(printf '%s\n' "$RESULT" | grep -c .)"
+  assert_eq "the line is valid JSON" "ok" "$(printf '%s' "$RESULT" | python3 -c 'import json,sys; json.loads(sys.stdin.read()); print("ok")' 2>/dev/null || echo "INVALID JSON")"
+else
+  echo "  SKIP: this file system refuses a file name that is not UTF-8"
+fi
+rm -rf "$TEST_DIR"
+echo ""
+
+# Two terminals in one folder, one story stopped and one being built: each reads
+# only its own story
+begin_test "Two sessions in one folder: A's stopped story warns only A; B, building, sees nothing"
+TEST_DIR=$(create_craft_with_story "test-cycle" "a" "A" "3" "active")
+A="$TEST_DIR/.craft/cycles/1-test-cycle/stories/1-a.md"
+B="$TEST_DIR/.craft/cycles/1-test-cycle/stories/2-b.md"
+sed -e 's/^chunks_total:.*/chunks_total: 2/' "$A" > "$B"
+hold_story "$TEST_DIR" "$SESS_A" "$A"
+hold_story "$TEST_DIR" "$SESS_B" "$B"
+bash "$SCRIPTS_DIR/build-stopped.sh" "$A" set >/dev/null
+assert_eq "A's stop warns about A" '{"systemMessage": "⚠ write gate open · 1-a stopped"}' "$(run_stop "$TEST_DIR" "$(stop_json $SESS_A)")"
+assert_eq "B's stop prints nothing" "" "$(run_stop "$TEST_DIR" "$(stop_json $SESS_B)")"
+cleanup_test_dir
+echo ""
+
 finish_tests

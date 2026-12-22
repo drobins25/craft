@@ -7,13 +7,17 @@
 # moments, without carrying snapshot ids around. The caller names the story; the
 # script finds its snapshots in the story's event log.
 #
-# .craft/ is left out on purpose. Craft's state folder is per-machine, and no
-# changed-files list reports it (fix-checks.sh follows the same rule). Nothing
-# under .craft/ - the story file, rule files, state, anything - is listed or
-# put in the diff, whether the project tracks .craft/ in git or ignores it.
+# Every .craft/ under the project root, its own and any sub-project's, is left
+# out on purpose (craft-out.sh, which fix-checks.sh reads too). Craft's state
+# folder is per-machine, and no changed-files list reports it. Nothing under a
+# .craft/ - the story file, rule files, state, anything - is listed or put in
+# the diff, whether the project tracks .craft/ in git or ignores it.
 #
-# Paths. The story file is <project-root>/.craft/cycles/<cycle>/stories/<story>.md.
-# Its event log is <folder of the story file>/../.events/<story>.jsonl.
+# Paths. The story file is <project-root>/.craft/cycles/<cycle>/stories/<story>.md,
+# or <project-root>/.craft/backlog/<story>.md for a backlog story built where it is.
+# Its event log is <build folder>/.events/<story>.jsonl, the story's own cycle
+# folder or the backlog (story_build_dir in story-cycle.sh); a story in neither
+# is refused.
 # start-story.sh writes the "start" snapshot there when the story starts, as the event
 #   {"timestamp":"...","type":"story_snapshot","story":"<story>","data":{"snapshot":"<tree id>"}}
 # "start" means the LAST line of the log that carries "snapshot":"<hex>" (the
@@ -26,8 +30,8 @@
 #       chunk-1). The names "start" (the build's own) and "now" (what "to"
 #       prints for the working tree) are refused. The snapshot is taken by
 #       "fix-checks.sh snapshot <project-root>" (same folder): tracked and
-#       untracked files, ignored files left out. One event is appended to the
-#       story's log:
+#       untracked files, ignored files and every .craft/ left out. One event is
+#       appended to the story's log:
 #         {"timestamp":"...","type":"story_snapshot_named","story":"<story>",
 #          "data":{"name":"<name>","tree":"<tree id>"}}
 #       Once per name per start: when the log already has a snapshot with this
@@ -53,7 +57,7 @@
 #           <path>  +<a> -<d> (deleted)
 #         diff: <absolute path to the diff file, or "none">
 #       The list and the diff cover product files only: everything under the
-#       project root outside .craft/. A binary file says "binary" where the
+#       project root outside every .craft/. A binary file says "binary" where the
 #       counts go. Paths are relative to the project root, printed as they are
 #       (a path with a space works). A project root below the git root works.
 #       The diff file is a full unified diff of the same files, named
@@ -78,6 +82,8 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 FIX_CHECKS="$SCRIPT_DIR/fix-checks.sh"
 APPEND_EVENT="$SCRIPT_DIR/append-event.sh"
+# shellcheck source=craft-out.sh
+source "$SCRIPT_DIR/craft-out.sh"
 
 usage() { # prints the header above
   awk 'NR > 1 { if ($0 !~ /^#/) exit; sub(/^# ?/, ""); print }' "$0"
@@ -104,19 +110,27 @@ fi
 [ -f "$STORY_ARG" ] || fail "no story file at: $STORY_ARG"
 
 ROOT="$(cd "$ROOT_ARG" && pwd -P)"
-STORY_DIR="$(cd "$(dirname "$STORY_ARG")" && pwd -P)"
+STORY_DIR="$(cd "$(dirname "$STORY_ARG")" && pwd)"
 STORY_FILE="$STORY_DIR/$(basename "$STORY_ARG")"
 STORY_NAME="$(basename "$STORY_FILE" .md)"
-case "$STORY_FILE" in
-  "$ROOT"/*) ;;
-  *) fail "the story file is not inside the project root: $STORY_FILE" ;;
-esac
+# The story's project root is read from its path as given (story-cycle.sh), so a
+# .craft linked in from another checkout leaves this checkout the project.
+# shellcheck source=story-cycle.sh
+source "$SCRIPT_DIR/story-cycle.sh"
+_own="$(story_project_dir "$STORY_ARG")"
+if [ -n "$_own" ] && [ -d "$_own" ] && [ "$(cd "$_own" && pwd -P)" != "$ROOT" ]; then
+  fail "the story's project root is $_own, and this was run for $ROOT_ARG: run it for the story's own project root"
+fi
 
 cd "$ROOT"
 git rev-parse --is-inside-work-tree >/dev/null 2>&1 \
   || fail "not inside a git repository: $ROOT"
 
-EVENTS_DIR="$STORY_DIR/../.events"
+# shellcheck source=story-cycle.sh
+source "$SCRIPT_DIR/story-cycle.sh"
+BUILD_DIR="$(story_build_dir "$STORY_FILE")"
+[ -n "$BUILD_DIR" ] || fail "the story file is not in a cycle's stories folder or the backlog: $STORY_FILE"
+EVENTS_DIR="$BUILD_DIR/.events"
 LOG="$EVENTS_DIR/$STORY_NAME.jsonl"
 
 TREE_RX='^[0-9a-f]{40,64}$'
@@ -129,7 +143,7 @@ import os, subprocess, sys, tempfile
 
 ROOT = os.environ["SS_ROOT"]
 A, B = os.environ["SS_FROM_TREE"], os.environ["SS_TO_TREE"]
-SPEC = [".", ":(exclude).craft"]
+SPEC = ["."] + os.environ["SS_CRAFT_OUT"].split("\n")
 BASE = ["-c", "core.quotePath=false", "diff", "--no-ext-diff", "--no-textconv", "--no-renames", "--relative"]
 
 
@@ -181,7 +195,9 @@ else:
 sys.stdout.buffer.write(("\n".join(out) + "\n").encode("utf-8", "surrogateescape"))
 PYEOF
 
-export SS_ROOT="$ROOT" SS_STORY_NAME="$STORY_NAME"
+# craft-out.sh's patterns, one per line, for the listing's every git read.
+SS_CRAFT_OUT="$(printf '%s\n' "${CRAFT_OUT[@]}")"
+export SS_ROOT="$ROOT" SS_STORY_NAME="$STORY_NAME" SS_CRAFT_OUT
 
 # --- Reading the log ---
 

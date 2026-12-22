@@ -21,7 +21,7 @@ begin_test "an active story resumes, and a call with no story named ends with on
 assert_contains_literal "an active story goes to Resume" '   - `active`: Resume (below).' "$(cat "$IMPL")"
 echo ""
 
-begin_test "Resume holds the write gate first, with the takeover question sent up"
+begin_test "Resume holds the write gate first"
 RESUME="$(sed -n '/^\*\*Resume\*\* an active story/,/^## Each chunk/p' "$IMPL")"
 assert_contains_literal "step a runs Hold This Session's Gate before anything else" \
   "a. Run Hold This Session's Gate (below) before anything else" "$RESUME"
@@ -40,8 +40,6 @@ begin_test "no stale story-continue reference is left"
 assert_file_not_exists "the command file is gone" "$REPO/commands/craft-story-continue.md"
 STALE="$(grep -rlF 'story-continue' "$REPO" "$ROOT/README.md" "$ROOT/DESIGN.md" "$ROOT/CONTRIBUTING.md" 2>/dev/null || true)"
 assert_eq "no file in the plugin or the docs names story-continue" "" "$STALE"
-assert_eq "the set-down status line names story-implement" "2" \
-  "$(grep -cF '/craft:story-implement${GATE_SUFFIX}' "$REPO/hooks/scripts/stop-hook-guard.sh" || true)"
 echo ""
 
 finish_tests "test-resume-routing"

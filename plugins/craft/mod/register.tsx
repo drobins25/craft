@@ -5,8 +5,8 @@ import type { Chooser } from '../types'
 
 import { draw, drawChooser, FRAME_MS, FRAMES, moves } from './draw'
 import type { ChooserActions } from './draw'
-import { compose, findRoot, parseStageLines, readChoices, readSlot, readStopped, slotReason, take, whyNotStart } from './take'
-import type { Disk, DiskFacts, ScanEntry } from './take'
+import { compose, findRoot, parseStageLines, readChoices, take, whyNotStart } from './take'
+import type { Disk, DiskFacts } from './take'
 
 // The band's session-only values: whether the user hid it, the snapshot it
 // draws, the planning stories this session owns, and the sheen's frame. Nothing
@@ -14,7 +14,7 @@ import type { Disk, DiskFacts, ScanEntry } from './take'
 // a value an older version left reads as absent and the band redraws from disk.
 export const progressHidden = atom({ plugin: 'craft', key: 'progressHidden' } as const, false)
 export const progress = atom({ plugin: 'craft', key: 'progress' } as const, null, {
-  shape: 'progress-4',
+  shape: 'progress-5',
 })
 export const ownPlanning = atom({ plugin: 'craft', key: 'ownPlanning' } as const, [] as string[], {
   shape: 'progress-4',
@@ -35,7 +35,6 @@ const STALE_PERIODS = 3
 // began first lose to one that began later.
 type Ticker = { timer: Timer | null; lastTickAt: number; generation: number }
 
-const cache = new Map<string, ScanEntry>()
 const refreshTicker: Ticker = { timer: null, lastTickAt: 0, generation: 0 }
 const frameTicker: Ticker = { timer: null, lastTickAt: 0, generation: 0 }
 
@@ -66,6 +65,7 @@ function disk($: EngineInterface): Disk {
       has: path => $.fs.exists(path),
     },
     projectRoot: () => $.env.get('CRAFT_PROJECT_ROOT'),
+    home: () => $.env.get('HOME'),
     session: { root: () => $.session.root(), id: () => $.session.id() },
   }
 }
@@ -100,7 +100,7 @@ async function readOnce($: EngineInterface): Promise<void> {
     const held = await read($, progress)
     const own = await read($, ownPlanning)
     readsBegan = true
-    lastFacts = await take(disk($), { held, own, cache })
+    lastFacts = await take(disk($), { held, own })
     await publish($)
   } catch {
     // A failed read leaves the band as it was; the next tick tries again.
@@ -153,7 +153,7 @@ function stop(ticker: Ticker): void {
 }
 
 // The ready row's control: turns the band into the story chooser, listing the
-// row's own story first and then the active cycle's ready stories. It runs
+// row's own story first and then the ready stories beside it. It runs
 // nothing; the list is read here, on the press, never on the band's refresh.
 async function openChooser($: EngineInterface): Promise<void> {
   try {
@@ -163,11 +163,7 @@ async function openChooser($: EngineInterface): Promise<void> {
     if (!root) return
     const choices = await readChoices(disk($), root, snap.path)
     if (choices.length === 0) return
-    // Another story is the cycle's current one: the list opens with line 1 saying
-    // why nothing starts, read fresh from the disk. A free cycle opens it plain.
-    const slot = await readSlot(disk($), root)
-    const reason = slot ? slotReason(slot, await readStopped(disk($), root, slot)) : ''
-    await update($, chooser, (): Chooser => ({ mode: 'list', own: snap.path, choices, picked: 0, start: 0, earlier: [], reason }))
+    await update($, chooser, (): Chooser => ({ mode: 'list', own: snap.path, choices, picked: 0, start: 0, earlier: [], reason: '' }))
   } catch {
     // A failed read leaves the ready row as it was.
   }

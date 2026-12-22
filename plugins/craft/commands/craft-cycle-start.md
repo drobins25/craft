@@ -62,8 +62,6 @@ options:
 
 **Note:** For cycles with `status: planning`, include `[planning]` in the description to signal they may need detailing. Step 2b already handles the case where stories aren't ready.
 
-**Note:** Show "Already active: [cycle]" in the question text if applicable.
-
 **Note:** If cycles don't have numeric prefixes (legacy projects), omit the "(Recommended)" marker and present cycles in the order found.
 
 **If user provides custom text:** Ask a clarifying AskUserQuestion to confirm which cycle.
@@ -221,14 +219,12 @@ ${CLAUDE_PLUGIN_ROOT}/hooks/scripts/start-cycle.sh .craft/cycles/[cycle-name]
 
 **If a story is already chosen, do not re-ask.** A story is already chosen when you arrive here from one of two places: (a) the user clicked "Mark ready and start implementing now" or "Yes, implement now" in single-story plan-chunks - that story; (b) the user clicked "Start implementing" at the end of batch planning - batch's first ready story, the lowest-numbered ready one. Confirm activation in one line, and never fall back to the lowest-numbered default for a story you were handed. Go straight to Step 4's hand-off for that story.
 
-**Under a Go run at a build stage:** this applies only when all three hold: `${CLAUDE_PLUGIN_ROOT}/commands/references/go-run.md`'s stage ceiling sent the flow here in this conversation; `python3 "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/go-brief.py" .craft/cycles/[cycle-name]` prints `prompts=answer`; and `bash "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/cycle-stage.sh" .craft/cycles/[cycle-name]` prints `implement=yes`. Then, after the transition script, confirm activation in one line without "Ready?", skip Step 4, and invoke `craft:story-implement` with args `the cycle's ready stories`. The run was authorized to build by the copied Go, so there is no one to ask, and `go-run.md` answers the coordinator's questions. If any of the three does not hold, this paragraph does not apply and the steps around it run as written.
+**Under a Go run at a build stage:** this applies only when all three hold: `${CLAUDE_PLUGIN_ROOT}/commands/references/go-run.md`'s stage ceiling sent the flow here in this conversation; `python3 "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/go-brief.py" .craft/cycles/[cycle-name]` prints `prompts=answer`; and `bash "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/cycle-stage.sh" .craft/cycles/[cycle-name]` prints `implement=yes`. Then, after the transition script, confirm activation in one line without "Ready?", skip Step 4, and invoke `craft:story-implement` with args `the ready stories in [cycle-name]`. The run was authorized to build by the copied Go, so there is no one to ask, and `go-run.md` answers the coordinator's questions. If any of the three does not hold, this paragraph does not apply and the steps around it run as written.
 
 This updates:
-- Global: `ACTIVE_CYCLE` set, `PLANNING_CYCLE` cleared
-- Cycle: `CYCLE_STATUS = active`
-- cycle.yaml: `status: active`
+- cycle.yaml: `status: active`; other active cycles stay active
 
-**Confirm activation** in one line: "[cycle title] is now the active cycle." Nothing else is shown and nothing is asked.
+**Confirm activation** in one line: "[cycle title] is now active." Nothing else is shown and nothing is asked.
 
 ### Step 4: Hand Off to the Coordinator
 
@@ -244,11 +240,12 @@ Skill tool:
   args: "[story file path]"
 ```
 
-After a plain activation, hand over the cycle with nothing named:
+After a plain activation, hand over the cycle just started, by its folder:
 
 ```
 Skill tool:
   skill: "craft:story-implement"
+  args: "cycle [cycle-name]"
 ```
 
 The coordinator reads which stories can be built, launches the build in the background and reports back. Do NOT replicate implementation inline.
@@ -262,32 +259,7 @@ With cycle name:
 
 Activates immediately and hands the cycle to the coordinator.
 
-## Switching Cycles
-
-If there's already an active cycle:
-
-> "**[Current Cycle]** is currently active with [progress].
->
-> Switch to **[New Cycle]**?"
-
-Use **AskUserQuestion**:
-```
-question: "Switch to [New Cycle]?"
-header: "Switch"
-options:
-  - label: "Yes, switch"
-    description: "Current progress is saved"
-  - label: "No, stay on current cycle"
-    description: "Continue with [Current Cycle]"
-  - label: "Show me current status first"
-    description: "Review progress before deciding"
-```
-
-**If user provides custom text:** Ask a clarifying AskUserQuestion to understand their intent.
-
 ## Remember
 
-- Only one cycle can be active at a time
-- Progress is saved in story files, so switching is safe
 - Stories must be in the cycle's `stories/` folder
 - Use `/craft:status` to see current state anytime

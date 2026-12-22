@@ -122,7 +122,7 @@ These prompts sit on the path from pickup to the stage. Each row names where the
 | BT-5 | per-story approval | `Approve`. The batch form answers `Approve all`. |
 | S-6 | offer implementation | `Yes, implement now` at a build stage, `Come back later` at plan |
 | BT-7 | next steps | `Start implementing` at a build stage, `Done for now` at plan |
-| story-implement | Wright's take-over question, `Another session's gate names [story]...` | `Take it over` |
+| story-implement | the takeover ask for a story another session holds | not answered: it prints `This one has no clear answer from the Go, so it's yours.` |
 | story-implement | a question Wright sends up with its pick | the agent's pick, unless `## What still stops` applies |
 | story-implement | a stopped story's `Question:` | not answered: it prints `This one has no clear answer from the Go, so it's yours.` |
 | story-implement | the end `Question:` that offers a next step, and Wright's `Next:` lines | neither is asked, and nothing they name runs. The `Next:` lines are listed under `Left open:`, and the stage line from `## At the stage ceiling` ends the run. |
@@ -141,7 +141,7 @@ A triage item that is a product fork is asked on its card as usual. Any other it
 The stage comes from intake's stage line and never goes past it.
 
 - **plan:** the run ends after planning. Print exactly `Stage for <KEY> is plan, so I stop after planning: <R> of <N> stories ready.` where `<R>` counts stories marked ready and `<N>` all stories in the cycle. Nothing is implemented.
-- **build** and **build and open the PR:** invoke `craft:craft-cycle-start` with args `<cycle-dir-name>`. Cycle-start activates the cycle without its Ready prompts and hands `craft:story-implement` the args `the cycle's ready stories`, which builds them one at a time in the background. Craft never opens PRs, so the two build stages behave the same inside Craft.
+- **build** and **build and open the PR:** invoke `craft:craft-cycle-start` with args `<cycle-dir-name>`. Cycle-start activates the cycle without its Ready prompts and hands `craft:story-implement` the args `the ready stories in <cycle-dir-name>`, which builds them one at a time in the background. Craft never opens PRs, so the two build stages behave the same inside Craft.
 
 After the coordinator's report on the last story, when its read of the cycle's story statuses finds every story `complete`:
 

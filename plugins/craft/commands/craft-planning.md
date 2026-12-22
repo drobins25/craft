@@ -223,7 +223,7 @@ After gathering enough context, go to Step 5c (confirm candidates) with the conv
 
 Read existing backlog stories and convert them into planning concepts.
 
-Use **Glob** with pattern `$PROJECT/.craft/backlog/*.md` to list backlog stories.
+Run `bash "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/backlog-waiting.sh" list "$PROJECT"` to list the backlog stories still waiting; a finished one stays in the backlog and is not offered.
 For each story, use **Read** to extract title, spark, and status.
 
 Present as candidates (Step 5c flow). The user selects which become planning concepts. Selected stories get concept files created from their content; the backlog story itself is not moved or modified.

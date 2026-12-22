@@ -64,7 +64,7 @@ run_cold_in() {
   shift
   local out
   set +e
-  out=$(cd "$dir" && env -u CRAFT_PROJECT_ROOT -u PROJECT_ROOT -u CRAFT_PROJECT_NAME -u CRAFT_MULTI_PROJECT "$@" 2>&1)
+  out=$(cd "$dir" && env -u CRAFT_PROJECT_ROOT -u PROJECT_ROOT -u CRAFT_PROJECT_NAME "$@" 2>&1)
   RUN_EXIT=$?
   set -e
   echo "$out"

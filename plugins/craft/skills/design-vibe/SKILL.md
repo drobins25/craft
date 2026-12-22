@@ -28,7 +28,7 @@ You are not a consistency auditor. You are not a token generator. You are a crea
 
 **Read the room.** Check what exists:
 - Does `.craft/design/tokens.yaml` have real content? (If yes, there's an existing identity to build on or challenge)
-- Do stories in the current cycle have `## Visual Direction` sections? (Read a few to understand the current aesthetic trajectory)
+- Do stories in the cycle this conversation is working in, else the newest open cycle, have `## Visual Direction` sections? (Read a few to understand the current aesthetic trajectory)
 - Is there an `.craft/inspiration/` folder with reference images?
 - What does `project.md` say about the product's purpose and audience?
 

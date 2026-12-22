@@ -28,7 +28,7 @@ Note the agent ID if the launch result shows one. If the agent cannot start at a
 
 ## H-2 What came back
 
-Before acting on any reply that names a `.craft/fixes/` record, put that record's path on this session's gate: `${CLAUDE_PLUGIN_ROOT}/hooks/scripts/write-gate.sh open adhoc "<record path>"`. Act on the first heading of Smith's reply. You decide what Smith passes up and what the H-4 checks find, working from the record and the report, because you hold the conversation and Smith's evidence, and a card puts a judgment in front of a user who may not be able to make it. Of those, only two reach the user as a question: a taste choice (H-3) and the story question under `## ESCALATION`. Every call made without asking, yours and the report's Settled lines, reaches the user as a report: listed before a card when one comes first (under `question-card.md`'s "Settled without asking - say which to reopen"), otherwise in the done message, each with what was chosen and why.
+Before acting on any reply that names a `.craft/fixes/` record, put that record's path on this session's gate: `${CLAUDE_PLUGIN_ROOT}/hooks/scripts/write-gate.sh open adhoc "<record path>"`. Act on the first heading of Smith's reply. You decide what Smith passes up and what the H-4 checks find, working from the record and the report, because you hold the conversation and Smith's evidence, and a card puts a judgment in front of a user who may not be able to make it. Of those, only two reach the user as a question: a taste choice (H-3) and the story question under `## ESCALATION`. Every call made without asking, yours and the report's Settled lines, reaches the user as a report: listed before a card when one comes first (under `question-card.md`'s "Settled without asking - say which to reopen"), otherwise in the done message under "Also done" (H-6), one plain line each.
 
 - **`## FIX REPORT`:** H-4, then H-5.
 - **`## PRODUCT DECISION`:** H-3.
@@ -62,7 +62,7 @@ It prints one line per finding, then `checks run: N found`. Every numbered line 
 - **`1 undecided reader:`** decide that row as H-3 does, from its today and after in the record, and send the ruling to Smith to record.
 - **`2 wrong hit outside Files:` or `2 wrong hit names no file:line:`** send it back to be fixed too, because a wrong hit is this same defect in another place. A hit Smith could not run: read it, and send it back to be fixed too when it does what the fixed line did to the same kind of input, otherwise send a ruling to leave it, with why, to be recorded; it never goes to Left alone.
 - **`3 undeclared path:`** a path on the Files line of another fix in this thread, whose record you hold and which is not yet committed, is that fix's: leave it for that fix's commit. Send any other back so Smith adds it to Files if its own edit made it; one Smith still does not claim stays in the tree as it is and out of this commit, because Smith is the one who knows what it edited and an untouched path loses nothing. Name each in the done message.
-- **`4 status not validated: <status>`** leave the edits uncommitted, so a fix commit always means the symptom was seen gone; the edits stay in place, and the done message names the check that did not run, from Checked.
+- **`4 status not validated: <status>`** leave the edits uncommitted, so a fix commit always means the symptom was seen gone; the edits stay in place, and the done message's first line says it is not committed and names the check that did not run, from Checked (H-6).
 - **`5 staged outside Files: <path>`** the user staged it before the fix; nothing to rule, because H-5's commit leaves it staged and out of the fix.
 
 Then review the fix yourself, because Smith wrote it and a reader who did not write the code catches what its writer reasoned past. From the project root, run H-1's snapshot command again and read `git diff <first id> <new id> -- <the Files paths>`, which shows only what changed since launch, new files included; with no snapshot, read `git diff HEAD -- <the Files paths>` and each new file whole, where a file on H-1's list also holds the user's own earlier edits, which are not findings. Write each Files path in those commands in single quotes (a `'` inside written `'\''`), because a file name can hold a space or `$(`. Check it against the record's Change and Mechanism for correctness only: an edit the record does not describe, a described change the diff lacks, or a line that would not do what Mechanism says. Skip style, because a review asked to find problems always finds something. Send findings back once, in the same message as the checks' send-backs; a finding still standing after Smith's next report, or a new one in it, leaves the edits uncommitted and is named in the done message.
@@ -80,4 +80,23 @@ A send-back asks Smith to run a hit, record a ruling, add a file, or settle a re
 
 ## H-6 The done message
 
-Write it yourself from the report, in plain prose for a reader on the run, saying who did what: Smith found and made the fix; you decided what it passed up and made any commit. Cover what was broken, what changed, what was checked and its result, what changed from the approved fix when anything did, each call made without asking (the report's Settled lines and your own rulings, with what was chosen and why) that no card's settled list already showed, any edits left uncommitted and why, and anything on Left alone. When something is on Left alone or an obvious follow-up exists, end with one `Next:` line phrased as an offer the user can say yes to, such as "Next: fix the tooltip too?"; with nothing to offer, write no `Next:` line. When a lesson question follows, it is the only question at the close, and the `Next:` offer comes after its answer.
+Write it yourself from the report, for a reader on the run who wants to know in one glance whether the problem is gone and whether it is saved. Say it in the words the user used for the thing when they asked, never Craft's words for its own parts: the record, the checks script, the agent's tools, the gate. Mention each thing once and stop, because the user asked for a fix, not an account of it. Plain lines and short bullets: no bold, no headings, no code formatting.
+
+The first line names the state: `It worked.` when the symptom was seen gone and the fix is committed; `Fixed, but not committed: [the reason: the check that did not run, a finding left standing, or the checks that could not run]` when the edits are left in the tree, so the user learns it before anything else and never from inside a paragraph; `Not fixed: [why]` when it stopped. Under it, one line on what now happens for the user, then a few short bullets: what changed, what showed it works, and that it is committed and its bug closed.
+
+`Also done` is a short heading for what was done beyond what the user asked, or differently from it, including a call made for them without asking that no card's settled list already showed. One plain line each, said as the useful thing it is. Leave it out when there is nothing.
+
+Say nothing about how Smith or you worked when the result is right: a wrong tool that left a correct edit, a retry, a run that was thrown away, a send-back that was settled, that the fix matches what was approved. That is not the user's product, and a line like it reads as an alarm. Say it only when it changed the result or left something undone. Write no line every ending carries whatever happened, and none that is shaped as a question or an offer about finished work; showing a fix again as a proposal is the defect this ending exists to avoid. Something noticed and left alone gets a mention only when the user would meet it in their product, one short line; leave out what is harmless or never reached. When a lesson question follows, it is the only question at the close.
+
+```
+It worked.
+
+Craft no longer keeps a list of every file you edit. The fix took under 3 minutes.
+
+- Craft stops writing each edited file's path into the cycle's state file.
+- Its 11 tests pass.
+- Committed, and the bug is closed.
+
+Also done
+- Craft also deletes a list that is already in a project, the next time you edit a file while a cycle is active.
+```

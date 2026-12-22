@@ -19,7 +19,7 @@ For every state transition, invoke the appropriate script via the Bash tool. Nev
 - `complete-workflow-stage.sh <session-dir> <stage-num> [notes]` - mark a stage complete and advance
 - `complete-workflow-session.sh <session-dir>` - finalize a session with validation
 
-The scripts contain guards (sibling-active check, format integrity, sentinel updates) that direct edits bypass. Bypassing the scripts is how parallel sessions and corrupt state happen.
+The scripts contain guards (sibling-active check, format integrity) that direct edits bypass. Bypassing the scripts is how parallel sessions and corrupt state happen.
 
 ---
 
@@ -418,21 +418,8 @@ options:
 
 **If `command`:**
 
-1. **Write breadcrumb** before invoking the skill (see Breadcrumb Pattern below):
-
-```bash
-cat > "${CRAFT_PROJECT_ROOT:-.}/.craft/.continuation" << CRUMB
-ACTION: Continue workflow session "{session-name}" from stage {N+1}
-SKILL: craft:craft-workflow-run
-ARGS: continue
-WRITTEN_BY: craft-workflow-run
-TIMESTAMP: $(date -u +%Y-%m-%dT%H:%M:%S)
-CRUMB
-```
-
-2. Invoke the specified craft command via the **Skill** tool.
-3. When the command completes, the stop hook reads the breadcrumb and re-invokes `/craft:workflow-run continue`.
-4. The orchestrator loads the session, sees the stage is done, marks it complete, and advances.
+1. Invoke the specified craft command via the **Skill** tool.
+2. When the command returns, carry on in the same turn: this stage is done, so go to Step 4 (Stage Transition).
 
 **`human_gate:` AskUserQuestion** (used by `agent` and `inline` types in interactive mode):
 
@@ -496,7 +483,6 @@ The script:
 - Verifies artifacts exist for all non-manual stages with `produces:` declared
 - Writes a `## Validation` section to session.md with `status: clean` or `passed-with-issues`
 - Updates frontmatter: `status: complete`, `completed: {today}`
-- Clears `CURRENT_WORKFLOW_SESSION` from `.global-state`
 
 Read the script's stdout to see the validation report.
 
@@ -520,31 +506,3 @@ If the user needs to stop mid-session:
 - `/craft:workflow-run continue` picks up exactly here next time.
 - No state is lost - everything is in `session.md` and recoverable from it.
 - `session-start.sh` surfaces active workflow sessions as a reminder (same pattern as active stories).
-
----
-
-## Breadcrumb Pattern
-
-For `command`-type stages that invoke skills via the Skill tool, write a breadcrumb before invocation to prevent the orchestrator from stopping after the skill returns.
-
-**Write before invoking the skill:**
-
-```bash
-cat > "${CRAFT_PROJECT_ROOT:-.}/.craft/.continuation" << CRUMB
-ACTION: Continue workflow session "{session-name}" from stage {N+1}
-SKILL: craft:craft-workflow-run
-ARGS: continue
-WRITTEN_BY: craft-workflow-run
-TIMESTAMP: $(date -u +%Y-%m-%dT%H:%M:%S)
-CRUMB
-```
-
-**Clean up on ALL exit paths** (session complete, user cancels, error):
-
-```bash
-rm -f "${CRAFT_PROJECT_ROOT:-.}/.craft/.continuation"
-```
-
-**Not needed for:** `agent`-type stages (Agent tool returns inline), `inline`-type stages (orchestrator executes directly), or `manual` stages (AskUserQuestion pauses naturally).
-
-**Safety:** Same guarantees as all craft breadcrumbs - 30-minute TTL, one-shot, session-start cleanup.

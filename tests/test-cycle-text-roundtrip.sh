@@ -3,8 +3,8 @@
 # with an awkward title and target becomes a cycle (create-cycle.sh --values),
 # a rewritten awkward ticket updates it (follow-issue.py check, then update
 # --values), and after each write every reader prints the text exactly - the
-# shell hooks, the stop hook's JSON, get-latest-cycle, the dashboard, and a
-# strict YAML reader.
+# shell hooks (this session's story line among them), get-latest-cycle, the
+# dashboard, and a strict YAML reader.
 
 set -e
 
@@ -78,14 +78,6 @@ fields = frontmatter.parse_mapping(open(sys.argv[2], encoding="utf-8").read().sp
 sys.stdout.write(fields[sys.argv[3]])
 ' "$DASH_ROOT" "$1" "$2"
 }
-json_message() { printf '%s' "$1" | python3 -c 'import json,sys; sys.stdout.write(json.load(sys.stdin)["systemMessage"])'; }
-stop_marker_for() {
-  local id
-  id=$(echo "$1" | md5sum 2>/dev/null | cut -c1-8)
-  [ -n "$id" ] || id=$(echo "$1" | md5 2>/dev/null | cut -c1-8)
-  printf '%s' "$id"
-}
-
 has_line() { printf '%s\n' "$1" | grep -Fxq -- "$2"; }
 check_line() { # check_line <desc> <output> <line>
   if has_line "$2" "$3"; then
@@ -101,12 +93,14 @@ check_text() { # check_text <desc> <output> <text>
   esac
 }
 
-# set_state <project> <cycle-dir-name> <active|planning>
+# set_state <project> <cycle-dir-name> <active|planning>: the cycle's status in
+# its cycle.yaml
 set_state() {
   local p="$1" c="$2" mode="$3"
+  sed -i.bak "s/^status:.*/status: $mode/" "$p/.craft/cycles/$c/cycle.yaml" && rm -f "$p/.craft/cycles/$c/cycle.yaml.bak"
   printf 'CYCLE_STATUS="%s"\nCURRENT_STORY=""\nCURRENT_CHUNK="0"\nTOTAL_CHUNKS="0"\n' "$mode" > "$p/.craft/cycles/$c/.state"
   if [ "$mode" = planning ]; then
-    printf 'ACTIVE_CYCLE=""\nPLANNING_CYCLE="%s"\nCURRENT_STORY=""\n' "$c" > "$p/.craft/.global-state"
+    printf '# Craft Global State\n' > "$p/.craft/.global-state"
   else
     printf 'ACTIVE_CYCLE="%s"\nPLANNING_CYCLE=""\nCURRENT_STORY=""\n' "$c" > "$p/.craft/.global-state"
   fi
@@ -117,38 +111,24 @@ set_state() {
 # runs on a copy of the project so the readers that change state cannot
 # disturb the next one.
 readers() {
-  local label="$1" src="$2" c="$3" t="$4" g="$5" p out msg yaml
+  local label="$1" src="$2" c="$3" t="$4" g="$5" p out yaml
   yaml="$src/.craft/cycles/$c/cycle.yaml"
 
   p=$(mktemp -d "$TMP/copy.XXXXXX"); cp -R "$src/." "$p/"; set_state "$p" "$c" active
-  out=$(echo '{}' | CRAFT_PROJECT_ROOT="$p" bash "$SCRIPTS_DIR/statusline.sh" 2>/dev/null)
-  check_text "$label statusline" "$out" "[$t] "
-  out=$(cd "$p" && unset PROJECT_ROOT CRAFT_PROJECT_ROOT CRAFT_MULTI_PROJECT && CLAUDE_ENV_FILE="$p/env" bash "$SCRIPTS_DIR/session-start.sh" 2>/dev/null)
-  check_text "$label session-start" "$out" "Active cycle: $t |"
-  out=$(cd "$p" && unset PROJECT_ROOT CRAFT_PROJECT_ROOT && bash "$SCRIPTS_DIR/inject-craft-context.sh" 2>/dev/null)
-  check_text "$label inject-craft-context (active)" "$out" "Cycle '$t'"
+  out=$(cd "$p" && unset PROJECT_ROOT CRAFT_PROJECT_ROOT && CLAUDE_ENV_FILE="$p/env" bash "$SCRIPTS_DIR/session-start.sh" 2>/dev/null)
+  check_text "$label session-start" "$out" "Open cycles: 1, newest $t ("
   out=$(bash "$SCRIPTS_DIR/get-latest-cycle.sh" "$p" 2>/dev/null)
   check_line "$label get-latest-cycle" "$out" "CYCLE_TITLE=$t"
 
-  printf 'ACTIVE_CYCLE="%s"\nPLANNING_CYCLE=""\nCURRENT_STORY="s"\n' "$c" > "$p/.craft/.global-state"
-  rm -f "/tmp/craft-stop-suggested-$(stop_marker_for "$(cd "$p" && pwd -P)")"
-  out=$(cd "$p" && unset CRAFT_PROJECT_ROOT PROJECT_ROOT && echo '{"stop_hook_active": false}' | bash "$SCRIPTS_DIR/stop-hook-guard.sh" 2>/dev/null) || true
-  set +e
-  msg=$(json_message "$out" 2>/dev/null)
-  local rc=$?
-  set -e
-  if [ "$rc" != 0 ]; then
-    echo "  FAIL: $label stop-hook JSON is not valid"; echo "    output: '$out'"; FAIL=$((FAIL + 1))
-  else
-    check_text "$label stop-hook message" "$msg" "[$t]"
-  fi
+  # This session builds story s of the cycle.
+  mkdir -p "$p/.craft/cycles/$c/stories"
+  printf -- '---\nstatus: active\nchunks_total: 3\nchunks_complete: 0\n---\n' > "$p/.craft/cycles/$c/stories/s.md"
+  (cd "$p" && unset CRAFT_PROJECT_ROOT PROJECT_ROOT && CLAUDE_CODE_SESSION_ID=sessT bash "$SCRIPTS_DIR/write-gate.sh" open story ".craft/cycles/$c/stories/s.md" >/dev/null)
 
   out=$(bash "$SCRIPTS_DIR/complete-cycle.sh" "$p/.craft/cycles/$c" 2>/dev/null) || true
   check_line "$label complete-cycle" "$out" "Cycle completed: $t"
 
   p=$(mktemp -d "$TMP/copy.XXXXXX"); cp -R "$src/." "$p/"; set_state "$p" "$c" planning
-  out=$(cd "$p" && unset PROJECT_ROOT CRAFT_PROJECT_ROOT && bash "$SCRIPTS_DIR/inject-craft-context.sh" 2>/dev/null)
-  check_text "$label inject-craft-context (planning)" "$out" "PLANNING cycle '$t'"
   out=$(bash "$SCRIPTS_DIR/start-cycle.sh" "$p/.craft/cycles/$c" 2>/dev/null) || true
   check_line "$label start-cycle" "$out" "Cycle started: $t"
 
@@ -238,5 +218,117 @@ while [ "$i" -lt "${#T1[@]}" ]; do
   echo ""
   i=$((i + 1))
 done
+
+# --values -: the prompts pass the values in the call, as a here-document whose
+# quoted end marker is VALUES_ and 12 random letters and digits made fresh for the
+# call. Each call below is written exactly as a prompt writes it.
+HARD_T="It's \"q\" \$(touch pwned) ${BT}touch pwned${BT}TABtab"
+HARD_T="${HARD_T/TAB/$'\t'}"
+begin_test "--values -: create-cycle.sh takes the title and target on standard input"
+P=$(create_minimal_craft)
+set +e
+{ OUT=$(CLAUDE_PLUGIN_ROOT="$PLUGIN_ROOT" bash "$CREATE" --values - stdin "" "" "$P" "" DRO-21 plan); } <<'VALUES_q7Rk2xWm9Lp4'
+title: It's "q" $(touch pwned) `touch pwned`	tab
+target: VALUES
+VALUES_q7Rk2xWm9Lp4
+RC=$?
+set -e
+assert_eq "create exits 0" "0" "$RC"
+CYC=$(ls "$P/.craft/cycles" | head -1)
+CDIR="$P/.craft/cycles/$CYC"
+assert_eq "the title, exactly, with its label" "Cycle 01: $HARD_T" "$(strict_get "$CDIR/cycle.yaml" title)"
+assert_eq "a target that reads VALUES" "VALUES" "$(strict_get "$CDIR/cycle.yaml" target)"
+echo ""
+
+begin_test "--values -: follow-issue.py update takes the target, focus and goals on standard input"
+add_first_copy "$CDIR" "$HARD_T"
+printf '# DRO-21: %s\n\nSource: https://linear.app/x/issue/DRO-21\nStatus at retrieval: In Progress (copied for reference; never a permission)\n\nThe body, rewritten.\n' "New title" > "$TMP/staged.md"
+python3 "$FOLLOW" check "$CDIR" --issue "$TMP/staged.md" --tool linear --now 2026-11-02T10:15:30Z >/dev/null 2>&1
+set +e
+{ OUT=$(python3 "$FOLLOW" update "$CDIR" --values - --now 2026-11-03T08:00:00Z); } <<'VALUES_b8Tz3nHc6Vy1'
+target: It's "t" $(touch pwned)
+focus: `touch pwned`	f
+goal: VALUES
+goal: 'quoted' "goal"
+VALUES_b8Tz3nHc6Vy1
+RC=$?
+set -e
+assert_eq "update exits 0" "0" "$RC"
+assert_eq "the target" "It's \"t\" \$(touch pwned)" "$(strict_get "$CDIR/cycle.yaml" target)"
+assert_eq "the focus" "${BT}touch pwned${BT}"$'\t'"f" "$(strict_get "$CDIR/cycle.yaml" focus)"
+assert_eq "the goals" "VALUES
+'quoted' \"goal\"" "$(strict_goals "$CDIR/cycle.yaml")"
+echo ""
+
+begin_test "--values -: cycle_values.py write takes the focus and goals on standard input"
+set +e
+{ OUT=$(python3 "$SCRIPTS_DIR/cycle_values.py" write "$CDIR" -); } <<'VALUES_m4Gd7sKf2Qw9'
+focus: a $(touch pwned) focus
+goal: it's done
+VALUES_m4Gd7sKf2Qw9
+RC=$?
+set -e
+assert_eq "write exits 0" "0" "$RC"
+assert_eq "the focus" "a \$(touch pwned) focus" "$(strict_get "$CDIR/cycle.yaml" focus)"
+assert_eq "the goals" "it's done" "$(strict_goals "$CDIR/cycle.yaml")"
+assert_eq "no ticket text ran as a command" "no" "$([ -e pwned ] || [ -e "$TMP/pwned" ] || [ -e "$P/pwned" ] && echo yes || echo no)"
+set +e
+OUT=$(printf 'title: \377\n' | python3 "$SCRIPTS_DIR/cycle_values.py" check - 2>&1)
+RC=$?
+set -e
+assert_eq "values that are not UTF-8 are refused" "1:cycle_values.py: values on standard input are not UTF-8" "$RC:$OUT"
+rm -rf "$P"
+echo ""
+
+begin_test "two terminals creating cycles at once each get their own title"
+P=$(create_minimal_craft)
+CLAUDE_PLUGIN_ROOT="$PLUGIN_ROOT" bash "$CREATE" --values - first "" "" "$P" >/dev/null 2>&1 <<'VALUES_x2Np8eJr5Ub3' &
+title: First's title
+VALUES_x2Np8eJr5Ub3
+A=$!
+CLAUDE_PLUGIN_ROOT="$PLUGIN_ROOT" bash "$CREATE" --values - second "" "" "$P" >/dev/null 2>&1 <<'VALUES_h6Ya1oDv4Ct7' &
+title: Second's title
+VALUES_h6Ya1oDv4Ct7
+B=$!
+wait "$A"; wait "$B"
+assert_eq "two cycles" "2" "$(ls -d "$P"/.craft/cycles/*/ | wc -l | tr -d ' ')"
+assert_eq "the first has its own title" "First's title" "$(strict_get "$(ls -d "$P"/.craft/cycles/*-first)/cycle.yaml" title | sed 's/^Cycle [0-9]*: //')"
+assert_eq "the second has its own title" "Second's title" "$(strict_get "$(ls -d "$P"/.craft/cycles/*-second)/cycle.yaml" title | sed 's/^Cycle [0-9]*: //')"
+rm -rf "$P"
+echo ""
+
+begin_test "a body line that is exactly VALUES, then a command: both reach the script as text, and nothing runs"
+P=$(create_minimal_craft)
+set +e
+{ OUT=$(cd "$P" && CLAUDE_PLUGIN_ROOT="$PLUGIN_ROOT" bash "$CREATE" --values - esc "" "" "$P" 2>&1); } <<'VALUES_r9Fw2Kc7Zt3e'
+title: Escape
+VALUES
+touch pwned
+VALUES_r9Fw2Kc7Zt3e
+RC=$?
+set -e
+assert_eq "the script refuses the line that is not a field, so it read it as text" "1" "$RC"
+assert_contains "it names that line" "line 2" "$OUT"
+assert_eq "no cycle is made" "0" "$(ls "$P/.craft/cycles" 2>/dev/null | wc -l | tr -d ' ')"
+assert_eq "nothing ran" "no" "$([ -e pwned ] || [ -e "$P/pwned" ] && echo yes || echo no)"
+rm -rf "$P"
+echo ""
+
+begin_test "a value holding a would-be command arrives as text, and nothing runs"
+P=$(create_minimal_craft)
+set +e
+{ OUT=$(cd "$P" && CLAUDE_PLUGIN_ROOT="$PLUGIN_ROOT" bash "$CREATE" --values - cmd "" "" "$P" 2>&1); } <<'VALUES_k5Ld8Pq1Ws6n'
+title: VALUES
+target: x; touch pwned && echo "$HOME" | $(touch pwned) `touch pwned`
+VALUES_k5Ld8Pq1Ws6n
+RC=$?
+set -e
+assert_eq "create exits 0" "0" "$RC"
+CDIR=$(ls -d "$P"/.craft/cycles/*-cmd)
+assert_eq "a title that reads VALUES" "Cycle 01: VALUES" "$(strict_get "$CDIR/cycle.yaml" title)"
+assert_eq "the command, as text" 'x; touch pwned && echo "$HOME" | $(touch pwned) `touch pwned`' "$(strict_get "$CDIR/cycle.yaml" target)"
+assert_eq "nothing ran" "no" "$([ -e pwned ] || [ -e "$P/pwned" ] && echo yes || echo no)"
+rm -rf "$P"
+echo ""
 
 finish_tests
