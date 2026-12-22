@@ -1,13 +1,9 @@
 #!/bin/bash
-# test-capture-monorepo-top.sh - A capture from a monorepo's top level writes nothing.
+# test-capture-monorepo-top.sh - Where a bug or notebook capture lands.
 #
-# A bug or notebook entry filed at a monorepo's top level, with no project
-# picked, would sit where no project's session lists it. Both capture scripts
-# refuse there: non-zero exit, one line naming the projects found and pointing
-# to /craft:project or CRAFT_PROJECT_ROOT, nothing on disk. Every other
-# landing spot behaves as before: an explicit CRAFT_PROJECT_ROOT, a folder
-# inside a project, this terminal's own pick, a top level that is itself a project,
-# and a repo with no workshop at all (the cold anchor).
+# The capture scripts file into the project named by CRAFT_PROJECT_ROOT, the
+# project the folder is inside, or a top level that is itself a project. A repo
+# with no workshop at all files at its git top level (the cold anchor).
 # Usage: bash tests/test-capture-monorepo-top.sh
 
 source "$(dirname "${BASH_SOURCE[0]}")/test_helper.sh"
@@ -52,7 +48,7 @@ file_bug() {
   local errf dir="$1" symptom="$2"
   shift 2
   errf=$(mktemp)
-  OUT=$(cd "$dir" && body_with "$symptom" | env -u CRAFT_PROJECT_ROOT -u PROJECT_ROOT -u CRAFT_PROJECT_NAME -u CRAFT_MULTI_PROJECT -u CRAFT_SESSION_ID -u CLAUDE_CODE_SESSION_ID "$@" bash "$BUGS" --found-during=probe --stdin 2>"$errf")
+  OUT=$(cd "$dir" && body_with "$symptom" | env -u CRAFT_PROJECT_ROOT -u PROJECT_ROOT -u CRAFT_PROJECT_NAME -u CRAFT_SESSION_ID -u CLAUDE_CODE_SESSION_ID "$@" bash "$BUGS" --found-during=probe --stdin 2>"$errf")
   RC=$?
   ERR=$(cat "$errf")
   rm -f "$errf"
@@ -62,14 +58,10 @@ file_bug() {
 capture_todo() {
   local errf
   errf=$(mktemp)
-  OUT=$(cd "$1" && env -u CRAFT_PROJECT_ROOT -u PROJECT_ROOT -u CRAFT_PROJECT_NAME -u CRAFT_MULTI_PROJECT -u CRAFT_SESSION_ID -u CLAUDE_CODE_SESSION_ID bash "$NOTE" todo "$2" 2>"$errf")
+  OUT=$(cd "$1" && env -u CRAFT_PROJECT_ROOT -u PROJECT_ROOT -u CRAFT_PROJECT_NAME -u CRAFT_SESSION_ID -u CLAUDE_CODE_SESSION_ID bash "$NOTE" todo "$2" 2>"$errf")
   RC=$?
   ERR=$(cat "$errf")
   rm -f "$errf"
-}
-
-records_under() {
-  find "$1" -path '*/.craft/*' -name '*.md' -not -path '*/.craft/projects/*' | wc -l | tr -d ' '
 }
 
 set +e
@@ -94,17 +86,17 @@ capture_todo "$M/app/src" "inside app todo"
 assert_eq "todo rc" "0" "$RC"
 assert_eq "todo lands in the app project" "$M/app/.craft/notebook/todos/$TODAY-inside-app-todo.md" "$OUT"
 
-begin_test "a top level that is itself a project is never refused, even with workshops below it"
+begin_test "a top level that is itself a project files there, even with workshops below it"
 new_repo; workshop "$M"; workshop "$M/scripts/map"
 file_bug "$M" "Top project"
 assert_eq "rc" "0" "$RC"
-assert_eq "no refusal" "" "$ERR"
+assert_eq "nothing on stderr" "" "$ERR"
 assert_eq "lands in the top-level project" "$M/.craft/bugs/$TODAY-top-project.md" "$(printf '%s\n' "$OUT" | tail -1)"
 capture_todo "$M" "top project todo"
 assert_eq "todo rc" "0" "$RC"
 assert_eq "todo lands in the top-level project" "$M/.craft/notebook/todos/$TODAY-top-project-todo.md" "$OUT"
 
-begin_test "a top level that is a project by project.md alone is never refused"
+begin_test "a top level that is a project by project.md alone files there"
 new_repo; mkdir -p "$M/.craft"; echo "# project" > "$M/.craft/project.md"; workshop "$M/sub"
 file_bug "$M" "Project md top"
 assert_eq "rc" "0" "$RC"

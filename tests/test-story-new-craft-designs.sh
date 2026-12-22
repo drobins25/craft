@@ -32,7 +32,7 @@ bi_dir() {
 # bi_env <dir> <command...> - run from <dir> with no project variables
 bi_env() {
   local dir="$1"; shift
-  (cd "$dir" && env -u CRAFT_PROJECT_ROOT -u PROJECT_ROOT -u CRAFT_PROJECT_NAME -u CRAFT_MULTI_PROJECT CLAUDE_PLUGIN_ROOT="$PLUGIN_ROOT" "$@")
+  (cd "$dir" && env -u CRAFT_PROJECT_ROOT -u PROJECT_ROOT -u CRAFT_PROJECT_NAME CLAUDE_PLUGIN_ROOT="$PLUGIN_ROOT" "$@")
 }
 
 # fence_under <heading> <file> - body of the first bash fence under the heading

@@ -1198,7 +1198,6 @@ Continuously improve the project's Claude harness as we learn.
 ### Global State (`.craft/.global-state`)
 
 ```bash
-PLANNING_CYCLE=""
 DEFAULT_MODE="creative"
 BACKLOG_COUNT=3
 ```

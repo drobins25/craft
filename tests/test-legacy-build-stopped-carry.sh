@@ -35,7 +35,7 @@ start_session() {
   local env_file
   env_file=$(mktemp)
   set +e
-  (cd "$TEST_DIR" && unset PROJECT_ROOT && unset CRAFT_PROJECT_ROOT && unset CRAFT_MULTI_PROJECT && export CLAUDE_ENV_FILE="$env_file" && bash "$SESSION_SCRIPT" >/dev/null 2>&1)
+  (cd "$TEST_DIR" && unset PROJECT_ROOT && unset CRAFT_PROJECT_ROOT && export CLAUDE_ENV_FILE="$env_file" && bash "$SESSION_SCRIPT" >/dev/null 2>&1)
   SESSION_EXIT=$?
   set -e
   rm -f "$env_file"

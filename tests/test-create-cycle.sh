@@ -571,7 +571,7 @@ mono_top() {
 # from that terminal (no CRAFT_PROJECT_ROOT exported); sets OUT, ERR and RC
 create_at() {
   RC=0
-  OUT=$(cd "$1" && env -u CRAFT_PROJECT_ROOT -u PROJECT_ROOT -u CRAFT_MULTI_PROJECT -u CRAFT_SESSION_ID \
+  OUT=$(cd "$1" && env -u CRAFT_PROJECT_ROOT -u PROJECT_ROOT -u CRAFT_SESSION_ID \
     CLAUDE_CODE_SESSION_ID="$2" CLAUDE_PLUGIN_ROOT="$PLUGIN_ROOT" bash "$CREATE_CYCLE_SCRIPT" mono "Mono" "" "$3" 2>"$M/err") || RC=$?
   ERR=$(cat "$M/err"); rm -f "$M/err"
 }
@@ -582,7 +582,7 @@ create_at "$M/a" sessNone "$M/b"
 assert_eq "from inside a: exit 0" "0" "$RC"
 assert_dir_exists "the named project" "$M/b/.craft/cycles/1-mono"
 RC=0
-OUT=$(cd "$M" && env -u PROJECT_ROOT -u CRAFT_MULTI_PROJECT -u CRAFT_SESSION_ID CRAFT_PROJECT_ROOT="$M/a" \
+OUT=$(cd "$M" && env -u PROJECT_ROOT -u CRAFT_SESSION_ID CRAFT_PROJECT_ROOT="$M/a" \
   CLAUDE_CODE_SESSION_ID=sessNone CLAUDE_PLUGIN_ROOT="$PLUGIN_ROOT" bash "$CREATE_CYCLE_SCRIPT" mono "Mono" "" "$M/a" 2>&1) || RC=$?
 assert_eq "CRAFT_PROJECT_ROOT given: exit 0" "0" "$RC"
 assert_dir_exists "the given project" "$M/a/.craft/cycles/1-mono"

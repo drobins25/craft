@@ -54,7 +54,7 @@ YAML
 
 run_hook() {
   set +e
-  OUT=$(cd "$PROJECT" && unset PROJECT_ROOT CRAFT_MULTI_PROJECT && CRAFT_PROJECT_ROOT="$PROJECT" CLAUDE_ENV_FILE="$PROJECT/env" bash "$HOOK" 2>/dev/null)
+  OUT=$(cd "$PROJECT" && unset PROJECT_ROOT && CRAFT_PROJECT_ROOT="$PROJECT" CLAUDE_ENV_FILE="$PROJECT/env" bash "$HOOK" 2>/dev/null)
   EXIT_CODE=$?
   set -e
 }
@@ -115,10 +115,10 @@ printf 'ACTIVE_CYCLE="1-x"\nPLANNING_CYCLE="2-y"\n' > "$PROJECT/.craft/.global-s
 printf -- '---\ntitle: "S"\nstatus: active\nchunks_total: 2\nchunks_complete: 0\n---\n' > "$CYCLE/stories/1-s.md"
 (cd "$PROJECT" && env -u CRAFT_PROJECT_ROOT CLAUDE_CODE_SESSION_ID=sessG bash "$SCRIPTS_DIR/write-gate.sh" --root "$PROJECT" open story "$CYCLE/stories/1-s.md" >/dev/null)
 set +e
-OUT=$(cd "$PROJECT" && unset PROJECT_ROOT CRAFT_MULTI_PROJECT && printf '{"session_id":"sessG","source":"compact"}' | CRAFT_PROJECT_ROOT="$PROJECT" CLAUDE_ENV_FILE="$PROJECT/env" bash "$HOOK" 2>/dev/null)
+OUT=$(cd "$PROJECT" && unset PROJECT_ROOT && printf '{"session_id":"sessG","source":"compact"}' | CRAFT_PROJECT_ROOT="$PROJECT" CLAUDE_ENV_FILE="$PROJECT/env" bash "$HOOK" 2>/dev/null)
 set -e
 assert_contains "the build's own Go line" "Go on DRO-21: its run rules say Craft answers its own prompts up to stage build." "$OUT"
-OUT=$(cd "$PROJECT" && unset PROJECT_ROOT CRAFT_MULTI_PROJECT && printf '{"session_id":"other"}' | CRAFT_PROJECT_ROOT="$PROJECT" CLAUDE_ENV_FILE="$PROJECT/env" bash "$HOOK" 2>/dev/null) || true
+OUT=$(cd "$PROJECT" && unset PROJECT_ROOT && printf '{"session_id":"other"}' | CRAFT_PROJECT_ROOT="$PROJECT" CLAUDE_ENV_FILE="$PROJECT/env" bash "$HOOK" 2>/dev/null) || true
 assert_contains "a session with no story gets the Go line of every tracker cycle" "Go on DRO-21: its run rules say Craft answers its own prompts up to stage build." "$OUT"
 echo ""
 
@@ -133,7 +133,7 @@ assert_contains "DRO-21" "Go on DRO-21:" "$OUT"
 assert_contains "DRO-22" "Go on DRO-22:" "$OUT"
 printf -- '---\ntitle: "S"\nstatus: active\nchunks_total: 2\nchunks_complete: 0\n---\n' > "$CYCLE/stories/1-s.md"
 (cd "$PROJECT" && env -u CRAFT_PROJECT_ROOT CLAUDE_CODE_SESSION_ID=sessO bash "$SCRIPTS_DIR/write-gate.sh" --root "$PROJECT" open story "$CYCLE/stories/1-s.md" >/dev/null)
-OUT=$(cd "$PROJECT" && unset PROJECT_ROOT CRAFT_MULTI_PROJECT && printf '{"session_id":"sessO"}' | CRAFT_PROJECT_ROOT="$PROJECT" CLAUDE_ENV_FILE="$PROJECT/env" bash "$HOOK" 2>/dev/null) || true
+OUT=$(cd "$PROJECT" && unset PROJECT_ROOT && printf '{"session_id":"sessO"}' | CRAFT_PROJECT_ROOT="$PROJECT" CLAUDE_ENV_FILE="$PROJECT/env" bash "$HOOK" 2>/dev/null) || true
 assert_eq "a terminal building a story in 1-x gets only that cycle's Go line" "1" "$(printf '%s\n' "$OUT" | grep -c '^Go on ')"
 assert_contains "and it is DRO-21" "Go on DRO-21:" "$OUT"
 echo ""
@@ -146,13 +146,13 @@ LOG="$WORK/go-brief-calls"
 : > "$LOG"
 printf 'import sys\nopen(%s, "a").write(" ".join(sys.argv[1:]) + "\\n")\nprint("prompts=none")\n' "'$LOG'" > "$COPY/hooks/scripts/go-brief.py"
 set +e
-OUT=$(cd "$PROJECT" && unset PROJECT_ROOT CRAFT_MULTI_PROJECT && CRAFT_PROJECT_ROOT="$PROJECT" CLAUDE_ENV_FILE="$PROJECT/env" bash "$COPY/hooks/scripts/session-start.sh" 2>/dev/null)
+OUT=$(cd "$PROJECT" && unset PROJECT_ROOT && CRAFT_PROJECT_ROOT="$PROJECT" CLAUDE_ENV_FILE="$PROJECT/env" bash "$COPY/hooks/scripts/session-start.sh" 2>/dev/null)
 EXIT_CODE=$?
 set -e
 assert_eq "exits 0" "0" "$EXIT_CODE"
 assert_eq "go-brief.py never ran" "" "$(cat "$LOG")"
 make_project active tracker answer
-OUT=$(cd "$PROJECT" && unset PROJECT_ROOT CRAFT_MULTI_PROJECT && CRAFT_PROJECT_ROOT="$PROJECT" CLAUDE_ENV_FILE="$PROJECT/env" bash "$COPY/hooks/scripts/session-start.sh" 2>/dev/null) || true
+OUT=$(cd "$PROJECT" && unset PROJECT_ROOT && CRAFT_PROJECT_ROOT="$PROJECT" CLAUDE_ENV_FILE="$PROJECT/env" bash "$COPY/hooks/scripts/session-start.sh" 2>/dev/null) || true
 assert_eq "a tracker cycle runs it once" "1" "$(grep -c . "$LOG")"
 echo ""
 
@@ -161,7 +161,7 @@ make_project active tracker answer
 printf -- '---\ntitle: "L"\nstatus: active\nchunks_total: 2\nchunks_complete: 0\n---\n' > "$PROJECT/.craft/backlog/later.md"
 (cd "$PROJECT" && env -u CRAFT_PROJECT_ROOT CLAUDE_CODE_SESSION_ID=sessL bash "$SCRIPTS_DIR/write-gate.sh" --root "$PROJECT" open story "$PROJECT/.craft/backlog/later.md" >/dev/null)
 set +e
-OUT=$(cd "$PROJECT" && unset PROJECT_ROOT CRAFT_MULTI_PROJECT && printf '{"session_id":"sessL"}' | CRAFT_PROJECT_ROOT="$PROJECT" CLAUDE_ENV_FILE="$PROJECT/env" bash "$HOOK" 2>/dev/null)
+OUT=$(cd "$PROJECT" && unset PROJECT_ROOT && printf '{"session_id":"sessL"}' | CRAFT_PROJECT_ROOT="$PROJECT" CLAUDE_ENV_FILE="$PROJECT/env" bash "$HOOK" 2>/dev/null)
 EXIT_CODE=$?
 set -e
 assert_eq "exits 0" "0" "$EXIT_CODE"

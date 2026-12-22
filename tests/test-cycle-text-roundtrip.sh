@@ -94,15 +94,13 @@ check_text() { # check_text <desc> <output> <text>
 }
 
 # set_state <project> <cycle-dir-name> <active|planning>: the cycle's status in
-# its cycle.yaml; a planning cycle is the one session sessP is designing, in that
-# session's own record
+# its cycle.yaml
 set_state() {
   local p="$1" c="$2" mode="$3"
   sed -i.bak "s/^status:.*/status: $mode/" "$p/.craft/cycles/$c/cycle.yaml" && rm -f "$p/.craft/cycles/$c/cycle.yaml.bak"
   printf 'CYCLE_STATUS="%s"\nCURRENT_STORY=""\nCURRENT_CHUNK="0"\nTOTAL_CHUNKS="0"\n' "$mode" > "$p/.craft/cycles/$c/.state"
   if [ "$mode" = planning ]; then
     printf '# Craft Global State\n' > "$p/.craft/.global-state"
-    mkdir -p "$p/.craft/.session/sessP" && printf '%s\n' "$c" > "$p/.craft/.session/sessP/planning-cycle"
   else
     printf 'ACTIVE_CYCLE="%s"\nPLANNING_CYCLE=""\nCURRENT_STORY=""\n' "$c" > "$p/.craft/.global-state"
   fi
@@ -117,7 +115,7 @@ readers() {
   yaml="$src/.craft/cycles/$c/cycle.yaml"
 
   p=$(mktemp -d "$TMP/copy.XXXXXX"); cp -R "$src/." "$p/"; set_state "$p" "$c" active
-  out=$(cd "$p" && unset PROJECT_ROOT CRAFT_PROJECT_ROOT CRAFT_MULTI_PROJECT && CLAUDE_ENV_FILE="$p/env" bash "$SCRIPTS_DIR/session-start.sh" 2>/dev/null)
+  out=$(cd "$p" && unset PROJECT_ROOT CRAFT_PROJECT_ROOT && CLAUDE_ENV_FILE="$p/env" bash "$SCRIPTS_DIR/session-start.sh" 2>/dev/null)
   check_text "$label session-start" "$out" "Open cycles: 1, newest $t ("
   out=$(bash "$SCRIPTS_DIR/get-latest-cycle.sh" "$p" 2>/dev/null)
   check_line "$label get-latest-cycle" "$out" "CYCLE_TITLE=$t"

@@ -29,7 +29,7 @@ project() {
 # start - a session start in TEST_DIR; sets SESSION_EXIT
 start() {
   SESSION_EXIT=0
-  (cd "$TEST_DIR" && env -u PROJECT_ROOT -u CRAFT_PROJECT_ROOT -u CRAFT_MULTI_PROJECT -u CRAFT_SESSION_ID -u CLAUDE_CODE_SESSION_ID -u CLAUDE_ENV_FILE \
+  (cd "$TEST_DIR" && env -u PROJECT_ROOT -u CRAFT_PROJECT_ROOT -u CRAFT_SESSION_ID -u CLAUDE_CODE_SESSION_ID -u CLAUDE_ENV_FILE \
     bash "$SESSION_SCRIPT" </dev/null >/dev/null 2>&1) || SESSION_EXIT=$?
 }
 

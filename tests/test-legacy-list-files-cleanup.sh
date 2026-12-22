@@ -26,7 +26,7 @@ printf 'story: s\nchunk: 1\n' > "$TEST_DIR/.craft/.chunk-not-done.txt"
 printf 'kept\n' > "$TEST_DIR/.craft/.full-run.s"
 ENV_FILE=$(mktemp)
 set +e
-(cd "$TEST_DIR" && unset PROJECT_ROOT && unset CRAFT_PROJECT_ROOT && unset CRAFT_MULTI_PROJECT && export CLAUDE_ENV_FILE="$ENV_FILE" && bash "$SESSION_SCRIPT" >/dev/null 2>&1)
+(cd "$TEST_DIR" && unset PROJECT_ROOT && unset CRAFT_PROJECT_ROOT && export CLAUDE_ENV_FILE="$ENV_FILE" && bash "$SESSION_SCRIPT" >/dev/null 2>&1)
 SESSION_EXIT=$?
 set -e
 rm -f "$ENV_FILE"

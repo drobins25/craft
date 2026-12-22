@@ -37,7 +37,7 @@ ENV_FILE=$(mktemp)
 # Run session-start.sh from the child directory
 # Nearest wins: should resolve to CHILD, not PARENT
 set +e
-RESULT=$(cd "$CHILD_DIR" && unset PROJECT_ROOT && unset CRAFT_PROJECT_ROOT && unset CRAFT_MULTI_PROJECT && export CLAUDE_ENV_FILE="$ENV_FILE" && bash "$SESSION_SCRIPT" 2>/dev/null)
+RESULT=$(cd "$CHILD_DIR" && unset PROJECT_ROOT && unset CRAFT_PROJECT_ROOT && export CLAUDE_ENV_FILE="$ENV_FILE" && bash "$SESSION_SCRIPT" 2>/dev/null)
 SESSION_EXIT=$?
 set -e
 
@@ -83,7 +83,7 @@ LAST_ACTIVITY=""
 EOF
 
 set +e
-RESULT=$(cd "$TEST_DIR" && unset PROJECT_ROOT && unset CRAFT_PROJECT_ROOT && unset CRAFT_MULTI_PROJECT && export CLAUDE_ENV_FILE="$ENV_FILE" && bash "$SESSION_SCRIPT" 2>/dev/null)
+RESULT=$(cd "$TEST_DIR" && unset PROJECT_ROOT && unset CRAFT_PROJECT_ROOT && export CLAUDE_ENV_FILE="$ENV_FILE" && bash "$SESSION_SCRIPT" 2>/dev/null)
 SESSION_EXIT=$?
 set -e
 
@@ -109,7 +109,7 @@ TEST_DIR=$(mktemp -d)
 ENV_FILE=$(mktemp)
 
 set +e
-(cd "$TEST_DIR" && unset PROJECT_ROOT && unset CRAFT_PROJECT_ROOT && unset CRAFT_MULTI_PROJECT && export CLAUDE_ENV_FILE="$ENV_FILE" && bash "$SESSION_SCRIPT" 2>/dev/null)
+(cd "$TEST_DIR" && unset PROJECT_ROOT && unset CRAFT_PROJECT_ROOT && export CLAUDE_ENV_FILE="$ENV_FILE" && bash "$SESSION_SCRIPT" 2>/dev/null)
 SESSION_EXIT=$?
 set -e
 
@@ -156,7 +156,7 @@ TOTAL_CHUNKS="0"
 EOF
 
 set +e
-RESULT=$(cd "$TEST_DIR" && unset PROJECT_ROOT && unset CRAFT_PROJECT_ROOT && unset CRAFT_MULTI_PROJECT && export CLAUDE_ENV_FILE="$ENV_FILE" && bash "$SESSION_SCRIPT" 2>/dev/null)
+RESULT=$(cd "$TEST_DIR" && unset PROJECT_ROOT && unset CRAFT_PROJECT_ROOT && export CLAUDE_ENV_FILE="$ENV_FILE" && bash "$SESSION_SCRIPT" 2>/dev/null)
 set -e
 
 # Session output should mention the active cycle
@@ -190,7 +190,7 @@ EOF
 seed_loved_tweaks "$TEST_DIR" 3
 
 set +e
-RESULT=$(cd "$TEST_DIR" && unset PROJECT_ROOT && unset CRAFT_PROJECT_ROOT && unset CRAFT_MULTI_PROJECT && export CLAUDE_ENV_FILE="$ENV_FILE" && bash "$SESSION_SCRIPT" 2>/dev/null)
+RESULT=$(cd "$TEST_DIR" && unset PROJECT_ROOT && unset CRAFT_PROJECT_ROOT && export CLAUDE_ENV_FILE="$ENV_FILE" && bash "$SESSION_SCRIPT" 2>/dev/null)
 set -e
 
 assert_contains "ripe line present at 3 loved records" "Taste: >=" "$RESULT"
@@ -214,7 +214,7 @@ seed_loved_tweaks "$TEST_DIR" 3
 printf 'taste_pass_enabled: false\n' > "$TEST_DIR/.craft/settings.yaml"
 
 set +e
-RESULT=$(cd "$TEST_DIR" && unset PROJECT_ROOT && unset CRAFT_PROJECT_ROOT && unset CRAFT_MULTI_PROJECT && export CLAUDE_ENV_FILE="$ENV_FILE" && bash "$SESSION_SCRIPT" 2>/dev/null)
+RESULT=$(cd "$TEST_DIR" && unset PROJECT_ROOT && unset CRAFT_PROJECT_ROOT && export CLAUDE_ENV_FILE="$ENV_FILE" && bash "$SESSION_SCRIPT" 2>/dev/null)
 set -e
 
 assert_not_contains "no ripe line when disabled" "Taste: >=" "$RESULT"
@@ -238,7 +238,7 @@ seed_loved_tweaks "$TEST_DIR" 3
 printf 'taste_pass_enabled: false  # off for now\n' > "$TEST_DIR/.craft/settings.yaml"
 
 set +e
-RESULT=$(cd "$TEST_DIR" && unset PROJECT_ROOT && unset CRAFT_PROJECT_ROOT && unset CRAFT_MULTI_PROJECT && export CLAUDE_ENV_FILE="$ENV_FILE" && bash "$SESSION_SCRIPT" 2>/dev/null)
+RESULT=$(cd "$TEST_DIR" && unset PROJECT_ROOT && unset CRAFT_PROJECT_ROOT && export CLAUDE_ENV_FILE="$ENV_FILE" && bash "$SESSION_SCRIPT" 2>/dev/null)
 set -e
 
 assert_not_contains "no ripe line when disabled with a comment" "Taste: >=" "$RESULT"
@@ -261,7 +261,7 @@ EOF
 seed_loved_tweaks "$TEST_DIR" 2
 
 set +e
-RESULT=$(cd "$TEST_DIR" && unset PROJECT_ROOT && unset CRAFT_PROJECT_ROOT && unset CRAFT_MULTI_PROJECT && export CLAUDE_ENV_FILE="$ENV_FILE" && bash "$SESSION_SCRIPT" 2>/dev/null)
+RESULT=$(cd "$TEST_DIR" && unset PROJECT_ROOT && unset CRAFT_PROJECT_ROOT && export CLAUDE_ENV_FILE="$ENV_FILE" && bash "$SESSION_SCRIPT" 2>/dev/null)
 set -e
 
 assert_not_contains "no ripe line at 2 < 3" "Taste: >=" "$RESULT"
@@ -285,7 +285,7 @@ seed_loved_tweaks "$TEST_DIR" 3
 printf 'last_asked: 2026-01-01\nsnooze_offset: 0\n' > "$TEST_DIR/.craft/tweaks/.taste-pass-state"
 
 set +e
-(cd "$TEST_DIR" && unset PROJECT_ROOT && unset CRAFT_PROJECT_ROOT && unset CRAFT_MULTI_PROJECT && export CLAUDE_ENV_FILE="$ENV_FILE" && bash "$SESSION_SCRIPT" >/dev/null 2>&1)
+(cd "$TEST_DIR" && unset PROJECT_ROOT && unset CRAFT_PROJECT_ROOT && export CLAUDE_ENV_FILE="$ENV_FILE" && bash "$SESSION_SCRIPT" >/dev/null 2>&1)
 set -e
 
 assert_file_exists ".taste-pass-state not cleaned up" "$TEST_DIR/.craft/tweaks/.taste-pass-state"
@@ -338,7 +338,7 @@ gate_fixture "$TEST_DIR"
 BEFORE=$(gate_snapshot "$TEST_DIR")
 
 set +e
-(cd "$TEST_DIR" && unset PROJECT_ROOT && unset CRAFT_PROJECT_ROOT && unset CRAFT_MULTI_PROJECT && export CLAUDE_ENV_FILE="$ENV_FILE" && bash "$SESSION_SCRIPT" >/dev/null 2>&1)
+(cd "$TEST_DIR" && unset PROJECT_ROOT && unset CRAFT_PROJECT_ROOT && export CLAUDE_ENV_FILE="$ENV_FILE" && bash "$SESSION_SCRIPT" >/dev/null 2>&1)
 SESSION_EXIT=$?
 set -e
 
@@ -366,7 +366,7 @@ gate_fixture "$TEST_DIR"
 BEFORE=$(gate_snapshot "$TEST_DIR")
 
 set +e
-(cd "$TEST_DIR" && unset PROJECT_ROOT && unset CRAFT_PROJECT_ROOT && unset CRAFT_MULTI_PROJECT && export CLAUDE_ENV_FILE="$ENV_FILE" && bash "$SESSION_SCRIPT" >/dev/null 2>&1)
+(cd "$TEST_DIR" && unset PROJECT_ROOT && unset CRAFT_PROJECT_ROOT && export CLAUDE_ENV_FILE="$ENV_FILE" && bash "$SESSION_SCRIPT" >/dev/null 2>&1)
 SESSION_EXIT=$?
 set -e
 
@@ -402,7 +402,7 @@ gate_fixture "$TEST_DIR"
 BEFORE=$(gate_snapshot "$TEST_DIR")
 
 set +e
-(cd "$TEST_DIR" && unset PROJECT_ROOT && unset CRAFT_PROJECT_ROOT && unset CRAFT_MULTI_PROJECT && export CLAUDE_ENV_FILE="$ENV_FILE" && bash "$SESSION_SCRIPT" >/dev/null 2>&1)
+(cd "$TEST_DIR" && unset PROJECT_ROOT && unset CRAFT_PROJECT_ROOT && export CLAUDE_ENV_FILE="$ENV_FILE" && bash "$SESSION_SCRIPT" >/dev/null 2>&1)
 SESSION_EXIT=$?
 set -e
 
@@ -440,7 +440,7 @@ gate_fixture "$TEST_DIR"
 BEFORE=$(gate_snapshot "$TEST_DIR")
 
 set +e
-(cd "$TEST_DIR" && unset PROJECT_ROOT && unset CRAFT_PROJECT_ROOT && unset CRAFT_MULTI_PROJECT && export CLAUDE_ENV_FILE="$ENV_FILE" && bash "$SESSION_SCRIPT" >/dev/null 2>&1)
+(cd "$TEST_DIR" && unset PROJECT_ROOT && unset CRAFT_PROJECT_ROOT && export CLAUDE_ENV_FILE="$ENV_FILE" && bash "$SESSION_SCRIPT" >/dev/null 2>&1)
 SESSION_EXIT=$?
 set -e
 
@@ -459,7 +459,7 @@ begin_test "session start creates no gate folder"
 TEST_DIR=$(create_minimal_craft)
 ENV_FILE=$(mktemp)
 set +e
-(cd "$TEST_DIR" && unset PROJECT_ROOT && unset CRAFT_PROJECT_ROOT && unset CRAFT_MULTI_PROJECT && export CLAUDE_ENV_FILE="$ENV_FILE" && bash "$SESSION_SCRIPT" >/dev/null 2>&1)
+(cd "$TEST_DIR" && unset PROJECT_ROOT && unset CRAFT_PROJECT_ROOT && export CLAUDE_ENV_FILE="$ENV_FILE" && bash "$SESSION_SCRIPT" >/dev/null 2>&1)
 set -e
 assert_dir_not_exists "no gate folder created" "$TEST_DIR/.craft/.gate"
 
@@ -481,7 +481,7 @@ LAST_ACTIVITY=""
 EOF
 
 set +e
-(cd "$TEST_DIR" && unset PROJECT_ROOT && unset CRAFT_PROJECT_ROOT && unset CRAFT_MULTI_PROJECT && export CLAUDE_ENV_FILE="$ENV_FILE" && bash "$SESSION_SCRIPT" >/dev/null 2>&1)
+(cd "$TEST_DIR" && unset PROJECT_ROOT && unset CRAFT_PROJECT_ROOT && export CLAUDE_ENV_FILE="$ENV_FILE" && bash "$SESSION_SCRIPT" >/dev/null 2>&1)
 SESSION_EXIT=$?
 KEY_COUNT=$(grep -c "^CRAFT_WRITE_ENABLED=" "$TEST_DIR/.craft/.global-state")
 set -e
@@ -506,7 +506,7 @@ done
 printf '# Bugs\n' > "$TEST_DIR/.craft/bugs/README.md"
 
 set +e
-RESULT=$(cd "$TEST_DIR" && unset PROJECT_ROOT && unset CRAFT_PROJECT_ROOT && unset CRAFT_MULTI_PROJECT && export CLAUDE_ENV_FILE="$ENV_FILE" && bash "$SESSION_SCRIPT" 2>/dev/null)
+RESULT=$(cd "$TEST_DIR" && unset PROJECT_ROOT && unset CRAFT_PROJECT_ROOT && export CLAUDE_ENV_FILE="$ENV_FILE" && bash "$SESSION_SCRIPT" 2>/dev/null)
 set -e
 
 assert_contains_literal "status line carries | Bugs: 2 open" "| Bugs: 2 open" "$RESULT"
@@ -523,7 +523,7 @@ mkdir -p "$TEST_DIR/.craft/bugs/closed"
 printf -- '---\ntype: bug\n---\n\nalready closed\n' > "$TEST_DIR/.craft/bugs/closed/2026-10-03-done.md"
 
 set +e
-RESULT=$(cd "$TEST_DIR" && unset PROJECT_ROOT && unset CRAFT_PROJECT_ROOT && unset CRAFT_MULTI_PROJECT && export CLAUDE_ENV_FILE="$ENV_FILE" && bash "$SESSION_SCRIPT" 2>/dev/null)
+RESULT=$(cd "$TEST_DIR" && unset PROJECT_ROOT && unset CRAFT_PROJECT_ROOT && export CLAUDE_ENV_FILE="$ENV_FILE" && bash "$SESSION_SCRIPT" 2>/dev/null)
 set -e
 
 assert_not_contains "no Bugs segment when nothing is open" "Bugs:" "$RESULT"
@@ -542,7 +542,7 @@ printf -- '---\nsource: annotate\nstatus: graduated\n---\n' > "$TEST_DIR/.craft/
 echo '{}' > "$TEST_DIR/.craft/annotations/live-1/current.json"
 
 set +e
-RESULT=$(cd "$TEST_DIR" && unset PROJECT_ROOT && unset CRAFT_PROJECT_ROOT && unset CRAFT_MULTI_PROJECT && export CLAUDE_ENV_FILE="$ENV_FILE" && bash "$SESSION_SCRIPT" 2>/dev/null)
+RESULT=$(cd "$TEST_DIR" && unset PROJECT_ROOT && unset CRAFT_PROJECT_ROOT && export CLAUDE_ENV_FILE="$ENV_FILE" && bash "$SESSION_SCRIPT" 2>/dev/null)
 set -e
 
 assert_contains_literal "status line carries the open record only" "| Annotations: 1 awaiting destination (2026-10-04-a)" "$RESULT"
@@ -560,7 +560,7 @@ printf -- '---\nstatus: graduated\n---\n' > "$TEST_DIR/.craft/annotations/2026-1
 printf -- '---\nstatus: abandoned\n---\n' > "$TEST_DIR/.craft/annotations/2026-10-04-c/record.md"
 
 set +e
-RESULT=$(cd "$TEST_DIR" && unset PROJECT_ROOT && unset CRAFT_PROJECT_ROOT && unset CRAFT_MULTI_PROJECT && export CLAUDE_ENV_FILE="$ENV_FILE" && bash "$SESSION_SCRIPT" 2>/dev/null)
+RESULT=$(cd "$TEST_DIR" && unset PROJECT_ROOT && unset CRAFT_PROJECT_ROOT && export CLAUDE_ENV_FILE="$ENV_FILE" && bash "$SESSION_SCRIPT" 2>/dev/null)
 set -e
 
 assert_not_contains "no Annotations segment" "Annotations:" "$RESULT"
@@ -575,7 +575,7 @@ echo ""
 run_session() {
   ENV_FILE=$(mktemp)
   set +e
-  RESULT=$(cd "$1" && unset PROJECT_ROOT && unset CRAFT_PROJECT_ROOT && unset CRAFT_MULTI_PROJECT && export CRAFT_ANNOTATE_BOUNDARY_DIR="$1/.boundary-test" CLAUDE_ENV_FILE="$ENV_FILE" && bash "$SESSION_SCRIPT" 2>/dev/null)
+  RESULT=$(cd "$1" && unset PROJECT_ROOT && unset CRAFT_PROJECT_ROOT && export CRAFT_ANNOTATE_BOUNDARY_DIR="$1/.boundary-test" CLAUDE_ENV_FILE="$ENV_FILE" && bash "$SESSION_SCRIPT" 2>/dev/null)
   SESSION_EXIT=$?
   set -e
 }
@@ -594,7 +594,7 @@ begin_test "before init, session start sweeps a dead session and writes no state
 # folder - a bare rm -rf would leave the process and file nothing.
 TEST_DIR=$(cd "$(mktemp -d)" && pwd -P)
 ANNOTATE_RUN="$SCRIPTS_DIR/annotate-run.sh"
-(cd "$TEST_DIR" && env -u CRAFT_PROJECT_ROOT -u PROJECT_ROOT -u CRAFT_MULTI_PROJECT CRAFT_ANNOTATE_BOUNDARY_DIR="$TEST_DIR/.boundary-test" \
+(cd "$TEST_DIR" && env -u CRAFT_PROJECT_ROOT -u PROJECT_ROOT CRAFT_ANNOTATE_BOUNDARY_DIR="$TEST_DIR/.boundary-test" \
   bash "$ANNOTATE_RUN" arm --root "$TEST_DIR" --session dead-1 --owner-pid 999999 >/dev/null 2>&1 \
   && bash "$ANNOTATE_RUN" begin --root "$TEST_DIR" --session dead-1 --subject "cold run" >/dev/null 2>&1) || true
 DEAD_LISTENER="$(cat "$TEST_DIR/.craft/annotations/dead-1/listener.pid" 2>/dev/null || true)"
@@ -668,7 +668,7 @@ printf -- '---\nstatus: open\noutcome: error\n---\n' > "$TEST_DIR/.craft/annotat
 printf -- '---\noutcome: error\nstatus: open\n---\n' > "$TEST_DIR/.craft/annotations/2026-10-04-c/record.md"
 
 set +e
-RESULT=$(cd "$TEST_DIR" && unset PROJECT_ROOT && unset CRAFT_PROJECT_ROOT && unset CRAFT_MULTI_PROJECT && export CLAUDE_ENV_FILE="$ENV_FILE" && bash "$SESSION_SCRIPT" 2>/dev/null)
+RESULT=$(cd "$TEST_DIR" && unset PROJECT_ROOT && unset CRAFT_PROJECT_ROOT && export CLAUDE_ENV_FILE="$ENV_FILE" && bash "$SESSION_SCRIPT" 2>/dev/null)
 set -e
 
 assert_contains_literal "both halves, awaiting first" "| Annotations: 1 awaiting destination (2026-10-04-a), 2 cut short (2026-10-04-b, 2026-10-04-c)" "$RESULT"
@@ -686,7 +686,7 @@ printf -- '---\nstatus: open\noutcome: error\n---\n' > "$TEST_DIR/.craft/annotat
 printf -- '---\nstatus: graduated\noutcome: error\n---\n' > "$TEST_DIR/.craft/annotations/2026-10-04-g/record.md"
 
 set +e
-RESULT=$(cd "$TEST_DIR" && unset PROJECT_ROOT && unset CRAFT_PROJECT_ROOT && unset CRAFT_MULTI_PROJECT && export CLAUDE_ENV_FILE="$ENV_FILE" && bash "$SESSION_SCRIPT" 2>/dev/null)
+RESULT=$(cd "$TEST_DIR" && unset PROJECT_ROOT && unset CRAFT_PROJECT_ROOT && export CLAUDE_ENV_FILE="$ENV_FILE" && bash "$SESSION_SCRIPT" 2>/dev/null)
 set -e
 
 assert_contains_literal "cut short alone" "| Annotations: 1 cut short (2026-10-04-b)" "$RESULT"
@@ -706,7 +706,7 @@ chunks_done "$CYC/stories/1-a.md" 1
 start_line() { # <stdin text>
   local env_file out
   env_file=$(mktemp)
-  out=$(cd "$TEST_DIR" && unset PROJECT_ROOT && unset CRAFT_PROJECT_ROOT && unset CRAFT_MULTI_PROJECT && export CLAUDE_ENV_FILE="$env_file" && printf '%s' "$1" | bash "$SESSION_SCRIPT" 2>/dev/null)
+  out=$(cd "$TEST_DIR" && unset PROJECT_ROOT && unset CRAFT_PROJECT_ROOT && export CLAUDE_ENV_FILE="$env_file" && printf '%s' "$1" | bash "$SESSION_SCRIPT" 2>/dev/null)
   rm -f "$env_file"
   printf '%s\n' "$out" | grep -o 'Stor[a-z]* in progress: [^|]*' | sed 's/ *$//'
 }
@@ -768,7 +768,7 @@ mkdir -p "$TOP/apps/web/.craft/.session/sessR"
 printf '1-c\n' > "$TOP/apps/web/.craft/.session/sessR/planning-cycle"
 # The start runs under a process named like Claude Code, as the hook does, so a
 # start that still looked for its Claude would find one and write its number.
-( cd "$TOP/apps/web" && unset PROJECT_ROOT CRAFT_PROJECT_ROOT CRAFT_MULTI_PROJECT CLAUDE_ENV_FILE && exec -a claude-max bash -c 'printf "{\"session_id\":\"sessR\"}" | bash "$1" >/dev/null 2>&1' claude-max "$SESSION_SCRIPT" )
+( cd "$TOP/apps/web" && unset PROJECT_ROOT CRAFT_PROJECT_ROOT CLAUDE_ENV_FILE && exec -a claude-max bash -c 'printf "{\"session_id\":\"sessR\"}" | bash "$1" >/dev/null 2>&1' claude-max "$SESSION_SCRIPT" )
 assert_eq "a crashed session's folder stays, in the project" "owner.pid planning-cycle" "$(ls "$TOP/apps/web/.craft/.session/gone" 2>/dev/null | tr '\n' ' ' | sed 's/ $//')"
 assert_eq "and at the git top" "owner.pid planning-cycle" "$(ls "$TOP/.craft/.session/gone" 2>/dev/null | tr '\n' ' ' | sed 's/ $//')"
 assert_eq "this session's own folder keeps what it held, and gains no process number" "planning-cycle" "$(ls "$TOP/apps/web/.craft/.session/sessR" 2>/dev/null | tr '\n' ' ' | sed 's/ $//')"
@@ -780,7 +780,7 @@ echo ""
 start_summary() {
   local env_file out
   env_file=$(mktemp)
-  out=$(cd "$1" && unset PROJECT_ROOT CRAFT_PROJECT_ROOT CRAFT_MULTI_PROJECT && export CLAUDE_ENV_FILE="$env_file" && printf '%s' "$2" | bash "$SESSION_SCRIPT" 2>/dev/null)
+  out=$(cd "$1" && unset PROJECT_ROOT CRAFT_PROJECT_ROOT && export CLAUDE_ENV_FILE="$env_file" && printf '%s' "$2" | bash "$SESSION_SCRIPT" 2>/dev/null)
   rm -f "$env_file"
   printf '%s\n' "$out" | grep '^Craft: ' | sed -e 's/^Craft: //' -e 's/ | Routing index.*//' -e 's/ | Package manager.*//'
 }
@@ -813,7 +813,7 @@ printf -- '---\nstatus: active\nchunks_total: 2\nchunks_complete: 1\n---\n' > "$
 for n in 1 2 3; do
   printf -- '---\nstatus: complete\nchunks_total: 2\nchunks_complete: 2\n---\n' > "$TEST_DIR/.craft/cycles/2-finishedmark/stories/$n-done.md"
 done
-TRACE=$(cd "$TEST_DIR" && unset PROJECT_ROOT CRAFT_PROJECT_ROOT CRAFT_MULTI_PROJECT && export CLAUDE_ENV_FILE="$(mktemp)" && printf '%s' "$(session_input sessZ)" | bash -x "$SESSION_SCRIPT" 2>&1 >/dev/null)
+TRACE=$(cd "$TEST_DIR" && unset PROJECT_ROOT CRAFT_PROJECT_ROOT && export CLAUDE_ENV_FILE="$(mktemp)" && printf '%s' "$(session_input sessZ)" | bash -x "$SESSION_SCRIPT" 2>&1 >/dev/null)
 READS=$(printf '%s\n' "$TRACE" | grep 'read_field .*stories/' || true)
 assert_contains_literal "the open cycle's story is read" "cycles/1-open/stories/1-work.md" "$READS"
 assert_not_contains "no story of the finished cycle is read" "2-finishedmark" "$READS"

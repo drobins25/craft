@@ -71,7 +71,7 @@ rm -f "$TEST_DIR/.craft/.global-state"
 printf "# Project\n" > "$TEST_DIR/.craft/project.md"
 ENV_FILE=$(mktemp)
 set +e
-(cd "$TEST_DIR" && unset PROJECT_ROOT && unset CRAFT_PROJECT_ROOT && unset CRAFT_MULTI_PROJECT && export CLAUDE_ENV_FILE="$ENV_FILE" && bash "$SESSION_SCRIPT" >/dev/null 2>&1)
+(cd "$TEST_DIR" && unset PROJECT_ROOT && unset CRAFT_PROJECT_ROOT && export CLAUDE_ENV_FILE="$ENV_FILE" && bash "$SESSION_SCRIPT" >/dev/null 2>&1)
 set -e
 rm -f "$ENV_FILE"
 

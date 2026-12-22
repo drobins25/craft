@@ -52,8 +52,7 @@ check_text() { # check_text <desc> <output> <text>
 
 # mk_project <raw title line value> <state>: a project holding cycle 1-c whose
 # cycle.yaml carries the raw (already encoded) title; state is the cycle status,
-# in its cycle.yaml (planning or active); a planning cycle is the one session
-# sessP is designing, in that session's own record
+# in its cycle.yaml (planning or active)
 mk_project() {
   local raw="$1" mode="$2" p
   p=$(mktemp -d "$TMP/p.XXXXXX")
@@ -62,7 +61,6 @@ mk_project() {
   printf 'CYCLE_STATUS="%s"\nCURRENT_STORY=""\nCURRENT_CHUNK="0"\nTOTAL_CHUNKS="0"\n' "$mode" > "$p/.craft/cycles/1-c/.state"
   if [ "$mode" = planning ]; then
     printf '# Craft Global State\n' > "$p/.craft/.global-state"
-    mkdir -p "$p/.craft/.session/sessP" && printf '1-c\n' > "$p/.craft/.session/sessP/planning-cycle"
   else
     printf 'ACTIVE_CYCLE="1-c"\nPLANNING_CYCLE=""\nCURRENT_STORY=""\n' > "$p/.craft/.global-state"
   fi
@@ -74,7 +72,7 @@ run_readers() {
   local raw="$1" t="$2" p out
   p=$(mk_project "$raw" active)
   # session-start
-  out=$(cd "$p" && unset PROJECT_ROOT CRAFT_PROJECT_ROOT CRAFT_MULTI_PROJECT && CLAUDE_ENV_FILE="$p/env" bash "$SCRIPTS_DIR/session-start.sh" 2>/dev/null)
+  out=$(cd "$p" && unset PROJECT_ROOT CRAFT_PROJECT_ROOT && CLAUDE_ENV_FILE="$p/env" bash "$SCRIPTS_DIR/session-start.sh" 2>/dev/null)
   # The open-cycles list removes control characters, so a tab is gone there.
   check_text "session-start shows it" "$out" "Open cycles: 1, newest ${t//[[:cntrl:]]/} ("
   # get-latest-cycle

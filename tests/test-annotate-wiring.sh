@@ -1051,7 +1051,7 @@ mkdir -p "$FOLDER_FIX/mono/app1/.craft" "$FOLDER_FIX/mono/app2/.craft" "$FOLDER_
 touch "$FOLDER_FIX/mono/app1/.craft/.global-state" "$FOLDER_FIX/mono/app2/.craft/.global-state"
 git -C "$FOLDER_FIX/mono" init -q 2>/dev/null
 git -C "$FOLDER_FIX/plain" init -q 2>/dev/null
-ARM_OUT="$(cd "$FOLDER_FIX/mono" && env -u CRAFT_PROJECT_ROOT -u PROJECT_ROOT -u CRAFT_MULTI_PROJECT CRAFT_ANNOTATE_BOUNDARY_DIR="$FOLDER_FIX/boundary" bash "$REPO/hooks/scripts/annotate-run.sh" arm --root "$FOLDER_FIX/mono" --session mono1 --owner-pid "$$" 2>&1)" || true
+ARM_OUT="$(cd "$FOLDER_FIX/mono" && env -u CRAFT_PROJECT_ROOT -u PROJECT_ROOT CRAFT_ANNOTATE_BOUNDARY_DIR="$FOLDER_FIX/boundary" bash "$REPO/hooks/scripts/annotate-run.sh" arm --root "$FOLDER_FIX/mono" --session mono1 --owner-pid "$$" 2>&1)" || true
 assert_contains "arm handed the monorepo top as --root arms there" "^SESSION mono1 PORT [0-9]" "$ARM_OUT"
 MONO_LISTENER="$(cat "$FOLDER_FIX/mono/.craft/annotations/mono1/listener.pid" 2>/dev/null || true)"
 case "$MONO_LISTENER" in ''|*[!0-9]*) ;; *) kill "$MONO_LISTENER" 2>/dev/null || true ;; esac

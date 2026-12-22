@@ -60,7 +60,7 @@ run_hook_in() {
   local dir="$1"
   local out
   set +e
-  out=$(cd "$dir" && env -u CRAFT_PROJECT_ROOT -u PROJECT_ROOT -u CRAFT_PROJECT_NAME -u CRAFT_MULTI_PROJECT bash "$HOOK" 2>/dev/null)
+  out=$(cd "$dir" && env -u CRAFT_PROJECT_ROOT -u PROJECT_ROOT -u CRAFT_PROJECT_NAME bash "$HOOK" 2>/dev/null)
   HOOK_EXIT=$?
   set -e
   echo "$out"

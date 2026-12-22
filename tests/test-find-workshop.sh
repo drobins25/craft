@@ -31,7 +31,7 @@ PARENT_DIR="$TEST_DIR/project"
 CHILD_DIR="$TEST_DIR/project/apps/web"
 
 # Source find-workshop.sh from the child dir in a subshell
-RESULT=$(cd "$CHILD_DIR" && unset PROJECT_ROOT && unset CRAFT_PROJECT_ROOT && unset CRAFT_MULTI_PROJECT && source "$FIND_SCRIPT" 2>/dev/null && echo "$PROJECT_ROOT")
+RESULT=$(cd "$CHILD_DIR" && unset PROJECT_ROOT && unset CRAFT_PROJECT_ROOT && source "$FIND_SCRIPT" 2>/dev/null && echo "$PROJECT_ROOT")
 
 assert_eq "resolves to child (nearest) project root" "$CHILD_DIR/" "$RESULT"
 
@@ -47,7 +47,7 @@ CHILD_DIR="$TEST_DIR/project/apps/web"
 
 # Go deeper — from apps/web/src/components/
 mkdir -p "$CHILD_DIR/src/components"
-RESULT=$(cd "$CHILD_DIR/src/components" && unset PROJECT_ROOT && unset CRAFT_PROJECT_ROOT && unset CRAFT_MULTI_PROJECT && source "$FIND_SCRIPT" 2>/dev/null && echo "$PROJECT_ROOT")
+RESULT=$(cd "$CHILD_DIR/src/components" && unset PROJECT_ROOT && unset CRAFT_PROJECT_ROOT && source "$FIND_SCRIPT" 2>/dev/null && echo "$PROJECT_ROOT")
 
 assert_eq "resolves to child from deep subdir" "$CHILD_DIR/" "$RESULT"
 
@@ -59,7 +59,7 @@ begin_test "Basic — single .craft/ resolves correctly"
 
 TEST_DIR=$(create_minimal_craft)
 
-RESULT=$(cd "$TEST_DIR" && unset PROJECT_ROOT && unset CRAFT_PROJECT_ROOT && unset CRAFT_MULTI_PROJECT && source "$FIND_SCRIPT" 2>/dev/null && echo "$PROJECT_ROOT")
+RESULT=$(cd "$TEST_DIR" && unset PROJECT_ROOT && unset CRAFT_PROJECT_ROOT && source "$FIND_SCRIPT" 2>/dev/null && echo "$PROJECT_ROOT")
 
 assert_eq "resolves to project dir" "$TEST_DIR/" "$RESULT"
 
@@ -72,7 +72,7 @@ begin_test "No .craft/ — returns error"
 TEST_DIR=$(mktemp -d)
 
 set +e
-RESULT=$(cd "$TEST_DIR" && unset PROJECT_ROOT && unset CRAFT_PROJECT_ROOT && unset CRAFT_MULTI_PROJECT && source "$FIND_SCRIPT" 2>/dev/null && echo "$PROJECT_ROOT")
+RESULT=$(cd "$TEST_DIR" && unset PROJECT_ROOT && unset CRAFT_PROJECT_ROOT && source "$FIND_SCRIPT" 2>/dev/null && echo "$PROJECT_ROOT")
 EXIT_CODE=$?
 set -e
 
@@ -95,7 +95,7 @@ TEST_DIR=$(create_minimal_craft)
 # Create a second dir that CRAFT_PROJECT_ROOT points to
 ALT_DIR=$(create_minimal_craft)
 
-RESULT=$(cd "$TEST_DIR" && unset PROJECT_ROOT && export CRAFT_PROJECT_ROOT="$ALT_DIR" && unset CRAFT_MULTI_PROJECT && source "$FIND_SCRIPT" 2>/dev/null && echo "$PROJECT_ROOT")
+RESULT=$(cd "$TEST_DIR" && unset PROJECT_ROOT && export CRAFT_PROJECT_ROOT="$ALT_DIR" && source "$FIND_SCRIPT" 2>/dev/null && echo "$PROJECT_ROOT")
 
 assert_eq "uses env var, not walk-up" "$ALT_DIR/" "$RESULT"
 
@@ -108,7 +108,7 @@ begin_test "Invalid env var falls through to walk-up"
 
 TEST_DIR=$(create_minimal_craft)
 
-RESULT=$(cd "$TEST_DIR" && unset PROJECT_ROOT && export CRAFT_PROJECT_ROOT="/nonexistent/path" && unset CRAFT_MULTI_PROJECT && source "$FIND_SCRIPT" 2>/dev/null && echo "$PROJECT_ROOT")
+RESULT=$(cd "$TEST_DIR" && unset PROJECT_ROOT && export CRAFT_PROJECT_ROOT="/nonexistent/path" && source "$FIND_SCRIPT" 2>/dev/null && echo "$PROJECT_ROOT")
 
 assert_eq "falls through to walk-up" "$TEST_DIR/" "$RESULT"
 
@@ -123,7 +123,7 @@ PARENT_DIR="$TEST_DIR/project"
 ROGUE_DIR="$TEST_DIR/project/apps/web"
 
 # From apps/web/ (which has bare .craft/), should walk up to parent
-RESULT=$(cd "$ROGUE_DIR" && unset PROJECT_ROOT && unset CRAFT_PROJECT_ROOT && unset CRAFT_MULTI_PROJECT && source "$FIND_SCRIPT" 2>/dev/null && echo "$PROJECT_ROOT")
+RESULT=$(cd "$ROGUE_DIR" && unset PROJECT_ROOT && unset CRAFT_PROJECT_ROOT && source "$FIND_SCRIPT" 2>/dev/null && echo "$PROJECT_ROOT")
 
 assert_eq "skips rogue .craft/, resolves to parent" "$PARENT_DIR/" "$RESULT"
 
@@ -134,7 +134,7 @@ echo ""
 # fw_find <dir> <home>: PROJECT_ROOT as find-workshop.sh resolves it from <dir>
 # with HOME set to <home> and no project variables; "none" when nothing resolves.
 fw_find() {
-  (cd "$1" && env -u CRAFT_PROJECT_ROOT -u PROJECT_ROOT -u CRAFT_MULTI_PROJECT HOME="$2" \
+  (cd "$1" && env -u CRAFT_PROJECT_ROOT -u PROJECT_ROOT HOME="$2" \
     bash -c 'source "$1" >/dev/null 2>&1 && echo "$PROJECT_ROOT" || echo none' _ "$FIND_SCRIPT")
 }
 fw_repo() { git -C "$1" init -q && git -C "$1" config user.name t && git -C "$1" config user.email t@example.com; }
@@ -205,7 +205,7 @@ bi_dir() {
 # bi_env <dir> <bash -c script> - run the script from <dir> with no project variables
 bi_env() {
   local dir="$1"; shift
-  (cd "$dir" && env -u CRAFT_PROJECT_ROOT -u PROJECT_ROOT -u CRAFT_PROJECT_NAME -u CRAFT_MULTI_PROJECT "$@")
+  (cd "$dir" && env -u CRAFT_PROJECT_ROOT -u PROJECT_ROOT -u CRAFT_PROJECT_NAME "$@")
 }
 
 bi_print() {
@@ -254,12 +254,12 @@ mkdir -p "$A/.craft"
 printf 'ACTIVE_CYCLE=""\n' > "$A/.craft/.global-state"
 bi_dir; R="$BI_DIR"
 git -C "$R" init -q
-GOT=$(cd "$R" && env -u PROJECT_ROOT -u CRAFT_PROJECT_NAME -u CRAFT_MULTI_PROJECT CRAFT_PROJECT_ROOT="$A" \
+GOT=$(cd "$R" && env -u PROJECT_ROOT -u CRAFT_PROJECT_NAME CRAFT_PROJECT_ROOT="$A" \
   bash -c 'source "$1" >/dev/null 2>&1; craft_before_init_root' _ "$FIND_SCRIPT")
 assert_eq "prints the set-up project" "$A" "$GOT"
 echo ""
 
-begin_test "before-init lookup: monorepo top with several projects and none picked"
+begin_test "before-init lookup: monorepo top with several projects"
 bi_dir; M="$BI_DIR"
 git -C "$M" init -q
 mkdir -p "$M/.craft/projects" "$M/p1/.craft" "$M/p2/.craft"

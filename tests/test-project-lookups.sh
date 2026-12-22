@@ -20,7 +20,7 @@ echo ""
 
 # shell_root <start> <sid>: find-workshop.sh's PROJECT_ROOT from <start>
 shell_root() {
-  (cd "$1" && env -u CRAFT_PROJECT_ROOT -u PROJECT_ROOT -u CRAFT_MULTI_PROJECT -u CRAFT_SESSION_ID \
+  (cd "$1" && env -u CRAFT_PROJECT_ROOT -u PROJECT_ROOT -u CRAFT_SESSION_ID \
     CLAUDE_CODE_SESSION_ID="$2" bash -c 'source "$1" >/dev/null 2>&1; printf "%s" "${PROJECT_ROOT:-}"' _ "$FW")
 }
 # py_root <start> <sid>: check-write-permission.py's find_workshop from <start>

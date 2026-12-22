@@ -1,5 +1,5 @@
 #!/bin/bash
-# test-picked-top-build.sh - A terminal at a monorepo top builds a story of a
+# test-top-build.sh - A terminal at a monorepo top builds a story of a
 # sub-project, named by its full path. The build's own commands, read out of the
 # build skill and the coordinator skill, are run from the top, where an agent's
 # shell starts every call. Each must act on the story's project: its story, its
@@ -15,7 +15,7 @@ H="$PLUGIN/hooks/scripts"
 BUILD="$PLUGIN/skills/story-build/SKILL.md"
 FINAL="$PLUGIN/skills/story-build/references/story-final.md"
 COORD="$PLUGIN/skills/story-implement/SKILL.md"
-SID="picked-top-build-1"
+SID="top-build-1"
 H3='###'; H2='##'
 
 # Runs a command the way a session at the top would: no project in the
@@ -218,4 +218,4 @@ $FH" "$OUT"
 rm_tmp "$T" "$T2" "$T3" "$T4"
 echo ""
 
-finish_tests "test-picked-top-build"
+finish_tests "test-top-build"

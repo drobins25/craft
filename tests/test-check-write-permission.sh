@@ -392,7 +392,7 @@ make_monorepo() {
   printf '%s' "$top"
 }
 
-begin_test "Monorepo, no pin, several active sub-projects: gate opened for A allows A's write"
+begin_test "Monorepo, several active sub-projects: gate opened for A allows A's write"
 
 TOP=$(make_monorepo)
 (unset CRAFT_PROJECT_ROOT; CLAUDE_CODE_SESSION_ID=$SESSION_A "$SCRIPTS_DIR/write-gate.sh" --root "$TOP/A" open docs >/dev/null)
