@@ -206,10 +206,11 @@ else
     case "/$entry/" in
       //*|*/../*|*/./*|*//*) refuse 5 "refused: the commit list line '$entry' is not a plain project-relative path" ;;
     esac
-    # Never committed: anything under .craft/. The story file, its records,
+    # Never committed: anything under a .craft/ at any depth, or a .craft that is
+    # a link, as craft-out.sh defines Craft's files. The story file, its records,
     # Craft's runtime state and build logs are Craft's own files, not the
     # project's work; they stay on disk for the user to commit if they want to.
-    case "$entry" in .craft/*) continue ;; esac
+    case "/$entry/" in */.craft/*) continue ;; esac
     if git -C "$PROJECT_ROOT" check-ignore -q -- "$entry" 2>/dev/null; then
       echo "Warning: skipping gitignored commit list entry: $entry" >&2
       continue

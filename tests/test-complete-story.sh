@@ -221,6 +221,26 @@ assert_eq "listed too: the commit holds the work only" "f1.txt" "$(cd "$TEST_DIR
 cleanup_test_dir
 echo ""
 
+begin_test "A .craft/ deeper in the project, named in the list, is not committed"
+TEST_DIR=$(create_craft_with_story "test-cycle" "login-form" "Login Form" "3" "active")
+STORY_FILE="$TEST_DIR/.craft/cycles/1-test-cycle/stories/1-login-form.md"
+mkdir -p "$TEST_DIR/apps/a/.craft/backlog"
+echo "before" > "$TEST_DIR/apps/a/.craft/backlog/login.md"
+git_init_repo "$TEST_DIR"
+echo "feature" > "$TEST_DIR/f1.txt"
+echo "changed" >> "$TEST_DIR/apps/a/.craft/backlog/login.md"
+printf 'story: 1-login-form\nf1.txt\napps/a/.craft/backlog/login.md\n' > "$(list_file)"
+record_full_run "$TEST_DIR" "$STORY_FILE"
+set +e
+(cd "$TEST_DIR" && complete_story "$STORY_FILE" >/dev/null 2>&1)
+EXIT_CODE=$?
+set -e
+assert_eq "nested: exits 0" "0" "$EXIT_CODE"
+assert_eq "nested: the commit holds the work only" "f1.txt" "$(cd "$TEST_DIR" && git show --name-only --format= HEAD)"
+assert_contains "nested: the nested .craft/ file is left for the user" "apps/a/.craft/backlog/login.md" "$(cd "$TEST_DIR" && git status --porcelain -- apps/a/.craft)"
+cleanup_test_dir
+echo ""
+
 begin_test "A list of only .craft/ paths commits nothing; the story still completes and its files stay on disk"
 TEST_DIR=$(create_craft_with_story "test-cycle" "login-form" "Login Form" "3" "active")
 STORY_FILE="$TEST_DIR/.craft/cycles/1-test-cycle/stories/1-login-form.md"
