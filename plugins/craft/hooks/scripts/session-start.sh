@@ -34,9 +34,8 @@ fi
 # shellcheck source=session-dir.sh
 source "$SCRIPT_DIR/session-dir.sh"
 
-# TEMPORARY - REMOVE ON 2027-03-18 (delete this whole block, the "TEMPORARY legacy
-# hand-off note skip" lines in complete-story.sh, and
-# tests/test-legacy-hand-off-note-cleanup.sh with them; nothing else depends on them).
+# TEMPORARY - REMOVE ON 2027-03-18 (delete this whole block and
+# tests/test-legacy-hand-off-note-cleanup.sh with it; nothing else depends on them).
 # Craft 3.1.0 and earlier wrote a hand-off note, .craft/.continuation, before
 # handing off to an agent or a skill, and the stop hook deleted it. A session that
 # was interrupted mid-hand-off when Craft was updated leaves one behind; nothing

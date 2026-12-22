@@ -26,7 +26,7 @@ echo ""
 # Start: the one Bash call.
 START_CMD="$(grep -F '**Start** a ready story.' "$IMPL" | sed -n 's/.*Run one Bash call: `\([^`]*\)`.*/\1/p')"
 # Each chunk, step 3: the changed-files call.
-CHANGED_CMD="$(grep -F 'fix-checks.sh" changed' "$IMPL" | grep -F 'ls-files --others' | sed 's/^ *//')"
+CHANGED_CMD="$(grep -E '^ *bash "\$\{CLAUDE_PLUGIN_ROOT\}/hooks/scripts/fix-checks.sh" changed' "$IMPL" | sed 's/^ *//')"
 # Resume step b: the start-snapshot check.
 RESUME_CMD="$(grep -F "Then check the story's start snapshot" "$IMPL" \
   | sed -n 's/.*Then check the story.s start snapshot[^`]*`\([^`]*\)`.*/\1/p')"

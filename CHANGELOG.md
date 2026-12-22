@@ -2,6 +2,11 @@
 
 Notable, user-facing changes per version. Internal changes (tests, refactors, contributor tooling) bump the version without an entry, so version numbers here may skip.
 
+## 3.1.1 - 2026-12-22
+
+- Fixed a finished story's commit picking up Craft's own `.craft/` files, such as the story file and its failure log. Your commit now holds only your project's work, and Craft's files stay on disk for you to commit if you want.
+- Fixed long final test runs going silent. When the final run finds a problem, Craft now tells you what failed and that it's fixing it, instead of looking stuck until the end.
+
 ## 3.1.0 - 2026-12-22
 
 Craft 3.1 lets several terminals work in one project at once. In 3.0, a project kept one shared record of the story being built, its chunk, the active cycle and the cycle being planned, so two terminals overwrote each other. Now each terminal keeps its own: two stories build side by side, each commit holds only its own story's work, and every line Craft shows you is about the work in front of you.

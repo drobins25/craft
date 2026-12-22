@@ -19,6 +19,6 @@ When no leftover remains and you would be proud to hand the story over, do the f
 It runs them in order and keeps what they print on disk. All you need is how it ended: exit 0, nothing failed; 1, a command failed; 3, nothing checked this story's work, so say that in your reply; 2, the run itself could not start or finish, and its `STOP:` line says why: that is a stop, not a failure to fix, so stop and give that line in your reply. On 1, open the page its output names (`packet:`): it shows the last lines of each command that failed. A failed command is something you found, and you finish it like the rest.
 When its output says `not run, needs a reader:`, open that page too: act on each line it lists as written, and name any you could not act on in your reply.
 
-The full run gets two tries. After a failed one, finish what failed and prove that fix on its own, then run it once more. If it fails a second time, stop and say what you tried.
+The full run gets two tries. After a failed one, first send your partner one short line with SendMessage to `main`: what failed, and that you are fixing it and running again. Do not end your turn for it. Then finish what failed and prove that fix on its own, then run it once more. If it fails a second time, stop and say what you tried.
 
 Edit only with the Edit or Write tool, never a shell rewrite: the gate and the diff see only those. Tick one box per edit.

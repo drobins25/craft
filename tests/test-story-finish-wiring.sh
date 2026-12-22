@@ -123,7 +123,7 @@ echo ""
 begin_test "the coordinator reads every message from the background builder: Ready to commit: anywhere, and anything else is a stop"
 SC="$(cat "$REPO/skills/story-implement/SKILL.md")"
 has "a Ready to commit: line counts wherever it sits" "$SC" 'When the agent'"'"'s reply holds a line that starts `Ready to commit:`, wherever in the reply that line sits'
-has "every message means the agent ended its turn" "$SC" 'Every message from the agent means it has ended its turn.'
+has "every message means the agent ended its turn" "$SC" 'Every message from the agent means it has ended its turn, except a failed-run line sent while it is still working: pass it on and keep waiting.'
 has "anything else is reported as a stop" "$SC" 'A message with no `Ready to commit:` line, no question and no final report is the agent'"'"'s stop: tell the user in the Stopped form above'
 lacks "no message is kept back as still building" "$SC" 'means it is still building'
 has "the Stopped form it points to is there" "$SC" 'Stopped: "Sort the invoice table" is not finished.'
@@ -195,7 +195,7 @@ has "Finish routes a refusal back to the full run" "$FINISH" 'When it printed `c
 has "the refusal gets one retry" "$FINISH" 'on exit 0 or 3, do this step again, once'
 has "a second refusal stops" "$FINISH" '`complete-story exit 4` a second time: stop (When something is off)'
 has "any other refusal stops" "$FINISH" 'When it printed `complete-story exit 5`, nothing was marked complete or committed, and the lines before it say why'
-has "the record is never in the manifest" "$FINISH" '`.craft/.full-run.<story name>`'
+has "the record, like every .craft/ path, is never in the manifest" "$FINISH" 'never a path under `.craft/`'
 echo ""
 
 begin_test "an Acceptance item still open after Story Final stops before Commit; broken and exit 3 keep their routes"

@@ -45,9 +45,11 @@
 # The date helpers the list uses and read_field, the one title decoder, from this
 # file's own folder; sourcing them runs nothing.
 # shellcheck source=story-dates.sh
-source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/story-dates.sh"
+OC_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+source "$OC_DIR/story-dates.sh"
 # shellcheck source=read-key.sh
-source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/read-key.sh"
+OC_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+source "$OC_DIR/read-key.sh"
 
 craft_cycle_rows() { # <.craft folder>
   local craft="${1%/}" d f files=() row title

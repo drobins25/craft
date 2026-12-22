@@ -523,7 +523,8 @@ do_preflight() {
 # A lock whose process is gone was left by a crash and does not count.
 COMMIT_LOCK=""
 # shellcheck source=story-lock.sh
-source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/story-lock.sh"
+WG_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+source "$WG_DIR/story-lock.sh"
 take_commit_lock() { # <story line>: hold the story's commit lock, or fail
   local name="${1##*/}" lock tries=0 rc
   # The lock is the story's project's, where start and completion take it

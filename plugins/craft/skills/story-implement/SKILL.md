@@ -71,7 +71,7 @@ When the story finishes or stops, reply with the skill's end report and nothing 
 
 **Under a Go run**, while this conversation follows `${CLAUDE_PLUGIN_ROOT}/commands/references/go-run.md`, every question card this skill would show, Wright's included, is answered by that file's rules, and its stops still stop. This overrides "Never take the agent's pick on your own" only under a Go run. The end question that offers a next step, and Wright's `Next:` lines, are not asked, and nothing they name runs. A takeover ask is never answered by a Go run.
 
-After the first launch, your message, with no tool call in it, is the one line `Building "[title]" in the background.`, or `Picking "[title]" back up in the background.` for a `resume` line. That is the moment before the build. While the agent builds, speak to the user at two more moments only. The agent's `Ready to commit:` reply is neither: it is yours to act on first, as the paragraph after the question rules says.
+After the first launch, your message, with no tool call in it, is the one line `Building "[title]" in the background.`, or `Picking "[title]" back up in the background.` for a `resume` line. That is the moment before the build. While the agent builds, speak to the user at two more moments, and when it says a full test run failed: pass that line on as written. The agent's `Ready to commit:` reply is neither: it is yours to act on first, as the paragraph after the question rules says.
 
 When the agent sends a question up, the story's lines and the code did not answer it.
 
@@ -139,4 +139,4 @@ Why: the full run failed twice on the same test, and what is built so far is on 
 
 After each story, look at the agent's token count in the notice that carries its report. Send the next story to the same agent while it is light, and start a fresh one when it is heavy enough that the next story would be crowded.
 
-Every message from the agent means it has ended its turn. A message with no `Ready to commit:` line, no question and no final report is the agent's stop: tell the user in the Stopped form above, with the agent's message as its words. Wherever an agent's message carries a held line (`Story [N], "[title]", is held by another session.`, or `"[title]" is held by another session.`), what you pass on puts `To take it over, run /craft:story-implement [title].` under it, once.
+Every message from the agent means it has ended its turn, except a failed-run line sent while it is still working: pass it on and keep waiting. A message with no `Ready to commit:` line, no question and no final report is the agent's stop: tell the user in the Stopped form above, with the agent's message as its words. Wherever an agent's message carries a held line (`Story [N], "[title]", is held by another session.`, or `"[title]" is held by another session.`), what you pass on puts `To take it over, run /craft:story-implement [title].` under it, once.

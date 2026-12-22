@@ -34,7 +34,8 @@ annotate_root() {
   if [ -n "${CRAFT_PROJECT_ROOT:-}" ]; then
     found="$CRAFT_PROJECT_ROOT"
   else
-    found="$(source "$(dirname "${BASH_SOURCE[0]}")/find-workshop.sh" >/dev/null 2>&1; echo "${PROJECT_ROOT:-}")" || found=""
+    AR_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+    found="$(source "$AR_DIR/find-workshop.sh" >/dev/null 2>&1; echo "${PROJECT_ROOT:-}")" || found=""
   fi
   found="${found%/}"
 
