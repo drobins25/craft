@@ -111,7 +111,7 @@ at "$M" bash "$H/complete-chunk.sh" "$ST" 1 >/dev/null 2>&1 || true
 echo three >> "$A/src/a.txt"   # a change after the last close, as a finish makes
 
 begin_test "the build skill's changed-files call, run from the top"
-CHANGED="$(at "$M" bash -c "$(skill_cmd "$BUILD" '--exclude-standard -- .craft' "$ST" "$A")" 2>&1)" || true
+CHANGED="$(at "$M" bash -c "$(skill_cmd "$BUILD" '     bash "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/fix-checks.sh" changed' "$ST" "$A")" 2>&1)" || true
 assert_eq "it lists the story's file as the project names it" "src/a.txt" "$(printf '%s\n' "$CHANGED" | head -1)"
 
 begin_test "the coordinator's look before the commit, run from the top"
@@ -152,10 +152,11 @@ at "$M2" bash "$H/start-story.sh" "$ST2" >/dev/null 2>&1 || true
 echo two >> "$A2/src/a.txt"
 at "$M2" bash "$H/complete-chunk.sh" "$ST2" 1 >/dev/null 2>&1 || true
 
-begin_test "with .craft tracked, the changed-files call names every path from the project root"
-CHANGED2="$(at "$M2" bash -c "$(skill_cmd "$BUILD" '--exclude-standard -- .craft' "$ST2" "$A2")" 2>&1)" || true
+begin_test "with .craft tracked, the changed-files call names the story's work from the project root, and no .craft/ path"
+CHANGED2="$(at "$M2" bash -c "$(skill_cmd "$BUILD" '     bash "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/fix-checks.sh" changed' "$ST2" "$A2")" 2>&1)" || true
 assert_eq "no path is given from the top" "0" "$(printf '%s\n' "$CHANGED2" | grep -c '^apps/')"
-assert_contains_literal "the story file is listed as the project names it" "$REL" "$CHANGED2"
+assert_contains_literal "the story's work is listed as the project names it" "src/a.txt" "$CHANGED2"
+assert_eq "no .craft/ path is listed" "0" "$(printf '%s\n' "$CHANGED2" | grep -c '^\.craft/')"
 
 # ---------------------------------------------------------------------------
 # A registered sub-project that is its own repository.

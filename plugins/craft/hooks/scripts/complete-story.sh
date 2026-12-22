@@ -23,11 +23,10 @@
 # --no-commit completes the story with no commit and no list (the manual path
 # in CONTRIBUTING). Outside a git repository there is never a commit. Neither
 # reads standard input.
-# Craft's runtime files and build logs are never committed, whatever the list
-# says: .global-state, .pinned-project, the commit and cycle locks, anything
-# under .gate/, .session/ or .intake/, a cycle's .state, the full-run record, and
-# the .events logs in a cycle folder or the backlog (and the .usage logs older
-# versions wrote there) are dropped from the list. Once the commit is made (or nothing was left to commit),
+# Nothing under .craft/ is ever committed, whatever the list says: the story file,
+# its records, Craft's runtime files and build logs all stay on disk, and the user
+# commits them separately if they want to. A list with only .craft/ paths commits
+# nothing and the story still completes. Once the commit is made (or nothing was left to commit),
 # the story's own event log is deleted: nothing reads it after the commit. A
 # refused commit keeps it, so the retry still has the story's start snapshot.
 # Exit 1 is a bad call, or the story is committed but a later step failed (a
@@ -106,9 +105,6 @@ beyond_link() { # <project-relative path>
     d=$(dirname "$d")
   done
   return 1
-}
-link_warning() { # <path>
-  echo "Warning: skipping commit list entry behind a link: $1 (it belongs to the repository the link points to)" >&2
 }
 
 refuse() { # <exit> <line>...: print why, say nothing changed, exit
@@ -210,37 +206,10 @@ else
     case "/$entry/" in
       //*|*/../*|*/./*|*//*) refuse 5 "refused: the commit list line '$entry' is not a plain project-relative path" ;;
     esac
-    # Never committed: Craft's own runtime state (files every session writes,
-    # and per-session or per-story working files), the full-run record, and any
-    # build log (a story's event or usage log, its own or another's). None of
-    # them is this story's work, and nothing reads one from a commit.
-    case "$entry" in
-      .craft/.global-state|.craft/.pinned-project|.craft/.commit-lock.*|.craft/.cycle-lock|.craft/.cycle-lock.*) continue ;;
-      .craft/.gate/*|.craft/.session/*|.craft/.intake/*|.craft/cycles/*/.state|.craft/backlog/.state) continue ;;
-      .craft/.full-run|.craft/.full-run.*) continue ;;
-      .craft/cycles/*/.events/*|.craft/backlog/.events/*|.craft/cycles/*/.usage/*|.craft/backlog/.usage/*) continue ;;
-    esac
-    # TEMPORARY - REMOVE ON 2027-03-14 (delete these lines; the test "A leftover
-    # commit-manifest or chunk-not-done file named in the list is not committed"
-    # in tests/test-complete-story.sh goes with them).
-    # Craft 3.0.0 and earlier wrote these two list files. /reload-plugins moves a
-    # running session to this version with no session start, so a leftover can
-    # still sit in .craft/ and reach the commit list through the changed-files call.
-    case "$entry" in .craft/.commit-manifest|.craft/.chunk-not-done.txt) continue ;; esac
-    # END TEMPORARY legacy list files skip
-    # TEMPORARY - REMOVE ON 2027-03-18 (delete these lines with session-start.sh's
-    # "TEMPORARY legacy hand-off note cleanup" block; the test "A hand-off note an
-    # older Craft left, named in the list, is not committed" in
-    # tests/test-complete-story.sh goes with them).
-    # Craft 3.1.0 and earlier wrote .craft/.continuation. /reload-plugins moves a
-    # running session to this version with no session start, so a leftover can
-    # still sit in .craft/ and be named in the list.
-    case "$entry" in .craft/.continuation) continue ;; esac
-    # END TEMPORARY legacy hand-off note skip
-    # Craft's own files behind a link are committed where the link points. A
-    # product file behind one is not skipped: staging it fails and refuses, so the
-    # user's work is never left out unnoticed.
-    case "$entry" in .craft/*) if beyond_link "$entry"; then link_warning "$entry"; continue; fi ;; esac
+    # Never committed: anything under .craft/. The story file, its records,
+    # Craft's runtime state and build logs are Craft's own files, not the
+    # project's work; they stay on disk for the user to commit if they want to.
+    case "$entry" in .craft/*) continue ;; esac
     if git -C "$PROJECT_ROOT" check-ignore -q -- "$entry" 2>/dev/null; then
       echo "Warning: skipping gitignored commit list entry: $entry" >&2
       continue
@@ -250,15 +219,9 @@ else
       [ -n "$new" ] && [ "$new" = "$entry" ] && COMMIT_PATHS="${COMMIT_PATHS}${old}"$'\n'
     done <<< "$RENAMES"
   done <<< "$LIST_BODY"
-  # The story's own file is always this story's: this script marks it complete
-  # just before the commit, so it goes in whatever the list says. A path the list
-  # already holds is staged once.
+  # The story file sits under .craft/, so it is never committed: it is marked
+  # complete on disk and stays there.
   STORY_REL="${STORY_FILE#"${PROJECT_ROOT%/}"/}"
-  if beyond_link "$STORY_REL"; then
-    link_warning "$STORY_REL"
-  elif ! git -C "$PROJECT_ROOT" check-ignore -q -- "$STORY_REL" 2>/dev/null; then
-    COMMIT_PATHS="${COMMIT_PATHS}${STORY_REL}"$'\n'
-  fi
 
   # The full run must cover every one of those paths: check-packet.sh fresh
   # compares the record the last full run left with them now.
@@ -287,6 +250,11 @@ commit_attempt() { # <scratch-dir>: one try at the story's commit on top of HEAD
   # before the commit could be published, 1 on any other failure (COMMIT_ERROR).
   local index="$1/index" base base_tree tree commit entry seen=$'\n'
   local lit="GIT_LITERAL_PATHSPECS=1"   # paths are file names, never patterns
+  # A list that held only .craft/ paths leaves nothing to commit.
+  if [ -z "$COMMIT_PATHS" ]; then
+    COMMIT_MADE="nothing to commit"
+    return 0
+  fi
   rm -f "$index"
   base=$(git rev-parse -q --verify "$COMMIT_REF" 2>/dev/null || true)
   if [ -n "$base" ]; then
@@ -453,8 +421,8 @@ ${chunk_body}"
   return 0
 }
 
-# The story is marked complete just before its commit, so a tracked story file
-# is committed as complete. If the commit is not made, the file is put back.
+# The story is marked complete just before its commit. If the commit is not made,
+# the file is put back.
 STORY_BACKUP=$(mktemp)
 cp "$STORY_FILE" "$STORY_BACKUP"
 "$SCRIPT_DIR/update-story-status.sh" "$STORY_FILE" complete
