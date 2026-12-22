@@ -1389,8 +1389,7 @@ assert_not_contains "and not the old open-box list" ".chunk-not-done.txt" "$COMM
 cleanup_test_dir
 echo ""
 
-# TEMPORARY - REMOVE ON 2027-03-18 (with complete-story.sh's "TEMPORARY legacy
-# hand-off note skip"): a hand-off note an older version left
+# A hand-off note an older version left: never committed, like everything under .craft/
 begin_test "A hand-off note an older Craft left, named in the list, is not committed"
 new_commit_case
 printf 'ACTION: Continue\nSKILL: craft:workflow-run\n' > "$TEST_DIR/.craft/.continuation"

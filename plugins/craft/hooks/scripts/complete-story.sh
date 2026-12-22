@@ -508,9 +508,8 @@ fi
 # The story is committed: its own event log has no reader now (start-story,
 # story-snapshot, a resume and the readiness script read it only during the
 # build), so it goes. Only this story's file, by its name; one git tracks is left
-# alone, because deleting it would leave a change in the next story's commit. So is
-# one behind a link: this repository cannot tell whether the one the link points to
-# tracks it.
+# alone, because deleting it would leave a deletion in git status. So is one behind
+# a link: this repository cannot tell whether the one the link points to tracks it.
 if [ "$STORY_COMMITTED" = 1 ] && [ -n "$build_dir" ] && ! beyond_link "${STORY_REL:-}"; then
   STORY_LOG="$build_dir/.events/$STORY_NAME.jsonl"
   case "$STORY_LOG" in
