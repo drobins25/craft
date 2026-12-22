@@ -4,24 +4,24 @@ Notable, user-facing changes per version. Internal changes (tests, refactors, co
 
 ## 3.1.0 - 2026-12-20
 
-Craft 3.1 lets several terminals work in one project at once. In 3.0, a project kept one shared record of the story being built, its chunk, the active cycle, the cycle being planned and the monorepo pick, so two terminals overwrote each other. Now each terminal keeps its own: two stories build side by side, each commit holds only its own story's work, and every line Craft shows you is about the work in front of you.
+Craft 3.1 lets several terminals work in one project at once. In 3.0, a project kept one shared record of the story being built, its chunk, the active cycle and the cycle being planned, so two terminals overwrote each other. Now each terminal keeps its own: two stories build side by side, each commit holds only its own story's work, and every line Craft shows you is about the work in front of you.
 
 ### Several terminals, one project
 
 - Added building two stories at once. Run `/craft:story-implement` on a different story in each terminal, and both build side by side. Each story's commit holds only its own files.
-- Changed what each terminal shows. The prompt line, the session-start summary, the progress band and the stop line name this terminal's own story and chunk, never another terminal's.
+- Changed what each terminal shows. The session-start summary, the progress band and the stop line name this terminal's own story and chunk, never another terminal's.
 - Added the takeover question. When the story you ask to build is held by another session, Craft asks right there: leave it with the other session, or take it over here. Nothing is built before you answer, and a story is never taken from another terminal on its own.
 - Changed active cycles. Several cycles can be active at once, each card names the cycle it means, and building a story no longer changes which cycle is active.
-- Changed planning to work per terminal. Two terminals can plan two different cycles at once, and only the terminal that is planning shows the planning line, through a compaction too.
+- Changed planning to work per terminal. Two terminals can plan two different cycles at once.
 - Fixed starting the same story from two terminals building it twice. The second terminal is told it is already active.
 - Fixed starting a story in a second terminal stopping the first terminal's build.
 - Fixed two terminals creating cycles at the same moment getting the same cycle number or each other's title and goal.
 
 ### Monorepos and worktrees
 
-- Changed the monorepo project pick to belong to each terminal. A new terminal at the monorepo top recommends your last pick and switches nothing until you choose.
-- Fixed a build started at a monorepo top after picking a project. It now starts, checks, tests and commits the picked project's story.
-- Changed creating a cycle at a monorepo top with no project picked. Craft refuses and tells you to pick one with `/craft:project`, instead of making a cycle no project will find.
+- Changed how Craft works in a monorepo. There is no project to pick anymore: open your terminal in a project's folder, and that's the project you're working on. `/craft:project` is gone.
+- Changed bugs, notes and reviews made at the top of a monorepo to save there. Craft used to refuse and ask you to pick a project first.
+- Improved how fast Craft responds to each prompt at the top of a monorepo with many projects.
 - Fixed worktrees whose Craft folder is linked from the main checkout. A finished story is committed on the worktree's branch, planning and stopped builds are recorded again, and `/craft:reflect` clears the failure patterns it listed instead of offering the same ones every time.
 - Fixed the write gate letting edits through in a folder nested inside a project that is set up.
 - Fixed Craft treating a stray Craft folder in your home folder as your project. It only takes a project inside the folder you start in or its repository.
