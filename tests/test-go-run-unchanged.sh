@@ -57,11 +57,9 @@ assert_span "Stage section" commands/references/tracker-intake.md tracker-intake
 
 begin_test "no-Go cycle-start text unchanged"
 assert_span "cycle-start Step 3 head" commands/craft-cycle-start.md cycle-start-step3-head.txt
-assert_span "cycle-start Step 3 tail" commands/craft-cycle-start.md cycle-start-step3-tail.txt
 
 begin_test "no-issue spans at the tracker issue check sites unchanged"
 assert_span "default-mode Step 2 head" commands/references/cycle-design/default-mode.md default-mode-step2-head.txt
-assert_span "detailing-mode Pre-check" commands/references/cycle-design/detailing-mode.md detailing-precheck.txt
 
 begin_test "one Go paragraph per site"
 assert_one_go_paragraph "cycle-design" commands/craft-cycle-design.md

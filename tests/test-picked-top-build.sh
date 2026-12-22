@@ -1,8 +1,9 @@
 #!/bin/bash
-# test-picked-top-build.sh - A terminal at a monorepo top picks a sub-project. The
-# build's own commands, read out of the build skill and the coordinator skill, are
-# then run from the top, where an agent's shell starts every call. Each must act
-# on the picked project: its story, its files, its repository.
+# test-picked-top-build.sh - A terminal at a monorepo top builds a story of a
+# sub-project, named by its full path. The build's own commands, read out of the
+# build skill and the coordinator skill, are run from the top, where an agent's
+# shell starts every call. Each must act on the story's project: its story, its
+# files, its repository.
 
 set -uo pipefail
 
@@ -21,7 +22,7 @@ H3='###'; H2='##'
 # environment, this test's own session id.
 at() { # <folder> <command...>
   local d="$1"; shift
-  ( cd "$d" && env -u CRAFT_PROJECT_ROOT -u PROJECT_ROOT -u CRAFT_PROJECT_NAME -u CRAFT_MULTI_PROJECT -u CRAFT_SESSION_ID \
+  ( cd "$d" && env -u CRAFT_PROJECT_ROOT -u PROJECT_ROOT -u CRAFT_SESSION_ID \
       CLAUDE_CODE_SESSION_ID="$SID" CLAUDE_PLUGIN_ROOT="$PLUGIN" "$@" )
 }
 
@@ -90,15 +91,10 @@ project "$A/.craft" a
 project "$M/.craft" top
 printf -- '---\nname: a\npath: apps/a\n---\n' > "$M/.craft/projects/a.md"
 
-begin_test "the pick is made, and the top resolves to the picked project"
-assert_eq "pin-project.sh says so" "pinned a | $A" "$(at "$M" bash "$H/pin-project.sh" "$A" a 2>&1)"
-FOUND="$(at "$M" bash -c "source '$H/find-workshop.sh' 2>/dev/null; printf '%s' \"\${PROJECT_ROOT%/}\"")" || true
-assert_eq "find-workshop.sh gives the pick" "$A" "$FOUND"
-
-begin_test "story-root.sh gives the story's full path and its project root, from the path on its line"
-if [ -f "$H/story-root.sh" ]; then OUT="$(at "$M" bash "$H/story-root.sh" "$REL" 2>&1)" || true; else OUT="no story-root.sh"; fi
-assert_eq "line 1 is the picked project's story" "$ST" "$(printf '%s\n' "$OUT" | sed -n 1p)"
-assert_eq "line 2 is the project find-workshop.sh gives" "$FOUND" "$(printf '%s\n' "$OUT" | sed -n 2p)"
+begin_test "story-root.sh gives the story's full path and its project root, from that path"
+if [ -f "$H/story-root.sh" ]; then OUT="$(at "$M" bash "$H/story-root.sh" "$ST" 2>&1)" || true; else OUT="no story-root.sh"; fi
+assert_eq "line 1 is the sub-project's story" "$ST" "$(printf '%s\n' "$OUT" | sed -n 1p)"
+assert_eq "line 2 is the story's project" "$A" "$(printf '%s\n' "$OUT" | sed -n 2p)"
 
 begin_test "story_project_dir reads the project root off a story's path"
 pd() { bash -c "source '$H/story-cycle.sh'; if declare -F story_project_dir >/dev/null; then story_project_dir \"\$1\"; else echo 'no story_project_dir'; fi" _ "$1"; }
@@ -106,11 +102,10 @@ assert_eq "a story in a folder of stories" "/p" "$(pd /p/.craft/cycles/1-x/stori
 assert_eq "a backlog story" "/p" "$(pd /p/.craft/backlog/login.md)"
 assert_eq "any other path has none" "" "$(pd /p/src/1-s.md)"
 
-begin_test "starting a story by the path on its line starts the picked project's story"
-at "$M" bash "$H/start-story.sh" "$REL" >/dev/null 2>&1 || true
-assert_eq "the picked project's story is active" "status: active" "$(grep -m1 '^status:' "$ST")"
+begin_test "starting a story by its full path starts the sub-project's story"
+at "$M" bash "$H/start-story.sh" "$ST" >/dev/null 2>&1 || true
+assert_eq "the sub-project's story is active" "status: active" "$(grep -m1 '^status:' "$ST")"
 assert_eq "the top's own story at the same path is untouched" "status: ready" "$(grep -m1 '^status:' "$M/$REL")"
-[ "$(grep -m1 '^status:' "$ST")" = "status: active" ] || at "$M" bash "$H/start-story.sh" "$ST" >/dev/null 2>&1
 echo two >> "$A/src/a.txt"
 at "$M" bash "$H/complete-chunk.sh" "$ST" 1 >/dev/null 2>&1 || true
 echo three >> "$A/src/a.txt"   # a change after the last close, as a finish makes
@@ -153,7 +148,6 @@ printf 'x\n' > "$M2/.craft/project.md"; printf '# Craft Global State\n' > "$M2/.
 printf -- '---\nname: a\npath: apps/a\n---\n' > "$M2/.craft/projects/a.md"
 echo one > "$A2/src/a.txt"
 ( cd "$M2" && git init -q -b main . && git add -A && git -c user.email=t@t -c user.name=t commit -qm init )
-at "$M2" bash "$H/pin-project.sh" "$A2" a >/dev/null 2>&1 || true
 at "$M2" bash "$H/start-story.sh" "$ST2" >/dev/null 2>&1 || true
 echo two >> "$A2/src/a.txt"
 at "$M2" bash "$H/complete-chunk.sh" "$ST2" 1 >/dev/null 2>&1 || true
@@ -172,13 +166,12 @@ printf 'x\n' > "$M3/.craft/project.md"; printf '# Craft Global State\n' > "$M3/.
 printf -- '---\nname: c\npath: apps/c\n---\n' > "$M3/.craft/projects/c.md"
 ( cd "$C3" && git init -q -b main . && printf '.craft/\n' > .gitignore && echo one > src/a.txt && git add .gitignore src && git -c user.email=t@t -c user.name=t commit -qm init )
 project "$C3/.craft" c
-at "$M3" bash "$H/pin-project.sh" "$C3" c >/dev/null 2>&1 || true
 at "$M3" bash "$H/start-story.sh" "$ST3" >/dev/null 2>&1 || true
 echo two >> "$C3/src/a.txt"
 at "$M3" bash "$H/complete-chunk.sh" "$ST3" 1 >/dev/null 2>&1 || true
 at "$M3" bash "$H/check-packet.sh" build "$ST3" "$C3" "$(make_tmp)" >/dev/null 2>&1 || true
 
-begin_test "the skill's commit call, run from the top, reads the picked project's own repository"
+begin_test "the skill's commit call, run from the top, reads the story's project's own repository"
 COMMIT_CMD="$(skill_cmd "$BUILD" 'complete-story.sh" "<story file>" <<' "$ST3" "$C3")"
 OUT="$(at "$M3" bash -c "$COMMIT_CMD || true
 story: 1-s

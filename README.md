@@ -483,7 +483,6 @@ You rarely type these. Craft routes plain English to the right one - this table 
 | `/craft:mockup` | Live HTML mockup funnel - 3 options, converge by reacting, graduate to tweak/story/todo |
 | `/craft:dial` | Live value calibration in the running app - 2-4 lettered candidates injected on the real page, chosen by eye, nothing written to source |
 | `/craft:annotate` | Point at anything on a live tab - each pin you send lands as a live change on the page, the run is kept as a record, and it leaves as a tweak, story or todo. See [Annotate](https://github.com/drobins25/craft/blob/main/plugins/craft/docs/annotate.md). |
-| `/craft:project` | Switch projects or cross-project dashboard |
 | `/craft:init` | One-time project setup. Starts a git repository if the folder has no `.git` of its own, since craft commits each finished story |
 
 ## Notebook
@@ -822,7 +821,7 @@ Craft uses 7 hook events to manage state, enforce permissions, and track progres
 - **SubagentStart** - When Wright starts, give its local memory folder (`.claude/agent-memory-local/craft-wright/`) its own ignore file, so git never commits Wright's notes
 - **PreToolUse** - Gate writes by the session's own write gate (`.craft/.gate/<session id>`; `.craft/`, `.claude/` and `dev_mode` pass), keep craft's planning references, like "Chunk 3" or `cycle.yaml`, out of your code comments wherever craft is installed (in a craft project, say "turn off the citation guard" to turn it off), run the push gate on Bash, and hold tool calls outside a short allowlist while an annotate session is on a page outside the project
 - **PostToolUseFailure** - While a story is being built, log each tool failure, with its full error text, to the cycle's `.craft/` folder, so `/craft:reflect` can turn repeated mistakes into project rules. The log stays on your machine.
-- **UserPromptSubmit** - Give Claude craft's context on each prompt: the story this terminal is building and its cycle in a craft project, or, in a folder you haven't set up, a short note on what craft can already do there (mockups, dials, the notebook, the guide, research), and lift the annotate outside-page hold for one turn when you type a message
+- **UserPromptSubmit** - Give Claude craft's routing on each prompt: the routing index in a craft project, or, in a folder you haven't set up, a short note on what craft can already do there (mockups, dials, the notebook, the guide, research), and lift the annotate outside-page hold for one turn when you type a message
 - **Stop** - Warn at a stop while this session's write gate is open: for anything but a story, or for a story whose build has stopped
 - **SessionEnd** - Remove the ending session's write gate
 

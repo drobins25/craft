@@ -20,7 +20,6 @@
 #                                 or returns 1 when this session holds no gate
 #   ss_registry <top>             the top level's .craft/projects registry, one
 #                                 "<root><tab><name>" line per sub-project
-#   ss_project_name <root>        the registry's name for that root, or nothing
 #   session_story <sid>           sets SS_FILE, SS_NAME, SS_CYCLE, SS_CYCLE_DIR,
 #                                 SS_CYCLE_TITLE, SS_BUILD_DIR, SS_DONE and
 #                                 SS_TOTAL, or returns 1 when the gate names no
@@ -77,12 +76,6 @@ ss_registry() { # <top>
     fm && !seen_name && /^name:/ { name = val($0); seen_name = 1 }
     END { if (NR > 0) flush() }
   ' "${regs[@]}"
-}
-
-ss_project_name() { # <root>
-  local top
-  top=$(git rev-parse --show-toplevel 2>/dev/null) || return 0
-  ss_registry "$top" | awk -F '\t' -v r="$1" '$1 == r { print $2; exit }'
 }
 
 session_gate() { # <sid>

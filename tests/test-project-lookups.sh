@@ -29,7 +29,7 @@ py_root() {
 import importlib.util, sys
 spec = importlib.util.spec_from_file_location("cwp", sys.argv[1])
 m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
-sys.stdout.write(m.find_workshop(sys.argv[2]) or "")' "$HOOK" "$2")
+sys.stdout.write(m.find_workshop() or "")' "$HOOK")
 }
 # open_gate <start> <sid>: what write-gate.sh open prints, as a build opens it
 open_gate() {
@@ -112,36 +112,6 @@ echo ""
 begin_test "no .craft at all"
 T=$(make_tmp); git -C "$T" init -q
 check "no craft" "$T" none free "$T/a.txt"
-rm_tmp "$T"
-echo ""
-
-begin_test "a monorepo top: the terminal's own pick, and a terminal with none"
-T=$(make_tmp); git -C "$T" init -q
-mkdir -p "$T/.craft/projects" "$T/a/.craft" "$T/.craft/.session/sX"
-printf '# Craft Global State\n' > "$T/.craft/.global-state"
-printf '# Craft Global State\n' > "$T/a/.craft/.global-state"
-printf -- '---\nname: a\npath: a\n---\n' > "$T/.craft/projects/a.md"
-printf '%s\n%s\n' "$T/a" "a" > "$T/.craft/.session/sX/pinned-project"
-check "picked" "$T" "$T/a/" armed "$T/a/src.txt"
-assert_eq "no pick: find-workshop.sh gives the top" "$T/" "$(shell_root "$T" sY)"
-assert_eq "no pick: check-write-permission.py gives the top" "$T/" "$(py_root "$T" sY)"
-rm_tmp "$T"
-echo ""
-
-begin_test "a registered sub-project with stories but no markers: the top with no pick, the sub-project once picked"
-T=$(make_tmp); git -C "$T" init -q
-mkdir -p "$T/.craft/projects" "$T/w/.craft/cycles/1-c/stories" "$T/.craft/.session/sX"
-printf '# Craft Global State\n' > "$T/.craft/.global-state"
-printf -- '---\nname: w\npath: w\n---\n' > "$T/.craft/projects/w.md"
-assert_eq "no pick: find-workshop.sh gives the top" "$T/" "$(shell_root "$T/w" sY)"
-assert_eq "no pick: check-write-permission.py gives the top" "$T/" "$(py_root "$T/w" sY)"
-assert_eq "no pick: the line says to pick" "[Craft: No project selected — use /craft:project to choose]" \
-  "$(cd "$T/w" && env -u CRAFT_PROJECT_ROOT -u PROJECT_ROOT bash "$SCRIPTS_DIR/inject-craft-context.sh" <<< '{"session_id":"sY"}' 2>/dev/null | head -1)"
-printf '%s\n%s\n' "$T/w" "w" > "$T/.craft/.session/sX/pinned-project"
-assert_eq "picked: find-workshop.sh gives the sub-project" "$T/w/" "$(shell_root "$T/w" sX)"
-assert_eq "picked: check-write-permission.py gives the sub-project" "$T/w/" "$(py_root "$T/w" sX)"
-assert_eq "picked: write-gate.sh opens no gate in a project never set up" "skipped" "$(open_gate "$T/w" sX)"
-assert_eq "picked: the picking terminal may write there" "allow" "$(verdict "$T/w" sX "$T/w/a.txt")"
 rm_tmp "$T"
 echo ""
 

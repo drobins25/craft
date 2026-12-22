@@ -214,7 +214,7 @@ flowchart TD
     GATE -->|"Actually this is freeform"| GATE
     GATE -->|"Confirm and proceed"| CREATE_FILES
 
-    CREATE_FILES["Create cycle.yaml IMMEDIATELY<br/>(create-cycle.sh, 5th arg = source-concept-paths)<br/>Record this terminal's planning cycle<br/>(prevents orphaned dirs on interrupt)"]
+    CREATE_FILES["Create cycle.yaml IMMEDIATELY<br/>(create-cycle.sh, 5th arg = source-concept-paths)<br/>(prevents orphaned dirs on interrupt)"]
     CREATE_FILES --> DEPTH{"Step 1b: Planning depth?"}
 
     DEPTH -->|"Add stories now"| DEFAULT["Read references/cycle-design/<br/>default-mode.md"]
@@ -260,8 +260,8 @@ flowchart TD
     REVISIT --> REVIEW
     CERTAINTY -->|Yes| ACTIVATE{"Activate now?"}
 
-    ACTIVATE -->|Yes| SET_ACTIVE["Clear the planning record<br/>Route to /craft:cycle-start"]
-    ACTIVATE -->|No| KEEP_READY["Clear the planning record<br/>Cycle stays in ready state"]
+    ACTIVATE -->|Yes| SET_ACTIVE["Route to /craft:cycle-start"]
+    ACTIVATE -->|No| KEEP_READY["Cycle stays in ready state"]
 
     ROADMAP --> ROADMAP_DONE["Story titles sketched.<br/>Detail later via<br/>/craft:cycle-design [name]<br/>(re-enters via Detailing Mode)"]
 ```
@@ -295,7 +295,7 @@ flowchart TD
     PLAN_DONE -->|"Implement now (story chosen)"| ACTIVATE
     PLAN_DONE -->|"Planning finished"| SHOW_OVERVIEW
 
-    ACTIVATE["Step 3: start-cycle.sh<br/>cycle.yaml active, this terminal's planning record cleared"] --> CHOSEN{"Story already chosen?"}
+    ACTIVATE["Step 3: start-cycle.sh<br/>cycle.yaml active"] --> CHOSEN{"Story already chosen?"}
     CHOSEN -->|"Yes (implement now)"| ROUTE_IMPL["craft:story-implement<br/>for that story, no re-ask"]
     CHOSEN -->|No| ROUTE_IMPL_CYCLE["Step 4: craft:story-implement<br/>with the cycle, nothing named"]
 ```
@@ -692,7 +692,7 @@ stateDiagram-v2
     note right of NO_CRAFT: .craft/ doesn't exist
     note right of INITIALIZED: .craft/ exists, empty
     note right of HAS_BACKLOG: Stories in .craft/backlog/
-    note right of CYCLE_PLANNING: this terminal's planning record
+    note right of CYCLE_PLANNING: the design flow keeps its own cycle folder
     note right of CYCLE_READY: Cycle files created, not active
     note right of CYCLE_ACTIVE: cycle.yaml status: active
     note right of STORY_ACTIVE: story status active, its builder's write gate names it
@@ -792,7 +792,6 @@ flowchart LR
 | `/craft:annotate` | Point at anything in a live browser tab - each pin you send gets a live attempt on the page, the run is kept as a record, and it leaves as a tweak, story or todo. User-invoked only. See [Annotate Flow](#annotate-flow-craftannotate) |
 | `/craft:riff` | Two-player thinking game in the main loop - pass an idea in small beats until it's ready to build; bare invocation opens from the oldest open notebook idea |
 | `/craft:planning` | Feature roadmap and planning - initiatives, concepts, open questions |
-| `/craft:project` | Switch projects or cross-project dashboard |
 | `/craft:browser` | Interactive browser session via playwright-cli (a skill invoked as a command) |
 
 <!-- skill-commands: adhoc, browser, story-implement -->

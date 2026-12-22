@@ -5,7 +5,9 @@
 # Updates:
 # - Story: status = active (its own chunks_complete says where the build is)
 # - This session's write gate names the story: that is how this session, and
-#   only this one, knows which story it builds
+#   only this one, knows which story it builds. The gate opens in the project the
+#   terminal is in (the story's, when the terminal is in none), and a project
+#   never set up gets the .global-state file that turns its gate on
 # - Event log: the start snapshot (a story_snapshot event), then story_started,
 #   in the story's build folder (story-cycle.sh): its cycle's, or the backlog's
 #   for a backlog story, which is built where it is
@@ -142,8 +144,22 @@ if grep -q '^status: *active' "$STORY_FILE"; then
   exit 1
 fi
 
+# The gate opens in the terminal's project; with none found, in the story's.
+GATE_ROOT=$( unset PROJECT_ROOT; source "$SCRIPT_DIR/find-workshop.sh" >/dev/null 2>&1 && printf '%s' "${PROJECT_ROOT%/}" ) || GATE_ROOT=""
+GATE_ROOT="${GATE_ROOT:-${PROJECT_ROOT%/}}"
+
+# A project never set up gets the file that turns its write gate on, before the
+# preflight so the preflight checks it like any other. A start that does not
+# finish takes the file away again.
+MADE_STATE=""
+if [ -n "$GATE_ROOT" ] && [ -d "$GATE_ROOT/.craft" ] && [ ! -f "$GATE_ROOT/.craft/.global-state" ] && [ ! -f "$GATE_ROOT/.craft/project.md" ]; then
+  MADE_STATE="$GATE_ROOT/.craft/.global-state"
+  printf '# Craft Global State\n' > "$MADE_STATE"
+  trap '[ -z "$MADE_STATE" ] || rm -f "$MADE_STATE"; [ -z "$START_LOCK" ] || lock_release "$START_LOCK"' EXIT
+fi
+
 # A session id the gate cannot use stops the start here, before any state moves.
-"$SCRIPT_DIR/write-gate.sh" --root "${PROJECT_ROOT:-.}" preflight >/dev/null
+"$SCRIPT_DIR/write-gate.sh" --root "${GATE_ROOT:-.}" preflight >/dev/null
 
 # Record the start snapshot in the story's event log, then read it back: the
 # story starts only once its start snapshot is there. append-event.sh never
@@ -161,7 +177,8 @@ fi
 
 # Last state change: an earlier failure exits under set -e before this, so a
 # failed start leaves no gate file and a gate the session held stays as it was.
-"$SCRIPT_DIR/write-gate.sh" --root "${PROJECT_ROOT:-.}" open story "$STORY_FILE" >/dev/null
+"$SCRIPT_DIR/write-gate.sh" --root "${GATE_ROOT:-.}" open story "$STORY_FILE" >/dev/null
+MADE_STATE=""
 
 # Emit event
 "$SCRIPT_DIR/append-event.sh" "$EVENTS_DIR" "story_started" "$STORY_NAME" chunk_total="$CHUNKS_TOTAL" || true

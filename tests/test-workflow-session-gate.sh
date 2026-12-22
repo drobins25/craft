@@ -15,7 +15,6 @@ START_STORY="$SCRIPTS_DIR/start-story.sh"
 COMPLETE_STORY="$SCRIPTS_DIR/complete-story.sh"
 GATE="$SCRIPTS_DIR/write-gate.sh"
 HOOK="$SCRIPTS_DIR/check-write-permission.py"
-INJECT="$SCRIPTS_DIR/inject-craft-context.sh"
 
 SESSION_A="session-a"
 SESSION_B="session-b"
@@ -233,30 +232,6 @@ assert_eq "B has no file" "<none>" "$(gate_of "$P" $SESSION_B)"
 (cd "$P" && as $SESSION_A bash "$COMPLETE_WF" "$WF" >/dev/null 2>&1)
 OUT=$(as $SESSION_B bash "$GATE" --root "$P" claim workflow "$WF")
 assert_eq "opened after A's completion" "opened workflow $WF" "$OUT"
-rm -rf "$P"; echo ""
-
-begin_test "inject: only the holding session's prompt shows the workflow line, with writes allowed"
-P=$(fresh_project); make_wf_session "$P" active
-WF="$P/.craft/workflows/wf/sessions/s1"
-printf 'ACTIVE_CYCLE=""\nCURRENT_STORY=""\nPLANNING_CYCLE=""\nCURRENT_WORKFLOW_SESSION="%s"\n' "$WF" > "$P/.craft/.global-state"
-mkdir -p "$P/.craft/.gate"; printf 'workflow %s\n' "$WF" > "$P/.craft/.gate/$SESSION_A"
-inject() { # <stdin json> [env id]
-  set +e
-  OUT=$(cd "$P" && printf '%s' "$1" | env -u CRAFT_PROJECT_ROOT CLAUDE_CODE_SESSION_ID="${2-}" bash "$INJECT" 2>/dev/null); RC=$?
-  set -e
-}
-inject "{\"session_id\":\"$SESSION_A\"}" "$SESSION_B"
-assert_contains "holder sees writes allowed" "writes allowed (active session)" "$OUT"
-inject "{\"session_id\":\"$SESSION_B\"}" "$SESSION_A"
-assert_not_contains "another session, despite the old shared pointer, shows no workflow line" "Craft:Workflow" "$OUT"
-inject "{\"session_id\":\"../x\"}" "$SESSION_A"
-assert_eq "bad id exits 0" "0" "$RC"
-assert_not_contains "bad id shows no workflow line, whatever the environment holds" "Craft:Workflow" "$OUT"
-set +e
-OUT=$(cd "$P" && env -u CRAFT_PROJECT_ROOT CLAUDE_CODE_SESSION_ID="$SESSION_A" bash "$INJECT" 2>/dev/null </dev/null); RC=$?
-set -e
-assert_eq "no stdin exits 0" "0" "$RC"
-assert_not_contains "no stdin shows no workflow line" "Craft:Workflow" "$OUT"
 rm -rf "$P"; echo ""
 
 finish_tests

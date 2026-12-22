@@ -83,10 +83,8 @@ run_readers() {
   # complete-cycle (active cycle)
   out=$(bash "$SCRIPTS_DIR/complete-cycle.sh" "$p/.craft/cycles/1-c" 2>/dev/null) || true
   check_line "complete-cycle shows it" "$out" "Cycle completed: $t"
-  # inject-craft-context, planning, then start-cycle
+  # start-cycle, on a planning cycle
   p=$(mk_project "$raw" planning)
-  out=$(cd "$p" && unset PROJECT_ROOT CRAFT_PROJECT_ROOT && echo '{"session_id":"sessP"}' | bash "$SCRIPTS_DIR/inject-craft-context.sh" 2>/dev/null)
-  check_text "inject-craft-context (planning) shows it" "$out" "PLANNING cycle '$t'"
   out=$(bash "$SCRIPTS_DIR/start-cycle.sh" "$p/.craft/cycles/1-c" 2>/dev/null) || true
   check_line "start-cycle shows it" "$out" "Cycle started: $t"
 }
@@ -107,21 +105,6 @@ begin_test "old forms print as before (inner double quote now kept)"
 run_readers '"Cycle 01: Auth"' 'Cycle 01: Auth'
 run_readers 'Self-Improvement' 'Self-Improvement'
 run_readers '"Cycle 01: Login fails: "Remember me" box"' 'Cycle 01: Login fails: "Remember me" box'
-echo ""
-
-begin_test "this session's story line shows its cycle's exact title"
-for v in "${AWKWARD[@]}"; do
-  t="Cycle 01: $v"
-  inner=${t//$Q/$DQ}
-  echo " value: $v"
-  p=$(mk_project "'$inner'" active)
-  # This session builds story s of the cycle: the line naming its story names
-  # the story's own cycle, read through session-story.sh.
-  printf -- '---\nstatus: active\nchunks_total: 3\nchunks_complete: 0\n---\n' > "$p/.craft/cycles/1-c/stories/s.md"
-  (cd "$p" && unset CRAFT_PROJECT_ROOT PROJECT_ROOT && CLAUDE_CODE_SESSION_ID=sessT bash "$SCRIPTS_DIR/write-gate.sh" open story .craft/cycles/1-c/stories/s.md >/dev/null)
-  out=$(cd "$p" && unset CRAFT_PROJECT_ROOT PROJECT_ROOT && echo '{"session_id":"sessT"}' | bash "$SCRIPTS_DIR/inject-craft-context.sh" 2>/dev/null) || true
-  check_text "inject-craft-context (this session's story) shows it" "$out" "Cycle '$t', Story 's', Chunk 1/3"
-done
 echo ""
 
 begin_test "get-latest-cycle prints an inner-quote title verbatim"

@@ -1,7 +1,0 @@
-This updates:
-- This terminal's planning record cleared when it names this cycle
-- cycle.yaml: `status: active`; other active cycles stay active
-
-**Confirm activation** in one line: "[cycle title] is now active." Nothing else is shown and nothing is asked.
-
-### Step 4: Hand Off to the Coordinator

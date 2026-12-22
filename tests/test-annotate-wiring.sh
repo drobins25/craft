@@ -1042,35 +1042,17 @@ OVL_TEXT="$(cat "$REF")"
 START_SEC="$(section_of '## Starting the listener' "$OVL_TEXT")"
 STEP2_SEC="$(section_of '## Step 2' "$FLOW_TEXT")"
 STEP4_SEC="$(section_of '## Step 4' "$FLOW_TEXT")"
-FOLDER_CALL='bash -c '"'"'source "$1" >/dev/null 2>&1; craft_refuse_monorepo_top "an annotate session" && exit 1; craft_before_init_root'"'"' _ "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/find-workshop.sh"'
 
-begin_test "annotate-inline carries the pinned folder call and stops on the refusal"
-assert_contains_literal "the flow carries the pinned folder call" "$FOLDER_CALL" "$FLOW_TEXT"
+begin_test "annotate-inline holds the folder it arms in as the project root"
 assert_contains_literal "the call runs only when CRAFT_PROJECT_ROOT is not set" "CRAFT_PROJECT_ROOT" "$STEP2_SEC"
 assert_contains_literal "the folder is held as the project root" '`<project root>`' "$STEP2_SEC"
-assert_contains_literal "a nothing-written line is said verbatim" 'nothing written:' "$STEP2_SEC"
-assert_contains_literal "the flow stops before arm on a refusal" "before \`arm\`" "$STEP2_SEC"
-before "the folder call precedes arm" "$(pos_of 'craft_refuse_monorepo_top' "$FLOW_TEXT")" "$(pos_of 'annotate-run.sh" arm' "$FLOW_TEXT")"
-CALL_LINE="$(printf '%s\n' "$FLOW_TEXT" | grep -F 'craft_refuse_monorepo_top "an annotate session"' | head -1 | sed 's/^[[:space:]]*//')"
 FOLDER_FIX="$TMP_DIR/folder-call"
 mkdir -p "$FOLDER_FIX/mono/app1/.craft" "$FOLDER_FIX/mono/app2/.craft" "$FOLDER_FIX/plain/sub"
 touch "$FOLDER_FIX/mono/app1/.craft/.global-state" "$FOLDER_FIX/mono/app2/.craft/.global-state"
 git -C "$FOLDER_FIX/mono" init -q 2>/dev/null
 git -C "$FOLDER_FIX/plain" init -q 2>/dev/null
-MONO_RC=0
-MONO_OUT="$(cd "$FOLDER_FIX/mono" && env -u CRAFT_PROJECT_ROOT -u PROJECT_ROOT -u CRAFT_MULTI_PROJECT CLAUDE_PLUGIN_ROOT="$REPO" bash -c "$CALL_LINE" 2>"$FOLDER_FIX/mono.err")" || MONO_RC=$?
-assert_eq "the monorepo top exits 1" "1" "$MONO_RC"
-assert_eq "the monorepo top prints no folder" "" "$MONO_OUT"
-assert_contains_literal "the monorepo top prints the refusal on stderr" "nothing written:" "$(cat "$FOLDER_FIX/mono.err")"
-assert_contains_literal "the refusal names the projects" "app1, app2" "$(cat "$FOLDER_FIX/mono.err")"
-assert_dir_not_exists "the monorepo top gains no .craft" "$FOLDER_FIX/mono/.craft"
-PLAIN_RC=0
-PLAIN_OUT="$(cd "$FOLDER_FIX/plain/sub" && env -u CRAFT_PROJECT_ROOT -u PROJECT_ROOT -u CRAFT_MULTI_PROJECT CLAUDE_PLUGIN_ROOT="$REPO" bash -c "$CALL_LINE" 2>/dev/null)" || PLAIN_RC=$?
-assert_eq "a plain repo exits 0" "0" "$PLAIN_RC"
-assert_eq "a plain repo prints its git top, not the subfolder" "$(cd "$FOLDER_FIX/plain" && pwd -P)" "$(cd "$PLAIN_OUT" && pwd -P)"
-# arm never refuses a folder it is handed: the refusal lives in the folder call, not in arm.
 ARM_OUT="$(cd "$FOLDER_FIX/mono" && env -u CRAFT_PROJECT_ROOT -u PROJECT_ROOT -u CRAFT_MULTI_PROJECT CRAFT_ANNOTATE_BOUNDARY_DIR="$FOLDER_FIX/boundary" bash "$REPO/hooks/scripts/annotate-run.sh" arm --root "$FOLDER_FIX/mono" --session mono1 --owner-pid "$$" 2>&1)" || true
-assert_contains "arm handed the monorepo top as --root arms there instead of refusing" "^SESSION mono1 PORT [0-9]" "$ARM_OUT"
+assert_contains "arm handed the monorepo top as --root arms there" "^SESSION mono1 PORT [0-9]" "$ARM_OUT"
 MONO_LISTENER="$(cat "$FOLDER_FIX/mono/.craft/annotations/mono1/listener.pid" 2>/dev/null || true)"
 case "$MONO_LISTENER" in ''|*[!0-9]*) ;; *) kill "$MONO_LISTENER" 2>/dev/null || true ;; esac
 rm -rf "$FOLDER_FIX/mono/.craft"
@@ -1201,27 +1183,14 @@ assert_contains_literal "dial keeps the restart lines" "The pin listener won't r
 assert_eq "mockup restates no listen command" "0" "$(printf '%s\n' "$MOCKUP_TEXT" | grep -cF 'annotate-run.sh" listen' | tr -d ' ')"
 assert_eq "dial restates no listen command" "0" "$(printf '%s\n' "$DIAL_TEXT" | grep -cF 'annotate-run.sh" listen' | tr -d ' ')"
 
-begin_test "dial comment mode runs the folder call and stops only comment mode on a refusal"
+begin_test "dial comment mode holds the folder it arms in as the cold root"
 DIAL_COMMENT="$(printf '%s\n' "$STEP7" | grep -F '**Comment mode, on request.**' || true)"
-assert_contains_literal "comment mode runs the shared folder call" 'craft_refuse_monorepo_top "an annotate session" && exit 1; craft_before_init_root' "$DIAL_COMMENT"
 assert_contains_literal "the call runs only when CRAFT_PROJECT_ROOT is unset" "CRAFT_PROJECT_ROOT" "$DIAL_COMMENT"
 assert_contains_literal "the folder is held as the cold root" '`<cold root>`' "$DIAL_COMMENT"
-assert_contains_literal "a refusal line is said verbatim" 'nothing written:' "$DIAL_COMMENT"
-assert_contains_literal "a refusal stops comment mode, not the dial" "comment mode stops, the dial carries on" "$DIAL_COMMENT"
 assert_contains_literal "the arm carries the held root" '--root "<cold root>"' "$DIAL_COMMENT"
-before "the folder call precedes the arm" "$(pos_of 'craft_refuse_monorepo_top' "$DIAL_COMMENT")" "$(pos_of 'annotate-run.sh" arm' "$DIAL_COMMENT")"
 assert_contains_literal "the read beat carries the held root" '--root "<cold root>"' "$(printf '%s\n' "$STEP7" | grep -F '**The read beat.**' || true)"
 DIAL_CALL="$(printf '%s\n' "$DIAL_COMMENT" | grep -o "bash -c 'source[^']*craft_before_init_root' _ \"[^\"]*\"" | head -1)"
 assert_not_eq "dial's comment mode carries a runnable folder call" "" "$DIAL_CALL"
-DIAL_FIX="$TMP_DIR/dial-folder-call"
-mkdir -p "$DIAL_FIX/mono/app1/.craft" "$DIAL_FIX/mono/app2/.craft"
-touch "$DIAL_FIX/mono/app1/.craft/.global-state" "$DIAL_FIX/mono/app2/.craft/.global-state"
-git -C "$DIAL_FIX/mono" init -q 2>/dev/null
-DIAL_RC=0
-DIAL_OUT="$(cd "$DIAL_FIX/mono" && env -u CRAFT_PROJECT_ROOT -u PROJECT_ROOT -u CRAFT_MULTI_PROJECT CLAUDE_PLUGIN_ROOT="$REPO" bash -c "$DIAL_CALL" 2>"$DIAL_FIX/err")" || DIAL_RC=$?
-assert_eq "the dial call refuses at a monorepo top" "1" "$DIAL_RC"
-assert_eq "the dial call prints no folder at a monorepo top" "" "$DIAL_OUT"
-assert_contains_literal "the dial call prints the refusal" "nothing written:" "$(cat "$DIAL_FIX/err")"
 
 begin_test "dial's cold exits reuse a held cold root"
 COLD_EXITS="$(printf '%s\n' "$STEP8" | grep -F '**Cold-path exits (rung (d)):**' || true)"

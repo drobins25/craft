@@ -222,7 +222,6 @@ ${CLAUDE_PLUGIN_ROOT}/hooks/scripts/start-cycle.sh .craft/cycles/[cycle-name]
 **Under a Go run at a build stage:** this applies only when all three hold: `${CLAUDE_PLUGIN_ROOT}/commands/references/go-run.md`'s stage ceiling sent the flow here in this conversation; `python3 "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/go-brief.py" .craft/cycles/[cycle-name]` prints `prompts=answer`; and `bash "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/cycle-stage.sh" .craft/cycles/[cycle-name]` prints `implement=yes`. Then, after the transition script, confirm activation in one line without "Ready?", skip Step 4, and invoke `craft:story-implement` with args `the ready stories in [cycle-name]`. The run was authorized to build by the copied Go, so there is no one to ask, and `go-run.md` answers the coordinator's questions. If any of the three does not hold, this paragraph does not apply and the steps around it run as written.
 
 This updates:
-- This terminal's planning record cleared when it names this cycle
 - cycle.yaml: `status: active`; other active cycles stay active
 
 **Confirm activation** in one line: "[cycle title] is now active." Nothing else is shown and nothing is asked.

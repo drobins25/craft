@@ -74,8 +74,7 @@ def main():
     # Only log failures while this session builds a story: the story its own
     # write gate names, through the one lookup. The session id is the hook's
     # input field (https://code.claude.com/docs/en/hooks, "Common input fields"),
-    # the same for a subagent's tool calls. It is read before the project is
-    # resolved: at a monorepo top, the project this terminal picked is found by it.
+    # the same for a subagent's tool calls.
     session_id = input_data.get("session_id", "")
     if not isinstance(session_id, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,128}", session_id):
         return
@@ -86,7 +85,7 @@ def main():
         script_dir = os.path.dirname(os.path.abspath(__file__))
         result = subprocess.run(
             ["bash", "-c", f"source '{script_dir}/find-workshop.sh' && printf '%s' \"$PROJECT_ROOT\""],
-            capture_output=True, text=True, env=dict(os.environ, CRAFT_SESSION_ID=session_id)
+            capture_output=True, text=True
         )
         project_root = result.stdout.strip().rstrip("/")
     if not project_root:

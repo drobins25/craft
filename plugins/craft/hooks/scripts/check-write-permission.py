@@ -97,53 +97,13 @@ def _find_nearest_craft():
     return None
 
 
-def _has_sub_projects(repo_root):
-    """Check if repo root has registered sub-projects with their own .craft/."""
-    projects_dir = os.path.join(repo_root, ".craft", "projects")
-    if not os.path.isdir(projects_dir):
-        return False
-
-    count = 0
-    for f in os.listdir(projects_dir):
-        if not f.endswith(".md"):
-            continue
-        fpath = os.path.join(projects_dir, f)
-        # Extract path: from YAML frontmatter
-        path_val = _extract_frontmatter_field(fpath, "path")
-        if path_val and os.path.isdir(os.path.join(repo_root, path_val, ".craft")):
-            count += 1
-
-    return count > 0
-
-
-def _extract_frontmatter_field(filepath, field):
-    """Extract a field value from YAML frontmatter (simple line parsing)."""
-    in_frontmatter = False
-    with open(filepath, "r") as f:
-        for line in f:
-            stripped = line.strip()
-            if stripped == "---":
-                if not in_frontmatter:
-                    in_frontmatter = True
-                    continue
-                else:
-                    break  # End of frontmatter
-            if in_frontmatter and stripped.startswith(field + ":"):
-                value = stripped[len(field) + 1:].strip().strip('"').strip("'")
-                return value
-    return None
-
-
-def find_workshop(session_id):
-    """Resolve the active Craft project root (monorepo-aware).
+def find_workshop():
+    """Resolve the active Craft project root, by find-workshop.sh's rule.
 
     Resolution order:
       1. CRAFT_PROJECT_ROOT env var (set by session-start)
       2. Walk up from cwd looking for .craft/.global-state, else
          .craft/project.md; with none, cwd when its .craft/ holds stories
-      3. If landed on monorepo root with sub-projects, this terminal's own pick:
-         .craft/.session/<session_id>/pinned-project
-      4. With no pick, the monorepo root (nothing is chosen for the user)
     """
     # 1. Check env var
     env_root = os.environ.get("CRAFT_PROJECT_ROOT", "")
@@ -153,30 +113,7 @@ def find_workshop(session_id):
             return root
 
     # 2. Walk up from cwd
-    nearest = _find_nearest_craft()
-    if not nearest:
-        return None
-
-    # Check: did we land on the monorepo root which has sub-projects?
-    repo_root = _git_repo_root()
-    nearest_dir = nearest.rstrip("/")
-
-    if repo_root and nearest_dir == repo_root and _has_sub_projects(repo_root):
-        if isinstance(session_id, str) and SESSION_ID_RE.match(session_id):
-            pin_file = os.path.join(nearest, ".craft", ".session", session_id, "pinned-project")
-            if os.path.isfile(pin_file):
-                with open(pin_file, "r") as f:
-                    lines = f.read().strip().splitlines()
-                if lines:
-                    pinned_root = lines[0].strip()
-                    if pinned_root and os.path.isdir(os.path.join(pinned_root.rstrip("/"), ".craft")):
-                        return pinned_root.rstrip("/") + "/"
-
-        # No pick: the monorepo root
-        return nearest
-
-    # Found a non-root .craft/ — use it directly
-    return nearest
+    return _find_nearest_craft()
 
 
 SESSION_ID_RE = re.compile(r"^[A-Za-z0-9_-]{1,128}$")
@@ -295,8 +232,8 @@ def main():
     if "/.claude/" in file_path:
         return
 
-    # Resolve project root (monorepo-aware)
-    project_root = find_workshop(input_data.get("session_id"))
+    # Resolve project root
+    project_root = find_workshop()
 
     # No project, or one init never set up (neither .global-state nor project.md):
     # allow. write-gate.sh opens no gate there either, so arming it would block

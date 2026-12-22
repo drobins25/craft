@@ -41,7 +41,7 @@ If the marker is present in your invocation context:
    TARGET_CYCLE="[the cycle-design flow's cycle_dir folder name]"
    ```
 
-   If `cycle_dir` is no longer in view (after a compaction), it is the cycle folder the PLANNING line names.
+   If `cycle_dir` is no longer in view (after a compaction), it is the cycle folder this conversation has been designing; if the conversation no longer says which, ask the user.
 
    Then read `${CRAFT_PROJECT_ROOT}/.craft/cycles/${TARGET_CYCLE}/cycle.yaml`.
 2. **If cycle.yaml has exactly one source_concept path:** auto-resolve. Skip the picker. Set that path as the selected concept. Proceed directly to Phase 2.

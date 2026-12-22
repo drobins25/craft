@@ -2,13 +2,9 @@
 # Create-cycle: Create a new cycle directory and files
 # Usage: create-cycle.sh [--values <file>|-] <cycle-name> [cycle-title] [cycle-target] [project-root] [source-concepts]
 #                        [source-issue] [authorized-stage] [go-author] [go-date]
-#   project-root:    the project folder. "." or empty means the project this
-#                    terminal is in, found the way the hooks find it: at a
-#                    monorepo top, this terminal's own /craft:project pick (read
-#                    through CLAUDE_CODE_SESSION_ID). A terminal at a top with
-#                    no pick is refused with nothing made, for "." and for any
-#                    sub-project it names; the top named outright is used. With
-#                    no project found, "." is the current folder.
+#   project-root:    the project folder, used as given. "." or empty means the
+#                    project this terminal is in, found the way the hooks find
+#                    it; with no project found, the current folder.
 #   source-concepts: optional comma-separated planning doc paths (e.g.,
 #                    "planning/04-company-onboarding.md" or
 #                    "planning/a.md,planning/b.md"). Written to cycle.yaml
@@ -94,22 +90,17 @@ if [ -z "$PROJECT_ROOT" ]; then
   PROJECT_ROOT="."
 fi
 
-# This terminal's project, found the way the hooks find it. A terminal at a
-# monorepo top with no pick makes no cycle in a sub-project, whatever the call
-# names, nor for "." (the refusal captures use): it changes nothing until the
-# user picks one. The top named outright is used as given. From any other
-# terminal a named project is used as given (place-story.sh names the story's
-# own), and "." is this terminal's project: at a monorepo top, the pick. With no
-# project found, "." is the current folder.
-NAMED_ROOT="$PROJECT_ROOT"
-unset PROJECT_ROOT
-if source "$SCRIPT_DIR/find-workshop.sh" >/dev/null 2>&1 && [ -n "${PROJECT_ROOT:-}" ]; then
-  if craft_refuse_monorepo_top "a cycle" "$NAMED_ROOT"; then exit 1; fi
-  HERE_ROOT="${PROJECT_ROOT%/}"
-else
-  HERE_ROOT="."
+# "." is this terminal's project, found the way the hooks find it; with none
+# found, the current folder. A named project is used as given (place-story.sh
+# names the story's own).
+if [ "$PROJECT_ROOT" = "." ]; then
+  unset PROJECT_ROOT
+  if source "$SCRIPT_DIR/find-workshop.sh" >/dev/null 2>&1 && [ -n "${PROJECT_ROOT:-}" ]; then
+    PROJECT_ROOT="${PROJECT_ROOT%/}"
+  else
+    PROJECT_ROOT="."
+  fi
 fi
-if [ "$NAMED_ROOT" = "." ]; then PROJECT_ROOT="$HERE_ROOT"; else PROJECT_ROOT="$NAMED_ROOT"; fi
 
 if [ -z "$CYCLE_NAME" ]; then
   echo "Error: Cycle name required"

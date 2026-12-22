@@ -301,14 +301,12 @@ TEST_DIR=$(create_story_repo "test-cycle" "wake" "Wake" "2" "ready")
 CYCLE_DIR="$TEST_DIR/.craft/cycles/1-test-cycle"
 sed -i.bak 's/^status:.*/status: ready/' "$CYCLE_DIR/cycle.yaml"; rm -f "$CYCLE_DIR/cycle.yaml.bak"
 printf 'DEFAULT_MODE="creative"\n' > "$TEST_DIR/.craft/.global-state"
-(cd "$TEST_DIR" && env -u CRAFT_PROJECT_ROOT CLAUDE_CODE_SESSION_ID=sessW bash "$SCRIPTS_DIR/planning-cycle.sh" set "$CYCLE_DIR")
 set +e
 (cd "$TEST_DIR" && CLAUDE_CODE_SESSION_ID=sessW bash "$START_SCRIPT" "$CYCLE_DIR/stories/1-wake.md" >/dev/null 2>&1)
 EXIT_CODE=$?
 set -e
 assert_eq "exits 0" "0" "$EXIT_CODE"
 assert_eq "the cycle is active" "status: active" "$(grep '^status:' "$CYCLE_DIR/cycle.yaml")"
-assert_file_not_exists "the cycle this terminal was designing, now building, is no longer its planning record" "$TEST_DIR/.craft/.session/sessW/planning-cycle"
 assert_eq ".global-state is unchanged" 'DEFAULT_MODE="creative"' "$(cat "$TEST_DIR/.craft/.global-state")"
 assert_contains "the cycle's start is in its log" '"type":"cycle_started"' "$(cat "$CYCLE_DIR/.events/_cycle.jsonl" 2>/dev/null)"
 cleanup_test_dir
@@ -592,4 +590,115 @@ for FORM in absolute relative mixed; do
 done
 
 # --- Summary ---
+# --- A project never set up: the first start turns its write gate on ---
+
+# never_set_up: a git repository whose .craft holds stories and nothing init writes.
+never_set_up() {
+  TEST_DIR=$(make_tmp)
+  git -C "$TEST_DIR" init -q
+  mkdir -p "$TEST_DIR/.craft/cycles/1-c/stories" "$TEST_DIR/.craft/backlog" "$TEST_DIR/src"
+  printf 'name: c\ntitle: C\nstatus: ready\n' > "$TEST_DIR/.craft/cycles/1-c/cycle.yaml"
+}
+
+# never_story <cycle|backlog>: writes a ready story of that kind and sets STORY_FILE.
+never_story() {
+  if [ "$1" = cycle ]; then
+    STORY_FILE="$TEST_DIR/.craft/cycles/1-c/stories/1-s.md"
+    printf -- '---\nname: s\nstatus: ready\ncycle: c\nstory_number: 1\nchunks_total: 1\nchunks_complete: 0\ncurrent_chunk: 1\n---\n' > "$STORY_FILE"
+  else
+    STORY_FILE="$TEST_DIR/.craft/backlog/s.md"
+    printf -- '---\nname: s\nstatus: ready\nchunks_total: 1\nchunks_complete: 0\ncurrent_chunk: 1\n---\n' > "$STORY_FILE"
+  fi
+}
+
+# may_edit <folder> <session id>: what the write hook says to that session editing src/a
+may_edit() {
+  local out
+  out=$(cd "$1" && printf '{"session_id":"%s","tool_name":"Write","cwd":"%s","tool_input":{"file_path":"%s","content":"x"}}' "$2" "$1" "$TEST_DIR/src/a" \
+    | python3 "$SCRIPTS_DIR/check-write-permission.py" 2>/dev/null)
+  case "$out" in *'"deny"'*) echo blocked ;; *) echo allowed ;; esac
+}
+
+# gate_count: the sessions holding a gate anywhere under the project
+gate_count() { find "$TEST_DIR" -path '*/.craft/.gate/*' -type f ! -name '.*' | wc -l | tr -d ' '; }
+
+for KIND in cycle backlog; do
+  for FROM in top src; do
+    begin_test "A folder never set up: starting its first $KIND story from $FROM turns the gate on, and it stays on"
+    never_set_up; never_story "$KIND"
+    AT="$TEST_DIR"; [ "$FROM" = top ] || AT="$TEST_DIR/src"
+    assert_eq "before the start an edit is allowed" "allowed" "$(may_edit "$AT" sessA)"
+    set +e
+    (cd "$AT" && CLAUDE_CODE_SESSION_ID=sessA bash "$START_SCRIPT" "$STORY_FILE" >/dev/null 2>&1)
+    RC=$?
+    set -e
+    assert_eq "the start succeeds" "0" "$RC"
+    assert_file_exists ".global-state is created" "$TEST_DIR/.craft/.global-state"
+    assert_eq "one gate is open" "1" "$(gate_count)"
+    assert_eq "the starting session may edit" "allowed" "$(may_edit "$AT" sessA)"
+    assert_eq "a second session is told the story is held" "other" \
+      "$(cd "$AT" && CLAUDE_CODE_SESSION_ID=sessB bash "$SCRIPTS_DIR/write-gate.sh" claim story "$STORY_FILE")"
+    assert_eq "and may not edit" "blocked" "$(may_edit "$AT" sessB)"
+    (cd "$AT" && CLAUDE_CODE_SESSION_ID=sessA bash "$SCRIPTS_DIR/complete-story.sh" --no-commit "$STORY_FILE" </dev/null >/dev/null 2>&1) || true
+    assert_eq "the story is complete" "status: complete" "$(grep '^status:' "$STORY_FILE")"
+    assert_eq "no gate is left" "0" "$(gate_count)"
+    assert_eq "with no story open an edit is blocked" "blocked" "$(may_edit "$AT" sessA)"
+    cleanup_test_dir
+    echo ""
+  done
+done
+
+begin_test "A folder never set up: saving a story turns nothing on"
+never_set_up
+(cd "$TEST_DIR" && bash "$SCRIPTS_DIR/create-story.sh" saved "Saved" >/dev/null 2>&1) || true
+assert_file_exists "the story was saved" "$TEST_DIR/.craft/backlog/saved.md"
+assert_file_not_exists "no .global-state" "$TEST_DIR/.craft/.global-state"
+assert_eq "an edit is still allowed" "allowed" "$(may_edit "$TEST_DIR" sessA)"
+cleanup_test_dir
+echo ""
+
+# refused_start <label> <session id or -> [status the story keeps]: the start
+# fails and leaves no .global-state, no gate and the story as it was.
+refused_start() {
+  local label="$1" sid="$2" keeps="${3:-status: ready}" rc
+  set +e
+  if [ "$sid" = - ]; then
+    (cd "$TEST_DIR" && env -u CLAUDE_CODE_SESSION_ID bash "$START_SCRIPT" "$STORY_FILE" >/dev/null 2>&1)
+  else
+    (cd "$TEST_DIR" && CLAUDE_CODE_SESSION_ID="$sid" bash "$START_SCRIPT" "$STORY_FILE" >/dev/null 2>&1)
+  fi
+  rc=$?
+  set -e
+  assert_eq "$label: the start is refused" "1" "$rc"
+  assert_file_not_exists "$label: no .global-state" "$TEST_DIR/.craft/.global-state"
+  assert_eq "$label: no gate" "0" "$(gate_count)"
+  assert_eq "$label: the story is as it was" "$keeps" "$(grep '^status:' "$STORY_FILE")"
+}
+
+begin_test "A folder never set up: a refused start leaves no .global-state it created"
+never_set_up; never_story cycle
+refused_start "no session id" -
+refused_start "unusable session id" 'a/b'
+printf 'x\n' > "$TEST_DIR/.craft/.gate"
+refused_start "gate folder is a file" sessA
+rm -f "$TEST_DIR/.craft/.gate"
+if [ "$(id -u)" != "0" ]; then
+  mkdir "$TEST_DIR/.craft/.gate"; chmod 500 "$TEST_DIR/.craft/.gate"
+  refused_start "gate folder takes no file" sessA
+  chmod 700 "$TEST_DIR/.craft/.gate"; rmdir "$TEST_DIR/.craft/.gate"
+fi
+printf 'x\n' > "$TEST_DIR/.craft/cycles/1-c/.events"
+refused_start "start snapshot cannot be recorded" sessA
+rm -f "$TEST_DIR/.craft/cycles/1-c/.events"
+printf '%s\n' "$$" > "$TEST_DIR/.craft/.commit-lock.1-s"
+refused_start "story lock held" sessA
+rm -f "$TEST_DIR/.craft/.commit-lock.1-s"
+sed -i.bak 's/^status:.*/status: active/' "$STORY_FILE"; rm -f "$STORY_FILE.bak"
+refused_start "story already active" sessA "status: active"
+never_story cycle
+rm -rf "$TEST_DIR/.git"
+refused_start "no start snapshot without git" sessA
+cleanup_test_dir
+echo ""
+
 finish_tests

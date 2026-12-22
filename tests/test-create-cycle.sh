@@ -576,59 +576,6 @@ create_at() {
   ERR=$(cat "$M/err"); rm -f "$M/err"
 }
 
-begin_test "at a monorepo top, '.' is this terminal's pick"
-mono_top
-mkdir -p "$M/.craft/.session/sessP"
-printf '%s\n%s\n' "$M/b" "b" > "$M/.craft/.session/sessP/pinned-project"
-create_at "$M" sessP .
-assert_eq "exit 0" "0" "$RC"
-assert_dir_exists "the cycle is in the picked project" "$M/b/.craft/cycles/1-mono"
-assert_dir_not_exists "nothing at the top" "$M/.craft/cycles"
-assert_dir_not_exists "nothing in the other project" "$M/a/.craft/cycles"
-assert_eq "it prints the picked project's cycle folder" "$M/b/.craft/cycles/1-mono" "$OUT"
-rm_tmp "$M"
-echo ""
-
-begin_test "at a monorepo top with no pick, '.' is refused and nothing is made"
-mono_top
-create_at "$M" sessNone .
-assert_eq "exit 1" "1" "$RC"
-assert_contains "the captures' refusal" "^nothing written: .* is a monorepo's top level, and a cycle filed here" "$ERR"
-assert_dir_not_exists "nothing at the top" "$M/.craft/cycles"
-assert_dir_not_exists "nothing in a" "$M/a/.craft/cycles"
-assert_dir_not_exists "nothing in b" "$M/b/.craft/cycles"
-rm_tmp "$M"
-echo ""
-
-begin_test "with a pick, a named project is used as given; the top named outright is used, pick or not"
-mono_top
-mkdir -p "$M/.craft/.session/sessP"
-printf '%s\n%s\n' "$M/b" "b" > "$M/.craft/.session/sessP/pinned-project"
-create_at "$M" sessP "$M/a"
-assert_eq "exit 0" "0" "$RC"
-assert_dir_exists "the named project" "$M/a/.craft/cycles/1-mono"
-assert_dir_not_exists "not the pick" "$M/b/.craft/cycles"
-create_at "$M" sessNone "$M"
-assert_eq "the top, named outright: exit 0" "0" "$RC"
-assert_dir_exists "the top, named outright, gets it" "$M/.craft/cycles/1-mono"
-rm_tmp "$M"
-echo ""
-
-begin_test "at a monorepo top with no pick, a named sub-project is refused and nothing is made"
-mono_top
-create_at "$M" sessNone "$M/a"
-assert_eq "named absolute: exit 1" "1" "$RC"
-assert_contains "says why, naming it" "^nothing written: .* is a monorepo's top level, and this terminal has no project picked, so it changes nothing in a\. Projects found: a, b\. Pick one with /craft:project\.$" "$ERR"
-assert_not_contains "no way round offered" "CRAFT_PROJECT_ROOT" "$ERR"
-create_at "$M" sessNone b
-assert_eq "named relative: exit 1" "1" "$RC"
-assert_contains "names it" "changes nothing in b\." "$ERR"
-assert_dir_not_exists "nothing in a" "$M/a/.craft/cycles"
-assert_dir_not_exists "nothing in b" "$M/b/.craft/cycles"
-assert_dir_not_exists "nothing at the top" "$M/.craft/cycles"
-rm_tmp "$M"
-echo ""
-
 begin_test "from inside a sub-project, or with CRAFT_PROJECT_ROOT given, a named project is used as given"
 mono_top
 create_at "$M/a" sessNone "$M/b"
@@ -639,52 +586,6 @@ OUT=$(cd "$M" && env -u PROJECT_ROOT -u CRAFT_MULTI_PROJECT -u CRAFT_SESSION_ID 
   CLAUDE_CODE_SESSION_ID=sessNone CLAUDE_PLUGIN_ROOT="$PLUGIN_ROOT" bash "$CREATE_CYCLE_SCRIPT" mono "Mono" "" "$M/a" 2>&1) || RC=$?
 assert_eq "CRAFT_PROJECT_ROOT given: exit 0" "0" "$RC"
 assert_dir_exists "the given project" "$M/a/.craft/cycles/1-mono"
-rm_tmp "$M"
-echo ""
-
-# cycle-design Step 1's block, run as the prompt writes it (from its
-# create-cycle.sh call to the line that prints the result), placeholders filled.
-# run_step1 <dir> <session id>: sets OUT (stdout and stderr together) and RC
-STEP1=$(awk '/create-cycle\.sh --values - /,/^printf .%s\\n. "\$cycle_dir"$/' "$PLUGIN_ROOT/commands/craft-cycle-design.md" \
-  | sed -e 's/VALUES_\[random\]/VALUES_t4Kq9Wz2Lm7c/g' -e 's/\[cycle-slug\]/step1/' -e 's/"\[[a-z-]*\]"/""/g' \
-        -e 's/^title: \[cycle name\]/title: Step One/' -e 's/^target: \[goal\]/target: A goal/')
-run_step1() {
-  RC=0
-  OUT=$(cd "$1" && env -u CRAFT_PROJECT_ROOT -u PROJECT_ROOT -u CRAFT_MULTI_PROJECT -u CRAFT_SESSION_ID \
-    CLAUDE_CODE_SESSION_ID="$2" CLAUDE_PLUGIN_ROOT="$PLUGIN_ROOT" bash -c "$STEP1" 2>&1) || RC=$?
-}
-
-begin_test "cycle-design Step 1's block: a refusal records nothing and prints no planning-cycle line"
-assert_contains "the block was found in the prompt" "planning-cycle.sh\" set" "$STEP1"
-mono_top
-run_step1 "$M" sessNone
-assert_contains "the monorepo-top refusal shows" "nothing written: " "$OUT"
-assert_not_contains "no planning-cycle line" "planning-cycle:" "$OUT"
-assert_eq "no record anywhere" "" "$(find "$M" -name planning-cycle -path '*/.session/*')"
-assert_dir_not_exists "no cycle" "$M/.craft/cycles"
-rm_tmp "$M"
-D=$(make_tmp)
-run_step1 "$D" sessNone
-assert_contains "with no project at all, the script's Error line shows" "Error: .craft directory not found" "$OUT"
-assert_not_contains "and no planning-cycle line" "planning-cycle:" "$OUT"
-assert_dir_not_exists "nothing made" "$D/.craft"
-rm_tmp "$D"
-echo ""
-
-begin_test "cycle-design Step 1's block: success records the cycle this terminal is designing"
-P=$(make_tmp)
-mkdir -p "$P/.craft"; printf '# Craft Global State\n' > "$P/.craft/.global-state"
-run_step1 "$P" sessOK
-assert_eq "exit 0" "0" "$RC"
-assert_eq "it prints the new cycle's folder" "$P/.craft/cycles/1-step1" "$OUT"
-assert_eq "the record names it" "1-step1" "$(cat "$P/.craft/.session/sessOK/planning-cycle" 2>/dev/null)"
-rm_tmp "$P"
-mono_top
-mkdir -p "$M/.craft/.session/sessP"
-printf '%s\n%s\n' "$M/b" "b" > "$M/.craft/.session/sessP/pinned-project"
-run_step1 "$M" sessP
-assert_eq "at a monorepo top after a pick: the picked project's cycle" "$M/b/.craft/cycles/1-step1" "$OUT"
-assert_eq "and the record sits in that project" "1-step1" "$(cat "$M/b/.craft/.session/sessP/planning-cycle" 2>/dev/null)"
 rm_tmp "$M"
 echo ""
 

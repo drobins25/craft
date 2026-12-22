@@ -1,6 +1,6 @@
 #!/bin/bash
 # test-low-priority-scripts.sh — Happy-path tests for LOW priority scripts
-# Batched: setup-craft, discover-projects, generate-project-md,
+# Batched: setup-craft, generate-project-md,
 #          track-usage, self-critique, check-polish
 #
 # SAFETY: Script invocations use (cd "$TEST_DIR" && unset CRAFT_PROJECT_ROOT && ...)
@@ -93,25 +93,6 @@ assert_contains_literal "sentinel value preserved" "#C0FFEE" "$(cat "$TEST_DIR/.
 assert_contains_literal "provenance comment preserved" "from mockup sentinel-test" "$(cat "$TEST_DIR/.craft/design/tokens.yaml")"
 
 rm -rf "$TEST_DIR"
-echo ""
-
-# Test 5: discover-projects — outputs project lines
-begin_test "discover-projects — outputs project info"
-
-# This test runs in the actual git repo, so it should find projects
-set +e
-RESULT=$(bash "$SCRIPTS_DIR/discover-projects.sh" 2>/dev/null)
-EXIT_CODE=$?
-set -e
-
-assert_eq "exits 0" "0" "$EXIT_CODE"
-# Should output at least one line with pipe-separated values
-if [ -n "$RESULT" ]; then
-  assert_contains "output has pipe separator" "|" "$RESULT"
-else
-  # No projects found is valid in some contexts
-  assert_eq "no projects found (valid)" "0" "$EXIT_CODE"
-fi
 echo ""
 
 # Test 6: generate-project-md — creates project.md

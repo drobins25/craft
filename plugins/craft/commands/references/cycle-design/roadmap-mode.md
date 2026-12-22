@@ -34,7 +34,7 @@ What each reply does:
 
 ### Step R2: Write Story Files
 
-1. **Write into the cycle Step 1 created.** Step 1 made its folder and `cycle.yaml`, with the title, goal and `source_concept`, and `cycle_dir` names it. Make no new cycle or folder here: `create-cycle.sh` always makes the next numbered folder, so a second cycle would split this cycle's stories across two folders. Use `cycle_dir`'s folder name as `[cycle-dir]` and `[cycle-name]` below. If `cycle_dir` is no longer in view (after a compaction), it is the cycle folder the PLANNING line names. With neither (Step 1 did not run), stop and tell the user Step 1 recorded no cycle.
+1. **Write into the cycle Step 1 created.** Step 1 made its folder and `cycle.yaml`, with the title, goal and `source_concept`, and `cycle_dir` names it. Make no new cycle or folder here: `create-cycle.sh` always makes the next numbered folder, so a second cycle would split this cycle's stories across two folders. Use `cycle_dir`'s folder name as `[cycle-dir]` and `[cycle-name]` below. If `cycle_dir` is no longer in view (after a compaction), it is the cycle folder this conversation has been designing; if the conversation no longer says which, ask the user. If Step 1 did not run, stop and tell the user Step 1 recorded no cycle.
 
 2. **Before writing story files, apply planning-source routing.** Read cycle.yaml. If `source_concept` is populated, apply the **action-moment framing** per story:
 
@@ -86,12 +86,6 @@ current_chunk: 0
 
 The `decisions:` line holds only the approved decision records the user named for this story in the conversation, each as its full dated slug (the record's file name without `.md`): never add a record by tag, by topic, or by judged relevance, and never scan the store for candidates - any record the user did not name is NOT LAW for this story - it is history; write `[]` when the user named none.
 
-3. **Clear this terminal's planning record** - the cycle shell is done:
-```bash
-bash "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/planning-cycle.sh" clear "[cycle_dir]"
-```
-A line starting `planning-cycle:` is only a note: say it and go on, since this flow keeps its own `cycle_dir`.
-
 ### Step R3: Roadmap Loop
 
 > "**[Cycle Name]** created with [N] story titles.
@@ -113,7 +107,6 @@ options:
 
 **If "Yes, another cycle":**
 - Go back to **Step 1: Name & Goal** (start a fresh cycle)
-- The planning record is already cleared - the new cycle gets its own
 
 **If "No, I'm done":**
 - Show summary of all cycles created:

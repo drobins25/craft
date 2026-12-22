@@ -16,14 +16,17 @@
 # Holders: story <file>, workflow <folder>, adhoc [<record>], or one of
 #   reflect rule-pass become research docs approve
 #
-# The gate is the file <root>/.craft/.gate/<CLAUDE_CODE_SESSION_ID>. Line 1 names
+# The gate is the file <root>/.craft/.gate/<CLAUDE_CODE_SESSION_ID>. For a story,
+# check, claim, takeover and close also read the folders story_dirs lists, so a
+# gate opened from another folder is found. Line 1 names
 # the holder; line 2 exists only under a story and keeps the holder the story
 # replaced, or a workflow opened while the story held the gate, so that holder
 # holds the gate again the moment the story closes.
 #
 # Pure bash with a short tool list (dirname basename mkdir printf rm mv ln cat
 # grep sed head tr mktemp): it runs under start-story.sh's stripped PATH, with no
-# python3 and, when --root is given, no git.
+# python3. git is asked only for the terminal's project (find-workshop.sh), which
+# is found without it too.
 
 NAMES="reflect rule-pass become research docs approve"
 NOT_OPENED="CLAUDE_CODE_SESSION_ID is empty or not a session id - the gate was not opened"
@@ -145,9 +148,37 @@ if [ -n "$ROOT" ] && [ -d "$ROOT" ]; then
   ROOT="$(cd "$ROOT" && pwd -P)"
 fi
 
+# A story's gate can have been opened from another folder than this one: the
+# terminal's project, the story's project, or one above it (past a sub-project's
+# own git top, never the home folder). Those are read, and closed.
+STORY_DIRS=()
+STORY_PROJECT=""
+story_dirs() {
+  [ "$H_KIND" = "story" ] || return 0
+  local dir story proj term home="" d seen
+  dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+  # shellcheck source=story-cycle.sh
+  source "$dir/story-cycle.sh"
+  story="$H_ARG"
+  case "$story" in /*) ;; *) story="${ROOT:-.}/$story" ;; esac
+  proj=$(story_project_dir "$story")
+  [ -z "$proj" ] || proj=$(cd "$proj" 2>/dev/null && pwd -P) || proj=""
+  [ ! -d "$proj/.craft" ] || STORY_PROJECT="$proj"
+  term=$( unset PROJECT_ROOT; source "$dir/find-workshop.sh" >/dev/null 2>&1 && cd "$PROJECT_ROOT" && pwd -P ) || term=""
+  [ -n "${HOME:-}" ] && home=$(cd "$HOME" 2>/dev/null && pwd -P)
+  seen=$'\n'
+  add() { case "$seen" in *$'\n'"$1"$'\n'*) return 0 ;; esac; seen="$seen$1"$'\n'; [ ! -d "$1/.craft/.gate" ] || STORY_DIRS+=("$1"); }
+  [ -z "$ROOT" ] || add "$ROOT"
+  [ -z "$term" ] || add "$term"
+  d="$proj"
+  while [ -n "$d" ] && [ "$d" != "/" ] && [ "$d" != "$home" ]; do add "$d"; d=$(dirname "$d"); done
+}
+story_dirs
 # A folder holding neither .global-state nor project.md never ran init; gating
-# it would arm a project that was never set up.
-if [ -z "$ROOT" ] || { [ ! -f "$ROOT/.craft/.global-state" ] && [ ! -f "$ROOT/.craft/project.md" ]; }; then
+# it would arm a project that was never set up. A story's gate opened elsewhere
+# is still read and closed from such a folder.
+if { [ -z "$ROOT" ] || { [ ! -f "$ROOT/.craft/.global-state" ] && [ ! -f "$ROOT/.craft/project.md" ]; }; } \
+   && { [ "${#STORY_DIRS[@]}" -eq 0 ] || [ "$VERB" = "open" ] || [ "$VERB" = "preflight" ]; }; then
   case "$VERB" in
     check) echo "free" ;;
     holder) ;;
@@ -449,6 +480,28 @@ answer_for() {
   fi
 }
 
+# each_dir <command...>: run it once per folder, with that folder's gate.
+each_dir() {
+  local d own_dir="$GATE_DIR" own_file="$GATE_FILE"
+  for d in "${STORY_DIRS[@]}" "$ROOT"; do
+    [ -n "$d" ] && [ -d "$d/.craft/.gate" ] || continue
+    GATE_DIR="$d/.craft/.gate"; GATE_FILE="$GATE_DIR/$SID"
+    "$@"
+  done
+  GATE_DIR="$own_dir"; GATE_FILE="$own_file"
+}
+answer_all() { # <line>: mine when this session holds it anywhere, else other
+  [ "$H_KIND" = "story" ] || { answer_for "$1"; return; }
+  local all
+  all=$(each_dir answer_for "$1") || return 1
+  case $'\n'"$all"$'\n' in *$'\nmine\n'*) echo mine ;; *$'\nother\n'*) echo other ;; *) echo free ;; esac
+}
+close_all() {
+  local all
+  all=$(each_dir do_close) || return 1
+  printf '%s\n' "$all" | grep -v '^not open$' | head -n 1 | grep . || echo "not open"
+}
+
 do_preflight() {
   read_gate "$GATE_FILE"
   if [ -e "$GATE_DIR" ] && [ ! -d "$GATE_DIR" ]; then
@@ -473,7 +526,9 @@ COMMIT_LOCK=""
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/story-lock.sh"
 take_commit_lock() { # <story line>: hold the story's commit lock, or fail
   local name="${1##*/}" lock tries=0 rc
-  lock="$ROOT/.craft/.commit-lock.${name%.md}"
+  # The lock is the story's project's, where start and completion take it
+  # (story_dirs found that project from the path as given).
+  lock="${STORY_PROJECT:-$ROOT}/.craft/.commit-lock.${name%.md}"
   while :; do
     rc=0; lock_try "$lock" || rc=$?
     case "$rc" in
@@ -494,25 +549,25 @@ case "$VERB" in
     if [ -n "$TAKE" ]; then
       read_gate "$GATE_FILE"
       if [ "$G1" = "$H_LINE" ] || [ "$G2" = "$H_LINE" ]; then
-        drop_from_others "$H_LINE"
+        each_dir drop_from_others "$H_LINE"
       fi
     fi
     ;;
   close)
     build_line
-    do_close
+    if [ "$H_KIND" = "story" ]; then close_all || exit 1; else do_close; fi
     ;;
   claim)
     build_line
-    ans="$(answer_for "$H_LINE")" || exit 1
+    ans="$(answer_all "$H_LINE")" || exit 1
     case "$ans" in
-      free) do_open ;;
+      free) if [ -f "$ROOT/.craft/.global-state" ] || [ -f "$ROOT/.craft/project.md" ]; then do_open; else echo skipped; fi ;;
       *) echo "$ans" ;;
     esac
     ;;
   check)
     build_line
-    answer_for "$H_LINE"
+    answer_all "$H_LINE" || exit 1
     ;;
   holder)
     read_gate "$GATE_FILE"

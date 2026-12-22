@@ -54,7 +54,7 @@ function trimSlashes(path: string): string {
   return path.replace(/\/+$/, '')
 }
 
-// The leading `---` block of a story or registry file; empty when there is none.
+// The leading `---` block of a story file; empty when there is none.
 export function frontmatter(text: string): string {
   return text.match(/^---\r?\n([\s\S]*?)\r?\n---/)?.[1] ?? ''
 }
@@ -146,30 +146,12 @@ async function nearestCraftFolder(disk: Disk, start: string): Promise<string> {
 
 // Where the project lives, found the way craft's own scripts find it: the
 // project-root setting, else the nearest folder up from the session with craft's
-// state. At a monorepo top with registered sub-projects, the project this
-// terminal picked (its session folder's pinned-project), else the top itself:
-// nothing is picked for the user. Craft also requires that top to be the
-// repository root; a registry stands for it here.
+// state.
 export async function findRoot(disk: Disk): Promise<string> {
   const fromEnv = trimSlashes((await disk.projectRoot()) ?? '')
   if (fromEnv && (await disk.fs.has(`${fromEnv}/.craft`))) return fromEnv
 
-  const top = await nearestCraftFolder(disk, trimSlashes(await disk.session.root()))
-  if (!top) return ''
-
-  const subProjects: string[] = []
-  for (const name of await listOr(disk,`${top}/.craft/projects`)) {
-    if (!name.endsWith('.md')) continue
-    const relative = trimSlashes(field(frontmatter(await readOr(disk,`${top}/.craft/projects/${name}`)), 'path'))
-    if (relative && (await disk.fs.has(`${top}/${relative}/.craft`))) subProjects.push(`${top}/${relative}`)
-  }
-  if (subProjects.length === 0) return top
-
-  const id = await disk.session.id()
-  if (!id || !/^[A-Za-z0-9_-]{1,128}$/.test(id)) return top
-  const pinned = trimSlashes(((await readOr(disk,`${top}/.craft/.session/${id}/pinned-project`)).split('\n')[0] ?? '').trim())
-  if (pinned && (await disk.fs.has(`${pinned}/.craft`))) return pinned
-  return top
+  return nearestCraftFolder(disk, trimSlashes(await disk.session.root()))
 }
 
 // Chunk n is done once its story is complete or craft has moved past it, building
@@ -269,11 +251,11 @@ async function holdFinished(
 // Where the story is built comes from its own path, by story-cycle.sh's rule: a
 // file in cycles/<cycle>/stories/ is in that cycle, and a file whose own folder
 // is backlog is a backlog story, built where it is. `.craft` is not part of the
-// check, so a project reached through a symlinked folder still matches; the
-// story is then read under the project's own .craft. Returns the story's folder
-// under .craft and its file name, or null when there is no session id or gate
-// file, it cannot be read, or it names no story in a cycle or the backlog.
-async function ownGateStory(disk: Disk, root: string): Promise<{ dir: string; file: string } | null> {
+// check, so a project reached through a symlinked folder still matches. Returns
+// the path the gate names, the story's folder under .craft and its file name, or
+// null when there is no session id or gate file, it cannot be read, or it names
+// no story in a cycle or the backlog.
+async function ownGateStory(disk: Disk, root: string): Promise<{ named: string; dir: string; file: string } | null> {
   try {
     const id = await disk.session.id()
     if (!id || id.includes('/')) return null
@@ -287,14 +269,31 @@ async function ownGateStory(disk: Disk, root: string): Promise<{ dir: string; fi
       if (!file) continue
       if (folder === 'stories' && parts[parts.length - 4] === 'cycles') {
         const cycle = parts[parts.length - 3]
-        if (cycle && cycle !== '.' && cycle !== '..') return { dir: `.craft/cycles/${cycle}/stories`, file }
+        if (cycle && cycle !== '.' && cycle !== '..') return { named: line, dir: `.craft/cycles/${cycle}/stories`, file }
       }
-      if (folder === 'backlog') return { dir: '.craft/backlog', file }
+      if (folder === 'backlog') return { named: line, dir: '.craft/backlog', file }
     }
   } catch {
     // An unreadable gate file is no gate.
   }
   return null
+}
+
+// The file the gate's story is read from. The gate can name a story in another
+// project than this one (one beneath it, built from here), so the path it names
+// wins when that file holds something else than the same place under this
+// project. When the two are one file reached two ways (a symlinked project), or
+// the named path cannot be read, the path under this project is used.
+async function gateStoryFile(
+  disk: Disk,
+  root: string,
+  own: { named: string; dir: string; file: string },
+): Promise<{ path: string; text: string }> {
+  const path = `${root}/${own.dir}/${own.file}`
+  const text = await readOr(disk, path)
+  if (own.named === path) return { path, text }
+  const named = await readOr(disk, own.named)
+  return named && named !== text ? { path: own.named, text: named } : { path, text }
 }
 
 // Ready means the triage flip has happened: status `ready` and no planning stage.
@@ -411,8 +410,7 @@ export async function take(
   // whose gate names no story shows what it would with no build running.
   const own = await ownGateStory(disk, root)
   if (own) {
-    const path = `${root}/${own.dir}/${own.file}`
-    const text = await readOr(disk, path)
+    const { path, text } = await gateStoryFile(disk, root, own)
     const meta = frontmatter(text)
     facts.stopped = field(meta, 'build_stopped') === 'true'
     facts.building = text

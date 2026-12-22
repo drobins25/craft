@@ -7,7 +7,7 @@ set -e
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$SCRIPT_DIR/read-key.sh"
 
-# Resolve project root (handles monorepo with multiple .craft/ dirs)
+# Resolve the project root
 # Sourcing returns 1 when no project is set up, but the functions it defines
 # are still available. Ended annotate sessions on such a folder are still swept,
 # and the branch exits before anything is created or persisted, so a folder that
@@ -26,36 +26,13 @@ if [ -z "$PROJECT_ROOT" ] || [ ! -d "${PROJECT_ROOT}.craft" ]; then
 fi
 
 # This session's id arrives on stdin, read once here (never from a terminal),
-# only once a Craft project is found, so other folders never pay for it. At a
-# monorepo top the project this terminal picked is found by its id, so the
-# lookup runs again with it.
+# only once a Craft project is found, so other folders never pay for it.
 SESSION_ID=""
 if [ ! -t 0 ]; then
   SESSION_ID=$(python3 "$SCRIPT_DIR/read-valid-session-id.py" 2>/dev/null || true)
 fi
-if [ "$CRAFT_MULTI_PROJECT" = "true" ] && [ -n "$SESSION_ID" ]; then
-  unset PROJECT_ROOT CRAFT_MULTI_PROJECT
-  CRAFT_SESSION_ID="$SESSION_ID" source "$SCRIPT_DIR/find-workshop.sh" 2>/dev/null || true
-fi
-
 # shellcheck source=session-dir.sh
 source "$SCRIPT_DIR/session-dir.sh"
-
-# TEMPORARY - REMOVE ON 2027-03-18 (delete this whole block, and delete
-# tests/test-legacy-shared-pin.sh with it; nothing else depends on either).
-# Craft 3.0.0 and earlier kept one project pick for every terminal in
-# .craft/.pinned-project at the git top. Each terminal now keeps its own, so
-# nothing here reads that file. It was the last pick some terminal made, so it
-# becomes the last-pick note that /craft:project recommends, unless a note
-# exists already. The file itself stays: a terminal still running an older Craft
-# in the same repository reads it in its hooks.
-_legacy_top=$(git rev-parse --show-toplevel 2>/dev/null) || _legacy_top=""
-if [ -n "$_legacy_top" ] && [ -f "$_legacy_top/.craft/.pinned-project" ] \
-   && [ ! -e "$_legacy_top/.craft/.session/last-picked-project" ] \
-   && session_dir_base "$_legacy_top" >/dev/null; then
-  cp "$_legacy_top/.craft/.pinned-project" "$_legacy_top/.craft/.session/last-picked-project" 2>/dev/null || true
-fi
-# END TEMPORARY legacy shared pin
 
 # TEMPORARY - REMOVE ON 2027-03-18 (delete this whole block, the "TEMPORARY legacy
 # hand-off note skip" lines in complete-story.sh, and
@@ -129,44 +106,9 @@ rm -f "${PROJECT_ROOT}.craft/.commit-manifest" "${PROJECT_ROOT}.craft/.chunk-not
 # Reap annotation listeners whose owning session has ended
 "$SCRIPT_DIR/annotate-run.sh" sweep 2>/dev/null || true
 
-_top=$(git rev-parse --show-toplevel 2>/dev/null) || _top=""
-
-# Persist project root for this session, only when the folder resolved it. At a
-# monorepo top with no pick there is nothing to export, and a pick is not
-# exported either: /craft:project can change it later, and Claude Code gives no
-# way to change this terminal's environment after a start, so Claude's own calls
-# read the pick each time through CLAUDE_CODE_SESSION_ID.
-if [ -n "$CLAUDE_ENV_FILE" ] && [ -n "$PROJECT_ROOT" ] && [ "$CRAFT_MULTI_PROJECT" != "true" ] && [ "$CRAFT_PROJECT_PICKED" != "true" ]; then
+# Persist project root for this session
+if [ -n "$CLAUDE_ENV_FILE" ] && [ -n "$PROJECT_ROOT" ]; then
   echo "export CRAFT_PROJECT_ROOT=\"${PROJECT_ROOT%/}\"" >> "$CLAUDE_ENV_FILE"
-  [ -n "$CRAFT_PROJECT_NAME" ] && echo "export CRAFT_PROJECT_NAME=\"$CRAFT_PROJECT_NAME\"" >> "$CLAUDE_ENV_FILE"
-fi
-
-# A terminal started inside a monorepo's sub-project needs no pick: its folder
-# names the project. That is recorded as this terminal's own pick at the git top,
-# so its hooks find the same project from the top. No last-pick note is written.
-# Only a project inside this repository is recorded: a CRAFT_PROJECT_ROOT
-# inherited from another repository's terminal is never a pick here.
-_project_real=$(cd "${PROJECT_ROOT%/}" 2>/dev/null && pwd -P) || _project_real=""
-if [ -n "$_top" ] && [ -n "$_project_real" ] && [ "$CRAFT_MULTI_PROJECT" != "true" ] \
-   && [ "$CRAFT_PROJECT_PICKED" != "true" ] && _has_sub_projects; then
-  case "$_project_real/" in
-    "$_top"/?*)
-      if _own_dir=$(session_dir_make "$_top" "$SESSION_ID"); then
-        printf '%s\n%s\n' "${PROJECT_ROOT%/}" "${CRAFT_PROJECT_NAME:-}" > "$_own_dir/pinned-project" 2>/dev/null || true
-      fi
-      ;;
-  esac
-fi
-
-# Handle multi-project ambiguity
-if [ "$CRAFT_MULTI_PROJECT" = "true" ]; then
-  # List available projects for Claude to present
-  projects=$("$SCRIPT_DIR/discover-projects.sh" 2>/dev/null)
-  echo "Craft: Multiple projects detected. Use /craft:project to select:"
-  echo "$projects" | while IFS='|' read -r name path status pm; do
-    echo "  - $name ($status)"
-  done
-  exit 0
 fi
 
 # A set-up project (project.md) gets its global state when it has none. A
@@ -187,12 +129,6 @@ fi
 
 # Build context summary for Claude
 context=""
-
-# Project name prefix (only in monorepo mode)
-project_prefix=""
-if [ -n "$CRAFT_PROJECT_NAME" ]; then
-  project_prefix="[$CRAFT_PROJECT_NAME] "
-fi
 
 # This session's own story, in whatever cycle it is or in the backlog (a resume
 # or a compaction keeps its gate), with its own numbers and its place: its
@@ -253,7 +189,7 @@ for _dir in "${active_dirs[@]}"; do
 done
 
 if [ "$open_count" -gt 0 ]; then
-  context="${project_prefix}Open cycles: $open_count, newest $newest_open"
+  context="Open cycles: $open_count, newest $newest_open"
   if [ "$in_work_count" -gt 1 ]; then
     context="$context | Stories in progress: $in_work"
   elif [ "$in_work_count" -eq 1 ]; then
@@ -266,12 +202,12 @@ else
   cycle_count=$(ls -1d "${PROJECT_ROOT}.craft/cycles/"*/ 2>/dev/null | wc -l | tr -d '[:space:]')
 
   if [ "$backlog_count" -gt 0 ] || [ "$cycle_count" -gt 0 ]; then
-    context="${project_prefix}No open cycle"
+    context="No open cycle"
     [ "$backlog_count" -gt 0 ] && context="$context | Backlog: $backlog_count stories"
     [ "$cycle_count" -gt 0 ] && context="$context | Cycles: $cycle_count"
     [ -n "$own_entry" ] && context="$context | Story in progress: $own_entry"
   else
-    context="${project_prefix}Craft initialized but empty. Run /craft to get started."
+    context="Craft initialized but empty. Run /craft to get started."
   fi
 fi
 

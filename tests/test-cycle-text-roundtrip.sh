@@ -126,15 +126,11 @@ readers() {
   mkdir -p "$p/.craft/cycles/$c/stories"
   printf -- '---\nstatus: active\nchunks_total: 3\nchunks_complete: 0\n---\n' > "$p/.craft/cycles/$c/stories/s.md"
   (cd "$p" && unset CRAFT_PROJECT_ROOT PROJECT_ROOT && CLAUDE_CODE_SESSION_ID=sessT bash "$SCRIPTS_DIR/write-gate.sh" open story ".craft/cycles/$c/stories/s.md" >/dev/null)
-  out=$(cd "$p" && unset CRAFT_PROJECT_ROOT PROJECT_ROOT && echo '{"session_id":"sessT"}' | bash "$SCRIPTS_DIR/inject-craft-context.sh" 2>/dev/null) || true
-  check_text "$label inject-craft-context (this session's story)" "$out" "Cycle '$t', Story 's', Chunk 1/3"
 
   out=$(bash "$SCRIPTS_DIR/complete-cycle.sh" "$p/.craft/cycles/$c" 2>/dev/null) || true
   check_line "$label complete-cycle" "$out" "Cycle completed: $t"
 
   p=$(mktemp -d "$TMP/copy.XXXXXX"); cp -R "$src/." "$p/"; set_state "$p" "$c" planning
-  out=$(cd "$p" && unset PROJECT_ROOT CRAFT_PROJECT_ROOT && echo '{"session_id":"sessP"}' | bash "$SCRIPTS_DIR/inject-craft-context.sh" 2>/dev/null)
-  check_text "$label inject-craft-context (planning)" "$out" "PLANNING cycle '$t'"
   out=$(bash "$SCRIPTS_DIR/start-cycle.sh" "$p/.craft/cycles/$c" 2>/dev/null) || true
   check_line "$label start-cycle" "$out" "Cycle started: $t"
 

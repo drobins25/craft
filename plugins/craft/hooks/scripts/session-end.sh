@@ -5,7 +5,7 @@
 # timeout cannot raise, so this does the least it can: read the session id,
 # find the places a gate file may sit, remove that one file name and that one
 # .craft/.session/<id> folder in each. It never sources session-start.sh and
-# never runs discover-projects.sh or the dashboard. It prints nothing and always
+# never runs the dashboard. It prints nothing and always
 # exits 0 - a session ending must not fail on cleanup.
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -27,10 +27,9 @@ if [ -n "$SESSION_CWD" ] && [ -d "$SESSION_CWD" ]; then
   cd "$SESSION_CWD" 2>/dev/null || true
 fi
 
-# Every place a gate can sit, from the one lookup: the root the hooks resolve
-# (at a monorepo top, the project this terminal picked, found by its id), the git
-# top level, and each sub-project the top level registers.
-PROJECT_ROOT=$(unset PROJECT_ROOT; CRAFT_SESSION_ID="$SID"; . "$SCRIPT_DIR/find-workshop.sh" >/dev/null 2>&1; printf '%s' "${PROJECT_ROOT:-}")
+# Every place a gate can sit, from the one lookup: the root the hooks resolve, the
+# git top level, and each sub-project the top level registers.
+PROJECT_ROOT=$(unset PROJECT_ROOT; . "$SCRIPT_DIR/find-workshop.sh" >/dev/null 2>&1; printf '%s' "${PROJECT_ROOT:-}")
 # shellcheck source=session-story.sh
 source "$SCRIPT_DIR/session-story.sh"
 # shellcheck source=session-dir.sh

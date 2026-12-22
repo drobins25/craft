@@ -4,8 +4,7 @@
 # path, then its project (the folder that holds the .craft the story is in).
 #
 # A path that is not absolute is looked for only in this terminal's project, as
-# find-workshop.sh resolves it (the environment, the folder, then this terminal's
-# own pick at a monorepo top), never past the repository's top and never in the
+# find-workshop.sh resolves it (the environment, then the folder), never past the repository's top and never in the
 # home folder or above: a stray .craft higher up is never taken for the story's.
 # start-story.sh and complete-story.sh resolve a relative path through this script.
 #

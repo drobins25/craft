@@ -24,14 +24,8 @@ fi
 
 # Write gate: this session's own file, .craft/.gate/<session id>. The id comes
 # from the stdin JSON through a parser - the input can quote hook text, so a
-# pattern match on the raw text could pick up a quoted id. At a monorepo top the
-# project this terminal picked is found by its id, so the lookup runs again with it.
+# pattern match on the raw text could pick up a quoted id.
 CC_SESSION_ID=$(printf '%s' "$INPUT" | python3 "$SCRIPT_DIR/read-valid-session-id.py" 2>/dev/null) || CC_SESSION_ID=""
-if [ "$CRAFT_MULTI_PROJECT" = "true" ] && [ -n "$CC_SESSION_ID" ]; then
-  unset PROJECT_ROOT CRAFT_MULTI_PROJECT
-  CRAFT_SESSION_ID="$CC_SESSION_ID" source "$SCRIPT_DIR/find-workshop.sh" 2>/dev/null || true
-fi
-
 # Text that goes inside the hand-built JSON below is escaped once: a quote, a
 # backslash or a control character would otherwise break the message a hook
 # must print as valid JSON.

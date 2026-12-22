@@ -743,4 +743,69 @@ assert_eq "the folder it left is untouched" "$DEAD" "$(cat "$R/.craft/.session/s
 assert_dir_not_exists "no folder is made for this session" "$R/.craft/.session/$ID"
 echo ""
 
+# --- A story in a project beneath the top, reached from either folder ---
+
+# nested: a set-up top with a set-up project beneath it in one repository, and a
+# ready story s in that project. Sets R (top), SUB and NS (the story).
+nested() {
+  newproj
+  git -C "$R" init -q
+  SUB="$R/sub"
+  mkdir -p "$SUB/.craft/cycles/1-c/stories"
+  printf '# Craft Global State\n' > "$SUB/.craft/.global-state"
+  printf 'name: c\ntitle: C\nstatus: ready\n' > "$SUB/.craft/cycles/1-c/cycle.yaml"
+  NS="$SUB/.craft/cycles/1-c/stories/s.md"
+  printf -- '---\nname: s\nstatus: ready\ncycle: c\nstory_number: 1\nchunks_total: 1\nchunks_complete: 0\ncurrent_chunk: 1\n---\n' > "$NS"
+}
+
+# at <folder> <session id> <command...>: run it as that terminal, in that folder
+at() {
+  local d="$1" id="$2"; shift 2
+  (cd "$d" && env -u CRAFT_PROJECT_ROOT -u PROJECT_ROOT CLAUDE_CODE_SESSION_ID="$id" "$@" </dev/null 2>/dev/null)
+}
+
+# gates: every gate file under the top, as "<folder>:<session>" words
+gates() {
+  find "$R" -path '*/.craft/.gate/*' -type f ! -name '.*' | sed "s|^$R|top|; s|/.craft/.gate/|:|" | sort | tr '\n' ' ' | sed 's/ $//'
+}
+
+for MOVE in "top sub" "sub top"; do
+  FROM=${MOVE% *}; TO=${MOVE#* }
+  begin_test "a terminal that moves from $FROM to $TO between start and finish leaves no gate behind"
+  nested
+  A="$R"; B="$SUB"; [ "$FROM" = top ] || { A="$SUB"; B="$R"; }
+  at "$A" sessA bash "$SCRIPTS_DIR/start-story.sh" "$NS" >/dev/null
+  assert_eq "the start opens one gate" "1" "$(gates | wc -w | tr -d ' ')"
+  HELD=$(gates)
+  assert_eq "a claim after the move reads mine" "mine" "$(at "$B" sessA bash "$WG" claim story "$NS")"
+  assert_eq "and opens no second gate" "$HELD" "$(gates)"
+  at "$B" sessA bash "$SCRIPTS_DIR/complete-story.sh" --no-commit "$NS" >/dev/null
+  assert_eq "the story is complete" "status: complete" "$(grep '^status:' "$NS")"
+  assert_eq "no gate is left" "" "$(gates)"
+  echo ""
+done
+
+for PAIR in "top sub" "sub top"; do
+  HOLDER=${PAIR% *}; ASKER=${PAIR#* }
+  begin_test "a story held from $HOLDER is taken over from $ASKER: other until then, one gate after, never mid-commit"
+  nested
+  A="$R"; B="$SUB"; [ "$HOLDER" = top ] || { A="$SUB"; B="$R"; }
+  at "$A" sessA bash "$SCRIPTS_DIR/start-story.sh" "$NS" >/dev/null
+  HELD=$(gates)
+  assert_eq "check says other" "other" "$(at "$B" sessB bash "$WG" check story "$NS")"
+  assert_eq "claim says other" "other" "$(at "$B" sessB bash "$WG" claim story "$NS")"
+  assert_eq "and neither writes a gate" "$HELD" "$(gates)"
+  # the lock a commit holds, in the story's project, with a live holder
+  printf '%s\n' "$$" > "$SUB/.craft/.commit-lock.s"
+  RC=0; at "$B" sessB bash "$WG" open story "$NS" --take-over >/dev/null || RC=$?
+  assert_eq "a takeover during the commit is refused" "1" "$RC"
+  assert_eq "and the holder keeps the story" "$HELD" "$(gates)"
+  rm -f "$SUB/.craft/.commit-lock.s"
+  at "$B" sessB bash "$WG" open story "$NS" --take-over >/dev/null
+  WANT=top; [ "$ASKER" = top ] || WANT=top/sub
+  assert_eq "after the takeover one gate, the taker's" "$WANT:sessB" "$(gates)"
+  assert_eq "the first terminal is told other" "other" "$(at "$A" sessA bash "$WG" claim story "$NS")"
+  echo ""
+done
+
 finish_tests

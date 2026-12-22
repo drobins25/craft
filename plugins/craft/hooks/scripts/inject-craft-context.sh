@@ -1,12 +1,11 @@
 #!/bin/bash
-# Inject-craft-context: Add Craft state to user prompts
-# Gives Claude awareness of this terminal's story (or that none is in progress)
-# without the user typing it
+# Inject-craft-context: Add Craft's routing to user prompts
+# Finds the project and prints the loop material: the routing index in a project,
+# the cold-start index outside one. It says nothing about the project's state.
 
 set -e
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-source "$SCRIPT_DIR/read-key.sh"
 ORCH_INDEX="${SCRIPT_DIR%/hooks/scripts}/reference/orchestration-index.min"
 COLD_INDEX="${SCRIPT_DIR%/hooks/scripts}/reference/cold-start-index.min"
 
@@ -21,7 +20,7 @@ emit_cold_index() {
   fi
 }
 
-# Resolve project root (handles monorepo with multiple .craft/ dirs).
+# Resolve the project root.
 # The if-form consumes find-workshop's non-zero return so set -e survives it.
 if ! source "$SCRIPT_DIR/find-workshop.sh" 2>/dev/null; then
   emit_cold_index
@@ -34,127 +33,11 @@ if [ -z "$PROJECT_ROOT" ] || [ ! -d "${PROJECT_ROOT}.craft" ]; then
   exit 0
 fi
 
-# This session's id arrives on stdin, read once here (never from a terminal),
-# only once a Craft project is found, so other folders never pay for it. At a
-# monorepo top the project this terminal picked is found by its id, so the
-# lookup runs again with it. A missing id means no pick and no story.
-SESSION_ID=""
-if [ ! -t 0 ]; then
-  SESSION_ID=$(python3 "$SCRIPT_DIR/read-valid-session-id.py" 2>/dev/null || true)
-fi
-if [ "$CRAFT_MULTI_PROJECT" = "true" ] && [ -n "$SESSION_ID" ]; then
-  unset PROJECT_ROOT CRAFT_MULTI_PROJECT
-  CRAFT_SESSION_ID="$SESSION_ID" source "$SCRIPT_DIR/find-workshop.sh" 2>/dev/null || true
-fi
-
-# Multi-project ambiguity — remind user to select
-if [ "$CRAFT_MULTI_PROJECT" = "true" ]; then
-  echo "[Craft: No project selected — use /craft:project to choose]"
-  exit 0
-fi
-
-# Detect package manager from project.md
-PM=""
-if [ -f "${PROJECT_ROOT}.craft/project.md" ]; then
-  PM=$(grep "^package_manager:" "${PROJECT_ROOT}.craft/project.md" 2>/dev/null | sed 's/package_manager: *//' | tr -d '"' | tr -d "'")
-fi
-
-# This session's story comes from the one lookup: the story its own gate names,
-# with that story's own cycle and chunk numbers.
-source "$SCRIPT_DIR/session-story.sh"
-# shellcheck source=session-dir.sh
-source "$SCRIPT_DIR/session-dir.sh"
-story_tag=""
-story_root=""
-story_place=""
-if session_story "$SESSION_ID"; then
-  story_tag=", Story '$SS_NAME', $(ss_position 'Chunk %s/%s' "$SS_DONE" "$SS_TOTAL")"
-  story_root="$SS_ROOT"
-  # Where the story is built: its own cycle, or the backlog, where a backlog
-  # story is built as it is.
-  if [ -n "$SS_CYCLE_DIR" ]; then story_place="Cycle '$SS_CYCLE_TITLE'"; else story_place="Backlog"; fi
-fi
-
-# Build context string
-context=""
-
-# Project name prefix for monorepo mode; a line naming this session's story
-# carries the story's own project. In a monorepo its gate can sit under another
-# root than this hook's: that root's registry name, or none at the top level.
-project_tag=""
-if [ -n "$CRAFT_PROJECT_NAME" ]; then
-  project_tag="${CRAFT_PROJECT_NAME} "
-fi
-story_project_tag="$project_tag"
-if [ -n "$story_root" ] && [ "$story_root" != "${PROJECT_ROOT%/}" ]; then
-  story_project_tag=$(ss_project_name "$story_root")
-  story_project_tag="${story_project_tag:+$story_project_tag }"
-fi
-
-# The cycle this terminal is designing, from its own record (planning-cycle.sh).
-# Another terminal's record is never read, so only the designing terminal sees
-# the PLANNING line.
-own_plan=""
-if own_record=$(session_dir_path "${PROJECT_ROOT%/}" "$SESSION_ID"); then
-  own_plan=$(head -n 1 "$own_record/planning-cycle" 2>/dev/null || true)
-fi
-
-# Planning a cycle takes priority - stories go to THIS cycle
-if [ -n "$own_plan" ]; then
-  plan_title=""
-  if [ -f "${PROJECT_ROOT}.craft/cycles/$own_plan/cycle.yaml" ]; then
-    plan_title=$(read_field "${PROJECT_ROOT}.craft/cycles/$own_plan/cycle.yaml" title)
-  fi
-  plan_display="${plan_title:-$own_plan}"
-  context="[Craft:${project_tag}PLANNING cycle '$plan_display' — stories go to ${PROJECT_ROOT}.craft/cycles/$own_plan/stories/]"
-  # A story this session builds meanwhile gets its own line, in its own cycle.
-  if [ -n "$story_tag" ]; then
-    context="$context
-[Craft:${story_project_tag}${story_place}${story_tag}]"
-  fi
-
-elif [ -n "$story_tag" ]; then
-  # This session's story, where it is built: its own cycle, or the backlog.
-  pm_tag=""
-  [ -n "$PM" ] && pm_tag=" ($PM)"
-  context="[Craft:${story_project_tag}${story_place}${pm_tag}${story_tag}]"
-else
-  pm_tag=""
-  [ -n "$PM" ] && pm_tag=" ($PM)"
-  context="[Craft:${project_tag}No story in progress${pm_tag}]"
-fi
-
-# This session's active workflow (can coexist with cycle context): the one its
-# own write gate names, so no other terminal's workflow shows here.
-if session_workflow "$SESSION_ID" && [ -d "$SS_WORKFLOW_DIR" ]; then
-  wf_session_file="$SS_WORKFLOW_DIR/session.md"
-  if [ -f "$wf_session_file" ]; then
-    wf_status=$(awk '/^---$/{n++; next} n==1 && /^status:/{print $2; exit}' "$wf_session_file")
-    if [ "$wf_status" = "active" ]; then
-      wf_name=$(awk '/^name:/{gsub(/^name: */, ""); print; exit}' "$wf_session_file")
-      wf_stage=$(awk '/^current_stage:/{gsub(/^current_stage: */, ""); print; exit}' "$wf_session_file")
-      wf_workflow=$(awk '/^workflow:/{gsub(/^workflow: */, ""); print; exit}' "$wf_session_file")
-      # Count stages from Progress table (stages-v1 format)
-      wf_total=$(awk '/^\| [0-9]/' "$wf_session_file" 2>/dev/null | wc -l | tr -d ' ')
-      [ -z "$wf_total" ] || [ "$wf_total" = "0" ] && wf_total="?"
-      # The gate is this session's own, so its writes are allowed.
-      context="${context:+$context
-}[Craft:Workflow '$wf_workflow' session '$wf_name' - stage $wf_stage/$wf_total - writes allowed (active session)]"
-    fi
-  fi
-fi
-
-# Output context as system message if we have any
-if [ -n "$context" ]; then
-  echo "$context"
-fi
-
-# Append orchestration index (always, when .craft/ exists)
+# The orchestration index, with the plugin-root line that pairs with it so every
+# relative path in it (and in raw-Read reference files) resolves against a root
+# the reader can see.
 # Following Vercel AGENTS.md pattern: passive context > on-demand skills
-# The plugin-root line pairs with the index so every relative path in it (and in
-# raw-Read reference files) resolves against a root the reader can see.
 if [ -f "$ORCH_INDEX" ]; then
-  echo ""
   echo "[Craft plugin root: ${SCRIPT_DIR%/hooks/scripts}]"
   cat "$ORCH_INDEX"
 fi

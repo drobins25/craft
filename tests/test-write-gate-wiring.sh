@@ -68,7 +68,6 @@ assert_eq "annotate never opens or closes the gate" "" "$ANNOTATE_HITS"
 echo ""
 
 begin_test "the story scripts call write-gate.sh and the old key is gone from every script"
-has_text "start-story checks the id first" "$REPO/hooks/scripts/start-story.sh" 'write-gate.sh" --root "${PROJECT_ROOT:-.}" preflight'
 has_text "start-story opens the story" "$REPO/hooks/scripts/start-story.sh" 'open story "$STORY_FILE"'
 has_text "complete-story closes the story" "$REPO/hooks/scripts/complete-story.sh" 'close story "$STORY_FILE"'
 has_text "delete-story closes the story" "$REPO/hooks/scripts/delete-story.sh" 'close story "$STORY_FILE"'

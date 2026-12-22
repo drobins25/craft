@@ -749,54 +749,6 @@ test('control characters in a title never reach the drawn text', async ($, on) =
   expect(drawn.join('')).not.toMatch(/[\u0000-\u001f\u007f]/)
 })
 
-function seedMonorepo(files: Files, activeSubs: string[]) {
-  files.set('/work/mono/.craft/.global-state', 'ACTIVE_CYCLE=""\n')
-  for (const name of ['a', 'b']) {
-    files.set(`/work/mono/.craft/projects/${name}.md`, `---\nname: ${name}\npath: apps/${name}\n---\n`)
-    const root = `/work/mono/apps/${name}`
-    if (activeSubs.includes(name)) {
-      seedProject(files, root, { story: 's' })
-      files.set(`${root}/.craft/cycles/c/stories/s.md`, storyFile({ title: `Project ${name}` }))
-    } else {
-      files.set(`${root}/.craft/.global-state`, 'ACTIVE_CYCLE=""\n')
-    }
-  }
-}
-
-test('monorepo top follows the project this terminal picked', async ($, on) => {
-  const files: Files = new Map()
-  seedMonorepo(files, ['a', 'b'])
-  files.set('/work/mono/.craft/.session/session-1/pinned-project', '/work/mono/apps/b\nb\n')
-  await open($, on, files, { sessionRoot: '/work/mono' })
-
-  expect(texts(await draw($))[TITLE]).toBe(' · Project b')
-})
-
-test('monorepo top ignores another terminal\'s pick', async ($, on) => {
-  const files: Files = new Map()
-  seedMonorepo(files, ['a', 'b'])
-  files.set('/work/mono/.craft/.session/session-2/pinned-project', '/work/mono/apps/b\nb\n')
-  await open($, on, files, { sessionRoot: '/work/mono' })
-
-  expect(texts(await draw($))).toEqual(ENGINE)
-})
-
-test('monorepo top with no pick draws nothing, even with one sub-project naming a cycle', async ($, on) => {
-  const files: Files = new Map()
-  seedMonorepo(files, ['a'])
-  await open($, on, files, { sessionRoot: '/work/mono' })
-
-  expect(texts(await draw($))).toEqual(ENGINE)
-})
-
-test('monorepo top with two active sub-projects and no pin draws nothing', async ($, on) => {
-  const files: Files = new Map()
-  seedMonorepo(files, ['a', 'b'])
-  await open($, on, files, { sessionRoot: '/work/mono' })
-
-  expect(texts(await draw($))).toEqual(ENGINE)
-})
-
 test('a -p session reads nothing and starts no timer', async ($, on) => {
   const files: Files = new Map()
   buildingWorld(files)
@@ -2908,25 +2860,6 @@ test('a planning view draws no control', async ($, on) => {
   await ui.unmount()
 
   expect(buttons).toEqual([])
-})
-
-// The project root moves to a sub-project after the chooser opened: this session's
-// own story now sits outside the root, so start runs nothing.
-test('start runs nothing for a story outside the project root it would run in', async ($, on) => {
-  const files: Files = new Map()
-  const { world, runs } = await chooserRow($, on, files)
-  const ui = await mountBand($)
-  await pressInto($, ui, READY, 'story-0')
-
-  files.set(`${ROOT}/.craft/projects/sub.md`, '---\npath: sub\n---\n')
-  files.set(`${ROOT}/sub/.craft/.global-state`, 'PLANNING_CYCLE=""\n')
-  files.set(`${ROOT}/.craft/.session/session-1/pinned-project`, `${ROOT}/sub\nsub\n`)
-  await world.clock.advance(3000)
-  await ui.press({ key: 'start' })
-  await world.clock.settle()
-  await ui.unmount()
-
-  expect(runs).toEqual([])
 })
 
 // ---- A refused start explains itself ----

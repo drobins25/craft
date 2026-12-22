@@ -6,7 +6,7 @@ The orchestrator command (`commands/craft-cycle-design.md`) defines the routing 
 
 ---
 
-`cycle_dir` is the folder of the cycle this flow is designing, and `[cycle]` and `[cycle-name]` below are its folder name. If `cycle_dir` is no longer in view (after a compaction), it is the cycle folder the PLANNING line names.
+`cycle_dir` is the folder of the cycle this flow is designing, and `[cycle]` and `[cycle-name]` below are its folder name. If `cycle_dir` is no longer in view (after a compaction), it is the cycle folder this conversation has been designing; if the conversation no longer says which, ask the user.
 
 **Tracker issue check**: read `[cycle_dir]/cycle.yaml`. If it has a non-empty `source_issue`, Read `${CLAUDE_PLUGIN_ROOT}/commands/references/tracker-follow.md` with that cycle's directory and continue only through its `## Continue`. A cycle without a `source_issue` skips this and nothing below changes.
 
@@ -310,7 +310,7 @@ Go through Step 3 for each story. Each story is saved immediately with `status: 
 >
 > Ready for **Story 3: [Name]**?"
 
-**If context compacts:** Read existing story files from `.craft/cycles/[cycle-name]/stories/`, resume with next unwritten story. If `cycle_dir` is no longer in view, it is the cycle folder the PLANNING line names.
+**If context compacts:** Read existing story files from `.craft/cycles/[cycle-name]/stories/`, resume with next unwritten story. If `cycle_dir` is no longer in view, it is the cycle folder this conversation has been designing; if the conversation no longer says which, ask the user.
 
 ### Step 5: Cycle Review
 
@@ -637,23 +637,7 @@ Include the story path, cycle context, sibling stories, and any relevant discuss
 
 This hands off to `plan-chunks` which produces detailed chunk-by-chunk implementation plans. Do NOT replicate planning inline. Story becomes `status: ready` when chunks are complete.
 
-**After plan-chunks returns:** Check if all stories in the cycle are now `status: ready`. If so, clear this terminal's planning record - the cycle is implementation-ready:
-
-Use **Glob** with pattern `.craft/cycles/[cycle]/stories/*.md` → count → `stories_total`.
-
-Use **Grep** with pattern `^status: ready`, path `.craft/cycles/[cycle]/stories/`, glob `*.md`, output_mode `files_with_matches` → count → `stories_ready`.
-
-If `stories_total > 0` and `stories_total == stories_ready`:
-```bash
-bash "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/planning-cycle.sh" clear "[cycle_dir]"
-```
-A line starting `planning-cycle:` is only a note: say it and go on, since this flow keeps its own `cycle_dir`.
-
 **If kept for later:**
-- Clear this terminal's planning record:
-```bash
-bash "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/planning-cycle.sh" clear "[cycle_dir]"
-```
 - The cycle's status stays as it is until activated
 
 ---
