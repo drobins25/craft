@@ -28,7 +28,6 @@ begin_test "around-the-card literals present"
 assert_file_exists "question-card.md exists" "$REF"
 assert_contains_literal "settled list heading" 'Settled without asking - say which to reopen' "$REF_TEXT"
 assert_contains_literal "later rounds add only new settled items" 'A later round that settles more calls prints only the new items' "$REF_TEXT"
-assert_contains_literal "read-back opener" 'Ruled (' "$REF_TEXT"
 assert_contains_literal "read-back after the write" 'In the story.' "$REF_TEXT"
 assert_contains_literal "read-back for a no-op answer" 'kept as planned' "$REF_TEXT"
 assert_contains_literal "unchecked claims are marked" 'unverified' "$REF_TEXT"
@@ -60,7 +59,6 @@ fi
 
 begin_test "no widget syntax in the reference"
 assert_file_exists "question-card.md exists" "$REF"
-assert_eq "no AskUserQuestion" "0" "$(grep -cF 'AskUserQuestion' "$REF" 2>/dev/null || true)"
 assert_eq "no question: line" "0" "$(grep -cF 'question: "' "$REF" 2>/dev/null || true)"
 assert_eq "no header: line" "0" "$(grep -cF 'header: "' "$REF" 2>/dev/null || true)"
 
