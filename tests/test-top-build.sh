@@ -16,6 +16,8 @@ BUILD="$PLUGIN/skills/story-build/SKILL.md"
 FINAL="$PLUGIN/skills/story-build/references/story-final.md"
 COORD="$PLUGIN/skills/story-implement/SKILL.md"
 SID="top-build-1"
+# The stories here are committed, and a CI machine has no git identity of its own.
+export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@example.com GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@example.com
 H3='###'; H2='##'
 
 # Runs a command the way a session at the top would: no project in the
