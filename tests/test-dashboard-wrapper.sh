@@ -226,7 +226,8 @@ begin_test "real corpus: node count matches filesystem, <2000ms, second run writ
 if [ -d "$REPO_ROOT/.craft" ]; then
   # Expected count computed with the SAME predicates the builder's registry
   # uses - never a hardcoded constant.
-  EXPECTED=$(find "$REPO_ROOT/.craft" \
+  # -H: a worktree's .craft can be a link to the main checkout's.
+  EXPECTED=$(find -H "$REPO_ROOT/.craft" \
     \( -path "*/cycles/*/stories/*.md" \
     -o -path "*/.craft/backlog/*.md" \
     -o -path "*/cycles/*/cycle.yaml" \
