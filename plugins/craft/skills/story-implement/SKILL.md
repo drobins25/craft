@@ -73,7 +73,7 @@ When the story finishes or stops, reply with the skill's end report and nothing 
 
 After the first launch, your message, with no tool call in it, is the one line `Building "[title]" in the background.`, or `Picking "[title]" back up in the background.` for a `resume` line. That is the moment before the build. While the agent builds, speak to the user at two more moments, and when it says a full test run failed: pass that line on as written. The agent's `Ready to commit:` reply is neither: it is yours to act on first, as the paragraph after the question rules says.
 
-When the agent sends a question up, the story's lines and the code did not answer it.
+When the agent sends a question up, the story's lines and the code did not answer it. Every question card here is asked as `${CLAUDE_PLUGIN_ROOT}/commands/references/question-card.md` says; read it before the first one.
 
 - **It was asked before the build starts:** show it to the user word for word as a question card. Before the build starts means any question the builder skill asks before the first chunk's builder is launched.
 - **The rules:** the four rules under `## Four rules` in `${CLAUDE_PLUGIN_ROOT}/skills/story-build/references/story-done.md` bind you too, so Read it before your first ruling. When no way is left, have the agent stop the build.

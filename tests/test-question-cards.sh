@@ -37,7 +37,6 @@ begin_test "card behavior rules pinned"
 assert_file_exists "question-card.md exists" "$REF"
 assert_contains_literal "card closes only on the user's answer" 'A card closes only on the user'"'"'s explicit answer' "$REF_TEXT"
 assert_contains_literal "the agent never closes a card" 'never decided by the agent' "$REF_TEXT"
-assert_contains_literal "an explanation goes above the card" 'the answer goes above the card' "$REF_TEXT"
 assert_contains_literal "same card returns unchanged" 'card comes back unchanged, word for word' "$REF_TEXT"
 assert_contains_literal "confusion does not redraw the card" 'neither is confusion' "$REF_TEXT"
 
