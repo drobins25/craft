@@ -81,7 +81,8 @@ run_group() {
   while IFS= read -r f; do
     [ -n "$f" ] || continue
     echo "running $f"
-    ( cd "$ROOT" && bash "$f" )
+    # Its own empty input: a test that reads stdin would take the rest of this list.
+    ( cd "$ROOT" && bash "$f" ) </dev/null
     rc=$?
     if [ "$rc" -ne 0 ]; then
       echo "FAIL: $f (exit $rc)"
