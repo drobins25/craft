@@ -284,7 +284,7 @@ If a cohesion issue has no clean resolution (e.g., two stories genuinely need to
    - **Not covered:** optional; a risk the plan leaves open on purpose, with its reason
    - **Approach:** optional advice in prose
    - **Test cases:** each named for a behavior and what it proves
-   - **Run:** the commands that show the chunk left the project building and tested
+   - **Run:** the commands that show the chunk's work builds and passes its tests
    - **Done When:** checkable items, including that every Run command passes
 
    A chunk that changes only docs or prompts needs no Test cases or Run. Batch plans are held to the same depth as single-story plans.

@@ -51,6 +51,9 @@ const check = (n, text, ok, detail) => { asserts.push({ n, text, ok: !!ok, detai
 // --- launch Chrome on a debugging port it chooses itself ----------------------
 chrome = spawn(chromeBin, [
   '--headless=new', '--disable-gpu', '--no-sandbox', '--no-first-run',
+  // macOS: never touch the user's keychain. With a home folder that has none (the test suite runs with a
+  // home of its own) Chrome otherwise waits on it and the page never answers.
+  '--use-mock-keychain',
   '--remote-debugging-port=0', '--user-data-dir=' + profileDir,
   // A name that is not local, served by this machine: lets the run open a page on a foreign origin.
   '--host-resolver-rules=MAP external.test 127.0.0.1',

@@ -833,7 +833,7 @@ Two kinds of gates run on every story - the ones a script can verify, and the on
 
 At the end of every story, Story Final proves its Acceptance items and finishes anything left. Its last step runs the automated gates once, as the last thing before the story completes:
 
-**The story's own commands.** The Run commands its chunks list. For a story planned without them, the project's lint, build and tests and its verified checks.
+**The story's own commands.** The Run commands its chunks list. For a story planned without them, the project's lint, build and tests and its verified checks. Then the full test suite, when the plan names one.
 
 A failure is fixed on the spot and the full run goes again. If it fails a second time the build stops and keeps the work. A check that cannot start fails like any other, unless you set it not to block.
 

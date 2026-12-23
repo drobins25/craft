@@ -98,7 +98,27 @@ fi
 cleanup_fixture
 trap - EXIT
 
-# Test 6: an unknown group name exits 2 with a usage line
+# Test 6: a member that reads its input cannot end the group early
+FIXTURE=$(mktemp -d)
+trap cleanup_fixture EXIT
+mkdir -p "$FIXTURE/tests"
+printf '#!/bin/bash\ncat >/dev/null\n' > "$FIXTURE/tests/test-za-reads-input.sh"
+printf '#!/bin/bash\nexit 0\n' > "$FIXTURE/tests/test-zb.sh"
+printf '#!/bin/bash\nexit 0\n' > "$FIXTURE/tests/test-zc.sh"
+set +e
+OUT=$(CRAFT_SUITE_ROOT="$FIXTURE" bash "$RUNNER" misc 2>&1 </dev/null)
+RC=$?
+set -e
+RAN=$(echo "$OUT" | grep -c '^running tests/' || true)
+if [ "$RC" -eq 0 ] && [ "$RAN" = 3 ]; then
+  pass "a member that reads its input leaves the rest of the group to run"
+else
+  fail "the group ended early" "rc=$RC ran $RAN of 3: $(echo "$OUT" | tr '\n' ' ')"
+fi
+cleanup_fixture
+trap - EXIT
+
+# Test 7: an unknown group name exits 2 with a usage line
 set +e
 OUT=$(bash "$RUNNER" no-such-group 2>&1)
 RC=$?

@@ -105,6 +105,10 @@
 #      other line under a Run heading (words before the command, an
 #      expectation after it, no backticks, a code block) is never run: it goes
 #      on the page word for word, with its chunk, for a reader.
+#      A "## Full Suite" section, wherever it sits, is read the same way and
+#      its commands run last, after what the chunks list, or after 2 below
+#      when no chunk holds a Run line. A command already listed keeps its
+#      earlier place and is not run twice.
 #   2. The project's checks, used only when no chunk holds a Run line. These
 #      are the commands that show a project still builds and passes its tests:
 #        lint    "<pm> run lint"  when package.json has a "lint" script
@@ -123,7 +127,8 @@
 #      names pnpm, npm, yarn or bun, else the first lockfile found
 #      (pnpm-lock.yaml, yarn.lock, bun.lockb, package-lock.json), else npm.
 #      On this path a gate with "blocking: false" that fails, or cannot
-#      start (exit 127), is shown and does not fail the run. Any other
+#      start (exit 127), is shown and does not fail the run, unless the Full
+#      Suite names the same command: then it blocks. Any other
 #      command that cannot start fails the run like any failure, and the page
 #      says it could not start. Among the story's own commands every exit
 #      other than 0 is a failure.
@@ -242,6 +247,8 @@ HEADING = re.compile(r'^#{1,6}(?:\s|$)')
 RUN = re.compile(r'^\*\*Run:\*\*[ \t]*(.*)$')
 ITEM = re.compile(r'^(?:[-*+]|\d+[.)])[ \t]+(.*)$')
 BOX = re.compile(r'^\[[ xX]\][ \t]+(.*)$')
+FULL_SUITE = re.compile(r'^## Full Suite[ \t]*$')
+SUITE = 'suite'  # stands where a chunk number would, for lines of the Full Suite section
 ACCEPTANCE = re.compile(r'^## Acceptance(?: [Cc]riteria)?[ \t]*(?:\(.*\))?[ \t]*:?[ \t]*$')
 
 
@@ -310,10 +317,11 @@ def plain_command(text):
 
 
 def story_commands(lines):
-    """Every line under a chunk's Run heading -> (commands, unread, found).
+    """Every line under a chunk's Run heading or the Full Suite heading -> (commands, unread, found).
 
-    commands: command texts in order, each once. unread: [{'from': ..., 'lines': [...]}] for
-    lines that are not a plain command. found: whether any chunk held a Run line at all.
+    commands: command texts in order, the Full Suite's last, each once. unread:
+    [{'from': ..., 'lines': [...]}] for lines that are not a plain command. found: whether any
+    chunk held a Run line at all.
     """
     entries = []
     chunk, in_run, current, block = None, False, None, None
@@ -332,6 +340,8 @@ def story_commands(lines):
             match = CHUNK.match(line)
             if match:
                 chunk = match.group(1)
+            elif FULL_SUITE.match(line):
+                chunk, in_run = SUITE, True  # the section itself is the list
             elif re.match(r'^#{1,3}(?:\s|$)', line):
                 chunk = None
             continue
@@ -365,13 +375,14 @@ def story_commands(lines):
             entries.append({'chunk': chunk, 'raw': [line], 'text': None})
 
     commands, unread = [], []
-    for entry in entries:
+    for entry in sorted(entries, key=lambda e: e['chunk'] == SUITE):  # stable: suite last
         command = plain_command(entry['text']) if entry['text'] else None
         if command is None:
-            unread.append({'from': 'chunk ' + entry['chunk'], 'lines': entry['raw']})
+            source = 'the full suite' if entry['chunk'] == SUITE else 'chunk ' + entry['chunk']
+            unread.append({'from': source, 'lines': entry['raw']})
         elif command not in commands:
             commands.append(command)
-    return commands, unread, bool(entries)
+    return commands, unread, any(entry['chunk'] != SUITE for entry in entries)
 
 
 def acceptance_blocks(lines):
@@ -851,10 +862,15 @@ def make_plan(story_path, project):
         raise Stop('no such project folder: ' + project)
     lines = split_lines(read_text(story_path))
     texts, unread, found = story_commands(lines)
-    if found:
-        commands = [{'text': text, 'kind': 'story'} for text in texts]
-    else:
-        commands, unread = project_checks(project)
+    commands = []
+    if not found:  # texts then holds the Full Suite's commands only
+        commands, project_unread = project_checks(project)
+        unread = unread + project_unread
+    listed = [command['text'] for command in commands]
+    commands += [{'text': text, 'kind': 'story'} for text in texts if text not in listed]
+    for command in commands:  # a command the Full Suite names blocks, whatever its gate says
+        if command['kind'] == 'gate-soft' and command['text'] in texts:
+            command['kind'] = 'gate'
     has_section, blocks = acceptance_blocks(lines)
     return {
         'story': os.path.abspath(story_path),
