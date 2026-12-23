@@ -107,8 +107,8 @@
 #      on the page word for word, with its chunk, for a reader.
 #      A "## Full Suite" section, wherever it sits, is read the same way and
 #      its commands run last, after what the chunks list, or after 2 below
-#      when no chunk holds a Run line. A command already listed is not run
-#      twice.
+#      when no chunk holds a Run line. A command already listed keeps its
+#      earlier place and is not run twice.
 #   2. The project's checks, used only when no chunk holds a Run line. These
 #      are the commands that show a project still builds and passes its tests:
 #        lint    "<pm> run lint"  when package.json has a "lint" script
