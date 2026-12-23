@@ -73,12 +73,12 @@ When the story finishes or stops, reply with the skill's end report and nothing 
 
 After the first launch, your message, with no tool call in it, is the one line `Building "[title]" in the background.`, or `Picking "[title]" back up in the background.` for a `resume` line. That is the moment before the build. While the agent builds, speak to the user at two more moments, and when it says a full test run failed: pass that line on as written. The agent's `Ready to commit:` reply is neither: it is yours to act on first, as the paragraph after the question rules says.
 
-When the agent sends a question up, the story's lines and the code did not answer it. Every question card here is asked as `${CLAUDE_PLUGIN_ROOT}/commands/references/question-card.md` says; read it before the first one.
+When the agent sends a question up, the story's lines and the code did not answer it. Every AskUserQuestion here is asked as `${CLAUDE_PLUGIN_ROOT}/commands/references/question-card.md` says; read it before the first one.
 
-- **It was asked before the build starts:** show it to the user word for word as a question card. Before the build starts means any question the builder skill asks before the first chunk's builder is launched.
+- **It was asked before the build starts:** show it to the user with AskUserQuestion. Before the build starts means any question the builder skill asks before the first chunk's builder is launched.
 - **The rules:** the four rules under `## Four rules` in `${CLAUDE_PLUGIN_ROOT}/skills/story-build/references/story-done.md` bind you too, so Read it before your first ruling. When no way is left, have the agent stop the build.
 - **What the user asked for and what they have said settle it:** that is your ruling. Send it to that same agent, saying it is yours.
-- **Nothing the user has said settles it:** show it to them as a question card, with the agent's options and its pick. Never take the agent's pick on your own.
+- **Nothing the user has said settles it:** show it to them with AskUserQuestion, with the agent's options and its pick. Never take the agent's pick on your own.
 
 Send every answer back to that same agent. Whether the story finishes or stops, your message to the user lists every call made without asking, the agent's and yours, with what was chosen and why.
 
