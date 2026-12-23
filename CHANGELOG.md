@@ -2,6 +2,13 @@
 
 Notable, user-facing changes per version. Internal changes (tests, refactors, contributor tooling) bump the version without an entry, so version numbers here may skip.
 
+## 3.2.0 - 2026-12-23
+
+- Added annotate and dial in your own browser. Craft gives you an address for your app, and it works in Safari, Chrome or any other browser.
+- Changed reloads. Your pins and the changes you're trying stay on the page when you refresh.
+- Added a check before you see a change. Craft looks at it on a hidden copy first and fixes what looks wrong. It needs playwright-cli, and Craft offers to install it.
+- Fixed Craft reporting measurements from the wrong tab.
+
 ## 3.1.1 - 2026-12-22
 
 - Fixed a finished story's commit picking up Craft's own `.craft/` files, such as the story file and its failure log. Your commit now holds only your project's work, and Craft's files stay on disk for you to commit if you want.

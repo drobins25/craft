@@ -20,7 +20,9 @@ PASS_COUNT=0; FAIL_COUNT=0; TOTAL=0
 pass() { PASS_COUNT=$((PASS_COUNT+1)); TOTAL=$((TOTAL+1)); echo "  PASS: $1"; }
 fail() { FAIL_COUNT=$((FAIL_COUNT+1)); TOTAL=$((TOTAL+1)); echo "  FAIL: $1"; [ -n "${2:-}" ] && echo "    Expected: $2"; [ -n "${3:-}" ] && echo "    Got:      $3"; return 0; }
 
-# The nine files that must carry the canonical clear, named literally.
+# The eight files that must carry the canonical clear, named literally. The
+# annotate flow is not one: it opens the user's page through craft's own address
+# and never drives a browser through chrome-devtools.
 CLEAR_CARRIERS=(
   "agents/qa-analyzer.md"
   "agents/ux-analyzer.md"
@@ -30,7 +32,6 @@ CLEAR_CARRIERS=(
   "skills/browser/SKILL.md"
   "skills/adhoc/references/tweak.md"
   "skills/adhoc/references/fix.md"
-  "commands/references/annotate-inline.md"
 )
 
 # Sweep coverage: files the live `grep -rliE "chrome[- ]devtools"` sweep finds that
@@ -43,7 +44,6 @@ REQUIRED_IN_SWEEP=(
   "agents/style-analyzer.md"
   "agents/walkthrough-analyzer.md"
   "agents/creative-analyzer.md"
-  "commands/references/annotate-inline.md"
   "skills/adhoc/references/fix.md"
   "skills/browser/SKILL.md"
 )
@@ -52,7 +52,6 @@ REQUIRED_IN_SWEEP=(
 # A new hit that is neither required nor excluded fails the sweep until a
 # conscious decision puts it in one of these arrays.
 EXCLUSIONS=(
-  "commands/craft-annotate.md"          # routing shell; the flow it reads carries the clear
   "commands/craft-analyze.md"           # describes analyzer browser access; the analyzers themselves carry the clear
   "commands/craft-init.md"              # drives the browser but always navigates fresh URLs first - the reload wipes any injection
   "agents/alchemist.md"                 # names the DevTools product in performance advice; never drives a browser
@@ -63,7 +62,7 @@ EXCLUSIONS=(
 echo "=== test-dial-wiring.sh ==="
 echo ""
 
-echo "-- Test: clear literal present in all nine browser-touching entry points --"
+echo "-- Test: clear literal present in all eight browser-touching entry points --"
 for f in "${CLEAR_CARRIERS[@]}"; do
   if grep -q "craft-dial-style" "$REPO/$f"; then
     pass "clear named in $f"
@@ -85,6 +84,15 @@ if printf '%s\n' "${REQUIRED_IN_SWEEP[@]}" | grep -q "playwright-browser"; then
 else
   pass "playwright-browser NOT in the required list"
 fi
+
+echo "-- Test: the annotate flow and its shell name no chrome-devtools connection --"
+for f in commands/references/annotate-inline.md commands/craft-annotate.md; do
+  if grep -qiE "chrome[- ]devtools" "$REPO/$f"; then
+    fail "$f names no chrome-devtools connection" "absent" "present"
+  else
+    pass "$f names no chrome-devtools connection"
+  fi
+done
 
 echo "-- Test: dial-inject.md names all three handles --"
 for handle in "craft-dial-style" "craft-dial-panel" "dataset.craftDial"; do
@@ -145,34 +153,32 @@ RIFF_COLD='how does craft work / which flow fits|/craft:guide (explains) | /craf
 grep -qF -- "$RIFF_COLD" "$COLD" && pass "riff cold-start line byte-identical" || fail "riff cold-start line byte-identical" "$RIFF_COLD" "$(grep 'craft:riff' "$COLD" || echo absent)"
 
 echo ""
-echo "-- Test: every dial payload reaches evaluate_script as a function body --"
+echo "-- Test: the dial runs from one page script a dial door loads, asked through annotate-run.sh dial --"
 DI="$REPO/commands/references/dial-inject.md"
 DL="$REPO/commands/references/dial-inline.md"
-grep -qF '() => { <payload> }' "$DI" && pass "dial-inject names the function shape" || fail "dial-inject names the function shape" "the payload-shape rule" "absent"
-grep -qF "Unexpected token" "$DI" && pass "dial-inject says what a bare payload does" || fail "dial-inject says what a bare payload does" "Unexpected token" "absent"
-# Every sentence that names the overlay-source fence must also carry the function shape,
-# so a bare paste cannot come back in any wording.
-BARE_SENTENCES="$(python3 - "$DL" <<'PYEOF'
-import re, sys
-text = open(sys.argv[1], encoding="utf-8").read()
-sentences = re.split(r"(?<=[.!?])\s+", text)
-bad = [s.strip() for s in sentences if "overlay-source" in s and "() => {" not in s]
-print(len(bad))
-for s in bad:
-    print("    " + s[:160])
-PYEOF
-)"
-BARE_COUNT="$(printf '%s\n' "$BARE_SENTENCES" | head -1)"
-OVERLAY_MENTIONS="$(grep -c 'overlay-source' "$DL" || true)"
-[ "$OVERLAY_MENTIONS" -gt 0 ] && pass "dial-inline still names the overlay-source fence for the fallback" || fail "dial-inline still names the overlay-source fence for the fallback" ">=1 mention" "0"
-[ "$BARE_COUNT" = "0" ] && pass "every sentence naming the overlay-source fence passes it inside a function body" || fail "every sentence naming the overlay-source fence passes it inside a function body" "0 bare sentences" "$BARE_SENTENCES"
-grep -qF 'inside `() => { ... }`' "$DL" && pass "comment mode passes the overlay inside a function body" || fail "comment mode passes the overlay inside a function body" "inside () => { ... }" "absent"
-grep -qF 'annotate-run.sh" stamp --session "<id>" --no-run' "$DL" && pass "the paste path takes its stamp line from stamp --no-run" || fail "the paste path takes its stamp line from stamp --no-run" "stamp --no-run" "absent"
-! grep -qF 'window.__craftAnnotatePort = <port>;' "$DL" && pass "no hand-written port stamp survives in dial's flow" || fail "no hand-written port stamp survives in dial's flow" "absent" "present"
+DIAL_SOURCE="$(awk '$0 == "```dial-source" {on=1; next} on && $0 == "```" {exit} on {print}' "$DI")"
+[ "$(grep -c '^```dial-source$' "$DI" || true)" = "1" ] && pass "dial-inject holds one dial-source fence" || fail "dial-inject holds one dial-source fence" "1" "$(grep -c '^```dial-source$' "$DI" || true)"
+if command -v node >/dev/null 2>&1; then
+  printf '%s\n' "$DIAL_SOURCE" > "${TMPDIR:-/tmp}/craft-dial-source-$$.js"
+  node --check "${TMPDIR:-/tmp}/craft-dial-source-$$.js" 2>/dev/null && pass "the dial page script parses" || fail "the dial page script parses" "valid JavaScript" "a syntax error"
+  rm -f "${TMPDIR:-/tmp}/craft-dial-source-$$.js"
+fi
+for f in "$DI" "$DL"; do
+  if grep -q "evaluate_script" "$f"; then fail "$(basename "$f") names no evaluate_script" "absent" "present"; else pass "$(basename "$f") names no evaluate_script"; fi
+done
+for q in '--measure' '--show' '--letter' '--read' '--comments' '--clear'; do
+  grep -qF -- "dial $q" "$DI" && pass "dial-inject names the dial $q question" || fail "dial-inject names the dial $q question" "dial $q" "absent"
+done
+for line in 'annotate-run: no dial page is open' 'annotate-run: the dial page did not answer' 'annotate-run: nothing is on the dial' 'annotate-run: letter <x> is missing'; do
+  grep -qF -- "$line" "$DI" && pass "dial-inject states the line: $line" || fail "dial-inject states the line: $line" "$line" "absent"
+done
+printf '%s' "$DIAL_SOURCE" | grep -qF '.textContent = String(p.word' && printf '%s' "$DIAL_SOURCE" | grep -qF '.textContent = String(p.detail)' \
+  && ! printf '%s' "$DIAL_SOURCE" | grep -qE 'innerHTML = (String\()?(p\.|state\.readout)' \
+  && pass "a word, a detail and the readout are drawn as text" || fail "a word, a detail and the readout are drawn as text" "textContent for word and detail, no innerHTML of them" "other"
 echo ""
 echo "-- Test: what a chosen position showed is read from the page before it is cleared --"
 SF="$REPO/commands/references/story-from-dial.md"
-for op in MEASURE INJECT TOGGLE READ CLEAR; do
+for op in MEASURE SHOW LETTER READ COMMENTS CLEAR; do
   grep -q "^### $op\$" "$DI" && pass "dial-inject defines $op" || fail "dial-inject defines $op" "a '### $op' heading" "absent"
 done
 STEP8_ORDER="$(python3 - "$DL" <<'PYEOF'
@@ -185,18 +191,9 @@ PYEOF
 )"
 [ "$STEP8_ORDER" = "ok" ] && pass "Step 8 runs READ before CLEAR" || fail "Step 8 runs READ before CLEAR" "READ first" "$STEP8_ORDER"
 grep -qF 'data-craft-dial-injected="<letter>"' "$DI" && pass "an added node's marker carries its position's letter" || fail "an added node's marker carries its position's letter" 'data-craft-dial-injected="<letter>"' "absent"
-READ_BODY="$(python3 - "$DI" <<'PYEOF'
-import re, sys
-text = open(sys.argv[1], encoding="utf-8").read()
-m = re.search(r"### READ\n.*?```js\n(.*?)```", text, re.S)
-print(m.group(1) if m else "")
-PYEOF
-)"
-if command -v node >/dev/null 2>&1; then
-  printf 'const f = () => {\n%s\n};\n' "$READ_BODY" > "${TMPDIR:-/tmp}/craft-dial-read-$$.js"
-  node --check "${TMPDIR:-/tmp}/craft-dial-read-$$.js" 2>/dev/null && pass "the READ payload parses as a function body" || fail "the READ payload parses as a function body" "valid JavaScript" "a syntax error"
-  rm -f "${TMPDIR:-/tmp}/craft-dial-read-$$.js"
-fi
+# READ runs inside the page script: its body is the read function there.
+READ_BODY="$(printf '%s\n' "$DIAL_SOURCE" | awk '/const read = letter => /{on=1} on {print} on && /^  };/ {exit}')"
+[ -n "$READ_BODY" ] && pass "the page script carries READ" || fail "the page script carries READ" "const read = letter => ..." "absent"
 for field in showed applies matched visible added unlettered strays nested keyframes readable; do
   printf '%s' "$READ_BODY" | grep -q "$field" && grep -q "\`$field" "$DI" && pass "READ returns $field and the text explains it" || fail "READ returns $field and the text explains it" "$field in the payload and in the text" "missing from one"
 done

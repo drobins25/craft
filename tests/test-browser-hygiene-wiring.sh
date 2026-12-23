@@ -91,7 +91,7 @@ echo ""
 echo "-- Section 3: the fallback notice and the docs --"
 
 NOTICE_CMD='node "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/devtools-launch.cjs" notice'
-for f in commands/references/annotate-inline.md commands/references/mockup-inline.md skills/adhoc/references/tweak.md skills/adhoc/references/fix.md; do
+for f in commands/references/mockup-inline.md skills/adhoc/references/tweak.md skills/adhoc/references/fix.md; do
   if grep -qF "$NOTICE_CMD" "$REPO/$f" && ! grep -qF "$NOTICE_CMD --quiet" "$REPO/$f"; then
     pass "$f runs notice without --quiet"
   else
@@ -99,7 +99,7 @@ for f in commands/references/annotate-inline.md commands/references/mockup-inlin
   fi
 done
 
-grep -qF "$NOTICE_CMD --quiet" "$REPO/commands/references/dial-inline.md" && pass "dial marks the notice quietly" || fail "dial marks the notice quietly" "$NOTICE_CMD --quiet" "absent"
+grep -qF "devtools-launch.cjs" "$REPO/commands/references/dial-inline.md" && fail "dial runs no DevTools notice" "no devtools-launch.cjs" "present" || pass "dial runs no DevTools notice"
 
 COPY_HITS=""
 for f in commands/references/annotate-inline.md commands/references/dial-inline.md commands/references/mockup-inline.md skills/adhoc/references/tweak.md skills/adhoc/references/fix.md ../../README.md; do
@@ -108,11 +108,13 @@ done
 [ -z "$COPY_HITS" ] && pass "no flow or README retypes the fallback copy" || fail "no flow or README retypes the fallback copy" "none" "$COPY_HITS"
 
 DIAL="$REPO/commands/references/dial-inline.md"
-grep -qF "so this costs at most one login" "$DIAL" && ! grep -qF "one login per session at most" "$DIAL" && pass "dial login wording reads at most one login" || fail "dial login wording reads at most one login" "so this costs at most one login" "old or missing wording"
+if grep -qiE "login beat|login screen|at most one login|fresh profile" "$DIAL"; then fail "dial has no login step: the page opens in the user's own browser" "no login step" "present"; else pass "dial has no login step: the page opens in the user's own browser"; fi
+grep -qF "sign-in screen" "$DIAL" && pass "dial says so and waits when the page shows a sign-in screen" || fail "dial says so and waits when the page shows a sign-in screen" "sign-in screen" "absent"
 
 ANN="$REPO/commands/references/annotate-inline.md"
+grep -qF "devtools-launch.cjs" "$ANN" && fail "annotate runs no DevTools notice" "no devtools-launch.cjs" "present" || pass "annotate runs no DevTools notice"
 STEP1=$(awk '/^## Step 1/{f=1;next} /^## Step 2/{f=0} f' "$ANN")
-echo "$STEP1" | grep -qF "This window has none of your pages open - what address should I open?" && echo "$STEP1" | grep -qF "new_page" && pass "annotate opens a page in an empty window" || fail "annotate opens a page in an empty window" "question copy and new_page in Step 1" "absent"
+echo "$STEP1" | grep -qF "plain chat" && ! echo "$STEP1" | grep -qF "new_page" && pass "annotate asks for the address in plain chat and opens no DevTools page" || fail "annotate asks for the address in plain chat and opens no DevTools page" "plain chat, no new_page in Step 1" "missing"
 
 for f in commands/references/dial-inline.md commands/references/mockup-inline.md; do
   if grep -q 'chrome-devtools' "$REPO/$f" || grep -q '—' "$REPO/$f"; then fail "$f has no chrome-devtools string or em dash" "neither" "found"; else pass "$f has no chrome-devtools string or em dash"; fi

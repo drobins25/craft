@@ -7,23 +7,33 @@
 #   annotate-run.sh ready   [--root R] --session ID [--timeout SECONDS]   (waits for the listener started by listen; prints SESSION <id> PORT <port>)
 #   annotate-run.sh status  [--root R] (--session ID | --all)   (CLIENTS is a count, or 'unreachable' when the listener does not answer)
 #   annotate-run.sh wait    [--root R] --session ID --timeout SECONDS [--since SEQ]   (--since: the last seq already acted on; a SEND past it returns at once)
-#   annotate-run.sh clear   [--root R] --session ID
+#   annotate-run.sh clear   [--root R] --session ID [--keep-looks]   (closes the hidden browser, sends every door's pages back to the real site and closes the doors, empties live.css, then posts the tombstone; the looks folder goes unless --keep-looks)
 #   annotate-run.sh announce [--root R] --session ID
 #   annotate-run.sh sweep   [--root R]
-#   annotate-run.sh begin   [--root R] --session ID [--subject TEXT] [--resume RECORD]   (annotate only: marks the run's start seq; --resume seeds the sheet from a saved open record and names it in run.json)
+#   annotate-run.sh begin   [--root R] --session ID [--subject TEXT] [--resume RECORD] [--page ADDRESS]   (annotate only: marks the run's start seq; --resume seeds the sheet from a saved open record and names it in run.json; every page already held through a door reloads; --page then does what open does and opens the hidden copy: LOOK ready or LOOK none - <reason>)
+#   annotate-run.sh open    [--root R] --session ID --page ADDRESS [--flow annotate|dial] [--no-show]   (opens the door for the page's site and the page in the default browser; prints OPEN <door address>, then NOTICE for an outside site)
 #   annotate-run.sh watch   [--root R] --session ID [--once] [--no-run]   (prints each new change from the saved position as one line; --once blocks until one batch prints, then exits; needs an annotate run unless --no-run, which mockup uses)
-#   annotate-run.sh sheet   [--root R] --session ID [--add --key KEY | --drop KEY]   (annotate only: the live session.css)
-#   annotate-run.sh apply   [--root R] --session ID [--drop KEY]... [--target TS=SELECTOR]...   (annotate only: blocks on stdin; writes them, pushes the page, prints what the page measured)
-#   annotate-run.sh stamp   [--root R] --session ID [--no-run]   (annotate only: ONE line that stamps the port, the session code and the run id, for a page that blocks the loader; --no-run leaves out the run id and needs no run)
+#   annotate-run.sh apply   [--root R] --session ID [--drop KEY]... [--target TS=SELECTOR]... [--tried | --no-run]   (blocks on stdin, or with --tried the last try's; writes them, pushes the page, prints what the pin's own page measured, one APPLIED block per page, or NO RECEIPT <key> <reason>; DIFFERS <key> <what> and one more LOOK for a key that landed unlike its trial. --no-run, a mockup's tweak: writes live.css instead of session.css, and only a baked page answers)
+#   annotate-run.sh try     [--root R] --session ID [--crop SELECTOR | --wide | --full] [--target TS=SELECTOR]...   (annotate only: blocks on stdin, shown on the hidden copy alone; prints TRIED <page>, the measured lines, then LOOK <picture> or LOOK none - <reason>)
+#   annotate-run.sh look    [--root R] --session ID [--crop SELECTOR | --wide | --full | --open]   (one picture of the hidden copy, changing nothing; --open opens the hidden browser)
 #   annotate-run.sh kind    --page URL   (prints project or external; needs no session)
 #   annotate-run.sh loader  [--root R] --session ID --page URL [--run]   (--run: annotate only, also stamps the run id; project page: ONE line for evaluate_script that loads the served overlay; external page: EXTERNAL)
 #   annotate-run.sh bake    [--root R] --session ID --file PATH   (mockup: splices the stamps and the overlay into the page file)
 #   annotate-run.sh strip   --file PATH   (mockup: removes every baked overlay element; needs no session)
+#   annotate-run.sh show    --file PATH   (mockup: opens the page file in the default browser; needs no session)
 #   annotate-run.sh ensure  [--root R] --session ID   (read beat: OK PORT p | REARMED PORT p STREAK k | GONE | FAILED; restarts a dead or hung listener)
-#   annotate-run.sh send    [--root R] --session ID   (POSTs the JSON pin array on stdin to the listener)
 #   annotate-run.sh review-clear [--root R]   (review flows: OPEN <id> <subject> per open run, else ONE line, a function that clears leftover annotate changes and returns CLEARED; needs no session, writes nothing; before init it looks in the git top, else the current folder)
-#   annotate-run.sh style   --selector CSS --props NAME[,NAME...]   (ONE line for evaluate_script that returns the computed value of each named property on the first element the selector matches, or null; needs no session, writes nothing, contacts no listener)
+#   annotate-run.sh style   [--root R] --session ID --selector CSS --props NAME[,NAME...]   (asks the user's page for the computed value of each named property on the first element the selector matches; prints one JSON line of values, null when nothing matches, or NO RECEIPT style <reason>; writes nothing)
+#   annotate-run.sh dial    [--root R] --session ID (--measure SELECTOR --props NAME[,NAME...] | --show | --letter X | --read X | --comments | --clear)   (asks the dial page the user has open at a dial door; --show takes the candidates as JSON on stdin; prints the page's answer as one JSON line, or exits 1 with: no dial page is open, the dial page did not answer, nothing is on the dial, letter <x> is missing)
 #   annotate-run.sh disarm  [--root R] --session ID
+#
+# dial: a door opened with --flow dial carries the dial page script (the
+# dial-source fence of dial-inject.md) instead of the comment sheet. The dial
+# lives in <session-dir>/dial.json - candidate CSS, the lettered positions, the
+# nodes they add, the readout, the letter on stage and whether the comment sheet
+# is on - so a reload draws it again. The dial page that last loaded or had a
+# letter clicked answers; others stay quiet. A later --show may add letters and
+# never drop one. clear removes dial.json along with the doors.
 #
 # announce pushes a reload event to every page holding the session's stream and
 # prints the listener's reply ({"ok": true, "delivered": N}). A flow calls it
@@ -36,11 +46,15 @@
 # empties session.css. With --resume RECORD (a record folder whose status is
 # open) session.css starts as a byte copy of that record's sheet and run.json
 # names it as "resumes"; a prior run on the session that has no history past its
-# start seq and an empty sheet is dropped instead of filed as an empty record. sheet keeps session.css as keyed blocks and prints ONE
-# line, a function that makes the page equal the whole file and returns
-# APPLIED, pasted to evaluate_script verbatim; with neither
-# --add nor --drop it only prints. send is for a page that blocks SEND: the
-# session posts the pins it read from local storage itself.
+# start seq and an empty sheet is dropped instead of filed as an empty record.
+# session.css is a run of keyed blocks that apply writes; a page fetches the
+# whole file, so page == sheet after every apply.
+#
+# live.css is a mockup's sheet, the same keyed blocks written by apply --no-run.
+# It is kept apart from session.css because the same session may hold an
+# annotate run's changes, and a baked page fetches it alone, at load and on each
+# change, so a tweak survives a refresh. clear empties it, so the next mockup
+# starts clean.
 #
 # watch reads changes.jsonl from the byte offset saved in watch.cursor (begin
 # saves the log's size; a watch with no cursor starts at the log's end) and
@@ -54,6 +68,15 @@
 # run.json and never checks one: watch.pid and the folder alone decide when it
 # leaves. A CLEAR PINS, or a SEND that repeats pins already logged, writes no
 # added or edited change, so no watch prints a line for it.
+#
+# open asks the listener for a door: one local address standing in front of the
+# page's site, which puts the comment sheet on every page it serves. The door
+# lives inside the listener, its port and code in <session-dir>/proxy.json, so
+# a restarted listener reopens it at the same address; ready and ensure then add
+# MOVED <site> <door address> for a door whose port was taken meanwhile, or
+# DOORS LOST when proxy.json could not be read. Nothing printed by open, and
+# nothing written to the session folder, holds what follows a ? in an address;
+# only the browser is handed the whole address.
 #
 # kind calls a page a project page when it is served from localhost, 127.0.0.1
 # or file://; every other address is external. The loader never contacts the
@@ -73,8 +96,18 @@
 # Each armed session owns one listener (annotate-channel.py) on an OS-assigned
 # port, with its state under <root>/.craft/annotations/<session-id>/:
 #   port, listener.pid, launch, owner.pid, listener.log, current.json, history.jsonl,
-#   run.json, session.css, rearm.streak, changes.jsonl, probes.json, watch.cursor,
-#   watch.pid
+#   run.json, session.css, live.css, rearm.streak, changes.jsonl, probes.json, watch.cursor,
+#   watch.pid, proxy.json, look.json (the hidden browser's name, tab id and key,
+#   mode 0600), looks/ (its pictures, with its own .gitignore), tried.json and
+#   tried.gen (the last try), dial.json (the dial, mode 0600)
+#
+# The hidden copy is a browser of craft's own that playwright-cli runs, headless,
+# at the user's window size. Craft calls playwright-cli only from here and from
+# the listener, under the session's own name (ca and 8 hex), and closes only that
+# name: at clear, when the listener is told to stop, in sweep for a dead session
+# and on a second begin. Each change goes onto it first (try), is looked at, then
+# sent to the user's page (apply --tried). Without playwright-cli, or with no
+# browser for it, the run goes on and LOOK none says why.
 # Any directory holding record.md is a filed record, not a live session: status
 # --all and sweep never list or touch it.
 #
@@ -349,7 +382,8 @@ def mark_external(session_dir, page):
     else:
         since = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
         with os.fdopen(fd, "w", encoding="utf-8") as handle:
-            json.dump({"since": since, "page": str(page)}, handle)
+            # What follows a ? can carry a sign-in secret, so the marker never keeps it.
+            json.dump({"since": since, "page": str(page).split("?", 1)[0]}, handle)
         created = True
     owner = owner_of(session_dir)
     if owner:
@@ -694,6 +728,7 @@ cmd_ready() {
   is_number "$secs" || die "--timeout must be a number of seconds"
   await_port "$dir" "$((secs * 10))" || die "listener did not report a port (see $dir/listener.log)"
   echo "SESSION $SESSION PORT $LISTENER_PORT"
+  doors_note "$LISTENER_PORT"
 }
 
 session_dir() {
@@ -771,6 +806,123 @@ cmd_wait() {
   fi
 }
 
+# OPEN_PY - argv: <session-dir> <listener port> <page> <flow> <show 0|1>. Asks
+# the listener for the door of the page's site, prints OPEN with the door's
+# address for the page (never what follows a ?), marks an outside site's
+# session and prints its notice, then hands the whole address to the first
+# opener that works, unless a page of that door is already connected.
+read -r -d '' OPEN_PY <<'PYEOF' || true
+import json
+import os
+import shutil
+import subprocess
+import sys
+import urllib.error
+from urllib.parse import quote, unquote, urlsplit
+
+sys.path.insert(0, os.environ["CRAFT_ANNOTATE_SCRIPTS_DIR"])
+import annotate_proxy
+del sys.path[0]
+
+session_dir, port, page, flow, show = sys.argv[1:6]
+
+
+def fail(message):
+    sys.stderr.write("annotate-run: %s\n" % message)
+    sys.exit(1)
+
+
+text = page.strip()
+if "://" not in text:
+    if text.startswith("/"):
+        text = "file://" + quote(text)
+    else:
+        # A bare name: this machine's own names mean http, any other name https.
+        host = text.split("/", 1)[0].split("?", 1)[0].split("#", 1)[0]
+        name = host.split("]", 1)[0] + "]" if host.startswith("[") else host.rsplit(":", 1)[0]
+        text = ("http://" if annotate_proxy.name_is_local(name) else "https://") + text
+try:
+    parts = urlsplit(text)
+    scheme = parts.scheme.lower()
+    if scheme == "file":
+        disk = unquote(parts.path)
+        folder = disk if os.path.isdir(disk) else os.path.dirname(disk)
+        site = "file://" + folder
+        shown = quote(disk)
+    else:
+        site = annotate_proxy.Site("%s://%s" % (scheme, parts.netloc)).origin
+        shown = parts.path or "/"
+except ValueError:
+    fail("not a page address: %s" % page.split("?", 1)[0])
+rest = shown + ("?" + parts.query if parts.query else "") + ("#" + parts.fragment if parts.fragment else "")
+
+try:
+    # The page's path and ? part go to the listener in the body, held in memory
+    # only: the hidden copy opens there before any tab has said where it is.
+    with local_request("POST", port, "/door", os.path.join(session_dir, "session-code"), 30,
+                       data=json.dumps({"site": site, "flow": flow,
+                                        "at": shown + ("?" + parts.query if parts.query else "")}).encode("utf-8"),
+                       headers={"Content-Type": "application/json"}) as response:
+        door = json.loads(response.read().decode("utf-8"))
+except urllib.error.HTTPError as error:
+    if error.code == 502:
+        fail("nothing answers at %s" % site)
+    fail("the listener could not open a door for %s (%d)" % (site, error.code))
+except (OSError, ValueError):
+    fail("listener for %s is not answering" % os.path.basename(session_dir))
+
+print("OPEN %s%s" % (door["address"], shown), flush=True)
+if page_is_external(site):
+    if mark_external(session_dir, site + shown):
+        print(boundary_notice(session_dir), flush=True)
+if show == "1" and not door.get("connected"):
+    for opener in ("open", "wslview", "xdg-open"):
+        found = shutil.which(opener)
+        if not found:
+            continue
+        try:
+            done = subprocess.run([found, door["address"] + rest], stdin=subprocess.DEVNULL,
+                                  stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=15)
+        except (OSError, subprocess.SubprocessError):
+            continue
+        if done.returncode == 0:
+            break
+PYEOF
+
+# open_page <session-dir> - the open verb's work, shared with begin --page
+open_page() {
+  local dir="$1" port
+  [ -n "$PAGE" ] || die "--page <address> is required"
+  case "$FLOW" in annotate|dial) ;; *) die "--flow takes annotate or dial" ;; esac
+  port="$(read_file "$dir/port")"
+  is_number "$port" || die "session $SESSION has no port"
+  python3 -c "$LOCAL_OPENER_PY
+$PAGE_KIND_PY
+$BOUNDARY_PY
+$OPEN_PY" "$dir" "$port" "$PAGE" "$FLOW" "$((1 - NO_SHOW))"
+}
+
+cmd_open() {
+  open_page "$(session_dir)"
+}
+
+# doors_note <port> - after a restart: MOVED <site> <door address> for each door
+# whose port was taken meanwhile, and DOORS LOST when proxy.json could not be read
+doors_note() {
+  http_call GET "$1" /health 2>/dev/null | python3 -c '
+import json, sys
+try:
+    health = json.load(sys.stdin)
+except ValueError:
+    sys.exit(0)
+for item in health.get("moved") or []:
+    if isinstance(item, list) and len(item) == 2:
+        print("MOVED %s %s" % (item[0], item[1]))
+if health.get("doors_lost"):
+    print("DOORS LOST")
+' 2>/dev/null || true
+}
+
 cmd_clear() {
   local dir port
   dir="$(session_dir)"
@@ -781,6 +933,32 @@ cmd_clear() {
 import sys
 
 unmark_external(sys.argv[1])" "$dir"
+  # The hidden browser closes first, by its own name, so it is never sent to the
+  # real site with the user's pages. Its pictures go unless --keep-looks.
+  look_py close "$dir" "" || true
+  rm -f "$dir/tried.json" "$dir/dial.json"
+  [ "$KEEP_LOOKS" = "1" ] || rm -rf "$dir/looks"
+  # A mockup's tweaks end with it, even when the listener is already gone. The
+  # sheet is replaced whole under the lock apply --no-run takes.
+  [ ! -f "$dir/live.css" ] || python3 - "$dir/live.css" <<'PYEOF'
+import fcntl
+import os
+import sys
+
+sys.path.insert(0, os.environ["CRAFT_ANNOTATE_SCRIPTS_DIR"])
+import annotate_write
+
+with open(sys.argv[1] + ".lock", "w") as lock:
+    fcntl.flock(lock, fcntl.LOCK_EX)
+    annotate_write.write_atomic(sys.argv[1], "")
+PYEOF
+  # Door pages go back to the real site before the doors close. proxy.json is
+  # emptied even when the listener is down, so a restart reopens no door.
+  http_call POST "$port" /doors/close 10 >/dev/null 2>&1 || true
+  [ ! -f "$dir/proxy.json" ] || python3 -c "$BOUNDARY_PY
+import sys
+
+write_text(sys.argv[1], '{\"doors\": []}', 0o600)" "$dir/proxy.json"
   http_call POST "$port" /clear >/dev/null || die "listener for $SESSION is not answering"
 }
 
@@ -855,7 +1033,7 @@ PYEOF
 }
 
 cmd_begin() {
-  local dir start resume_dir=""
+  local dir start resume_dir="" port
   dir="$(session_dir)"
   if [ -n "$RESUME" ]; then
     resume_dir="$(resumable_record "$RESUME")" || die "no open record to resume: $RESUME"
@@ -863,12 +1041,13 @@ cmd_begin() {
   fi
   file_orphan "$dir"
   start="$(last_seq_on_disk "$dir")"
-  # An earlier run's probes must never resolve this run's pins.
-  rm -f "$dir/probes.json"
+  # An earlier run's probes must never resolve this run's pins, nor its try be sent.
+  rm -f "$dir/probes.json" "$dir/tried.json"
   python3 - "$dir" "$start" "$SUBJECT" "$RESUME" "$resume_dir" <<'PYEOF'
 import fcntl
 import json
 import os
+import re
 import sys
 from datetime import datetime, timezone
 
@@ -877,6 +1056,15 @@ import annotate_write
 del sys.path[0]
 
 dir_path, start, subject, resumes, resume_dir = sys.argv[1:6]
+
+
+def without_query(word):
+    """An address loses what follows its ?, which can carry a sign-in secret."""
+    head, mark, _ = word.partition("?")
+    return head if mark and re.search(r"[/:.]", head) else word
+
+
+subject = re.sub(r"\S+", lambda found: without_query(found.group(0)), subject)
 run = {
     "start_seq": int(start),
     "subject": subject,
@@ -897,7 +1085,7 @@ except OSError:
     log_size = 0
 
 
-# The sheet reset takes the same lock sheet and apply do, so a background undo
+# The sheet reset takes the same lock apply and try do, so a background undo
 # cannot write between the reset and the run record.
 with open(os.path.join(dir_path, "session.css.lock"), "w") as lock:
     fcntl.flock(lock, fcntl.LOCK_EX)
@@ -905,13 +1093,31 @@ with open(os.path.join(dir_path, "session.css.lock"), "w") as lock:
         annotate_write.write_atomic(os.path.join(dir_path, name), content)
 PYEOF
   echo "RUN $start"
+  # Pages already open at a door carry the old run's mark: they reload and come
+  # back stamped with this run.
+  port="$(read_file "$dir/port")"
+  ! is_number "$port" || http_call POST "$port" /doors/reload >/dev/null 2>&1 || true
+  [ -n "$PAGE" ] || return 0
+  open_page "$dir"
+  # The hidden copy opens once the user's page is up; a second begin closes the
+  # first browser before opening its own. Without one the run goes on.
+  look_py open "$dir" "$(read_file "$dir/port")"
 }
 
-# The sheet's own grammar and the paste literal, shared by sheet and apply.
-# argv: <file> <mode> <key> [d:KEY | t:TS=SELECTOR]...
-#   print/add/drop  the sheet verb's modes (the printed function is the paste line)
+# The sheet's own grammar, shared by apply and try: a run of keyed blocks, each
+# a header line "/* annotate-key KEY */" then that key's CSS.
+# argv: <file> <mode> <key> [d:KEY | t:TS=SELECTOR | m:MODE | s:SELECTOR | tried]...
 #   apply           stdin holds blocks; d: entries drop keys, t: entries aim a
-#                   pin at another element; prints the page job as one JSON line
+#                   pin at another element; prints the page job as one JSON line,
+#                   then one line of what the last try measured for the keys this
+#                   apply writes exactly as they were tried (for DIFFERS). With
+#                   tried, the blocks, drops and targets come from tried.json
+#                   instead of stdin, less any pin withdrawn since, and the try is
+#                   used up. With live (a mockup's live.css) the last try is never
+#                   read: it belongs to an annotate run.
+#   try             stdin holds blocks; writes them as the last try in tried.json
+#                   (session.css is not touched) with a number that only grows,
+#                   so a later try always wins; prints the trial job, gen included
 read -r -d '' SHEET_PY <<'PYEOF' || true
 import fcntl
 import json
@@ -985,10 +1191,8 @@ def set_block(blocks, name, css):
 
 # Every change to the sheet is read-modify-write, so it runs under an exclusive
 # lock that lasts until this process exits. Nothing here starts a subprocess.
-lock = None
-if mode != "print":
-    lock = open(path + ".lock", "w")
-    fcntl.flock(lock, fcntl.LOCK_EX)
+lock = open(path + ".lock", "w")
+fcntl.flock(lock, fcntl.LOCK_EX)
 
 try:
     with open(path, "r", encoding="utf-8") as handle:
@@ -996,10 +1200,45 @@ try:
 except OSError:
     current = ""
 
-job = None
-if mode == "print":
-    text = current
-elif mode == "apply":
+TRIED = os.path.join(os.path.dirname(path), "tried.json")
+TRIED_GEN = os.path.join(os.path.dirname(path), "tried.gen")
+
+
+def read_tried():
+    try:
+        with open(TRIED, "r", encoding="utf-8") as handle:
+            tried = json.load(handle)
+        return tried if isinstance(tried, dict) else None
+    except (OSError, ValueError):
+        return None
+
+
+def withdrawn():
+    """The ts of every pin the change log says was withdrawn."""
+    gone = set()
+    try:
+        with open(os.path.join(os.path.dirname(path), "changes.jsonl"), "r", encoding="utf-8") as handle:
+            for line in handle:
+                try:
+                    change = json.loads(line)
+                except ValueError:
+                    continue
+                if isinstance(change, dict) and change.get("kind") == "deleted":
+                    gone.add(str(change.get("ts")))
+    except OSError:
+        pass
+    return gone
+
+
+def keys_of(blocks):
+    out = []
+    for name, _ in blocks:
+        if name not in out:
+            out.append(name)
+    return out
+
+
+def read_extras():
     drops = [e[2:] for e in extras if e.startswith("d:")]
     targets = []
     for entry in extras:
@@ -1009,65 +1248,60 @@ elif mode == "apply":
     for drop in drops:
         if not VALID_BLOCK_NAME.match(drop):
             refuse("--drop needs a KEY (letters, digits, dash, underscore)")
+    return drops, targets
+
+
+compare = None
+if mode == "try":
+    drops, targets = read_extras()
     incoming = [] if sys.stdin.isatty() else parse_input(sys.stdin.read())
+    try:
+        with open(TRIED_GEN, "r", encoding="utf-8") as handle:
+            gen = int(handle.read().strip() or 0) + 1
+    except (OSError, ValueError):
+        gen = 1
+    annotate_write.write_atomic(TRIED_GEN, "%d\n" % gen)
+    look_mode = next((e[2:] for e in extras if e.startswith("m:")), "wide")
+    look_selector = next((e[2:] for e in extras if e.startswith("s:")), None)
+    annotate_write.write_atomic(TRIED, json.dumps({
+        "gen": gen, "blocks": incoming, "drops": drops, "targets": targets, "mode": look_mode,
+        "selector": look_selector, "measured": None}))
+    job = {"id": uuid.uuid4().hex[:12], "measure": keys_of(incoming), "drops": drops, "targets": targets, "gen": gen}
+elif mode == "apply":
+    drops, targets = read_extras()
+    tried = None if "live" in extras else read_tried()
+    if "tried" in extras:
+        if tried is None:
+            refuse("nothing has been tried")
+        gone = withdrawn()
+        incoming = [[k, c] for k, c in tried.get("blocks", []) if isinstance(k, str) and isinstance(c, str) and k not in gone]
+        drops = [d for d in tried.get("drops", []) if isinstance(d, str) and VALID_BLOCK_NAME.match(d)]
+        targets = [t for t in tried.get("targets", []) if isinstance(t, dict) and str(t.get("ts")) not in gone]
+        os.unlink(TRIED)
+    else:
+        incoming = [] if sys.stdin.isatty() else parse_input(sys.stdin.read())
     blocks = [block for block in parse(current) if block[0] not in drops]
     for incoming_name, css in incoming:
         set_block(blocks, incoming_name, css)
     text = render(blocks)
     annotate_write.write_atomic(path, text)
-    measure = []
-    for incoming_name, _ in incoming:
-        if incoming_name not in measure:
-            measure.append(incoming_name)
-    job = {"id": uuid.uuid4().hex[:12], "measure": measure, "targets": targets}
+    job = {"id": uuid.uuid4().hex[:12], "measure": keys_of(incoming), "drops": drops, "targets": targets}
+    # What the last try measured, for the keys written now exactly as they were tried.
+    if tried is not None and isinstance(tried.get("measured"), dict):
+        as_tried = {k: c for k, c in tried.get("blocks", []) if isinstance(k, str)}
+        measured = {k: v for k, v in tried["measured"].items()
+                    if k in job["measure"] and as_tried.get(k) == dict(incoming).get(k)}
+        compare = {"measured": measured, "mode": tried.get("mode") or "wide", "selector": tried.get("selector")}
 else:
-    blocks = parse(current)
-    if mode == "add":
-        css = sys.stdin.read()
-        if MARKER in css:
-            refuse("CSS must not carry an annotate-key header")
-        set_block(blocks, block_name, css)
-    else:
-        blocks = [block for block in blocks if block[0] != block_name]
-    text = render(blocks)
-    annotate_write.write_atomic(path, text)
+    refuse("unknown sheet mode: %s" % mode)
 
-if job is not None:
-    sys.stdout.write(json.dumps(job) + "\n")
-else:
-    sys.stdout.write(
-        "() => { let s = document.getElementById('ca-session-css'); "
-        "if (!s) { s = document.createElement('style'); s.id = 'ca-session-css'; "
-        "s.setAttribute('data-craft-annotate-injected', ''); } "
-        "s.textContent = %s; document.head.appendChild(s); return 'APPLIED'; }\n" % json.dumps(text)
-    )
+sys.stdout.write(json.dumps(job) + "\n")
+if mode == "apply":
+    sys.stdout.write(json.dumps(compare) + "\n")
 PYEOF
 
-# The sheet is a run of keyed blocks: a header line "/* annotate-key KEY */"
-# then that key's CSS. The page only ever receives the whole file, as one
-# function that replaces the session style's text and returns APPLIED, so
-# page == sheet after every apply.
-cmd_sheet() {
-  local dir mode="print"
-  dir="$(session_dir)"
-  if [ "$SHEET_ADD" = "1" ] && [ -n "$SHEET_DROP" ]; then
-    die "sheet takes --add or --drop, not both"
-  fi
-  if [ "$SHEET_ADD" = "1" ]; then
-    mode="add"
-    valid_session_id "$BLOCK_NAME" || die "--add needs --key KEY (letters, digits, dash, underscore)"
-  elif [ -n "$SHEET_DROP" ]; then
-    mode="drop"
-    BLOCK_NAME="$SHEET_DROP"
-    valid_session_id "$BLOCK_NAME" || die "--drop needs a KEY (letters, digits, dash, underscore)"
-  fi
-  python3 -c "$SHEET_PY" "$dir/session.css" "$mode" "$BLOCK_NAME"
-}
-
-# What the page measured, as lines. Reads the report on stdin; argv holds the
-# dropped keys. The tiers are data here, not in the page: the page measures,
-# this decides which facts call for a screenshot.
-read -r -d '' REPORT_PY <<'PYEOF' || true
+# How a measured rule reads as a line: shared by apply's report and try's.
+read -r -d '' REPORT_LIB_PY <<'PYEOF' || true
 import json
 import re
 import sys
@@ -1078,8 +1312,8 @@ LAYOUT_EXACT = {"display", "position", "float", "inset", "top", "right", "bottom
                 "gap", "row-gap", "column-gap", "order", "transform", "translate", "scale", "rotate"}
 LAYOUT_PREFIX = ("grid", "flex", "align-", "justify-", "place-", "overflow")
 STACKING_EXACT = {"z-index", "isolation", "mix-blend-mode"}
-REASON_ORDER = ["matched nothing", "zero-size", "off-screen", "covered", "out of view",
-                "layout", "stacking", "drawn content"]
+REASON_ORDER = ["zero-size", "off-screen", "covered", "out of view", "layout", "stacking", "drawn content"]
+NO_RECEIPT = {"not open": "the page it came from is not open", "did not answer": "the page it came from did not answer"}
 
 
 def one_line(text, limit=None):
@@ -1115,7 +1349,6 @@ def visibility_of(rule):
 def reasons_of(rule, page_size):
     found = set()
     if rule.get("matched") == 0:
-        found.add("matched nothing")
         return found
     box = box_of(rule)
     if box is not None:
@@ -1158,33 +1391,121 @@ def rule_line(block_name, rule):
     return line
 
 
-report = json.load(sys.stdin)
-drops = sys.argv[1:]
-view = report.get("view") if isinstance(report.get("view"), dict) else {}
-size = report.get("pageSize") if isinstance(report.get("pageSize"), dict) else {}
-vx, vy, vw, vh = (number(view.get(k)) for k in ("x", "y", "w", "h"))
-page_w, page_h = number(size.get("w")), number(size.get("h"))
-page_size = (page_w, page_h) if page_w is not None and page_h is not None else None
-head = "APPLIED %s" % one_line(report.get("page", ""))
-if None not in (vx, vy, vw, vh):
-    head += " view %d,%d %dx%d" % (round(vx), round(vy), round(vw), round(vh))
-if page_size is not None:
-    head += " page %dx%d" % (round(page_w), round(page_h))
-out = [head]
-shots = []
-blocks = report.get("blocks") if isinstance(report.get("blocks"), dict) else {}
-for block_name, rules in blocks.items():
-    reasons = set()
+def applied_block(report, group):
+    scroll = report.get("scroll") if isinstance(report.get("scroll"), dict) else {}
+    window = report.get("size") if isinstance(report.get("size"), dict) else {}
+    size = report.get("pageSize") if isinstance(report.get("pageSize"), dict) else {}
+    vx, vy = number(scroll.get("x")), number(scroll.get("y"))
+    vw, vh = number(window.get("w")), number(window.get("h"))
+    page_w, page_h = number(size.get("w")), number(size.get("h"))
+    page_size = (page_w, page_h) if page_w is not None and page_h is not None else None
+    head = "APPLIED %s" % one_line(report.get("page", ""))
+    if None not in (vx, vy, vw, vh):
+        head += " view %d,%d %dx%d" % (round(vx), round(vy), round(vw), round(vh))
+    if page_size is not None:
+        head += " page %dx%d" % (round(page_w), round(page_h))
+    out = [head]
+    shots = []
+    blocks = report.get("blocks") if isinstance(report.get("blocks"), dict) else {}
+    # Only the keys this page had to answer for, in the job's order: a key the
+    # page made up is never printed.
+    for block_name in group["measure"]:
+        rules = blocks.get(block_name)
+        reasons = set()
+        for rule in rules if isinstance(rules, list) else []:
+            if not isinstance(rule, dict):
+                continue
+            out.append(rule_line(block_name, rule))
+            if rule.get("matched") == 0:
+                out.append("FAILED %s %s matched nothing" % (one_line(block_name), one_line(rule.get("selector", ""))))
+            reasons |= reasons_of(rule, page_size)
+        if reasons:
+            shots.append("SHOT %s %s" % (one_line(block_name), ", ".join(r for r in REASON_ORDER if r in reasons)))
+    out.extend("%s dropped" % one_line(dropped) for dropped in group["drops"])
+    out.extend(shots)
+    return out
+
+
+def listed(value):
+    return [one_line(v) for v in value if isinstance(v, str)] if isinstance(value, list) else []
+
+
+def measured_lines(block_name, rules):
+    """A key's rule lines as the page measured them, each x0 followed by its FAILED line."""
+    out = []
     for rule in rules if isinstance(rules, list) else []:
         if not isinstance(rule, dict):
             continue
         out.append(rule_line(block_name, rule))
-        reasons |= reasons_of(rule, page_size)
-    if reasons:
-        shots.append("SHOT %s %s" % (one_line(block_name), ", ".join(r for r in REASON_ORDER if r in reasons)))
-out.extend("%s dropped" % one_line(dropped) for dropped in drops)
-out.extend(shots)
-sys.stdout.write("\n".join(out) + "\n")
+        if rule.get("matched") == 0:
+            out.append("FAILED %s %s matched nothing" % (one_line(block_name), one_line(rule.get("selector", ""))))
+    return out
+
+
+def differs(block_name, tried_rules, page_rules):
+    """DIFFERS lines for a key whose count, visibility or size on the user's page
+    is not what the hidden copy measured when it was tried."""
+    out = []
+    pairs = zip(tried_rules if isinstance(tried_rules, list) else [], page_rules if isinstance(page_rules, list) else [])
+    for tried, here in pairs:
+        if not isinstance(tried, dict) or not isinstance(here, dict):
+            continue
+        head = "DIFFERS %s %s" % (one_line(block_name), one_line(here.get("selector", "")))
+        if tried.get("matched") != here.get("matched"):
+            out.append("%s count: x%s tried, x%s on the page" % (head, one_line(tried.get("matched")), one_line(here.get("matched"))))
+            continue
+        seen_tried, seen_here = visibility_of(tried) or "not measured", visibility_of(here) or "not measured"
+        if seen_tried != seen_here:
+            out.append("%s visibility: %s tried, %s on the page" % (head, seen_tried, seen_here))
+        box_tried, box_here = box_of(tried), box_of(here)
+        if box_tried and box_here and box_tried[2:] != box_here[2:]:
+            out.append("%s size: %dx%d tried, %dx%d on the page" % (head, box_tried[2], box_tried[3], box_here[2], box_here[3]))
+    return out
+PYEOF
+
+# What the pages measured, as lines. Reads the job on the first line of stdin,
+# the listener's answer for it on the second (one group per page that had to
+# answer, each with the report that counted for it, or the reason none did), and
+# on the third what the last try measured for the keys written as tried. The
+# tiers are data here, not in the page: the page measures, this decides which
+# facts call for a screenshot, and which differ from the trial.
+read -r -d '' REPORT_PY <<'PYEOF' || true
+lines = sys.stdin.read().split("\n", 2)
+job = json.loads(lines[0])
+try:
+    answer = json.loads(lines[1]) if len(lines) > 1 and lines[1].strip() else {}
+except ValueError:
+    answer = {}
+try:
+    compare = json.loads(lines[2]) if len(lines) > 2 and lines[2].strip() else None
+except ValueError:
+    compare = None
+tried = compare.get("measured") if isinstance(compare, dict) and isinstance(compare.get("measured"), dict) else {}
+groups = answer.get("groups") if isinstance(answer, dict) and isinstance(answer.get("groups"), list) else None
+if groups is None:
+    # The listener could not be asked: every key goes unconfirmed.
+    groups = [{"measure": listed(job.get("measure")), "drops": listed(job.get("drops")), "report": None,
+               "reason": "did not answer"}]
+out = []
+late = []
+for raw in groups:
+    if not isinstance(raw, dict):
+        continue
+    group = {"measure": listed(raw.get("measure")), "drops": listed(raw.get("drops"))}
+    report = raw.get("report")
+    if isinstance(report, dict):
+        out.extend(applied_block(report, group))
+        blocks = report.get("blocks") if isinstance(report.get("blocks"), dict) else {}
+        for block_name in group["measure"]:
+            if block_name in tried:
+                late.extend(differs(block_name, tried[block_name], blocks.get(block_name)))
+        continue
+    reason = NO_RECEIPT.get(raw.get("reason"), NO_RECEIPT["did not answer"])
+    for key in group["measure"] + group["drops"]:
+        out.append("NO RECEIPT %s %s" % (key, reason))
+out.extend(late)
+if out:
+    sys.stdout.write("\n".join(out) + "\n")
 PYEOF
 
 # json_field <field> - a top-level field of the JSON on stdin; prints nothing when absent or unreadable
@@ -1200,42 +1521,465 @@ if value is not None:
 ' "$1" 2>/dev/null || true
 }
 
-# cmd_apply - writes the blocks and drops, asks the page to apply and measure,
-# and prints what it measured. A page that cannot be reached, or did not
-# confirm, gets the paste line instead; the file is the truth once written.
+# cmd_apply - writes the blocks and drops, asks the pages to apply and measure,
+# and prints what the page each key came from measured. A key whose page is not
+# open or did not answer gets NO RECEIPT and no numbers; the file is the truth
+# once written, so the change shows when that page is back. Exit 0 either way.
+# --tried sends the last try's blocks instead of stdin. A key whose count,
+# visibility or size on the user's page differs from its trial prints DIFFERS,
+# and the hidden copy is looked at once more. --no-run is a mockup's tweak: the
+# blocks go to live.css, only a baked page answers, and nothing is tried,
+# resolved or looked at.
 cmd_apply() {
-  local dir port job id reply delivered report args=() targets=() entry probes target_count=0
+  local dir port job compare written id answer="" args=() targets=() entry probes target_count=0 out
+  local sheet=session.css post=/sheet
   dir="$(session_dir)"
+  if [ "$NO_RUN" = "1" ]; then
+    [ "$APPLY_TRIED" = "0" ] || die "--tried and --no-run do not go together"
+    sheet=live.css
+    post=/live
+    args+=(live)
+  fi
   for entry in ${APPLY_DROPS[@]+"${APPLY_DROPS[@]}"}; do
     args+=("d:$entry")
   done
-  for entry in ${APPLY_TARGETS[@]+"${APPLY_TARGETS[@]}"}; do
-    args+=("t:$entry")
+  if [ "$APPLY_TRIED" = "1" ]; then
+    args+=(tried)
+  else
+    for entry in ${APPLY_TARGETS[@]+"${APPLY_TARGETS[@]}"}; do
+      args+=("t:$entry")
+    done
+  fi
+  if [ "$APPLY_TRIED" = "1" ]; then
+    written="$(python3 -c "$SHEET_PY" "$dir/$sheet" apply "" ${args[@]+"${args[@]}"} </dev/null)" || exit 1
+  else
+    written="$(python3 -c "$SHEET_PY" "$dir/$sheet" apply "" ${args[@]+"${args[@]}"})" || exit 1
+  fi
+  job="${written%%$'\n'*}"
+  compare="${written#*$'\n'}"
+  # The pins to resolve: the ones named on the command line, or the try's own.
+  while IFS= read -r entry; do
+    [ -n "$entry" ] || continue
     targets+=(--target "$entry")
     target_count=$((target_count + 1))
-  done
-  job="$(python3 -c "$SHEET_PY" "$dir/session.css" apply "" ${args[@]+"${args[@]}"})" || exit 1
+  done < <(printf '%s' "$job" | python3 -c '
+import json, sys
+for t in json.load(sys.stdin).get("targets") or []:
+    print(" ".join(("%s=%s" % (t.get("ts"), t.get("selector"))).split()))')
   port="$(read_file "$dir/port")"
-  report=""
-  if is_number "$port" \
-     && reply="$(printf '%s' "$job" | http_post_body "$port" /sheet 2>/dev/null)"; then
-    delivered="$(printf '%s' "$reply" | json_field delivered)"
-    if is_number "$delivered" && [ "$delivered" -ge 1 ]; then
-      id="$(printf '%s' "$job" | json_field id)"
-      report="$(http_call GET "$port" "/applied?id=$id&wait=5" 8 2>/dev/null)" || report=""
-    fi
+  if is_number "$port" && printf '%s' "$job" | http_post_body "$port" "$post" >/dev/null 2>&1; then
+    id="$(printf '%s' "$job" | json_field id)"
+    answer="$(http_call GET "$port" "/applied?id=$id&wait=5" 8 2>/dev/null)" || answer=""
   fi
-  if [ -z "$report" ] || [ -n "$(printf '%s' "$report" | json_field error)" ]; then
-    echo "PASTE"
-    python3 -c "$SHEET_PY" "$dir/session.css" print ""
-    return 0
-  fi
-  if [ "$target_count" -gt 0 ]; then
-    probes="$(printf '%s' "$report" | python3 -c 'import json,sys; print(json.dumps(json.load(sys.stdin).get("probes") or []))' 2>/dev/null)" || probes="[]"
+  if [ "$target_count" -gt 0 ] && [ -n "$answer" ] && [ "$NO_RUN" = "0" ]; then
+    probes="$(printf '%s' "$answer" | python3 -c '
+import json, sys
+groups = json.load(sys.stdin).get("groups") or []
+out = []
+for g in groups:
+    report = g.get("report") if isinstance(g, dict) else None
+    wanted = set(g.get("targets") or []) if isinstance(g, dict) else set()
+    if isinstance(report, dict):
+        out += [p for p in report.get("probes") or [] if isinstance(p, dict) and str(p.get("ts")) in wanted]
+print(json.dumps(out))' 2>/dev/null)" || probes="[]"
     printf '%s' "$probes" | bash "$SCRIPT_DIR/annotate-resolve.sh" resolve --root "$ROOT" --session "$SESSION" ${targets[@]+"${targets[@]}"} >/dev/null 2>&1 || true
   fi
-  printf '%s' "$report" | python3 -c "$REPORT_PY" ${APPLY_DROPS[@]+"${APPLY_DROPS[@]}"} \
-    || { echo "PASTE"; python3 -c "$SHEET_PY" "$dir/session.css" print ""; }
+  out="$(printf '%s\n%s\n%s' "$job" "$answer" "$compare" | python3 -c "$REPORT_LIB_PY
+$REPORT_PY")"
+  [ -z "$out" ] || printf '%s\n' "$out"
+  # The user's page differs from the trial: the hidden copy is looked at once more.
+  case "$out" in
+    DIFFERS\ *|*$'\n'DIFFERS\ *)
+      printf '%s' "$compare" | look_py shot "$dir" "$port" ;;
+  esac
+}
+
+# LOOK_PY - the hidden copy: a browser of craft's own, run by playwright-cli,
+# that shows a change before the user's page gets it. argv: <action>
+# <session-dir> <listener port> [mode] [selector]; it rides after
+# LOCAL_OPENER_PY and REPORT_LIB_PY. Actions:
+#   open   close any browser this session has, open one at the look route of the
+#          door the user's page is on, and print LOOK ready once its page has
+#          really connected (open's exit code alone says nothing about that)
+#   close  close this session's browser by the name in look.json, and only that
+#   shot   move the copy to the address, window size and scroll of the tab that
+#          sent the newest pins, then take one picture (stdin may carry the
+#          mode and selector of the last try instead of argv)
+#   try    the same move, then the trial job on stdin shown on the copy alone,
+#          measured, and pictured: TRIED <page>, the measured lines, LOOK
+# Every playwright-cli call runs from <session>/looks, whose cli.json points
+# its output there, and what it prints is never shown: it repeats the page's
+# whole address. After each call that folder keeps only pictures, .gitignore
+# and cli.json. Each step gives up after LOOK_SECONDS and never fails the verb
+# that asked for it: a look that cannot be taken prints LOOK none - <reason>.
+read -r -d '' LOOK_PY <<'PYEOF' || true
+import fcntl
+import os
+import shutil
+import subprocess
+import tempfile
+import time
+
+sys.path.insert(0, os.environ["CRAFT_ANNOTATE_SCRIPTS_DIR"])
+import annotate_write
+del sys.path[0]
+
+LOOK_SECONDS = 15.0
+LOOK_NAME = re.compile(r"^ca[0-9a-f]{8}$")
+NOT_INSTALLED = "playwright-cli is not installed"
+NO_BROWSER = "playwright-cli has no browser to use"
+DID_NOT_OPEN = "the hidden browser did not open"
+KEPT = (".gitignore", "cli.json")
+CROP_PAD = 40
+# A crop runs as Playwright code, because an element name after screenshot means
+# a snapshot reference on some versions. The selector and the path are spliced
+# in as JSON strings, so neither can become code. Document coordinates and a
+# full-page capture let it crop an element outside the view.
+CROP_JS = (
+    "async page => { const sel = @SEL@; const path = @PATH@; const pad = @PAD@; "
+    "const box = await page.evaluate(s => { let el = null; try { el = document.querySelector(s); } catch (e) { el = null; } "
+    "if (!el) return null; const r = el.getBoundingClientRect(); const d = document.documentElement; "
+    "return { x: r.left + window.scrollX, y: r.top + window.scrollY, w: r.width, h: r.height, "
+    "W: Math.max(d.scrollWidth, document.body ? document.body.scrollWidth : 0), "
+    "H: Math.max(d.scrollHeight, document.body ? document.body.scrollHeight : 0) }; }, sel); "
+    "if (!box) return 'CA-MISSING'; "
+    "const x = Math.max(0, Math.floor(box.x - pad)); const y = Math.max(0, Math.floor(box.y - pad)); "
+    "const width = Math.max(1, Math.min(Math.ceil(box.w + 2 * pad), box.W - x)); "
+    "const height = Math.max(1, Math.min(Math.ceil(box.h + 2 * pad), box.H - y)); "
+    "await page.screenshot({ path: path, fullPage: true, clip: { x: x, y: y, width: width, height: height } }); "
+    "return 'CA-SHOT'; }"
+)
+
+
+def whole_number(value):
+    return isinstance(value, (int, float)) and not isinstance(value, bool) and 0 < value <= 20000
+
+
+class Look:
+    def __init__(self, session_dir, port):
+        self.dir = os.path.abspath(session_dir)
+        self.port = port if port.isdigit() else None
+        self.folder = os.path.join(self.dir, "looks")
+        self.code_file = os.path.join(self.dir, "session-code")
+        self.state_file = os.path.join(self.dir, "look.json")
+        self.deadline = time.time() + LOOK_SECONDS
+
+    def start_clock(self):
+        self.deadline = time.time() + LOOK_SECONDS
+
+    def left(self):
+        return max(0.0, self.deadline - time.time())
+
+    def locked(self):
+        """One browser step at a time per session: two tries never move the copy
+        under each other."""
+        lock = open(os.path.join(self.dir, "look.lock"), "a")
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        return lock
+
+    def state(self):
+        try:
+            with open(self.state_file, "r", encoding="utf-8") as handle:
+                data = json.load(handle)
+            return data if isinstance(data, dict) else {}
+        except (OSError, ValueError):
+            return {}
+
+    def save(self, data):
+        annotate_write.write_atomic(self.state_file, json.dumps(data), mode=0o600)
+
+    def name(self):
+        found = self.state().get("name")
+        return found if isinstance(found, str) and LOOK_NAME.match(found) else None
+
+    def prepare(self):
+        os.makedirs(self.folder, exist_ok=True)
+        wanted = {".gitignore": "*\n", "cli.json": json.dumps({"outputDir": self.folder}) + "\n"}
+        for file_name, text in wanted.items():
+            target = os.path.join(self.folder, file_name)
+            try:
+                with open(target, "r", encoding="utf-8") as handle:
+                    if handle.read() == text:
+                        continue
+            except OSError:
+                pass
+            annotate_write.write_atomic(target, text)
+
+    def tidy(self):
+        """Only pictures, .gitignore and cli.json stay: playwright-cli's console
+        logs and snapshots can carry the page's whole address."""
+        try:
+            names = os.listdir(self.folder)
+        except OSError:
+            return
+        for file_name in names:
+            target = os.path.join(self.folder, file_name)
+            if file_name in KEPT or (file_name.endswith(".png") and os.path.isfile(target) and not os.path.islink(target)):
+                continue
+            try:
+                if os.path.isdir(target) and not os.path.islink(target):
+                    shutil.rmtree(target, ignore_errors=True)
+                else:
+                    os.unlink(target)
+            except OSError:
+                pass
+
+    def pw(self, name, args, seconds):
+        """One playwright-cli call for this session's browser: (exit code or None
+        when it could not run in time, what it printed). Its output goes to an
+        unnamed temp file, never a pipe a lingering child could hold open."""
+        tool = shutil.which("playwright-cli")
+        if not tool or not name:
+            return None, ""
+        cwd = self.folder if os.path.isdir(self.folder) else self.dir
+        with tempfile.TemporaryFile() as out:
+            try:
+                done = subprocess.run([tool, "-s=" + name] + args, cwd=cwd, stdin=subprocess.DEVNULL, stdout=out,
+                                      stderr=subprocess.STDOUT, timeout=max(seconds, 0.1))
+                code = done.returncode
+            except (OSError, subprocess.SubprocessError):
+                code = None
+            out.seek(0)
+            text = out.read().decode("utf-8", "replace")
+        self.tidy()
+        return code, text
+
+    def ask(self, method, path, body=None, seconds=5.0):
+        if not self.port:
+            return None
+        try:
+            with local_request(method, self.port, path, self.code_file, max(seconds, 0.5), data=body,
+                               headers={"Content-Type": "application/json"} if body is not None else {}) as response:
+                found = json.loads(response.read().decode("utf-8"))
+            return found if isinstance(found, dict) else None
+        except (OSError, ValueError):
+            return None
+
+    def connected(self):
+        found = self.ask("GET", "/look/state", seconds=min(2.0, max(self.left(), 0.5)))
+        return bool(found and found.get("connected"))
+
+    def forget(self, reason):
+        self.save({"name": None, "reason": reason} if reason else {"name": None})
+
+    def close(self):
+        name = self.name()
+        if name:
+            self.pw(name, ["close"], 10)
+            self.forget(None)
+
+    def open(self):
+        """None once the copy's page is connected, else the reason it is not."""
+        self.close()
+        if not shutil.which("playwright-cli"):
+            self.forget(NOT_INSTALLED)
+            return NOT_INSTALLED
+        self.prepare()
+        name = "ca" + os.urandom(4).hex()
+        self.save({"name": name, "view": os.urandom(16).hex(), "key": os.urandom(16).hex()})
+        found = self.ask("GET", "/look/door")
+        url = found.get("url") if found else None
+        if not url:
+            self.forget(DID_NOT_OPEN)
+            return DID_NOT_OPEN
+        code, text = self.pw(name, ["open", "--config", os.path.join(self.folder, "cli.json"), url], self.left())
+        if code not in (None, 0) and "is not installed" in text:
+            self.pw(name, ["close"], 5)
+            self.forget(NO_BROWSER)
+            return NO_BROWSER
+        while self.left() > 0:
+            if self.connected():
+                return None
+            time.sleep(0.1)
+        self.pw(name, ["close"], 5)
+        self.forget(DID_NOT_OPEN)
+        return DID_NOT_OPEN
+
+    def unavailable(self):
+        if not shutil.which("playwright-cli"):
+            return NOT_INSTALLED
+        if not self.name():
+            reason = self.state().get("reason")
+            return reason if reason in (NO_BROWSER, DID_NOT_OPEN) else DID_NOT_OPEN
+        return None if self.connected() else DID_NOT_OPEN
+
+    def target_page(self):
+        found = self.ask("GET", "/look/target")
+        return found.get("page") if found and found.get("ok") else None
+
+    def go(self):
+        """Moves the copy where the newest pins came from: (page, reason)."""
+        target = self.ask("GET", "/look/target")
+        if not target or not target.get("ok"):
+            return None, DID_NOT_OPEN
+        size = target.get("size") if isinstance(target.get("size"), dict) else {}
+        if whole_number(size.get("w")) and whole_number(size.get("h")):
+            self.pw(self.name(), ["resize", str(int(size["w"])), str(int(size["h"]))], self.left())
+        moved = self.ask("POST", "/look/go?id=%s&wait=%.1f" % (target["id"], self.left()), b"", self.left() + 2)
+        if not moved or not moved.get("arrived"):
+            return target.get("page"), DID_NOT_OPEN
+        page = moved.get("page")
+        if target.get("page") and page != target.get("page"):
+            return page, "the hidden copy shows a different page (%s)" % one_line(page)
+        return page, None
+
+    def shot(self, mode, selector):
+        """(picture path, None) or (None, reason)."""
+        name = self.name()
+        stamp = time.strftime("%Y%m%d-%H%M%S")
+        path = os.path.join(self.folder, "look-%s-%s.png" % (stamp, os.urandom(3).hex()))
+        if mode == "crop":
+            code = (CROP_JS.replace("@SEL@", json.dumps(selector)).replace("@PATH@", json.dumps(path))
+                    .replace("@PAD@", str(CROP_PAD)))
+            _, text = self.pw(name, ["run-code", code], self.left())
+            if not os.path.isfile(path):
+                return None, ("%s is not on the hidden copy" % one_line(selector)) if "CA-MISSING" in text else DID_NOT_OPEN
+            return path, None
+        args = ["screenshot", "--filename", path] + (["--full-page"] if mode == "full" else [])
+        self.pw(name, args, self.left())
+        return (path, None) if os.path.isfile(path) else (None, DID_NOT_OPEN)
+
+
+def look_line(path, reason):
+    return "LOOK %s" % path if path else "LOOK none - %s" % reason
+
+
+def step_shot(look, mode, selector):
+    with look.locked():
+        look.start_clock()
+        reason = look.unavailable()
+        if reason is None:
+            _, reason = look.go()
+        path = None
+        if reason is None:
+            path, reason = look.shot(mode, selector)
+        return look_line(path, reason)
+
+
+def step_try(look, job, mode, selector):
+    """The trial: the copy moved, the job shown and measured on it alone, a picture."""
+    out = []
+    measured = None
+    with look.locked():
+        look.start_clock()
+        reason = look.unavailable()
+        page = None
+        if reason is None:
+            page, reason = look.go()
+        else:
+            page = look.target_page()
+        path = None
+        if reason is None:
+            sent = look.ask("POST", "/look/sheet", json.dumps(job).encode("utf-8"))
+            answer = None
+            if sent:
+                answer = look.ask("GET", "/applied?id=%s&wait=%.1f" % (job["id"], min(look.left(), 10.0)),
+                                  seconds=min(look.left(), 10.0) + 2)
+            groups = answer.get("groups") if answer and isinstance(answer.get("groups"), list) else []
+            report = groups[0].get("report") if groups and isinstance(groups[0], dict) else None
+            if isinstance(report, dict):
+                page = report.get("page") or page
+                blocks = report.get("blocks") if isinstance(report.get("blocks"), dict) else {}
+                measured = {}
+                for key in job.get("measure", []):
+                    measured[key] = blocks.get(key) if isinstance(blocks.get(key), list) else []
+                    out.extend(measured_lines(key, measured[key]))
+            path, reason = look.shot(mode, selector)
+    if measured is not None:
+        keep_measured(look.dir, job.get("gen"), measured)
+    return ["TRIED %s" % one_line(page) if page else "TRIED"] + out + [look_line(path, reason)]
+
+
+def keep_measured(session_dir, gen, measured):
+    """What the copy measured joins the try it was for, unless a later try has
+    taken its place meanwhile."""
+    with open(os.path.join(session_dir, "session.css.lock"), "w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        path = os.path.join(session_dir, "tried.json")
+        try:
+            with open(path, "r", encoding="utf-8") as handle:
+                tried = json.load(handle)
+        except (OSError, ValueError):
+            return
+        if not isinstance(tried, dict) or tried.get("gen") != gen:
+            return
+        tried["measured"] = measured
+        annotate_write.write_atomic(path, json.dumps(tried))
+
+
+def main(argv):
+    action, session_dir, port = argv[:3]
+    mode = argv[3] if len(argv) > 3 and argv[3] else "wide"
+    selector = argv[4] if len(argv) > 4 else ""
+    look = Look(session_dir, port)
+    if action == "open":
+        reason = look.open()
+        print("LOOK ready" if reason is None else "LOOK none - %s" % reason)
+    elif action == "close":
+        look.close()
+    elif action == "shot":
+        if not sys.stdin.isatty():
+            try:
+                last = json.loads(sys.stdin.read() or "null")
+            except ValueError:
+                last = None
+            if isinstance(last, dict):
+                mode = last.get("mode") or mode
+                selector = last.get("selector") or selector
+        print(step_shot(look, mode, selector))
+    elif action == "try":
+        job = json.loads(sys.stdin.read())
+        print("\n".join(step_try(look, job, mode, selector)))
+
+
+main(sys.argv[1:])
+PYEOF
+
+# look_py <action> <session-dir> <port> [mode] [selector] - runs LOOK_PY
+look_py() {
+  python3 -c "$LOCAL_OPENER_PY
+$REPORT_LIB_PY
+$LOOK_PY" "$@"
+}
+
+# look_mode - the picture asked for: --crop SELECTOR, --wide (the default,
+# the user's window) or --full; one at most
+look_mode() {
+  case "$LOOK_PICK" in
+    ''|wide) echo wide ;;
+    crop|full) echo "$LOOK_PICK" ;;
+    *) die "take one of --crop SELECTOR, --wide or --full" ;;
+  esac
+}
+
+# cmd_try - the change shown on the hidden copy alone, never on the user's page:
+# kept as the last try, measured and pictured. apply --tried then sends it.
+cmd_try() {
+  local dir port job args=() entry mode
+  dir="$(session_dir)"
+  mode="$(look_mode)"
+  for entry in ${APPLY_TARGETS[@]+"${APPLY_TARGETS[@]}"}; do
+    args+=("t:$entry")
+  done
+  args+=("m:$mode")
+  [ "$mode" != crop ] || args+=("s:$LOOK_SELECTOR")
+  job="$(python3 -c "$SHEET_PY" "$dir/session.css" try "" "${args[@]}")" || exit 1
+  port="$(read_file "$dir/port")"
+  printf '%s' "$job" | look_py try "$dir" "$port" "$mode" "$LOOK_SELECTOR"
+}
+
+# cmd_look - one picture of the hidden copy, changing nothing; --open opens the
+# hidden browser (after playwright-cli was installed mid-run)
+cmd_look() {
+  local dir port mode
+  dir="$(session_dir)"
+  port="$(read_file "$dir/port")"
+  if [ "$LOOK_OPEN" = "1" ]; then
+    look_py open "$dir" "$port"
+    return 0
+  fi
+  mode="$(look_mode)"
+  look_py shot "$dir" "$port" "$mode" "$LOOK_SELECTOR" </dev/null
 }
 
 # The standby reader. Embedded program; argv: dir root session run.sh resolve.sh once
@@ -1359,12 +2103,19 @@ def source_of(ts, probes):
 
 
 def drop(block_names):
-    """One apply call that removes the blocks; True when the page confirmed."""
+    """One apply call that removes the blocks; returns the keys whose own page
+    confirmed it. apply prints "<key> dropped" only inside the APPLIED block of
+    the page that counted for that key."""
     args = ["bash", run_sh, "apply", "--root", root, "--session", session]
     for name in block_names:
         args += ["--drop", name]
     result = subprocess.run(args, input="", capture_output=True, text=True)
-    return result.stdout.startswith("APPLIED")
+    confirmed = set()
+    for line in result.stdout.splitlines():
+        found = re.match(r"^(\S+) dropped$", line)
+        if found and found.group(1) in block_names:
+            confirmed.add(found.group(1))
+    return confirmed
 
 
 def session_external():
@@ -1404,7 +2155,7 @@ def lines_for(changes):
         pin_ts = str(change.get("ts"))
         if change.get("kind") == "deleted" and pin_ts in blocks and pin_ts not in doomed:
             doomed.append(pin_ts)
-    confirmed = drop(doomed) if doomed else False
+    confirmed = drop(doomed) if doomed else set()
     out = []
     for change in changes:
         kind, pin_ts = change.get("kind"), str(change.get("ts"))
@@ -1421,7 +2172,7 @@ def lines_for(changes):
                 quoted(source_of(pin_ts, probes)),
                 " candidate %s" % quoted(candidate) if candidate is not None else ""))
         elif kind == "deleted" and pin_ts in doomed:
-            out.append("UNDONE %s page %s" % (pin_ts, "confirmed" if confirmed else "did not confirm"))
+            out.append("UNDONE %s page %s" % (pin_ts, "confirmed" if pin_ts in confirmed else "did not confirm"))
     return out
 
 
@@ -1609,32 +2360,6 @@ sys.stdout.write("window.__craftAnnotateRun = %s; " % json.dumps(run_id))
 PYEOF
 }
 
-# code_stamp_js <session-dir> - the statement that stamps the session code,
-# with its trailing space; an empty string literal when the session has no code
-code_stamp_js() {
-  local source
-  read -r -d '' source <<'PYEOF' || true
-import json
-import sys
-
-sys.stdout.write("window.__craftAnnotateCode = %s; " % json.dumps(read_session_code(sys.argv[1])))
-PYEOF
-  python3 -c "$LOCAL_OPENER_PY
-$source" "$1/session-code"
-}
-
-# cmd_stamp - the paste-path stamp for a page that blocks the loader: the port,
-# the session code and (unless --no-run) the run id, set without loading anything
-cmd_stamp() {
-  local dir port stamp="" code_js
-  dir="$(session_dir)"
-  port="$(read_file "$dir/port")"
-  is_number "$port" || die "session $SESSION has no port"
-  [ "$NO_RUN" = "1" ] || stamp="$(run_stamp_js "$dir")" || exit 1
-  code_js="$(code_stamp_js "$dir")"
-  echo "() => { window.__craftAnnotatePort = $port; ${code_js}${stamp}return 'STAMPED'; }"
-}
-
 # strip_overlay_py - Python source shared by bake and strip: removes every
 # <script id="ca-overlay"> ... </script> element plus one following newline, and
 # writes the page; it rides after BOUNDARY_PY, whose write_text it calls
@@ -1720,6 +2445,35 @@ print(count)
   echo "STRIPPED $count"
 }
 
+# show: opens a mockup's page file in the default browser, through the same
+# openers as open, moving on when one is missing or fails. Failing to open is not
+# an error: the flow tells the user where the file is.
+cmd_show() {
+  [ -n "$FILE" ] || die "--file <path> is required"
+  [ -f "$FILE" ] || die "no such file: $FILE"
+  python3 - "$FILE" <<'PYEOF'
+import os
+import pathlib
+import shutil
+import subprocess
+import sys
+
+# An absolute file address: a name starting with - can never read as an opener's flag.
+url = pathlib.Path(os.path.realpath(sys.argv[1])).as_uri()
+for opener in ("open", "wslview", "xdg-open"):
+    found = shutil.which(opener)
+    if not found:
+        continue
+    try:
+        done = subprocess.run([found, url], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                              stderr=subprocess.DEVNULL, timeout=15)
+    except (OSError, subprocess.SubprocessError):
+        continue
+    if done.returncode == 0:
+        break
+PYEOF
+}
+
 # ensure: the read-beat health check. A live listener resets the failure streak;
 # a dead or hung one is terminated (only if the pid is still a listener) and
 # counted. A detached listener is restarted here through the arm path (REARMED);
@@ -1748,16 +2502,19 @@ cmd_ensure() {
     if await_port "$dir" 100 "$pid" && http_call GET "$LISTENER_PORT" /health >/dev/null 2>&1; then
       write_session_files "$dir/rearm.streak" 0
       echo "OK PORT $LISTENER_PORT"
+      doors_note "$LISTENER_PORT"
       return 0
     fi
   fi
+  # A hung listener is ended with KILL, not TERM: a TERM tells it to stop, which
+  # closes the hidden browser, and the restarted listener's door keeps serving
+  # that browser's page.
   if is_listener_pid "$pid"; then
-    kill -TERM "$pid" 2>/dev/null || true
+    kill -KILL "$pid" 2>/dev/null || true
     while [ "$ticks" -lt 10 ] && pid_alive "$pid"; do
       sleep 0.1
       ticks=$((ticks + 1))
     done
-    pid_alive "$pid" && kill -KILL "$pid" 2>/dev/null || true
   fi
   # arm returns early on any live pid in this file, so a recycled pid must not stay in it.
   rm -f "$dir/listener.pid"
@@ -1791,36 +2548,13 @@ cmd_ensure() {
   streak=$((streak + 1))
   write_session_files "$dir/rearm.streak" "$streak"
   echo "REARMED PORT $new_port STREAK $streak"
-}
-
-cmd_send() {
-  local dir port body
-  dir="$(session_dir)"
-  port="$(read_file "$dir/port")"
-  is_number "$port" || die "session $SESSION has no port"
-  body="$(cat)"
-  # An external pin must never ride an earlier yes: the lift goes before the post.
-  printf '%s' "$body" | python3 -c "$PAGE_KIND_PY
-$BOUNDARY_PY
-import json
-import os
-import sys
-
-session_dir = sys.argv[1]
-try:
-    pins = json.load(sys.stdin)
-except ValueError:
-    pins = []
-pages = [one_pin.get('page') for one_pin in pins if isinstance(one_pin, dict)] if isinstance(pins, list) else []
-external = any(isinstance(page, str) and page.strip() and page_is_external(page) for page in pages)
-if external or os.path.isfile(os.path.join(session_dir, 'external.json')):
-    revoke_lift(session_dir)" "$dir"
-  printf '%s' "$body" | http_post_body "$port" /pins || die "listener for $SESSION is not answering"
+  doors_note "$new_port"
 }
 
 cmd_disarm() {
   local dir pid
   dir="$(session_dir)"
+  look_py close "$dir" "" || true
   pid="$(read_file "$dir/listener.pid")"
   if is_number "$pid"; then
     kill "$pid" 2>/dev/null || true
@@ -1873,31 +2607,129 @@ print(text or "-")
   echo "() => { $clear return 'CLEARED'; }"
 }
 
-# cmd_style - ONE line for evaluate_script that reads the computed value of
-# each named property on the first element the selector matches and returns
-# them as {name: value}, or null when nothing matches. The selector and the
-# names ride in the line only as JSON data, so the external-page boundary can
-# recognise the line as this verb's own. It writes nothing, needs no session
-# and contacts no listener.
+# DIAL_PY - argv: <session-dir> <listener port> <op> <selector> <props> <letter>.
+# Sends one dial question to the listener, which asks the dial page, and prints
+# the page's answer as one JSON line. --show reads its candidates from stdin.
+read -r -d '' DIAL_PY <<'PYEOF' || true
+import json
+import os
+import re
+import sys
+import urllib.error
+
+session_dir, port, op, selector, props, letter = sys.argv[1:7]
+LINES = {
+    "closed": "no dial page is open",
+    "silent": "the dial page did not answer",
+    "empty": "nothing is on the dial",
+}
+
+
+def fail(message):
+    sys.stderr.write("annotate-run: %s\n" % message)
+    sys.exit(1)
+
+
+question = {"op": op}
+if op == "measure":
+    names = [name.strip() for name in props.split(",")]
+    if not props or len(names) > 64 or any(not re.match(r"^-{0,2}[A-Za-z][A-Za-z0-9-]*$", n) for n in names):
+        fail("--props takes CSS property names separated by commas, at most 64")
+    if not selector.strip() or len(selector) > 2000:
+        fail("--measure takes a CSS selector of at most 2000 characters")
+    question.update(selector=selector, props=names)
+elif op in ("letter", "read"):
+    if not re.match(r"^[A-Za-z]$", letter):
+        fail("--%s takes one letter" % op)
+    question["letter"] = letter.lower()
+elif op == "show":
+    try:
+        question["show"] = json.loads(sys.stdin.read())
+    except ValueError:
+        fail("--show takes one JSON object on stdin")
+# The listener waits up to 5 seconds for the page; the request waits a little longer.
+try:
+    with local_request("POST", port, "/dial?wait=5", os.path.join(session_dir, "session-code"), 10,
+                       data=json.dumps(question).encode("utf-8"),
+                       headers={"Content-Type": "application/json"}) as response:
+        reply = json.loads(response.read().decode("utf-8"))
+except urllib.error.HTTPError as error:
+    try:
+        reason = json.loads(error.read().decode("utf-8")).get("error")
+    except (ValueError, AttributeError, OSError):
+        reason = None
+    fail(reason or "the listener refused the dial question (%d)" % error.code)
+except (OSError, ValueError):
+    fail("listener for %s is not answering" % os.path.basename(session_dir))
+error = reply.get("error")
+if error == "missing":
+    fail("letter %s is missing" % reply.get("letter"))
+if error:
+    fail(LINES.get(error, "the dial page did not answer"))
+print(json.dumps(reply.get("answer")))
+PYEOF
+
+# cmd_dial - one question to the user's dial page, over the listener
+cmd_dial() {
+  local dir port
+  [ -n "$DIAL_OP" ] || die "dial takes one of --measure SELECTOR, --show, --letter X, --read X, --comments or --clear"
+  if [ "$DIAL_OP" = "measure" ]; then
+    [ -n "$PROPS" ] || die "--measure needs --props NAME[,NAME...]"
+  fi
+  dir="$(session_dir)"
+  port="$(read_file "$dir/port")"
+  is_number "$port" || die "session $SESSION has no port"
+  python3 -c "$LOCAL_OPENER_PY
+$DIAL_PY" "$dir" "$port" "$DIAL_OP" "$DIAL_SELECTOR" "$PROPS" "$DIAL_LETTER"
+}
+
+# cmd_style - asks the user's page for the computed value of each named
+# property on the first element the selector matches. The page that answers is
+# the one a change would be measured on: the newest SEND's page in this run and,
+# while it is connected, the tab that sent it. The selector and the names travel
+# only as JSON data, to the listener and on to the page, which hands them to
+# querySelector and getPropertyValue and nothing else. Prints one JSON line of
+# values, null when nothing matches, or NO RECEIPT style <reason> when no page
+# answered; that is exit 0, because the listener is fine and nothing is lost.
 cmd_style() {
+  local dir port question id answer
   [ -n "$SELECTOR" ] || die "--selector <css> is required"
   [ -n "$PROPS" ] || die "--props <name,name,...> is required"
-  python3 - "$SELECTOR" "$PROPS" <<'PYEOF' || exit 1
+  dir="$(session_dir)"
+  question="$(python3 - "$SELECTOR" "$PROPS" <<'PYEOF'
 import json
 import re
 import sys
+import uuid
 
 names = [name.strip() for name in sys.argv[2].split(",")]
-if any(not re.match(r"^-{0,2}[A-Za-z][A-Za-z0-9-]*$", name) for name in names):
-    sys.stderr.write("annotate-run: --props takes CSS property names separated by commas\n")
+if any(not re.match(r"^-{0,2}[A-Za-z][A-Za-z0-9-]*$", name) for name in names) or len(names) > 64:
+    sys.stderr.write("annotate-run: --props takes CSS property names separated by commas, at most 64\n")
     sys.exit(1)
-sys.stdout.write(
-    "() => { const el = document.querySelector(%s); if (!el) return null; "
-    "const cs = getComputedStyle(el); const out = {}; "
-    "for (const name of %s) out[name] = cs.getPropertyValue(name); return out; }\n"
-    % (json.dumps(sys.argv[1]), json.dumps(names))
-)
+# The listener refuses a longer or blank selector; saying so here keeps a
+# refusal from reading as a listener that is not answering.
+if not sys.argv[1].strip() or len(sys.argv[1]) > 2000:
+    sys.stderr.write("annotate-run: --selector takes a CSS selector of at most 2000 characters\n")
+    sys.exit(1)
+print(json.dumps({"id": uuid.uuid4().hex[:12], "selector": sys.argv[1], "props": names}))
 PYEOF
+)" || exit 1
+  port="$(read_file "$dir/port")"
+  is_number "$port" || die "session $SESSION has no port"
+  printf '%s' "$question" | http_post_body "$port" /style >/dev/null || die "listener for $SESSION is not answering"
+  id="$(printf '%s' "$question" | json_field id)"
+  answer="$(http_call GET "$port" "/applied?id=$id&wait=5" 8 2>/dev/null)" || die "listener for $SESSION is not answering"
+  printf '%s' "$answer" | python3 -c '
+import json, sys
+REASONS = {"not open": "the page it came from is not open", "did not answer": "the page it came from did not answer"}
+groups = json.load(sys.stdin).get("groups") or [{}]
+group = groups[0] if isinstance(groups[0], dict) else {}
+report = group.get("report")
+if isinstance(report, dict):
+    print(json.dumps(report.get("style")))
+else:
+    print("NO RECEIPT style %s" % REASONS.get(group.get("reason"), REASONS["did not answer"]))
+'
 }
 
 # Reaps session dirs whose owning session process is dead. A dir with no
@@ -1933,6 +2765,8 @@ for owner in sys.argv[1:]:
     is_number "$owner" || continue
     pid_alive "$owner" && continue
     file_orphan "$dir"
+    # A listener that was killed never closed its hidden browser: close it by name.
+    look_py close "${dir%/}" "" >/dev/null 2>&1 || true
     listener="$(read_file "$dir/listener.pid")"
     # Kill only a process that is still a listener: the recorded pid may have been
     # reused by an unrelated process after a listener died on its own.
@@ -1944,8 +2778,15 @@ for owner in sys.argv[1:]:
   return 0
 }
 
+# Every verb takes file locks through fcntl, which native Windows Python lacks.
+# macOS and Linux (WSL included) always have it, so only other systems ask.
+case "${OSTYPE:-}" in
+  darwin*|linux*) ;;
+  *) python3 -c 'import fcntl' >/dev/null 2>&1 || die "this needs macOS, Linux or WSL" ;;
+esac
+
 VERB="${1:-}"
-[ -n "$VERB" ] || die "usage: annotate-run.sh arm|listen|ready|status|wait|clear|announce|begin|watch|sheet|kind|style|apply|stamp|loader|bake|strip|ensure|send|review-clear|sweep|disarm [options]"
+[ -n "$VERB" ] || die "usage: annotate-run.sh arm|listen|ready|status|wait|clear|announce|begin|open|watch|kind|style|dial|apply|try|look|loader|bake|strip|show|ensure|review-clear|sweep|disarm [options]"
 shift
 
 ROOT_ARG=""
@@ -1956,9 +2797,6 @@ SINCE=""
 ALL=0
 SUBJECT=""
 RESUME=""
-BLOCK_NAME=""
-SHEET_ADD=0
-SHEET_DROP=""
 APPLY_DROPS=()
 APPLY_TARGETS=()
 RUN_STAMP=0
@@ -1969,6 +2807,26 @@ PAGE=""
 FILE=""
 SELECTOR=""
 PROPS=""
+FLOW="annotate"
+NO_SHOW=0
+APPLY_TRIED=0
+LOOK_PICK=""
+LOOK_SELECTOR=""
+LOOK_OPEN=0
+KEEP_LOOKS=0
+DIAL_OP=""
+DIAL_SELECTOR=""
+DIAL_LETTER=""
+# set_dial <op> - one dial question at most
+set_dial() {
+  [ -z "$DIAL_OP" ] || die "dial takes one question at a time"
+  DIAL_OP="$1"
+}
+# set_pick <mode> - one picture mode at most
+set_pick() {
+  [ -z "$LOOK_PICK" ] || [ "$LOOK_PICK" = "$1" ] || die "take one of --crop SELECTOR, --wide or --full"
+  LOOK_PICK="$1"
+}
 while [ $# -gt 0 ]; do
   case "$1" in
     --root)      [ $# -ge 2 ] || die "--root needs a value"; ROOT_ARG="$2"; shift 2 ;;
@@ -1979,18 +2837,30 @@ while [ $# -gt 0 ]; do
     --all)       ALL=1; shift ;;
     --subject)   [ $# -ge 2 ] || die "--subject needs a value"; SUBJECT="$2"; shift 2 ;;
     --resume)    [ $# -ge 2 ] || die "--resume needs a value"; RESUME="$2"; shift 2 ;;
-    --key)       [ $# -ge 2 ] || die "--key needs a value"; BLOCK_NAME="$2"; shift 2 ;;
     --page)      [ $# -ge 2 ] || die "--page needs a value"; PAGE="$2"; shift 2 ;;
     --file)      [ $# -ge 2 ] || die "--file needs a value"; FILE="$2"; shift 2 ;;
     --selector)  [ $# -ge 2 ] || die "--selector needs a value"; SELECTOR="$2"; shift 2 ;;
     --props)     [ $# -ge 2 ] || die "--props needs a value"; PROPS="$2"; shift 2 ;;
-    --add)       SHEET_ADD=1; shift ;;
-    --drop)      [ $# -ge 2 ] || die "--drop needs a value"; SHEET_DROP="$2"; APPLY_DROPS+=("$2"); shift 2 ;;
+    --drop)      [ $# -ge 2 ] || die "--drop needs a value"; APPLY_DROPS+=("$2"); shift 2 ;;
     --target)    [ $# -ge 2 ] || die "--target needs a value"; case "$2" in ?*=?*) ;; *) die "--target must look like TS=SELECTOR" ;; esac; APPLY_TARGETS+=("$2"); shift 2 ;;
     --run)       RUN_STAMP=1; shift ;;
     --no-run)    NO_RUN=1; shift ;;
     --once)      WATCH_ONCE=1; shift ;;
     --background) BACKGROUND=1; shift ;;
+    --flow)      [ $# -ge 2 ] || die "--flow needs a value"; FLOW="$2"; shift 2 ;;
+    --no-show)   NO_SHOW=1; shift ;;
+    --tried)     APPLY_TRIED=1; shift ;;
+    --crop)      [ $# -ge 2 ] || die "--crop needs a selector"; set_pick crop; LOOK_SELECTOR="$2"; shift 2 ;;
+    --wide)      set_pick wide; shift ;;
+    --full)      set_pick full; shift ;;
+    --open)      LOOK_OPEN=1; shift ;;
+    --keep-looks) KEEP_LOOKS=1; shift ;;
+    --measure)   [ $# -ge 2 ] || die "--measure needs a selector"; set_dial measure; DIAL_SELECTOR="$2"; shift 2 ;;
+    --show)      set_dial show; shift ;;
+    --letter)    [ $# -ge 2 ] || die "--letter needs a letter"; set_dial letter; DIAL_LETTER="$2"; shift 2 ;;
+    --read)      [ $# -ge 2 ] || die "--read needs a letter"; set_dial read; DIAL_LETTER="$2"; shift 2 ;;
+    --comments)  set_dial comments; shift ;;
+    --clear)     set_dial clear; shift ;;
     *)           die "unknown argument: $1" ;;
   esac
 done
@@ -2006,7 +2876,7 @@ fi
 # belong to an unrelated project.
 LOOKUP_NAME=""
 case "$VERB" in
-  review-clear|kind|style|strip) ;;
+  review-clear|kind|strip|show) ;;
   status) [ "$ALL" = "1" ] || ! valid_session_id "$SESSION" || LOOKUP_NAME="$SESSION" ;;
   *) ! valid_session_id "$SESSION" || LOOKUP_NAME="$SESSION" ;;
 esac
@@ -2021,18 +2891,20 @@ case "$VERB" in
   clear)  cmd_clear ;;
   announce) cmd_announce ;;
   begin)  cmd_begin ;;
+  open)   cmd_open ;;
   watch)  cmd_watch ;;
-  sheet)  cmd_sheet ;;
   apply)  cmd_apply ;;
-  stamp)  cmd_stamp ;;
+  try)    cmd_try ;;
+  look)   cmd_look ;;
   kind)   cmd_kind ;;
   loader) cmd_loader ;;
   bake)   cmd_bake ;;
   strip)  cmd_strip ;;
+  show)   cmd_show ;;
   ensure) cmd_ensure ;;
-  send)   cmd_send ;;
   review-clear) cmd_review_clear ;;
   style)  cmd_style ;;
+  dial)   cmd_dial ;;
   disarm) cmd_disarm ;;
   *)      die "unknown verb: $VERB" ;;
 esac

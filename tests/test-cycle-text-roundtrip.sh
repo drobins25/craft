@@ -125,7 +125,7 @@ readers() {
   printf -- '---\nstatus: active\nchunks_total: 3\nchunks_complete: 0\n---\n' > "$p/.craft/cycles/$c/stories/s.md"
   (cd "$p" && unset CRAFT_PROJECT_ROOT PROJECT_ROOT && CLAUDE_CODE_SESSION_ID=sessT bash "$SCRIPTS_DIR/write-gate.sh" open story ".craft/cycles/$c/stories/s.md" >/dev/null)
 
-  out=$(bash "$SCRIPTS_DIR/complete-cycle.sh" "$p/.craft/cycles/$c" 2>/dev/null) || true
+  out=$(CLAUDE_CODE_SESSION_ID=sessT bash "$SCRIPTS_DIR/complete-cycle.sh" "$p/.craft/cycles/$c" 2>/dev/null) || true
   check_line "$label complete-cycle" "$out" "Cycle completed: $t"
 
   p=$(mktemp -d "$TMP/copy.XXXXXX"); cp -R "$src/." "$p/"; set_state "$p" "$c" planning

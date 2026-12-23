@@ -273,4 +273,370 @@ assert_eq "no strip failed" "0 of 40" "$STRIP_FAILED of 40"
 assert_eq "the page holds no overlay" "$PAGE_HTML" "$(cat "$P5")"
 assert_eq "no temp file is left beside the page after the strips" "page.html" "$(cd "$ROOT5" && ls | tr '\n' ' ' | sed 's/ $//')"
 
+# ---------------------------------------------------------------- mockup live tweaks
+# A mockup's polish tweaks go to <session>/live.css through apply --no-run, never
+# session.css; a baked page fetches it and answers with its own numbers. The
+# harness plays the pages itself: a baked page holds /events under its tab id
+# and answers each live event by fetching /live.css and reporting; an annotate
+# page holds /changes for a run. Browsers are never opened.
+LIVE_WORK="$(make_tmp)" || { echo "could not make a temp folder"; exit 1; }
+TMP_ROOTS+=("$LIVE_WORK")
+LIVE_HARNESS="$LIVE_WORK/harness.py"
+cat > "$LIVE_HARNESS" <<'PY'
+import http.client
+import json
+import os
+import re
+import signal
+import socket
+import subprocess
+import sys
+import threading
+import time
+from urllib.parse import quote
+
+SCRIPTS_DIR = os.environ["SCRIPTS_DIR"]
+WORK = os.environ["LIVE_WORK"]
+RUN = os.path.join(SCRIPTS_DIR, "annotate-run.sh")
+NOT_OPEN = "the page it came from is not open"
+RESULTS = []
+CLEANUP = []
+
+
+def check(desc, ok, detail=""):
+    RESULTS.append(desc)
+    detail = str(detail).replace("\t", " ").replace("\n", "\\n")[:600]
+    print(("ok\t%s" % desc) if ok else ("bad\t%s\t%s" % (desc, detail or "false")), flush=True)
+
+
+def fake_openers():
+    """open, wslview and xdg-open stand-ins that record what they were asked to open."""
+    folder = os.path.join(WORK, "bin")
+    os.makedirs(folder, exist_ok=True)
+    for cmd in ("open", "wslview", "xdg-open"):
+        path = os.path.join(folder, cmd)
+        with open(path, "w") as fh:
+            fh.write('#!/bin/bash\nprintf "%%s %%s\\n" "%s" "$*" >> "%s"\nexit 0\n' % (cmd, os.path.join(WORK, "opened.log")))
+        os.chmod(path, 0o755)
+    return folder
+
+
+def opened():
+    try:
+        with open(os.path.join(WORK, "opened.log")) as fh:
+            return fh.read().splitlines()
+    except OSError:
+        return []
+
+
+class Project:
+    counter = 0
+
+    def __init__(self, name):
+        Project.counter += 1
+        self.root = os.path.join(WORK, "r%d-%s" % (Project.counter, name))
+        os.makedirs(os.path.join(self.root, ".craft"), exist_ok=True)
+        self.session = "m1"
+        self.dir = os.path.join(self.root, ".craft", "annotations", self.session)
+        self.env = {k: v for k, v in os.environ.items()
+                    if k.lower() not in ("https_proxy", "http_proxy", "all_proxy", "no_proxy")}
+        self.env["CRAFT_ANNOTATE_BOUNDARY_DIR"] = os.path.join(WORK, "boundary")
+        self.env["PATH"] = fake_openers() + os.pathsep + os.environ["PATH"]
+        CLEANUP.append(self.stop)
+        rc, out, _ = self.run("arm", "--owner-pid", str(os.getpid()))
+        self.port = int(out.split()[3]) if rc == 0 and out.startswith("SESSION ") else None
+
+    def run(self, verb, *args, stdin=None, session=True):
+        cmd = ["bash", RUN, verb, "--root", self.root] + (["--session", self.session] if session else []) + list(args)
+        proc = subprocess.run(cmd, capture_output=True, text=True, env=self.env, input=stdin, timeout=60)
+        return proc.returncode, proc.stdout, proc.stderr
+
+    def code(self):
+        with open(os.path.join(self.dir, "session-code")) as fh:
+            return fh.read().strip()
+
+    def text(self, name):
+        try:
+            with open(os.path.join(self.dir, name)) as fh:
+                return fh.read()
+        except OSError:
+            return None
+
+    def get(self, path):
+        conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=5)
+        try:
+            conn.request("GET", "%s%scode=%s" % (path, "&" if "?" in path else "?", self.code()))
+            resp = conn.getresponse()
+            return resp.status, resp.read().decode("utf-8", "replace")
+        finally:
+            conn.close()
+
+    def stop(self):
+        try:
+            with open(os.path.join(self.dir, "listener.pid")) as fh:
+                os.kill(int(fh.read().strip()), signal.SIGKILL)
+        except (OSError, ValueError):
+            pass
+
+
+class Stream:
+    """One page holding a stream: a baked page on /events, or an annotate page on
+    /changes. A baked page answers each live event by fetching /live.css and
+    reporting what it holds; every event it was sent is kept."""
+
+    def __init__(self, port, code, page, path="/events", run=None, answer=True):
+        self.port, self.code, self.page, self.path, self.run, self.answer = port, code, page, path, run, answer
+        self.view = os.urandom(16).hex()
+        self.data = b""
+        self.sheets = []
+        self.replies = []
+        self.lock = threading.Lock()
+        query = "code=%s&view=%s&page=%s" % (code, self.view, quote(page, safe=""))
+        if run:
+            query += "&run=" + quote(run, safe="")
+        self.loaded = self.fetch("/live.css") if path == "/events" else None
+        self.sock = socket.create_connection(("127.0.0.1", port), 5)
+        self.sock.sendall(("GET %s?%s HTTP/1.1\r\nHost: 127.0.0.1:%d\r\n\r\n" % (path, query, port)).encode())
+        threading.Thread(target=self._read, daemon=True).start()
+        CLEANUP.append(self.close)
+        self.wait_for(": connected")
+
+    def fetch(self, path):
+        conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=5)
+        try:
+            conn.request("GET", "%s?code=%s" % (path, self.code))
+            resp = conn.getresponse()
+            return resp.read().decode("utf-8", "replace") if resp.status == 200 else None
+        finally:
+            conn.close()
+
+    def _read(self):
+        seen = set()
+        while True:
+            try:
+                piece = self.sock.recv(65536)
+            except OSError:
+                piece = b""
+            if not piece:
+                return
+            with self.lock:
+                self.data += piece
+                text = self.data.decode("latin-1")
+            found = re.search(r"event: view\ndata: ([0-9a-f]+)\n", text)
+            if found:
+                self.view = found.group(1)
+            for kind, raw in re.findall(r"event: (live|sheet)\ndata: (.*)\n", text):
+                job = json.loads(raw)
+                if job["id"] in seen:
+                    continue
+                seen.add(job["id"])
+                self.sheets.append((kind, job))
+                if self.answer and kind == "live":
+                    threading.Thread(target=self._answer, args=(job,), daemon=True).start()
+
+    def wait_for(self, needle, seconds=5):
+        deadline = time.time() + seconds
+        while time.time() < deadline:
+            with self.lock:
+                if needle in self.data.decode("latin-1"):
+                    return True
+            time.sleep(0.02)
+        return False
+
+    def _answer(self, job):
+        css = self.fetch("/live.css") or ""
+        self.replies.append(("css", css))
+        blocks = {}
+        for key in job.get("measure", []):
+            here = ("/* annotate-key %s */" % key) in css
+            blocks[key] = [{"selector": ".t", "matched": 1 if here else 0, "values": {"color": "rgb(9, 9, 9)"} if here else {},
+                            "box": {"x": 0, "y": 0, "w": 100, "h": 20}, "top": True, "inView": True, "container": False}]
+        body = {"id": job["id"], "view": self.view, "page": self.page, "run": None, "at": "/mockup.html",
+                "size": {"w": 900, "h": 600}, "scroll": {"x": 0, "y": 0}, "pageSize": {"w": 900, "h": 700},
+                "blocks": blocks, "probes": []}
+        self.replies.append(("post", self.post("/applied", body)))
+
+    def post(self, path, body):
+        conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=5)
+        try:
+            conn.request("POST", "%s?code=%s" % (path, self.code), body=json.dumps(body).encode(),
+                         headers={"Content-Type": "application/json"})
+            resp = conn.getresponse()
+            return resp.status, json.loads(resp.read().decode("utf-8", "replace"))
+        finally:
+            conn.close()
+
+    def close(self):
+        for step in (lambda: self.sock.shutdown(socket.SHUT_RDWR), self.sock.close):
+            try:
+                step()
+            except OSError:
+                pass
+
+
+def block(key, css=".t { color: rgb(9, 9, 9); }"):
+    return "/* annotate-key %s */\n%s\n" % (key, css)
+
+
+def armed(p):
+    if p.port is None:
+        check("the session arms", False)
+        return False
+    return True
+
+
+def mockup_page(p):
+    return "file://" + os.path.join(p.root, "mockup.html")
+
+
+def case_annotate_never_shows():
+    p = Project("annotate-then-mockup")
+    if not armed(p):
+        return
+    p.run("begin", "--subject", "annotate first")
+    p.run("apply", stdin=block("ann1", ".name { color: rgb(200, 0, 0); }"))
+    p.run("clear")
+    check("the annotate run's change is in the session's sheet", "annotate-key ann1" in (p.text("session.css") or ""),
+          p.text("session.css"))
+    page = Stream(p.port, p.code(), mockup_page(p))
+    check("a mockup opened later fetches no annotate change at load", page.loaded == "", repr(page.loaded))
+    rc, out, err = p.run("apply", "--no-run", stdin=block("tw1"))
+    fetched = [css for kind, css in page.replies if kind == "css"]
+    check("its tweak reaches it, and what it fetched holds the tweak and never the annotate change",
+          rc == 0 and fetched and "annotate-key tw1" in fetched[0] and "ann1" not in fetched[0], "%s %s %s" % (rc, out, fetched))
+    check("apply prints the mockup page's own numbers",
+          out.splitlines() == ["APPLIED %s view 0,0 900x600 page 900x700" % mockup_page(p),
+                               "tw1 .t x1 box 0,0 100x20 visible: color rgb(9, 9, 9)"], out + err)
+    check("the page was told its report counts", ("post", (200, {"ok": True, "counted": True})) in page.replies, page.replies)
+
+
+def case_second_mockup():
+    p = Project("second-mockup")
+    if not armed(p):
+        return
+    first = Stream(p.port, p.code(), mockup_page(p))
+    p.run("apply", "--no-run", stdin=block("tw1"))
+    check("the first mockup's tweak is in live.css", "annotate-key tw1" in (p.text("live.css") or ""), p.text("live.css"))
+    first.close()
+    rc, out, err = p.run("clear")
+    check("clear empties live.css", rc == 0 and p.text("live.css") == "", "%s %r %s" % (rc, p.text("live.css"), err))
+    second = Stream(p.port, p.code(), "file://" + os.path.join(p.root, "second.html"))
+    check("a second mockup starts with no leftover tweaks", second.loaded == "", repr(second.loaded))
+
+
+def case_not_open():
+    p = Project("not-open")
+    if not armed(p):
+        return
+    rc, out, err = p.run("apply", "--no-run", stdin=block("tw2"))
+    check("no mockup page open: NO RECEIPT with the page-not-open reason, exit 0",
+          rc == 0 and out.splitlines() == ["NO RECEIPT tw2 " + NOT_OPEN], "%s %r %s" % (rc, out, err))
+    check("the tweak is still written to live.css", "annotate-key tw2" in (p.text("live.css") or ""), p.text("live.css"))
+
+
+def case_isolated():
+    p = Project("isolated")
+    if not armed(p):
+        return
+    p.run("begin", "--subject", "annotate open")
+    with open(os.path.join(p.dir, "run.json")) as fh:
+        run = json.load(fh)
+    run_id = "%d@%s" % (run["start_seq"], run["started_at"])
+    annotate = Stream(p.port, p.code(), "http://localhost:3000/", path="/changes", run=run_id, answer=False)
+    sheet_before = p.text("session.css")
+    rc, out, err = p.run("apply", "--no-run", stdin=block("tw3"))
+    check("an annotate page connected does not answer for a mockup tweak: NO RECEIPT, page not open",
+          rc == 0 and out.splitlines() == ["NO RECEIPT tw3 " + NOT_OPEN], "%s %r %s" % (rc, out, err))
+    time.sleep(0.3)
+    check("the annotate page is sent no event for the mockup tweak", annotate.sheets == [], annotate.sheets)
+    check("apply --no-run never writes session.css", p.text("session.css") == sheet_before, p.text("session.css"))
+    status, body = p.get("/live.css")
+    check("live.css serves the tweak on the listener's own port", status == 200 and "annotate-key tw3" in body, "%s %s" % (status, body))
+    baked = Stream(p.port, p.code(), mockup_page(p), answer=False)
+    rc, out, err = p.run("apply", "--no-run", stdin=block("tw4"))
+    live_jobs = [job for kind, job in baked.sheets if kind == "live"]
+    forged = annotate.post("/applied", {"id": live_jobs[0]["id"] if live_jobs else "x", "view": annotate.view,
+                                        "page": mockup_page(p), "run": None, "blocks": {}, "probes": []})
+    check("a report for a mockup tweak from an annotate page never counts", forged == (200, {"ok": True, "counted": False}), forged)
+    rc, out, err = p.run("apply", stdin=block("ann2"))
+    time.sleep(0.3)
+    check("an annotate change is never sent to the mockup page, which got its own tweak alone",
+          [k for k, _ in baked.sheets] == ["live"], baked.sheets)
+
+
+def case_drop():
+    p = Project("drop")
+    if not armed(p):
+        return
+    page = Stream(p.port, p.code(), mockup_page(p))
+    p.run("apply", "--no-run", stdin=block("tw5") + block("tw6", ".u { margin: 2px; }"))
+    rc, out, err = p.run("apply", "--no-run", "--drop", "tw5", stdin="")
+    live = p.text("live.css") or ""
+    check("a dropped key leaves live.css and the other stays", "tw5" not in live and "annotate-key tw6" in live, live)
+    check("apply prints the drop in the page's block",
+          rc == 0 and out.splitlines() == ["APPLIED %s view 0,0 900x600 page 900x700" % mockup_page(p), "tw5 dropped"], "%s %r %s" % (rc, out, err))
+    rc, out, err = p.run("apply", "--no-run", "--tried")
+    check("--tried with --no-run is refused", rc == 1 and err.strip() == "annotate-run: --tried and --no-run do not go together", "%s %r" % (rc, err))
+
+
+def case_show():
+    p = Project("show")
+    if not armed(p):
+        return
+    target = os.path.join(p.root, "my mockup.html")
+    with open(target, "w") as fh:
+        fh.write("<html><body>x</body></html>")
+    before = len(opened())
+    proc = subprocess.run(["bash", RUN, "show", "--file", target], capture_output=True, text=True, env=p.env,
+                          cwd=p.root, timeout=30)
+    check("show opens the file's address in the default browser, with no session",
+          proc.returncode == 0 and opened()[before:] == ["open file://" + quote(target)], "%s %r %r" % (proc.returncode, opened()[before:], proc.stderr))
+    proc = subprocess.run(["bash", RUN, "show", "--file", "my mockup.html"], capture_output=True, text=True, env=p.env,
+                          cwd=p.root, timeout=30)
+    check("a relative file name opens as its absolute address",
+          proc.returncode == 0 and opened()[-1:] == ["open file://" + quote(os.path.realpath(target))], "%s %r" % (proc.returncode, opened()[-1:]))
+    proc = subprocess.run(["bash", RUN, "show", "--file", os.path.join(p.root, "missing.html")], capture_output=True,
+                          text=True, env=p.env, timeout=30)
+    check("a missing file exits 1 with the exact line",
+          proc.returncode == 1 and proc.stderr.strip() == "annotate-run: no such file: " + os.path.join(p.root, "missing.html"),
+          "%s %r" % (proc.returncode, proc.stderr))
+
+
+if __name__ == "__main__":
+    try:
+        globals()["case_" + sys.argv[1]]()
+    finally:
+        for stop in reversed(CLEANUP):
+            try:
+                stop()
+            except Exception:
+                pass
+    if not RESULTS:
+        check("the case made at least one check", False)
+PY
+
+# live_case <name> <description> - one named test: each line the harness case
+# prints becomes one assertion here
+live_case() {
+  local name="$1" desc="$2" out rc=0 verdict what detail checks=0
+  begin_test "$desc"
+  out="$(cd "$LIVE_WORK" && SCRIPTS_DIR="$SCRIPTS_DIR" LIVE_WORK="$LIVE_WORK" python3 "$LIVE_HARNESS" "$name" 2>"$LIVE_WORK/$name.stderr")" || rc=$?
+  while IFS=$'\t' read -r verdict what detail; do
+    case "$verdict" in
+      ok) assert_eq "$what" ok ok; checks=$((checks + 1)) ;;
+      bad) assert_eq "$what" ok "$detail"; checks=$((checks + 1)) ;;
+    esac
+  done <<< "$out"
+  if [ "$rc" -ne 0 ] || [ "$checks" -eq 0 ]; then
+    assert_eq "the $name case ran to the end" "0" "$rc: $(tail -3 "$LIVE_WORK/$name.stderr" | tr '\n' ' ')"
+  fi
+}
+
+live_case annotate_never_shows "a finished annotate run's changes never show on a mockup opened later in the same session"
+live_case second_mockup "a second mockup starts with no leftover tweaks"
+live_case not_open "with no mockup page open, apply --no-run says NO RECEIPT with the page-not-open reason"
+live_case isolated "a mockup tweak and an annotate run in one session never answer for each other"
+live_case drop "apply --no-run --drop removes a tweak, and --tried does not go with --no-run"
+live_case show "show --file opens the mockup in the default browser"
+
 finish_tests "test-annotate-bake"

@@ -1,6 +1,6 @@
 # Dial Flow
 
-The full dial session: offer through teardown. Injection payloads (MEASURE, INJECT, TOGGLE, READ, CLEAR) are defined in `${CLAUDE_PLUGIN_ROOT}/commands/references/dial-inject.md` - read it before Step 4 and hold it for the session.
+The full dial session: offer through teardown. The dial's data and the questions that drive it (MEASURE, SHOW, LETTER, READ, COMMENTS, CLEAR) are defined in `${CLAUDE_PLUGIN_ROOT}/commands/references/dial-inject.md` - read it before Step 2 and hold it for the session. Every question is one `annotate-run.sh dial` command. The surface opens in the user's own browser at a local address craft gives it, a door in front of the app's own address that puts the dial on every page it serves; Claude never drives that browser.
 
 Two shapes, both first-class, neither the default:
 
@@ -11,44 +11,69 @@ The approach shape is the reason dial exists. Dial is not a tight/tighter widget
 
 **No AskUserQuestion anywhere in this flow - never, at any step, including every exit.** Dial's entire conversation is inline prose and the user clicking letters in their own browser.
 
+**What Claude says.** Where this flow lists what to tell the user, it lists facts: say them in your own words, briefly. Three kinds of text stay exact: text the page shows, lines a script prints when you pass them on (the address on the `OPEN` line), and the `NOTICE` line.
+
 ## Step 0: The degradation ladder
 
 Five rungs, checked in order. The session runs on the first rung that matches:
 
 - **(a) No dev server and no discoverable way to start one** -> NO offer is made at all; the conversation continues normally. Dial without a live surface is a contradiction.
-- **(b) Runnable but not running** -> starting it folds into the offer line itself ("I'll start the dev server and open it in a separate window") - never a separate question.
+- **(b) Runnable but not running** -> starting it folds into the offer line itself (that you will start the dev server first) - never a separate question.
 - **(c) Running** -> proceed.
 - **(d) No `.craft/` directory** -> full dial, no detents: candidates come without token names, `dials-capture.sh` is NEVER called, and init is mentioned only after the user has landed on a choice - never before, never as a precondition.
 - **(e) `.craft/` present but no visual values in `tokens.yaml`** -> candidates derive from live computed styles (Step 5's fallback), and the exit offers to write the implicit scale into `tokens.yaml`.
 
 ## Step 1: The offer
 
-The offer is ONE ignorable inline line, spoken only AFTER the substantive answer the user actually asked for. It names the candidates in dial's own idiom and carries the mechanics in the same breath:
-
-> "I can dial that in live - gap-md, gap-lg, or gap-xl. I'll open it in a separate window - you may need to sign in there once. Otherwise moving on."
+The offer is ONE ignorable inline line, spoken only AFTER the substantive answer the user actually asked for. It carries these facts, in dial's own idiom and in your own words: the candidates, named the way the user will see them (for example gap-md, gap-lg or gap-xl), that they show live in the user's own browser, and that saying nothing moves the conversation on. It names no other window and no sign-in.
 
 Rules:
 
 - Answer first. "Why does that pill look so loud?" gets the mechanism explained, THEN the offer. An offer that preempts the reply makes the tool feel like it is hunting for reasons to run.
 - An already-decided value ("make that gap 24") is a tweak, permanently - no dial offer at any point.
-- The mechanics clause ("separate window... sign in once") is said BEFORE the browser opens, so the fresh-profile window and any login wall are expected beats, not surprises.
 - Ignoring the offer is an answer. Continue the conversation; never re-offer the same dial.
 
 ## Step 2: Open the surface
 
-Open the surface in the dial browser (rung (b): start the server first, as promised in the offer). The browser craft drives is a fresh Chrome with its own profile - it carries none of the user's cookies. Once the surface is open, run `node "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/devtools-launch.cjs" notice --quiet` - it marks the session's fallback notice as said without printing, because the clause in the offer already covers it.
+Start the dev server first on rung (b), as promised in the offer. Then arm or reuse the session listener: the dial lives on it.
 
-## Step 3: The login beat
+When `CRAFT_PROJECT_ROOT` is not set, pick the folder once: run `bash -c 'source "$1" >/dev/null 2>&1; craft_before_init_root' _ "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/find-workshop.sh"` and hold the folder it prints as `<cold root>`. Every annotate-run command in this flow adds `--root "<cold root>"` when it is held.
 
-On any surface behind auth, the fresh profile lands on a login screen. This is a NUMBERED STEP, not an error branch: detect it, name it plainly, and wait -
+- **No session id held in this conversation:** arm one as `## Starting the listener` in `${CLAUDE_PLUGIN_ROOT}/commands/references/annotate-overlay.md` says (read it first; it is the only text that starts a listener): `bash "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/annotate-run.sh" arm --background --root "<cold root>"` (no `--root` when `CRAFT_PROJECT_ROOT` is set). Hold the id and the port it ends with.
+- **A session id is already held:** read it back with `bash "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/annotate-run.sh" status --session "<id>"`. A `no such session: <id>` answer means drop the held id and arm a new session; a listener that is not answering is restarted by the read beat's `ensure`, never by hand.
 
-> "That's the login screen - sign in there and tell me when you're through."
+Then open the surface in the user's default browser through a dial door:
 
-The session persists for the rest of the dial, so this costs at most one login. Dial never requires a remote-debugging port or any browser setup from the user - one login is the whole price.
+```bash
+bash "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/annotate-run.sh" open --session "<id>" --page "<surface url>" --flow dial
+```
+
+- `OPEN <door address>`: the address the surface is now open at. Hold it: it is the only address you name to the user, and it never carries what followed a `?` in the address you were given.
+- On a surface outside the project only, a `NOTICE` line: say that line to the user verbatim, once, and never reword it. On such a surface every `dial` command waits for the user's typed message, as any command beyond the comment sheet does there: ask in plain chat what you are about to change and run it on their reply.
+- `annotate-run: nothing answers at <site>`: tell the user nothing answers there and that craft opened nothing, and wait for the app or the right address.
+
+## Step 3: The page is up
+
+Ask the page to clear any dial an earlier session left (CLEAR), which also tells you the page has loaded:
+
+```bash
+bash "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/annotate-run.sh" dial --session "<id>" --clear
+```
+
+- `{"cleared": true}`: the page is up. Go on.
+- `annotate-run: no dial page is open`: the browser has not loaded it yet. Wait a few seconds and ask again, twice at most; then tell the user the page did not open, give them the `OPEN` address to open themselves, and wait for their reply.
+
+When MEASURE in Step 4 finds nothing where the surface should be, the page is probably showing a sign-in screen or another page. Tell the user so, and wait for them to say they are through before measuring again.
 
 ## Step 4: Measure
 
-Run CLEAR first, unconditionally - a stale dial from an earlier session may have left residue, and CLEAR is idempotent on a clean page. Then MEASURE the surface (both operations from `dial-inject.md`): current computed values for the property in question, bounding rect of the first visible match. The visibility rule applies - never read the hidden face of a responsive page.
+MEASURE the surface (`dial-inject.md`): current computed values for the property in question, and the box of the first visible match.
+
+```bash
+bash "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/annotate-run.sh" dial --session "<id>" --measure "<selector>" --props "<name>[,<name>...]"
+```
+
+The visibility rule applies - the page never reads the hidden face of a responsive page.
 
 ## Step 5: Derive the candidates
 
@@ -64,32 +89,40 @@ Read `.craft/design/tokens.yaml` when it exists and carries relevant visual valu
 
 Per-position hierarchy, strongest to weakest: letter -> intent word -> token name -> measured px.
 
-## Step 6: Inject
+## Step 6: Show
 
-Run INJECT from `dial-inject.md`: candidate CSS keyed off `html[data-craft-dial]`, the panel as body's last child, position A active. Tell the user ONCE, when the panel lands:
+Run SHOW from `dial-inject.md`: candidate CSS keyed off `html[data-craft-dial]`, the positions with their words and details, any nodes an approach position adds, and the readout. Position A goes on stage.
 
-> "Changes are live in the page only - don't refresh until we're done."
+```bash
+bash "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/annotate-run.sh" dial --session "<id>" --show <<'DIAL'
+<the candidates, as one JSON object>
+DIAL
+```
 
-A refresh mid-session discards the injection; if it happens, re-inject and continue - a record read from the re-injected page is an honest record of the interrupted session.
+Tell the user ONCE, when the panel lands: the changes are live on the page only, and nothing in their code has changed. A reload keeps the dial.
 
 ## Step 7: The react loop
 
-The user clicks letters in their own browser and reacts in chat; the orchestrator TOGGLEs or re-injects. No per-toggle screenshots - the user's own screen is the display; pixels are reserved for viewports they can't see or their explicit request.
+The user clicks letters in their own browser and reacts in chat. When they name a letter in chat instead, put it on stage with LETTER (`dial --letter <x>`). No pictures, ever - dial takes none: the user's own screen is the display.
 
-- After every toggle, re-MEASURE before reporting any number - the readout is the receipt that the CSS landed, never the injected intent.
-- New-position requests ("try between A and B") are in-loop re-injections that EXTEND the letter set. Positions are never removed once injected; the letter set only grows.
-- **Comment mode, on request.** When the user asks to mark up the page (or says they want to point at something), arm the session listener lazily, as `## Starting the listener` in `${CLAUDE_PLUGIN_ROOT}/commands/references/annotate-overlay.md` says (read it first; it is the only text that starts a listener). When `CRAFT_PROJECT_ROOT` is not set, pick the folder once before the first arm: run `bash -c 'source "$1" >/dev/null 2>&1; craft_before_init_root' _ "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/find-workshop.sh"` and hold the folder it prints as `<cold root>`. Every annotate-run command in this mode adds `--root "<cold root>"` when it is held. With no session id held in this conversation run `bash "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/annotate-run.sh" arm --background --root "<cold root>"` (no `--root` when `CRAFT_PROJECT_ROOT` is set); the port is the `SESSION <id> PORT <port>` line. With one held, read it back with `annotate-run.sh" status --session "<id>"`; a `no such session: <id>` answer means drop the held id and arm a new session, and a listener that is not answering is restarted by the read beat's `ensure`, never by hand. Then inject the overlay alongside the dial injection and not instead of it. On a project surface (localhost, 127.0.0.1 or file://), run `bash "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/annotate-run.sh" loader --session "<id>" --page "<surface url>"` and pass the one line it prints to `evaluate_script` verbatim: it stamps the port and the session code and loads the overlay the listener serves, and returns `LOADED` or `SCRIPT-BLOCKED`. On `EXTERNAL`, if the loader also prints a `NOTICE` line, say that line to the user verbatim, once. On `EXTERNAL` or `SCRIPT-BLOCKED`, paste instead, two `evaluate_script` steps: first the line `bash "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/annotate-run.sh" stamp --session "<id>" --no-run` prints (the port and the session code; never stamp the baked flag), passed verbatim, then the whole `overlay-source` fence from `${CLAUDE_PLUGIN_ROOT}/commands/references/annotate-overlay.md`, its text unchanged and inside `() => { ... }`. Either way, then stamp `window.__craftAnnotateContext = "<letter>"` - the bare candidate letter string, never an object - when the sheet goes on and at every candidate switch after it, so each pin records which candidate was on stage. A re-injection after a refresh repeats the loader (or the stamps and the source) and the context stamp. Arming is a substep, not a task.
-- **Stand by for SEND.** Once the overlay is on the page, start the pin watch ONCE, under the Monitor tool: `bash "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/annotate-run.sh" watch --session "<id>" --no-run` (add `--root "<cold root>"` when held). Set its `timeout_ms` to 1800000; when the Monitor's expiry notice arrives, start the same watch again, silently - but only when a pin line arrived or the user typed a message since this watch started; a turn Claude Code started on its own (an agent finishing, an expiry notice) does not count. Otherwise let it rest, say nothing, and start it again first thing on the user's next typed message - its saved position delivers any pin sent while it rested. `--no-run` is what lets it run with no annotate run - never run `begin` in a dial. Where the Monitor tool is not available, run the same command with `--once` as a background Bash command (`run_in_background` set to true) and launch it again after acting on each wake. Every SEND arrives as a notification, so the user never has to type to be heard, and the pins are already in the chat - never open a file to read them. An `ADDED <ts> #<n> "<text>" ... candidate "<letter>"` or `EDITED ...` line is one pin, delivered once: quote its `text` as the user's exact words, take its `candidate` as the letter it was about, and treat it as the user's reaction in the loop; its `source` reads "not probed" here, ignore it. A SEND of pins already delivered, a pin the user removed, and CLEAR PINS print nothing, so none of them wakes the flow: CLEAR PINS only hides the pins on the page and never earns a reply. `UNREACHABLE`: run the read beat's `ensure` now; a restarted listener leaves the running watch alone. A `NOTICE` line is said to the user verbatim, once. On an external surface a SEND-woken turn is not a typed message, so the external-page block holds the dial's own toggles and measures on that turn: record the pin, say in one line what you would change, and make the change when the user's typed reply arrives.
-- **The read beat.** At the top of every beat in this loop - each user turn - when comment mode is armed, run `bash "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/annotate-run.sh" ensure --session "<id>"` (add `--root "<cold root>"` when held). The read beat never reads the channel: pins arrive only through the watch above, so a SEND is never acted on twice. `OK PORT <port>`: go on. `LISTEN STREAK <k>`: the listener is dead and `ensure` started nothing; start it as `## Starting the listener` says, then handle it as `REARMED PORT <port> STREAK <k>` with the new port, or as `FAILED` when it will not come up. `REARMED PORT <port> STREAK <k>`: re-run the loader (or the stamps and the source) and then the context stamp for the candidate on stage, silently at `STREAK 1`; at `STREAK 2` or more say exactly one line: "The pin listener dropped again - I restarted it; if SEND does nothing, tell me and I'll read the pins from the page." On `FAILED` or `GONE` say exactly one line: "The pin listener won't restart - keep pinning and tell me when you're done; I'll read the pins from the page." The streak is the number `ensure` prints - never count restarts yourself, and say nothing else about the listener.
+- After every switch, re-MEASURE before reporting any number - the readout is the receipt that the CSS landed, never the shown intent.
+- New-position requests ("try between A and B") are a new SHOW holding every letter so far plus the new ones. Positions are never removed once shown; the letter set only grows, and a SHOW that drops one is refused with `annotate-run: letter <x> is missing`.
+- **Comment mode, on request.** When the user asks to mark up the page (or says they want to point at something), put the comment sheet on it alongside the dial and not instead of it: `bash "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/annotate-run.sh" dial --session "<id>" --comments`. Each pin carries the letter on stage, set by the page itself at every switch, so nothing else is needed. Never run `begin` in a dial: there is no run.
+- **Stand by for SEND.** Once the comment sheet is on the page, start the pin watch ONCE, under the Monitor tool: `bash "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/annotate-run.sh" watch --session "<id>" --no-run` (add `--root "<cold root>"` when held). Set its `timeout_ms` to 1800000; when the Monitor's expiry notice arrives, start the same watch again, silently - but only when a pin line arrived or the user typed a message since this watch started; a turn Claude Code started on its own (an agent finishing, an expiry notice) does not count. Otherwise let it rest, say nothing, and start it again first thing on the user's next typed message - its saved position delivers any pin sent while it rested. `--no-run` is what lets it run with no annotate run. Where the Monitor tool is not available, run the same command with `--once` as a background Bash command (`run_in_background` set to true) and launch it again after acting on each wake. Every SEND arrives as a notification, so the user never has to type to be heard, and the pins are already in the chat - never open a file to read them. An `ADDED <ts> #<n> "<text>" ... candidate "<letter>"` or `EDITED ...` line is one pin, delivered once: quote its `text` as the user's exact words, take its `candidate` as the letter it was about, and treat it as the user's reaction in the loop; its `source` reads "not probed" here, ignore it. A SEND of pins already delivered, a pin the user removed, and CLEAR PINS print nothing, so none of them wakes the flow: CLEAR PINS only hides the pins on the page and never earns a reply. `UNREACHABLE`: run the read beat's `ensure` now; a restarted listener leaves the running watch alone. A `NOTICE` line is said to the user verbatim, once. On an external surface a SEND-woken turn is not a typed message, so every `dial` command waits on that turn: record the pin, say in one line what you would change, and make the change when the user's typed reply arrives.
+- **The read beat.** At the top of every beat in this loop - each user turn - run `bash "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/annotate-run.sh" ensure --session "<id>"` (add `--root "<cold root>"` when held). The read beat never reads the channel: pins arrive only through the watch above, so a SEND is never acted on twice. The streak is the number `ensure` prints - never count restarts yourself, and say nothing else about the listener.
+  - `OK PORT <port>`: go on.
+  - `LISTEN STREAK <k>`: the listener is dead and `ensure` started nothing; start it as `## Starting the listener` says, then handle it as `REARMED PORT <port> STREAK <k>` with the new port, or as `FAILED` when it will not come up.
+  - `REARMED PORT <port> STREAK <k>`: the listener is running again. Its door reopened at the same address, and the page reconnects on its own and draws the dial again. At `STREAK 1` say nothing. At `STREAK 2` or more, tell the user the listener dropped and was restarted, and that if SEND does nothing they should reload the page, where their pins are saved.
+  - `FAILED` or `GONE`: the listener cannot be restarted. Tell the user their pins can't be received right now, that the ones they have made stay saved on the page until it is back, and that their app is still at its own address.
+  - `MOVED <site> <door address>` (after `ensure` or `ready`): the door could not reopen on its old port. Give the user the new address, and say that pins they had not sent stay at the old one.
+- `annotate-run: the dial page did not answer` or `annotate-run: no dial page is open` from any question: run the read beat's `ensure`, then ask once more; still nothing, tell the user the dial page is not answering and ask them to reload it or open the `OPEN` address again.
 - Reactions are conversational. When the user lands - "C", "keep it as it is", "B but on the cards too" - the loop ends and the exit routes.
 
 ## Step 8: Close and route the exit
 
-**First, read the session facts from the live page, not from memory.** When the user's landing words name a letter and the page shows another, TOGGLE to the named letter first, as a call of its own, so the page and their words agree. When they name a letter the dial never offered, ask which they mean before anything is read. Then, before CLEAR runs, run READ from `dial-inject.md` for the letter on the page; it reads the rules in `#craft-dial-style` and what the page rendered for them. Its `offered` is the letter set (monotonic and complete), its `active` is `chose`, and `passed` is offered minus chose. When the user kept what they had ("keep it as it is"), `chose` is `none` whatever letter the page happens to show. The DOM does not degrade under compaction; only the model's account of it does. The one conversational field is the verbatim reaction - it can live nowhere else. READ's `rules`, `added` and `keyframes` are the `chosen rules`: what that position put on the page and what the page showed for it. The page is cleared next, so they cannot be read later; hold the result as returned and never rebuild any of it from the CSS you injected. With no letter chosen, READ still runs for `offered`, and there are no chosen rules. When READ says `readable: false`, there are no chosen rules either: every exit that would carry values says they could not be read, and none is filled in from memory.
+**First, read the session facts from the live page, not from memory.** When the user's landing words name a letter and the page shows another, put the named letter on stage first with LETTER (`dial --letter <x>`), as a command of its own, so the page and their words agree. When they name a letter the dial never offered, ask which they mean before anything is read. Then, before CLEAR runs, run READ from `dial-inject.md` for the letter on the page (`dial --read <x>`); it reads the rules in `#craft-dial-style` and what the page rendered for them. Its `offered` is the letter set (monotonic and complete), its `active` is `chose`, and `passed` is offered minus chose. When the user kept what they had ("keep it as it is"), `chose` is `none` whatever letter the page happens to show. The page does not degrade under compaction; only the model's account of it does. The one conversational field is the verbatim reaction - it can live nowhere else. READ's `rules`, `added` and `keyframes` are the `chosen rules`: what that position put on the page and what the page showed for it. The page is cleared next, so they cannot be read later; hold the result as returned and never rebuild any of it from the CSS you showed. With no letter chosen, READ still runs for `offered`, and there are no chosen rules. When READ says `readable: false`, or `dial --read` exits 1, there are no chosen rules either: every exit that would carry values says they could not be read, and none is filled in from memory.
 
-**Then teardown, on EVERY exit path including abandonment and error.** Run CLEAR - and, when comment mode was armed, stop the pin watch (TaskStop on its Monitor, or on the background `--once` command where that is what runs), then the annotate clear (the `annotate-clear` fence of the overlay reference) followed by the tombstone, `bash "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/annotate-run.sh" clear --session "<id>"`; the listener lives until the session ends and teardown never shuts it down - and say the confirmation:
-
-> "Cleared - the page is showing real code again."
+**Then teardown, on EVERY exit path including abandonment and error.** Run CLEAR (`dial --clear`, which runs the canonical clear that removes `craft-dial-style`, the panel and every added node, and empties the dial), stop the pin watch when comment mode was on (TaskStop on its Monitor, or on the background `--once` command where that is what runs), then the annotate clear with its tombstone, `bash "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/annotate-run.sh" clear --session "<id>"`, which sends the tab back to the app's own address and closes the door; the listener lives until the session ends and teardown never shuts it down. Then tell the user the dial is cleared and their tab is back on the app's own address, showing real code. For a `file:` page, whose tab does not move, say the page shows real code again.
 
 **Then route the exit and file the record - ordering per exit, and the capture ALWAYS runs** (rungs (c)/(e); NEVER on rung (d)):
 
@@ -120,4 +153,4 @@ bash "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/dials-capture.sh" "<subject>" \
 
 On rung (e), fold one more line into the exit: offer to write the implicit scale (the computed values the candidates were derived from) into `tokens.yaml`. On rung (d), mention init here - after the choice, with the artifact in hand - and only here.
 
-**Cold-path exits (rung (d)):** all four exits stay available. At the first cold exit, unless comment mode already holds `<cold root>` (then reuse it, no second call), run `bash -c 'source "$1" >/dev/null 2>&1; craft_before_init_root' _ "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/find-workshop.sh"` once and hold the folder it prints as `<cold root>` for the rest of the flow. Script-backed exits pass that folder explicitly - `CRAFT_PROJECT_ROOT="<cold root>"` prefixed on `create-story.sh` / `notebook-capture.sh` - and the tweak handoff brief names `<cold root>` and instructs adhoc to prefix it on every bash command it runs. Each destination creates its own subdirectory on demand (`.craft/backlog/`, `.craft/notebook/`, `.craft/tweaks/`; the dashboard refresh may also add `.craft/graph/`); NOTHING writes `.craft/.global-state` or `project.md` - their absence keeps the init offer alive, and a later `/craft:init` discovers these artifacts and never deletes them. `dials-capture.sh` still never runs cold.
+**Cold-path exits (rung (d)):** all four exits stay available. At the first cold exit, unless Step 2 already holds `<cold root>` (then reuse it, no second call), run `bash -c 'source "$1" >/dev/null 2>&1; craft_before_init_root' _ "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/find-workshop.sh"` once and hold the folder it prints as `<cold root>` for the rest of the flow. Script-backed exits pass that folder explicitly - `CRAFT_PROJECT_ROOT="<cold root>"` prefixed on `create-story.sh` / `notebook-capture.sh` - and the tweak handoff brief names `<cold root>` and instructs adhoc to prefix it on every bash command it runs. Each destination creates its own subdirectory on demand (`.craft/backlog/`, `.craft/notebook/`, `.craft/tweaks/`; the dashboard refresh may also add `.craft/graph/`); NOTHING writes `.craft/.global-state` or `project.md` - their absence keeps the init offer alive, and a later `/craft:init` discovers these artifacts and never deletes them. `dials-capture.sh` still never runs cold.

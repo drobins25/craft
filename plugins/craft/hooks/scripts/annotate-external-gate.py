@@ -26,23 +26,29 @@ PAGE_SCRIPT_TOOL = "evaluate_script"
 PLAIN_TOOLS = {"ToolSearch", "TaskOutput", "TaskStop"}
 
 # Only these script/verb pairs run while blocked. clear ends the boundary, bake and
-# strip write to arbitrary files, and the record verbs file and move things.
+# strip write to arbitrary files, and the record verbs file and move things. try
+# and look only show and picture the page on craft's own hidden copy, and style
+# only reads a computed value off the user's page. dial is not here: on an
+# outside page every dial command waits for the user's typed message.
 ALLOWED_VERBS = {
     "annotate-run.sh": {
-        "arm", "status", "ensure", "begin", "watch", "wait", "sheet", "apply", "stamp",
-        "loader", "kind", "send", "announce", "review-clear", "style", "listen", "ready",
+        "arm", "status", "ensure", "begin", "watch", "wait", "apply",
+        "loader", "kind", "announce", "review-clear", "style", "listen", "ready",
+        "try", "look",
     },
     "annotate-resolve.sh": {"where"},
 }
+# Allowed verbs that wait anyway when they carry one of these: begin --page opens
+# a page in the user's browser.
+HELD_FLAGS = {("annotate-run.sh", "begin"): {"--page"}}
 
 # The page scripts craft prints. Each is fixed code with its data spliced in;
-# a slot (INT, STR, STR_LIST, ANY_LIST, URL_QUOTED) must hold exactly one value
-# of that kind, so data can never become code. Kept in step with the printers
-# in annotate-run.sh (loader, stamp, sheet and apply's PASTE line, style) and
-# annotate-resolve.sh (probe); tests/test-annotate-external-gate.sh runs every
-# printer through this list. review-clear and the pasted snippets are matched
-# against the reference fences instead (fixed_scripts).
-INT, STR, STR_LIST, ANY_LIST, URL_QUOTED = "int", "str", "str-list", "any-list", "url-quoted"
+# a slot (INT, STR, URL_QUOTED) must hold exactly one value of that kind, so
+# data can never become code. Kept in step with the printer in annotate-run.sh
+# (loader); tests/test-annotate-external-gate.sh runs every printer
+# through this list. review-clear and the pasted snippets are matched against
+# the reference fences instead (fixed_scripts).
+INT, STR, URL_QUOTED = "int", "str", "url-quoted"
 RUN_STAMP = ["window.__craftAnnotateRun = ", STR, "; "]
 LOADER_HEAD = ["async () => { window.__craftAnnotatePort = ", INT, "; window.__craftAnnotateCode = ", STR, "; "]
 LOADER_TAIL = [
@@ -54,28 +60,17 @@ LOADER_TAIL = [
     "el.onerror = () => settle('SCRIPT-BLOCKED'); timer = setTimeout(() => settle('SCRIPT-BLOCKED'), 3000); "
     "document.head.appendChild(el); }); } catch (error) { return 'SCRIPT-BLOCKED'; } }",
 ]
-STAMP_HEAD = ["() => { window.__craftAnnotatePort = ", INT, "; window.__craftAnnotateCode = ", STR, "; "]
-STAMP_TAIL = ["return 'STAMPED'; }"]
 PRINTED_SCRIPTS = (
     LOADER_HEAD + LOADER_TAIL,
     LOADER_HEAD + RUN_STAMP + LOADER_TAIL,
-    STAMP_HEAD + STAMP_TAIL,
-    STAMP_HEAD + RUN_STAMP + STAMP_TAIL,
-    ["() => { let s = document.getElementById('ca-session-css'); if (!s) { s = document.createElement('style'); "
-     "s.id = 'ca-session-css'; s.setAttribute('data-craft-annotate-injected', ''); } s.textContent = ", STR,
-     "; document.head.appendChild(s); return 'APPLIED'; }"],
-    ["() => (typeof window.__craftAnnotateProbe === 'function' ? window.__craftAnnotateProbe(", ANY_LIST, ") : [])"],
-    ["() => { const el = document.querySelector(", STR, "); if (!el) return null; const cs = getComputedStyle(el); "
-     "const out = {}; for (const name of ", STR_LIST, ") out[name] = cs.getPropertyValue(name); return out; }"],
 )
 INT_TEXT = re.compile(r"[0-9]+")
 URL_QUOTED_TEXT = re.compile(r"[A-Za-z0-9_.~%-]*")
 
-# The snippets the flow pastes as the body of () => { ... }: fences read from
+# The snippets a flow pastes as the body of () => { ... }: fences read from
 # the plugin's own reference files, (file, fence opener lines).
 SNIPPET_FENCES = (
     ("commands/references/annotate-overlay.md", ("```overlay-source", "```annotate-clear")),
-    ("commands/references/annotate-inline.md", ("```js",)),
 )
 CLEAR_FENCE = ("commands/references/annotate-overlay.md", "```annotate-clear")
 
@@ -237,7 +232,19 @@ def deny(reason):
     }}))
 
 
-def read_allowed(tool_input):
+def owner_sessions(owner):
+    """The session folders listed under the owner's pointer."""
+    try:
+        with open(os.path.join(boundary_dir(), owner + ".json"), "r", encoding="utf-8") as handle:
+            sessions = json.load(handle).get("sessions", [])
+    except (OSError, ValueError, AttributeError):
+        return []
+    return [s for s in sessions if isinstance(s, str) and os.path.isabs(s)] if isinstance(sessions, list) else []
+
+
+def read_allowed(tool_input, owner):
+    """A file of the plugin, or a picture of the hidden copy in the looks folder
+    of one of the owner's own sessions; both judged after links are followed."""
     path = tool_input.get("file_path")
     if not isinstance(path, str) or not os.path.isabs(path):
         return False
@@ -245,6 +252,12 @@ def read_allowed(tool_input):
     for root in plugin_roots():
         real_root = os.path.realpath(root)
         if real == real_root or real.startswith(real_root + os.sep):
+            return True
+    if not real.endswith(".png"):
+        return False
+    for session in owner_sessions(owner):
+        looks = os.path.realpath(os.path.join(session, "looks"))
+        if os.path.dirname(real) == looks:
             return True
     return False
 
@@ -384,6 +397,8 @@ def command_allowed(command, owner):
     if not words or words[0] not in ALLOWED_VERBS[name]:
         return False
     args = words[1] if len(words) > 1 else ""
+    if HELD_FLAGS.get((name, words[0]), set()) & set(arg_words(args)):
+        return False
     return scan_args(args) and args_bound(args, owner)
 
 
@@ -405,10 +420,6 @@ def take_slot(text, pos, kind):
         return None
     if kind == STR and isinstance(value, str):
         return end
-    if kind == ANY_LIST and isinstance(value, list):
-        return end
-    if kind == STR_LIST and isinstance(value, list) and all(isinstance(item, str) for item in value):
-        return end
     return None
 
 
@@ -417,7 +428,7 @@ def matches_printed(text, parts):
     order, and every slot one value of its kind."""
     pos = 0
     for part in parts:
-        if part in (INT, STR, STR_LIST, ANY_LIST, URL_QUOTED):
+        if part in (INT, STR, URL_QUOTED):
             pos = take_slot(text, pos, part)
             if pos is None:
                 return False
@@ -491,7 +502,7 @@ def tool_allowed(tool_name, tool_input, owner):
                 return page_script_allowed(tool_input.get("function"))
             return name in BROWSER_TOOLS
     if tool_name == "Read":
-        return read_allowed(tool_input)
+        return read_allowed(tool_input, owner)
     if tool_name in ("Bash", "Monitor"):
         return command_allowed(tool_input.get("command"), owner)
     return False

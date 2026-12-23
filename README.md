@@ -24,7 +24,7 @@ Nothing touches your code until you like what you see.
 
 | [`/craft:annotate`](https://github.com/drobins25/craft/blob/main/plugins/craft/docs/annotate.md) | [`/craft:mockup`](#the-mockup-funnel) | [`/craft:dial`](#the-mockup-funnel) |
 |---|---|---|
-| Turn on COMMENT MODE on the tab you have open. Each pin lands as a live change while you watch. | Every round of options arrives with the comment sheet aboard. Pin what you'd change, and the next round reloads in place. | Say you want to point, and the comment sheet joins the A, B, C, D panel. Each pin knows which letter was on screen. |
+| Your app opens in your own browser with the comment sheet on. Each pin lands as a live change while you watch. | Every round of options arrives with the comment sheet aboard. Pin what you'd change, and the next round reloads in place. | Say you want to point, and the comment sheet joins the A, B, C, D panel. Each pin knows which letter was on screen. |
 
 Craft is a Claude Code plugin that asks you the product questions and works out the technical ones. Features get planned, built, and tested, with your codebase read-only until you approve the work. Point at a live page to change it. The calls you make - decisions, design tokens, the tweaks you loved - carry into every build after.
 
@@ -164,7 +164,7 @@ And when the page is already in front of you, you don't describe anything. You p
 
 > `/craft:annotate`
 
-Craft puts a comment sheet on the tab you have open.
+Craft opens your page in your own browser, at an address it gives you, with a comment sheet on it. Safari, Chrome or any other browser works.
 
 **1. Turn on COMMENT MODE.**
 
@@ -184,7 +184,7 @@ Craft puts a comment sheet on the tab you have open.
 
 What makes it more than a comment box:
 
-- **Try ideas with nothing at stake.** Every pin is live on the page, and a reload wipes them all.
+- **Try ideas with nothing at stake.** Every pin is live on the page, and nothing in your code changes until you say so.
 - **It tells you what actually happened.** Craft measures the page after each pin and tells you what it now shows. When a later pin covers an earlier one, it says so: "This replaced two earlier changes."
 - **The run goes to code once, cleaned up.** When you're happy, the final look lands as one tweak or story. Layers you overrode are dropped, and text you added with CSS becomes real markup.
 - **One habit everywhere.** The same comment sheet rides inside every mockup round and the dial panel.
@@ -878,7 +878,7 @@ Generic words flatten the opinion. The Glossary at the bottom of this README mak
 
 ## MCP Integration
 
-Craft uses `chrome-devtools` MCP for the Analysis Phase, and for `/craft:mockup`, `/craft:dial` and `/craft:annotate`, which work on pages open in your browser:
+Craft uses `chrome-devtools` MCP for the Analysis Phase, and for `/craft:mockup`'s check that each round's page renders:
 - Screenshot capture
 - Accessibility audits
 - Element inspection

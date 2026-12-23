@@ -2,7 +2,7 @@
 // time, and print one JSON verdict for annotate-check.sh to judge.
 //
 // Usage: node annotate-probe.mjs <chrome> <profile-dir> <chrome-pid-file>
-//          <annotate-run.sh> <annotate-channel.py> <project-root> <session-id> <page-url>
+//          <annotate-run.sh> <annotate-channel.py> <project-root> <session-id> <page-url> <api-port>
 //
 // The page runs its own render loop exactly as it does for a user, and the
 // overlay is operated through real mouse and keyboard input so its own handlers
@@ -15,19 +15,20 @@
 // script exits 0 unless its own arguments are missing.
 
 import { spawn, execFileSync } from 'node:child_process';
-import { readFileSync, writeFileSync, existsSync, statSync } from 'node:fs';
+import { request as httpRequest } from 'node:http';
+import { readFileSync, writeFileSync, existsSync, statSync, readdirSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-const [chromeBin, profileDir, chromePidFile, runSh, channelPy, root, session, pageUrl] = process.argv.slice(2);
-if (!pageUrl) {
-  console.error('usage: node annotate-probe.mjs <chrome> <profile-dir> <chrome-pid-file> <annotate-run.sh> <annotate-channel.py> <root> <session> <page-url>');
+const [chromeBin, profileDir, chromePidFile, runSh, channelPy, root, session, pageUrl, apiPort] = process.argv.slice(2);
+if (!apiPort) {
+  console.error('usage: node annotate-probe.mjs <chrome> <profile-dir> <chrome-pid-file> <annotate-run.sh> <annotate-channel.py> <root> <session> <page-url> <api-port>');
   process.exit(2);
 }
 
 const WIDTH = 1400;
 const HEIGHT = 900;
-const HARD_CAP_MS = 110000;
+const HARD_CAP_MS = 170000;
 const QUIET_MS = 1500;
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const sessionDir = join(root, '.craft', 'annotations', session);
@@ -36,9 +37,12 @@ const watches = [];
 let verdictError = null;
 let chrome = null;
 let ws = null;
+// Tabs opened after the first, each with its own protocol connection.
+const extraTabs = [];
 
 const finish = () => {
   try { if (ws) ws.close(); } catch (e) { /* already closed */ }
+  for (const t of extraTabs) { try { t.socket.close(); } catch (e) { /* already closed */ } }
   for (const w of watches) { try { w.proc.kill('SIGKILL'); } catch (e) { /* already gone */ } }
   try { if (chrome) process.kill(-chrome.pid, 'SIGKILL'); } catch (e) { /* already gone */ }
   console.log(JSON.stringify({ error: verdictError, asserts }));
@@ -51,6 +55,9 @@ const check = (n, text, ok, detail) => { asserts.push({ n, text, ok: !!ok, detai
 // --- launch Chrome on a debugging port it chooses itself ----------------------
 chrome = spawn(chromeBin, [
   '--headless=new', '--disable-gpu', '--no-sandbox', '--no-first-run',
+  // macOS: never touch the user's keychain. With a home folder that has none (the test suite runs with a
+  // home of its own) Chrome otherwise waits on it and the page never answers.
+  '--use-mock-keychain',
   '--remote-debugging-port=0', '--user-data-dir=' + profileDir,
   // A name that is not local, served by this machine: lets the run open a page on a foreign origin.
   '--host-resolver-rules=MAP external.test 127.0.0.1',
@@ -82,17 +89,48 @@ if (!target) { verdictError = 'no page target in chrome'; finish(); }
 ws = new WebSocket(target.webSocketDebuggerUrl);
 await new Promise((resolve, reject) => { ws.onopen = resolve; ws.onerror = reject; })
   .catch(() => { verdictError = 'could not attach to the page'; finish(); });
-let nextId = 0;
-const pending = new Map();
-ws.onmessage = m => {
-  const d = JSON.parse(m.data);
-  if (pending.has(d.id)) { pending.get(d.id)(d); pending.delete(d.id); }
+// Every address the page asked for, from the protocol's own record of its requests.
+const requested = [];
+// One protocol connection per tab. Every page helper below drives the tab in `tab`, which is the
+// first tab except inside withTab, so a second tab is operated by the very same helpers.
+const attach = socket => {
+  let nextId = 0;
+  const pending = new Map();
+  socket.onmessage = m => {
+    const d = JSON.parse(m.data);
+    if (pending.has(d.id)) { pending.get(d.id)(d); pending.delete(d.id); }
+    if (d.method === 'Network.requestWillBeSent') requested.push(d.params.request.url);
+  };
+  return { socket, call: (method, params = {}) => new Promise(resolve => {
+    const id = ++nextId;
+    pending.set(id, resolve);
+    socket.send(JSON.stringify({ id, method, params }));
+  }) };
 };
-const send = (method, params = {}) => new Promise(resolve => {
-  const id = ++nextId;
-  pending.set(id, resolve);
-  ws.send(JSON.stringify({ id, method, params }));
-});
+const firstTab = attach(ws);
+let tab = firstTab;
+const send = (method, params = {}) => tab.call(method, params);
+const withTab = async (other, fn) => {
+  const was = tab;
+  tab = other;
+  try { return await fn(); } finally { tab = was; }
+};
+const listTargets = async () => (await fetch('http://127.0.0.1:' + port + '/json')).json();
+// A second tab opened by the page itself, as "Duplicate tab" does: the new tab starts with a copy of
+// the first tab's sessionStorage. A marker set just before proves the copy happened.
+const openCopy = async () => {
+  const before = new Set((await listTargets()).map(t => t.id));
+  await send('Runtime.evaluate', { expression: `sessionStorage.setItem('ca-probe-copied', 'yes'); window.open(location.href, '_blank'); true`,
+    userGesture: true, returnByValue: true });
+  let found = null;
+  await until(async () => { found = (await listTargets()).find(t => t.type === 'page' && !before.has(t.id)) || null; return !!found; }, 5000);
+  if (!found) throw new Error('the page opened no second tab');
+  const socket = new WebSocket(found.webSocketDebuggerUrl);
+  await new Promise((resolve, reject) => { socket.onopen = resolve; socket.onerror = reject; });
+  const other = attach(socket);
+  extraTabs.push(other);
+  return other;
+};
 const evaluate = async expr => {
   const r = await send('Runtime.evaluate', { expression: expr, awaitPromise: true, returnByValue: true });
   if (r.result && r.result.exceptionDetails) throw new Error(r.result.exceptionDetails.text + ' ' + (r.result.exceptionDetails.exception?.description || ''));
@@ -153,15 +191,9 @@ const healthClients = async () => (await (await fetch(listenerBase() + withCode(
 const postSheet = async id => (await (await fetch(listenerBase() + withCode('/sheet'), {
   method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id, measure: [], targets: [] })
 })).json()).delivered;
-// The flow's in-page listener check, read out of the flow's own text so the probe runs exactly what the flow sends.
-const inPageCheck = () => {
-  const doc = readFileSync(join(dirname(runSh), '..', '..', 'commands', 'references', 'annotate-inline.md'), 'utf8').split('\n');
-  const at = doc.findIndex(l => l.startsWith('Then probe the listener FROM THE PAGE'));
-  const open = doc.findIndex((l, i) => at >= 0 && i > at && l === '```js');
-  const close = doc.findIndex((l, i) => open >= 0 && i > open && l === '```');
-  if (close < 0) throw new Error('the flow has no in-page listener check');
-  return doc.slice(open + 1, close).join('\n');
-};
+// A listener check made from the page with the page's own stamps, the same request SEND makes.
+const inPageCheck = () => "const base = 'http://127.0.0.1:' + window.__craftAnnotatePort; "
+  + "return fetch(base + '/health?code=' + encodeURIComponent(window.__craftAnnotateCode)).then((response) => response.status);";
 const readJson = name => { try { return JSON.parse(readFileSync(join(sessionDir, name), 'utf8')); } catch (e) { return null; } };
 const readText = name => { try { return readFileSync(join(sessionDir, name), 'utf8'); } catch (e) { return ''; } };
 const logSize = () => { try { return statSync(join(sessionDir, 'changes.jsonl')).size; } catch (e) { return 0; } };
@@ -231,7 +263,7 @@ const block = (key, css) => `/* annotate-key ${key} */\n${css}\n`;
 const parseApply = out => {
   const lines = out.split('\n').filter(Boolean);
   const head = /^APPLIED \S+ view (-?\d+),(-?\d+) (\d+)x(\d+) page (\d+)x(\d+)$/.exec(lines[0] || '');
-  const rules = lines.filter(l => !l.startsWith('APPLIED') && !l.startsWith('SHOT') && !l.endsWith(' dropped')).map(l => {
+  const rules = lines.filter(l => !l.startsWith('APPLIED') && !l.startsWith('SHOT') && !l.startsWith('FAILED ') && !l.startsWith('NO RECEIPT ') && !l.endsWith(' dropped')).map(l => {
     const m = /^(\S+) (\S+) x(\d+)(?: box (-?\d+),(-?\d+) (\d+)x(\d+))?(?: (.*))?$/.exec(l);
     if (!m) return { raw: l };
     let rest = m[8] || '';
@@ -547,7 +579,7 @@ try {
   });
 
   // 16. the listener refuses a page that does not hold the session's code
-  await step(16, "the listener refused a request without the code, the flow's in-page check was accepted with the page's code and refused with it changed or removed, and the strip said NOT ARMED for a stale code and for none at all", async () => {
+  await step(16, "the listener refused a request without the code, an in-page check was accepted with the page's code and refused with it changed or removed, and the strip said NOT ARMED for a stale code and for none at all", async () => {
     if ((await freshPage()) !== 'LOADED') return { ok: false, detail: 'the loader did not load the overlay' };
     const probeHealth = query => evaluate(`fetch('http://127.0.0.1:' + window.__craftAnnotatePort + '/health${query}')
       .then(async res => ({ status: res.status, body: await res.text() })).catch(e => ({ error: String(e) }))`);
@@ -598,29 +630,419 @@ try {
       detail: `stream held ${held}; SEND RETURNED ${returned}; watch ADDED line ${added ? 'seen' : 'missing'}` };
   });
 
-  // 18. a foreign-origin page takes the paste path, its pins reach Claude tagged EXTERNAL, and the Host check holds
-  await step(18, 'a foreign-origin page took the pasted overlay, its pin arrived EXTERNAL, and a foreign Host was refused', async () => {
+  // 37. a mockup's tweak (apply --no-run) lands on the open baked page, survives a refresh, and is gone
+  // once dropped; the annotate run's own sheet never shows there
+  await step(37, 'a tweak landed on the open baked page, survived a refresh, and was gone after it was dropped', async () => {
+    const plain = await computed('#target', 'color');
+    const annotateSheet = readFileSync(join(sessionDir, 'session.css'), 'utf8');
+    const tweak = await verb(['apply', '--no-run'], block('tw-live', '#target { color: rgb(1, 99, 1); }'));
+    const landed = await waitFor(`getComputedStyle(document.getElementById('target')).color === 'rgb(1, 99, 1)'`, 5000);
+    const own = await pageFacts('#target', ['color']);
+    const report = parseApply(tweak.out);
+    const rule = report.rules.find(r => r.key === 'tw-live');
+    await send('Page.reload');
+    if ((await waitFor(`window.__craftAnnotateInstalled === true && !!document.getElementById('ca-send')`, 10000)) < 0) return { ok: false, detail: 'the baked overlay never came back after the refresh' };
+    const kept = await waitFor(`getComputedStyle(document.getElementById('target')).color === 'rgb(1, 99, 1)'`, 5000);
+    const annotateShown = await evaluate(`!!document.getElementById('ca-session-css')`);
+    const dropped = await verb(['apply', '--no-run', '--drop', 'tw-live']);
+    const gone = await waitFor(`getComputedStyle(document.getElementById('target')).color === ${JSON.stringify(plain)}`, 5000);
+    const sheet = readFileSync(join(sessionDir, 'session.css'), 'utf8');
+    return { ok: tweak.code === 0 && landed >= 0 && tweak.out.startsWith('APPLIED ' + pathToFileURL(join(root, 'baked.html')).href + ' view ')
+        && !!rule && rule.matched === own.count && sameBox(rule.box, own.box) && rule.values.color === 'rgb(1, 99, 1)'
+        && kept >= 0 && annotateSheet.trim() !== '' && annotateShown === false && sheet === annotateSheet
+        && dropped.code === 0 && dropped.out.split('\n').includes('tw-live dropped') && gone >= 0,
+      detail: `apply ${JSON.stringify(tweak.out + tweak.err)} (exit ${tweak.code}); landed ${landed >= 0}; page holds ${JSON.stringify(own)}; kept over a refresh ${kept >= 0}; annotate sheet empty ${annotateSheet.trim() === ''}, shown on the mockup ${annotateShown}, session.css untouched ${sheet === annotateSheet}; drop ${JSON.stringify(dropped.out + dropped.err)}; gone ${gone >= 0}` };
+  });
+
+  // 38. strip then announce: the open baked tab reloads with no sheet on it
+  await step(38, 'strip then announce left the open tab with no sheet', async () => {
+    const stripped = await verb(['strip', '--file', join(root, 'baked.html')]);
+    const announced = await verb(['announce']);
+    const clean = await waitFor(`document.readyState === 'complete' && !document.getElementById('ca-strip') && !window.__craftAnnotateInstalled && !!document.getElementById('target')`, 8000);
+    const delivered = (() => { try { return JSON.parse(announced.out).delivered; } catch (e) { return null; } })();
+    return { ok: stripped.out.trim() === 'STRIPPED 1' && delivered >= 1 && clean >= 0,
+      detail: `strip ${JSON.stringify(stripped.out + stripped.err)}; announce ${JSON.stringify(announced.out)}; clean ${clean >= 0}` };
+  });
+
+  // 18. an outside site opened at a door takes the sheet, its pins reach Claude tagged EXTERNAL, and the
+  // door refuses a request that names it by that outside name
+  await step(18, 'an outside site opened at a door took the sheet, its pin arrived EXTERNAL, and a foreign Host was refused', async () => {
     const site = new URL(pageUrl);
-    const foreignUrl = 'http://external.test:' + site.port + site.pathname;
-    await send('Page.navigate', { url: foreignUrl });
-    if ((await waitFor(`document.readyState === 'complete' && window.__renders > 0`, 10000)) < 0) return { ok: false, detail: 'the foreign page did not load' };
-    const origin = await evaluate('location.origin');
-    if (origin !== 'http://external.test:' + site.port) return { ok: false, detail: 'the page origin is ' + origin };
-    const loader = await verb(['loader', '--page', foreignUrl, '--run']);
-    if (loader.out.split('\n')[0] !== 'EXTERNAL') return { ok: false, detail: 'loader printed ' + JSON.stringify(loader.out) };
-    const stamp = await verb(['stamp']);
-    if ((await evaluate(`(${stamp.out.trim()})()`)) !== 'STAMPED') return { ok: false, detail: 'the stamp line did not return STAMPED' };
-    const overlay = execFileSync('python3', [channelPy, '--print-overlay'], { encoding: 'utf8' });
-    await evaluate(`(() => { ${overlay} })()`);
-    if ((await waitFor(`window.__craftAnnotateInstalled === true && !!document.getElementById('ca-send')`, 10000)) < 0) return { ok: false, detail: 'the pasted overlay never installed' };
-    const pin = await makePin('.name', null, 'foreign page pin');
+    const outside = 'http://external.test:' + site.port;
+    const opened = await verb(['open', '--page', outside + '/index.html', '--no-show']);
+    const address = (opened.out.split('\n').find(l => l.startsWith('OPEN ')) || '').slice('OPEN '.length);
+    if (!/^http:\/\/127\.0\.0\.1:\d+\/index\.html$/.test(address)) return { ok: false, detail: 'open printed ' + JSON.stringify(opened.out + opened.err) };
+    const notice = opened.out.split('\n').some(l => l.startsWith('NOTICE This page is outside your project'));
+    await send('Page.navigate', { url: address });
+    if ((await waitFor(`window.__craftAnnotateInstalled === true && !!document.getElementById('ca-send') && window.__renders > 0`, 10000)) < 0) return { ok: false, detail: 'the sheet never came up at ' + address };
+    const pin = await makePin('.name', null, 'outside page pin');
     const returned = await sendPins();
     const added = await waitLine(live, `EXTERNAL ADDED ${pin.ts} `, 8000);
-    const code = await evaluate('window.__craftAnnotateCode');
-    const refused = await evaluate(`fetch('http://external.test:' + window.__craftAnnotatePort + '/health?code=' + encodeURIComponent(${JSON.stringify(code)}))
-      .then(res => res.status).catch(e => String(e))`);
-    return { ok: returned && !!added && refused === 403,
-      detail: `SEND RETURNED ${returned}; EXTERNAL ADDED line ${added ? 'seen' : 'missing; saw: ' + live.lines.join(' | ')}; /health by foreign Host answered ${refused}` };
+    const doorPort = Number(new URL(address).port);
+    const refused = await new Promise(done => {
+      const req = httpRequest({ host: '127.0.0.1', port: doorPort, path: '/index.html', headers: { Host: 'external.test:' + doorPort } },
+        res => { res.resume(); done(res.statusCode); });
+      req.on('error', e => done(String(e)));
+      req.end();
+    });
+    return { ok: notice && returned && !!added && refused === 403,
+      detail: `NOTICE printed ${notice}; SEND RETURNED ${returned}; EXTERNAL ADDED line ${added ? 'seen' : 'missing; saw: ' + live.lines.join(' | ')}; the door asked by its outside name answered ${refused}` };
+  });
+
+  // 19-25 run at a door: the app's own pages through the listener, the sheet put on by the door.
+  const site = 'http://localhost:' + new URL(pageUrl).port;
+  await verb(['clear']);
+  const opened = await verb(['begin', '--subject', 'door check', '--page', site + '/index.html', '--no-show']);
+  const openLine = opened.out.split('\n').find(l => l.startsWith('OPEN ')) || '';
+  const doorUrl = openLine.slice('OPEN '.length);
+  const door = doorUrl ? new URL(doorUrl).origin : '';
+  const atDoor = async (path, ready) => {
+    await send('Page.navigate', { url: door + path });
+    return (await waitFor(`window.__craftAnnotateInstalled === true && !!document.getElementById('ca-send')${ready ? ' && ' + ready : ''}`, 10000)) >= 0;
+  };
+
+  // 19. the resting page at a door
+  await step(19, 'a page opened at a door rests with the sheet on, comment mode off, 0 marks, and no request to 127.0.0.1', async () => {
+    if (!/^http:\/\/localhost:\d+\/index\.html$/.test(doorUrl)) return { ok: false, detail: 'begin --page printed ' + JSON.stringify(opened.out + opened.err) };
+    await send('Network.enable');
+    requested.length = 0;
+    if (!(await atDoor('/index.html', 'window.__renders > 0'))) return { ok: false, detail: 'the sheet never came up at ' + doorUrl };
+    await sleep(QUIET_MS);
+    const rest = await evaluate(`({ toggle: document.getElementById('ca-toggle').textContent, readout: document.getElementById('ca-readout').textContent,
+      mode: document.body.classList.contains('ca-mode'), origin: location.origin })`);
+    const loopback = requested.filter(u => u.includes('127.0.0.1'));
+    await send('Network.disable');
+    // The snippet removed itself; a framed page of the same door carries no second sheet; the page's
+    // stylesheet addresses name the real site, so pin-to-source still finds the file.
+    const leftover = await evaluate(`Array.from(document.scripts).some(s => s.textContent.includes('__craftAnnotateBase'))`);
+    const framed = await evaluate(`new Promise(done => { const f = document.createElement('iframe'); f.src = '/based.html';
+      f.onload = () => setTimeout(() => { const r = { base: f.contentWindow.__craftAnnotateBase || null, strip: !!f.contentDocument.getElementById('ca-strip') };
+      f.remove(); done(r); }, 500); document.body.appendChild(f); })`);
+    const hrefs = await evaluate(`window.__craftAnnotateProbe([{ page: ${JSON.stringify(site + '/index.html')}, ts: 1, selector: '.name', component: null }])[0].rules.map(r => r.href)`);
+    return { ok: rest.toggle === 'COMMENT MODE: OFF' && rest.readout === 'MARKUP - 0 marks' && !rest.mode && rest.origin === door && loopback.length === 0 && requested.length > 0
+        && leftover === false && framed.base === null && framed.strip === false && hrefs.length > 0 && hrefs.every(h => h === site + '/app.css'),
+      detail: `strip ${JSON.stringify(rest)}; ${requested.length} requests, to 127.0.0.1: ${JSON.stringify(loopback)}; snippet left in the page ${leftover}; framed page ${JSON.stringify(framed)}; probe hrefs ${JSON.stringify(hrefs)}` };
+  });
+
+  // 20. a page whose app forbids everything still sends
+  await step(20, "SEND from a door page whose app sends a policy of default-src 'none' returned RETURNED", async () => {
+    if (!(await atDoor('/policy.html'))) return { ok: false, detail: 'the sheet never came up on the policy page' };
+    const pin = await makePin('.name', null, 'policy page pin');
+    const returned = await sendPins();
+    const stored = (readJson('current.json') || {}).pins || [];
+    return { ok: returned && stored.some(p => p.ts === pin.ts && p.page === site + '/policy.html'),
+      detail: `RETURNED ${returned}; stored pages ${JSON.stringify(stored.map(p => p.page))}` };
+  });
+
+  // 21. a page with a <base href> elsewhere still sends
+  await step(21, 'SEND from a door page with a <base href> elsewhere returned RETURNED', async () => {
+    if (!(await atDoor('/based.html'))) return { ok: false, detail: 'the sheet never came up on the based page' };
+    await makePin('.name', null, 'based page pin');
+    const returned = await sendPins();
+    return { ok: returned, detail: `RETURNED ${returned}; status ${await evaluate(`document.getElementById('ca-status').textContent`)}` };
+  });
+
+  // 22. an API that allows only the app's own address answers the page at the door
+  await step(22, "an API on another local port that allows only the app's own address answered the door page", async () => {
+    if (!(await atDoor('/index.html', 'window.__renders > 0'))) return { ok: false, detail: 'the sheet never came up' };
+    const answer = await evaluate(`fetch('http://localhost:${apiPort}/api/hello').then(r => r.json()).catch(e => ({ error: String(e) }))`);
+    // The page's own calls and links aimed at the app's real address come to the door instead: the
+    // fixture app sends no allow-origin header, so only a same-address call can read it.
+    const own = await evaluate(`fetch(${JSON.stringify(site + '/app.css')}).then(r => r.status).catch(e => String(e))`);
+    const xhr = await evaluate(`new Promise(done => { const x = new XMLHttpRequest(); x.open('GET', ${JSON.stringify(site + '/app.css')});
+      x.onload = () => done(x.status); x.onerror = () => done('error'); x.send(); })`);
+    await evaluate(`(() => { const a = document.createElement('a'); a.id = 'door-link'; a.textContent = 'policy'; a.href = ${JSON.stringify(site + '/policy.html')};
+      a.style.cssText = 'position:fixed;left:10px;top:10px;z-index:2147483647;padding:10px;background:#fff'; document.body.appendChild(a); })()`);
+    await clickEl('#door-link');
+    const followed = await waitFor(`location.origin === ${JSON.stringify(door)} && location.pathname === '/policy.html'`, 5000);
+    const landed = await evaluate('location.href').catch(() => '?');
+    await atDoor('/index.html', 'window.__renders > 0');
+    return { ok: answer && answer.api === 'hello' && answer.origin === site && own === 200 && xhr === 200 && followed >= 0,
+      detail: `API ${JSON.stringify(answer)}; fetch to the site ${own}; XMLHttpRequest to the site ${xhr}; the link landed at ${landed}` };
+  });
+
+  // 23. a listener killed and restarted serves the same address, and unsent pins are still on the page
+  await step(23, 'a listener killed and restarted served the same door address, and unsent pins were still on the page', async () => {
+    await makePin('.name', null, 'unsent through a restart');
+    const pid = Number(readText('listener.pid').trim());
+    try { process.kill(pid, 'SIGKILL'); } catch (e) { return { ok: false, detail: 'no listener to kill: ' + e.message }; }
+    await until(() => { try { process.kill(pid, 0); return false; } catch (e) { return true; } }, 3000);
+    await evaluate(`document.getElementById('ca-status').textContent = ''`);
+    await clickEl('#ca-send');
+    const down = await waitFor(`document.getElementById('ca-status').textContent === "CAN'T REACH CRAFT - PINS SAVED ON THIS PAGE"`, 5000);
+    const ensured = await verb(['ensure']);
+    await send('Page.reload');
+    const back = await waitFor(`window.__craftAnnotateInstalled === true && !!document.querySelector('.ca-pin[title="unsent through a restart"]')`, 10000);
+    const origin = await evaluate('location.origin');
+    const returned = back >= 0 && (await sendPins());
+    return { ok: down >= 0 && /^REARMED PORT /.test(ensured.out) && !/MOVED/.test(ensured.out) && origin === door && back >= 0 && returned,
+      detail: `SEND while down said CAN'T REACH ${down >= 0}; ensure printed ${JSON.stringify(ensured.out)}; origin ${origin} (door ${door}); pin back ${back >= 0}; RETURNED ${returned}` };
+  });
+
+  // 24. a cut-short run picked up while its page is open
+  await step(24, 'a cut-short run picked up with the page already open showed the saved changes, and the page answered apply', async () => {
+    const before = await computed('.name', 'color');
+    const applied = await verb(['apply'], block('kept', '.name { color: rgb(1, 99, 1); }'));
+    if (!applied.out.startsWith('APPLIED')) return { ok: false, detail: 'apply printed ' + JSON.stringify(applied.out) };
+    await evaluate(`window.__beforeCut = true`);
+    // The run is cut short: a new begin files it as an open record, and the next begin picks it up.
+    await verb(['begin', '--subject', 'after the cut']);
+    const records = readdirSync(join(root, '.craft', 'annotations')).filter(name => {
+      try { return /^status: open$/m.test(readFileSync(join(root, '.craft', 'annotations', name, 'record.md'), 'utf8')); } catch (e) { return false; }
+    });
+    const record = records.find(name => readFileSync(join(root, '.craft', 'annotations', name, 'session.css'), 'utf8').includes('annotate-key kept'));
+    if (!record) return { ok: false, detail: 'no open record holds the change; records: ' + JSON.stringify(records) };
+    const resumed = await verb(['begin', '--subject', 'picked up', '--resume', record]);
+    const runNow = (() => { const r = readJson('run.json'); return r ? `${r.start_seq}@${r.started_at}` : null; })();
+    const reloaded = await waitFor(`window.__beforeCut !== true && window.__craftAnnotateRun === ${JSON.stringify(runNow)} && getComputedStyle(document.querySelector('.name')).color === 'rgb(1, 99, 1)'`, 10000);
+    const again = await verb(['apply'], block('after', '.name { background-color: rgb(250, 250, 200); }'));
+    return { ok: resumed.code === 0 && reloaded >= 0 && before !== 'rgb(1, 99, 1)' && again.out.startsWith('APPLIED ' + site + '/index.html'),
+      detail: `resume printed ${JSON.stringify(resumed.out)}; page reloaded with the run and the change ${reloaded >= 0}; apply printed ${JSON.stringify(again.out.split('\n')[0])}` };
+  });
+
+  // 27. a tab keeps its id over a reload; a tab opened as a copy of it is told apart
+  let copy = null;
+  const viewNow = () => evaluate(`sessionStorage.getItem('ca-view')`);
+  await step(27, 'a tab kept its view over a reload, and a duplicated tab got its own', async () => {
+    if (!(await atDoor('/index.html', 'window.__renders > 0'))) return { ok: false, detail: 'the sheet never came up' };
+    await sleep(QUIET_MS);
+    const first = await viewNow();
+    await send('Page.reload');
+    await waitFor(`window.__craftAnnotateInstalled === true && !!document.getElementById('ca-send') && window.__renders > 0`, 10000);
+    // Long enough for the listener to have handed out a new id, had it wrongly taken the reload for a copy.
+    await sleep(QUIET_MS);
+    const again = await viewNow();
+    copy = await openCopy();
+    const copied = await withTab(copy, async () => {
+      const up = await waitFor(`window.__craftAnnotateInstalled === true && !!document.getElementById('ca-send')`, 10000);
+      const fresh = await waitFor(`/^[0-9a-f]{32}$/.test(sessionStorage.getItem('ca-view') || '') && sessionStorage.getItem('ca-view') !== ${JSON.stringify(first)}`, 5000);
+      return { up: up >= 0, marker: await evaluate(`sessionStorage.getItem('ca-probe-copied')`), view: await evaluate(`sessionStorage.getItem('ca-view')`), fresh: fresh >= 0 };
+    });
+    await sleep(QUIET_MS);
+    const stillFirst = await viewNow();
+    return { ok: /^[0-9a-f]{32}$/.test(first || '') && again === first && copied.up && copied.marker === 'yes' && copied.fresh && stillFirst === first,
+      detail: `first tab ${first}, after reload ${again}, after the copy opened ${stillFirst}; copy ${JSON.stringify(copied)}` };
+  });
+
+  // 28. with two tabs of one page at different widths, the numbers come from the tab that sent the pin,
+  // even when the other tab answers first
+  await step(28, "two tabs of one page at different widths: apply printed the sending tab's numbers", async () => {
+    if (!copy) return { ok: false, detail: 'no second tab' };
+    const narrow = 900;
+    const sentFrom = await withTab(copy, async () => {
+      await send('Emulation.setDeviceMetricsOverride', { width: narrow, height: HEIGHT, deviceScaleFactor: 1, mobile: false });
+      await waitFor(`window.innerWidth === ${narrow}`, 3000);
+      const pin = await makePin('.name', null, 'narrow tab pin');
+      const sent = await sendPins();
+      await evaluate(`(() => { const real = window.fetch; window.fetch = (url, opts) => String(url).includes('/applied')
+        ? new Promise(done => setTimeout(done, 1500)).then(() => real.call(window, url, opts)) : real.call(window, url, opts); })()`);
+      return { pin, sent };
+    });
+    const out = (await verb(['apply'], block(sentFrom.pin.ts, '.name { color: rgb(9, 99, 9); }'))).out;
+    const applied = parseApply(out);
+    const rule = applied.rules.find(r => r.selector === '.name');
+    const narrowFacts = await withTab(copy, () => pageFacts('.name', ['color']));
+    const wideWidth = await evaluate('window.innerWidth');
+    await withTab(copy, () => evaluate('window.close()').catch(() => null));
+    return { ok: sentFrom.sent && wideWidth !== narrow && !!applied.view && applied.view.w === narrow && equalsPage(rule, narrowFacts)
+        && applied.lines.filter(l => l.startsWith('APPLIED ')).length === 1,
+      detail: `SEND from the narrow tab ${sentFrom.sent}; apply printed ${JSON.stringify(out)}; narrow tab ${JSON.stringify(narrowFacts)}; wide tab ${wideWidth}px` };
+  });
+
+  // 29. style asks the user's own page: its computed value comes back, null for no match, and a selector
+  // holding quotes and script text reaches the page only as a selector, so nothing in it runs
+  await step(29, "style printed the page's own computed value and null for no match, and a selector holding quotes and script text ran nothing on the page", async () => {
+    await evaluate(`window.__styleRan = false`);
+    const real = await computed('.name', 'color');
+    const got = await verb(['style', '--selector', '.name', '--props', 'color']);
+    const missing = await verb(['style', '--selector', '.nothing-here', '--props', 'color']);
+    const hostile = `a[title="x"]'); window.__styleRan = true; ('</script><img src=x onerror="window.__styleRan = true">`;
+    const bad = await verb(['style', '--selector', hostile, '--props', 'color']);
+    await sleep(300);
+    const ran = await evaluate('window.__styleRan');
+    const images = await evaluate(`document.querySelectorAll('img[src="x"]').length`);
+    let parsed = null;
+    try { parsed = JSON.parse(got.out); } catch (e) { parsed = null; }
+    return { ok: got.code === 0 && !!parsed && parsed.color === real && missing.out.trim() === 'null'
+        && bad.code === 0 && bad.out.trim() === 'null' && ran === false && images === 0,
+      detail: `page color ${real}; style printed ${JSON.stringify(got.out)} (exit ${got.code}); no match printed ${JSON.stringify(missing.out)}; the hostile selector printed ${JSON.stringify(bad.out)} (exit ${bad.code}), ran ${ran}, images added ${images}` };
+  });
+
+  // 25. clear sends the tab back to the app's own address and the door stops answering
+  await step(25, "clear returned the tab to the app's own address and the door stopped answering", async () => {
+    const cleared = await verb(['clear']);
+    const home = await waitFor(`location.origin === ${JSON.stringify(site)} && location.pathname === '/index.html' && document.readyState === 'complete'`, 10000);
+    const sheet = await evaluate(`!!document.getElementById('ca-strip')`).catch(() => null);
+    let doorAnswers = true;
+    try { await fetch(door + '/index.html'); } catch (e) { doorAnswers = false; }
+    return { ok: cleared.code === 0 && home >= 0 && sheet === false && !doorAnswers,
+      detail: `clear exit ${cleared.code}; tab at ${await evaluate('location.href').catch(() => '?')}; sheet still on ${sheet}; door answers ${doorAnswers}` };
+  });
+
+  // 26. a page from a file keeps its address when the run ends; the sheet and its changes leave in place
+  await step(26, 'a page opened from a file at a door kept its address when the run ended, and the sheet and its changes left it', async () => {
+    const fileUrl = pathToFileURL(join(root, 'site', 'policy.html')).href;
+    const begun = await verb(['begin', '--subject', 'file check', '--page', fileUrl, '--no-show']);
+    const line = begun.out.split('\n').find(l => l.startsWith('OPEN ')) || '';
+    const address = line.slice('OPEN '.length);
+    if (!/^http:\/\/127\.0\.0\.1:\d+\//.test(address)) return { ok: false, detail: 'begin --page printed ' + JSON.stringify(begun.out + begun.err) };
+    await send('Page.navigate', { url: address });
+    if ((await waitFor(`window.__craftAnnotateInstalled === true && !!document.getElementById('ca-send')`, 10000)) < 0) return { ok: false, detail: 'the sheet never came up at ' + address };
+    const plain = await computed('.name', 'color');
+    const applied = await verb(['apply'], block('filed', '.name { color: rgb(3, 77, 3); }'));
+    const styled = await computed('.name', 'color');
+    await verb(['clear']);
+    const gone = await waitFor(`!document.getElementById('ca-strip') && !document.getElementById('ca-session-css') && getComputedStyle(document.querySelector('.name')).color === ${JSON.stringify(plain)}`, 5000);
+    const where = await evaluate('location.href');
+    return { ok: applied.out.startsWith('APPLIED file://') && styled === 'rgb(3, 77, 3)' && gone >= 0 && where === address,
+      detail: `apply printed ${JSON.stringify(applied.out.split('\n')[0])}; color ${plain} -> ${styled}; sheet and change gone ${gone >= 0}; tab at ${where} (opened ${address})` };
+  });
+
+  // 30-36 run at a dial door: the dial page script on the user's own tab, asked through dial.
+  const dialVerb = (args, input = '') => verb(['dial', ...args], input);
+  const answerOf = r => { try { return JSON.parse(r.out); } catch (e) { return null; } };
+  const dialOpened = await verb(['open', '--page', site + '/dial.html', '--flow', 'dial', '--no-show']);
+  const dialUrl = (dialOpened.out.split('\n').find(l => l.startsWith('OPEN ')) || '').slice('OPEN '.length);
+  const dialUp = async () => (await waitFor(`window.__craftDialInstalled === true && document.readyState === 'complete'`, 10000)) >= 0;
+  const panelUp = letter => waitFor(`!!document.getElementById('craft-dial-panel') && document.documentElement.dataset.craftDial === ${JSON.stringify(letter)}`, 5000);
+  const candidates = (extra = {}) => JSON.stringify(Object.assign({
+    css: 'html[data-craft-dial="a"] .row { gap: 6px; }\nhtml[data-craft-dial="b"] .row { gap: 24px; }\nhtml[data-craft-dial="c"] .row { gap: 32px; }',
+    positions: [{ letter: 'a', word: 'current', detail: '6px' }, { letter: 'b', word: 'looser', detail: 'gap-md · 24px' },
+      { letter: 'c', word: 'retry button', detail: '32px' }],
+    nodes: [{ letter: 'b', into: '.name', html: '<span class="badge-b">B</span>' },
+      { letter: 'c', into: '.slot', html: '<button type="button" class="added-c">Retry</button>' }],
+    readout: null
+  }, extra));
+
+  // 30. a show, a letter clicked in the page, a reload: the letter is still on stage and READ agrees
+  await step(30, 'show, click B in the page, reload: B is still on stage and READ agrees', async () => {
+    if (!/^http:\/\/localhost:\d+\/dial\.html$/.test(dialUrl)) return { ok: false, detail: 'open printed ' + JSON.stringify(dialOpened.out + dialOpened.err) };
+    await send('Page.navigate', { url: dialUrl });
+    if (!(await dialUp())) return { ok: false, detail: 'the dial page script never ran at ' + dialUrl };
+    const strip = await evaluate(`!!document.getElementById('ca-strip')`);
+    const shown = await dialVerb(['--show'], candidates());
+    if (shown.code !== 0 || (await panelUp('a')) < 0) return { ok: false, detail: 'show printed ' + JSON.stringify(shown.out + shown.err) };
+    await clickText('#craft-dial-panel', 'B');
+    const switched = await waitFor(`document.documentElement.dataset.craftDial === 'b'`, 3000);
+    await sleep(300);
+    await send('Page.reload');
+    if (!(await dialUp())) return { ok: false, detail: 'the dial page script never came back after the reload' };
+    const kept = await panelUp('b');
+    const read = answerOf(await dialVerb(['--read', 'b']));
+    const bold = await evaluate(`getComputedStyle(document.querySelector('#craft-dial-panel [data-craft-dial-letter="b"]')).fontWeight`);
+    return { ok: strip === false && switched >= 0 && kept >= 0 && !!read && read.active === 'b' && read.readable === true && read.rules.length > 0 && bold === '700',
+      detail: `comment strip on the plain dial page ${strip}; B clicked ${switched >= 0}; B after the reload ${kept >= 0}; letter in bold ${bold}; READ ${JSON.stringify(read)}` };
+  });
+
+  // 31. measure reads the visible element, never the hidden mobile copy that comes first in the page
+  await step(31, 'measure skipped a hidden mobile copy and reported the visible element', async () => {
+    const got = answerOf(await dialVerb(['--measure', '.cta', '--props', 'padding-top']));
+    const visible = await evaluate(`(() => { const e = document.querySelector('.cta.desktop'); const r = e.getBoundingClientRect();
+      return { pad: getComputedStyle(e).paddingTop, x: r.x, y: r.y, w: r.width, h: r.height, first: document.querySelector('.cta').className }; })()`);
+    return { ok: !!got && got.found === 1 && got.value === visible.pad && got.values['padding-top'] === visible.pad
+        && got.rect.x === visible.x && got.rect.y === visible.y && got.rect.w === visible.w && got.rect.h === visible.h && visible.first === 'cta mobile',
+      detail: `measure printed ${JSON.stringify(got)}; the visible copy ${JSON.stringify(visible)}` };
+  });
+
+  // 32. a candidate that lost a specificity fight is read back as what the page showed, not what was sent
+  await step(32, 'a landed candidate that lost a specificity fight read back what the page showed, not what was sent', async () => {
+    const live = await computed('#root .row', 'column-gap');
+    const measured = answerOf(await dialVerb(['--measure', '.row', '--props', 'column-gap']));
+    const read = answerOf(await dialVerb(['--read', 'b']));
+    const rule = read && read.rules.find(r => r.selector === '.row');
+    return { ok: live === '10px' && !!measured && measured.value === '10px' && !!rule && /gap: 24px/.test(rule.declarations)
+        && !!rule.showed && rule.showed['column-gap'] === '10px',
+      detail: `page column-gap ${live}; measure ${JSON.stringify(measured)}; READ rule ${JSON.stringify(rule)}` };
+  });
+
+  // 36. READ returns every field the dial-to-story reference acts on
+  await step(36, 'every READ field story-from-dial.md names is returned', async () => {
+    const reference = readFileSync(join(dirname(channelPy), '..', '..', 'commands', 'references', 'story-from-dial.md'), 'utf8');
+    const top = ['readable', 'rules', 'added', 'unlettered', 'strays', 'nested', 'keyframes'];
+    const perRule = ['condition', 'applies', 'matched', 'visible', 'showed'];
+    const perAdded = ['seen', 'inside'];
+    const unnamed = [...top, ...perRule, ...perAdded].filter(f => !reference.includes('`' + f + '`'));
+    const read = answerOf(await dialVerb(['--read', 'b']));
+    const missing = [];
+    if (!read) missing.push('no answer');
+    else {
+      top.forEach(f => { if (!(f in read)) missing.push(f); });
+      const rule = read.rules && read.rules[0];
+      perRule.forEach(f => { if (!rule || !(f in rule)) missing.push('rules.' + f); });
+      const added = read.added && read.added[0];
+      perAdded.forEach(f => { if (!added || !(f in added)) missing.push('added.' + f); });
+    }
+    return { ok: unnamed.length === 0 && missing.length === 0 && read.added[0].seen === true && read.added[0].inside === 'p',
+      detail: `fields the reference does not name ${JSON.stringify(unnamed)}; fields READ left out ${JSON.stringify(missing)}; READ ${JSON.stringify(read)}` };
+  });
+
+  // 34. a detail and a readout holding markup are drawn as text, and nothing in them runs
+  await step(34, 'a detail holding <img onerror> is drawn as text', async () => {
+    await evaluate(`window.__dialRan = false`);
+    const hostile = '<img src=x onerror="window.__dialRan = true">';
+    const shown = await dialVerb(['--show'], candidates({
+      positions: [{ letter: 'a', word: hostile, detail: hostile }, { letter: 'b', word: 'looser', detail: hostile },
+        { letter: 'c', word: 'retry button', detail: '32px' }], readout: hostile }));
+    await waitFor(`document.getElementById('craft-dial-panel').textContent.includes('onerror')`, 3000);
+    await sleep(300);
+    const drawn = await evaluate(`({ ran: window.__dialRan, images: document.querySelectorAll('#craft-dial-panel img').length,
+      text: document.getElementById('craft-dial-panel').textContent })`);
+    const count = drawn.text.split(hostile).length - 1;
+    await dialVerb(['--show'], candidates());
+    return { ok: shown.code === 0 && drawn.ran === false && drawn.images === 0 && count === 4,
+      detail: `show exit ${shown.code}; ran ${drawn.ran}; images in the panel ${drawn.images}; the markup appears as text ${count} times in ${JSON.stringify(drawn.text)}` };
+  });
+
+  // 35. with the comment sheet on, a pin made while B is on stage carries candidate B, with no extra step
+  await step(35, 'a pin sent on B carries candidate B with no extra step', async () => {
+    const sheet = answerOf(await dialVerb(['--comments']));
+    if ((await waitFor(`window.__craftAnnotateInstalled === true && !!document.getElementById('ca-send')`, 5000)) < 0) return { ok: false, detail: 'comments printed ' + JSON.stringify(sheet) };
+    await clickText('#craft-dial-panel', 'B');
+    await waitFor(`document.documentElement.dataset.craftDial === 'b'`, 3000);
+    const modeBefore = await evaluate(`document.body.classList.contains('ca-mode')`);
+    const pin = await makePin('.name', null, 'pin on b');
+    const returned = await sendPins();
+    const stored = ((readJson('current.json') || {}).pins || []).find(p => p.ts === pin.ts);
+    return { ok: !!sheet && sheet.comments === true && modeBefore === false && returned && !!stored && stored.candidate === 'B',
+      detail: `comments printed ${JSON.stringify(sheet)}; comment mode before the letter click ${modeBefore}; RETURNED ${returned}; stored pin ${JSON.stringify(stored)}` };
+  });
+
+  // 33. a real button added by C shows only while C is on stage, survives a re-render, and is gone after the dial clear
+  await step(33, 'a real button added by C is seen only on C and is gone after clear', async () => {
+    if ((await evaluate(`document.body.classList.contains('ca-mode')`))) await clickEl('#ca-toggle');
+    const onC = answerOf(await dialVerb(['--letter', 'c']));
+    const seenOnC = await waitFor(`(() => { const b = document.querySelector('.slot .added-c'); return !!b && b.getClientRects().length > 0
+      && b.getAttribute('data-craft-dial-injected') === 'c'; })()`, 3000);
+    // The app re-renders .slot on a timer: the button is put back after each one.
+    const rerendered = await evaluate(`window.__slotRenders`);
+    await sleep(700);
+    const back = await waitFor(`window.__slotRenders > ${rerendered} && !!document.querySelector('.slot .added-c')`, 3000);
+    await dialVerb(['--letter', 'a']);
+    const hiddenOnA = await waitFor(`(() => { const b = document.querySelector('.slot .added-c'); return !!b && b.getClientRects().length === 0; })()`, 3000);
+    await dialVerb(['--letter', 'c']);
+    const cleared = answerOf(await dialVerb(['--clear']));
+    const gone = await waitFor(`!document.querySelector('[data-craft-dial-injected]') && !document.getElementById('craft-dial-panel')
+      && !document.getElementById('craft-dial-style') && !document.documentElement.dataset.craftDial`, 3000);
+    await sleep(700);
+    const stillGone = await evaluate(`!document.querySelector('.added-c')`);
+    await send('Page.reload');
+    await dialUp();
+    await sleep(QUIET_MS);
+    const plainAfterReload = await evaluate(`!document.getElementById('craft-dial-panel') && !document.querySelector('.added-c')`);
+    const empty = await dialVerb(['--read', 'c']);
+    // A new dial after the clear starts on its first position, not on the letter this tab had before.
+    await dialVerb(['--show'], candidates());
+    const freshOnA = await panelUp('a');
+    // The dial ends: dial.json goes, the tab returns to the app's own address and the door stops answering.
+    const ended = await verb(['clear']);
+    const home = await waitFor(`location.origin === ${JSON.stringify(site)} && location.pathname === '/dial.html' && document.readyState === 'complete'`, 10000);
+    const panelAtHome = await evaluate(`!!document.getElementById('craft-dial-panel')`).catch(() => null);
+    let doorAnswers = true;
+    try { await fetch(new URL(dialUrl).origin + '/dial.html'); } catch (e) { doorAnswers = false; }
+    return { ok: !!onC && onC.active === 'c' && seenOnC >= 0 && back >= 0 && hiddenOnA >= 0 && !!cleared && cleared.cleared === true && gone >= 0
+        && stillGone && plainAfterReload && empty.code === 1 && empty.err.trim() === 'annotate-run: nothing is on the dial' && freshOnA >= 0
+        && ended.code === 0 && !existsSync(join(sessionDir, 'dial.json')) && home >= 0 && panelAtHome === false && !doorAnswers,
+      detail: `letter c ${JSON.stringify(onC)}; seen on C ${seenOnC >= 0}; back after a re-render ${back >= 0}; hidden on A ${hiddenOnA >= 0}; clear ${JSON.stringify(cleared)}; gone ${gone >= 0}, still gone ${stillGone}; plain after a reload ${plainAfterReload}; READ after clear ${JSON.stringify(empty.err)} (exit ${empty.code}); a new dial started on A ${freshOnA >= 0}; clear exit ${ended.code}, tab at ${await evaluate('location.href').catch(() => '?')}, panel there ${panelAtHome}, door answers ${doorAnswers}` };
   });
 } catch (e) {
   verdictError = `step ${current}: ${String(e && e.message || e)}`;

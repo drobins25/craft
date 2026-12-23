@@ -1,0 +1,1108 @@
+"""annotate_proxy.py - a door: one local address standing in front of one site.
+
+A door listens on 127.0.0.1 and passes every request through to its site (the
+app's real address) so that neither the browser nor the app can tell the
+difference, with these exceptions:
+
+  - A page (a text/html answer to a request the browser makes for a document or
+    an iframe) gets the snippet the caller supplies placed right after its
+    leading comments, doctype, <html> and <head> tags, and is answered
+    Cache-Control: no-store, so a cached copy never carries an old run.
+  - Page policies that could stop the snippet talking to its own address are
+    dropped: the Content-Security-Policy headers, Strict-Transport-Security and
+    X-Frame-Options, and a policy in a <meta http-equiv> tag is switched off.
+  - Host, and an Origin or Referer naming the door, become the site's; a
+    Location naming the site becomes the door's.
+  - Cookies: every local port shares one cookie jar, so an outside site's
+    cookies are kept under a craft_<port>_ name and it receives only those.
+    Safari (WebKit) refuses Secure and __Host-/__Secure- cookies over http, so
+    for Safari those are made keepable on the way out and restored on the way in.
+  - Everything under /__craft__/ is answered by the caller's reserved handler,
+    except /__craft__/via/<code>/<scheme>/<host:port>/<path>, which forwards a
+    page's call to another local port with the site's Origin, so an API that
+    allows only the app's own address still answers the page.
+
+Bodies stream both ways and are never held whole; an answer that goes quiet is
+never cut, and one the app cuts short is cut short for the browser too. An
+Upgrade (WebSocket) request is passed as raw bytes both ways. Nothing is ever
+logged: addresses can carry sign-in secrets after their `?`.
+
+A file: site serves the folder it names at its own disk path, so relative links
+resolve, and never a file outside it or a name starting with a dot.
+
+Imported by the listener (snake_case for that reason). Python 3.9, standard
+library only.
+"""
+
+import hmac
+import html
+import ipaddress
+import mimetypes
+import os
+import posixpath
+import re
+import select
+import socket
+import socketserver
+import ssl
+import threading
+import zlib
+from base64 import b64encode
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import quote, unquote, urlsplit
+from urllib.request import getproxies_environment, proxy_bypass_environment
+
+RESERVED_PREFIX = "/__craft__/"
+VIA_PREFIX = "/__craft__/via/"
+RECV_BYTES = 65536
+MAX_LINE = 65536
+MAX_HEADERS = 256
+# How much of a page may be held while the door looks for where the snippet
+# goes, or waits for the rest of a tag; past it the page is let through as is.
+MAX_HELD = 256 * 1024
+
+LOCAL_NAMES = ("127.0.0.1", "localhost")
+DEFAULT_PORTS = {"http": 80, "https": 443}
+POLICY_HEADERS = frozenset((
+    "content-security-policy", "content-security-policy-report-only",
+    "strict-transport-security", "x-frame-options",
+))
+HOP_HEADERS = frozenset((
+    "connection", "keep-alive", "proxy-connection", "proxy-authorization", "proxy-authenticate",
+    "te", "trailer", "transfer-encoding", "upgrade",
+))
+NO_BODY_STATUSES = (204, 304)
+SAFARI_RENAMES = (("__Host-", "__craft_host_"), ("__Secure-", "__craft_secure_"))
+CRAFT_COOKIE = re.compile(r"^craft_[0-9]+_")
+HOST_PORT_SUFFIX = re.compile(r":[0-9]+$")
+META_POLICY = re.compile(rb"(http-equiv\s*=\s*[\"']?\s*)(content-security-policy)", re.I)
+RAWTEXT_TAGS = (b"script", b"style", b"title", b"textarea", b"xmp", b"noscript", b"noembed", b"noframes", b"iframe")
+SPACE = b" \t\r\n\f"
+BOM = b"\xef\xbb\xbf"
+
+
+class CutShort(Exception):
+    """A body ended before its framing said it would."""
+
+
+class BrowserGone(Exception):
+    """The browser hung up while the door was waiting on the app."""
+
+
+class Refused(Exception):
+    """The upstream could not be reached or did not answer like HTTP."""
+
+
+# ---------------------------------------------------------------- addresses
+
+def host_is_local(header):
+    """True when a Host header names this machine: 127.0.0.1 or localhost, any
+    case, with an optional :port. A browser sends the page's own host, so a
+    rebound name (evil.example resolving to 127.0.0.1) never matches."""
+    if not header:
+        return False
+    return HOST_PORT_SUFFIX.sub("", header.strip().lower()) in LOCAL_NAMES
+
+
+def name_is_local(host):
+    """True when a site's host name is this machine."""
+    host = (host or "").strip("[]").lower()
+    if host == "localhost" or host.endswith(".localhost"):
+        return True
+    try:
+        return ipaddress.ip_address(host).is_loopback
+    except ValueError:
+        return False
+
+
+def origin_tuple(url, default_scheme=None):
+    """(scheme, host, port) of an absolute or protocol-relative address, or None."""
+    try:
+        parts = urlsplit(url)
+        scheme = (parts.scheme or default_scheme or "").lower()
+        host = parts.hostname
+        port = parts.port
+    except ValueError:
+        return None
+    if not parts.netloc or not host or scheme not in DEFAULT_PORTS:
+        return None
+    return scheme, host.lower(), port or DEFAULT_PORTS[scheme]
+
+
+def after_netloc(url):
+    """The part of an absolute or protocol-relative address after its host."""
+    parts = urlsplit(url)
+    start = url.index("//") + 2 + len(parts.netloc)
+    return url[start:]
+
+
+class Site:
+    """The address a door stands in front of."""
+
+    def __init__(self, site):
+        self.given = site
+        parts = urlsplit(site)
+        self.scheme = parts.scheme.lower()
+        if self.scheme == "file":
+            folder = unquote(parts.path) or "/"
+            self.folder = folder.rstrip("/") or "/"
+            self.real = os.path.realpath(self.folder)
+            self.local = True
+            self.origin = "file://" + self.folder
+            return
+        if self.scheme not in DEFAULT_PORTS or not parts.hostname:
+            raise ValueError("a site is an http, https or file address")
+        self.host = parts.hostname.lower()
+        self.port = parts.port or DEFAULT_PORTS[self.scheme]
+        shown = "[%s]" % self.host if ":" in self.host else self.host
+        self.host_header = shown if self.port == DEFAULT_PORTS[self.scheme] else "%s:%d" % (shown, self.port)
+        self.origin = "%s://%s" % (self.scheme, self.host_header)
+        self.local = name_is_local(self.host)
+        self.tuple = (self.scheme, self.host, self.port)
+
+
+# ---------------------------------------------------------------- cookies
+
+def is_safari(user_agent):
+    """WebKit without Blink. Chrome's User-Agent names Safari too, so the test
+    is the absence of Chrome."""
+    ua = user_agent or ""
+    return "AppleWebKit/" in ua and "Chrome/" not in ua and "Chromium/" not in ua
+
+
+def cookie_out(value, local, door_port, safari):
+    """A Set-Cookie value as the browser at the door should keep it."""
+    parts = value.split(";")
+    name, eq, rest = parts[0].strip().partition("=")
+    attrs = [p.strip() for p in parts[1:] if p.strip()]
+    kept = [a for a in attrs if a.split("=", 1)[0].strip().lower() != "domain"]
+    if safari:
+        kept = [a for a in kept if a.split("=", 1)[0].strip().lower() != "secure"]
+    new_name = name
+    if not local:
+        new_name = "craft_%d_%s" % (door_port, name)
+    elif safari:
+        for real, kept_as in SAFARI_RENAMES:
+            if name.startswith(real):
+                new_name = kept_as + name[len(real):]
+    if new_name == name and kept == attrs:
+        return value
+    return "; ".join([new_name + eq + rest] + kept)
+
+
+def cookie_in(value, local, door_port, safari):
+    """A Cookie value as the site should receive it, or None for no cookies."""
+    pairs = [p.strip() for p in value.split(";") if p.strip()]
+    out = []
+    prefix = "craft_%d_" % door_port
+    for pair in pairs:
+        name, eq, rest = pair.partition("=")
+        if not local:
+            if name.startswith(prefix):
+                out.append(name[len(prefix):] + eq + rest)
+            continue
+        if CRAFT_COOKIE.match(name):
+            continue
+        if safari:
+            for real, kept_as in SAFARI_RENAMES:
+                if name.startswith(kept_as):
+                    name = real + name[len(kept_as):]
+        out.append(name + eq + rest)
+    if not out:
+        return None
+    return value if out == pairs else "; ".join(out)
+
+
+# ---------------------------------------------------------------- page rewriting
+
+def tag_end(buf, start):
+    """Index just past the > closing the tag opened at start, honoring quoted
+    attribute values; None when the tag is not complete yet."""
+    i, n, quote_char = start + 1, len(buf), None
+    while i < n:
+        c = buf[i:i + 1]
+        if quote_char:
+            if c == quote_char:
+                quote_char = None
+        elif c in (b'"', b"'"):
+            quote_char = c
+        elif c == b">":
+            return i + 1
+        i += 1
+    return None
+
+
+def tag_name(buf, start):
+    """The lowercased name of the tag opened at start (after < or </)."""
+    i = start + (2 if buf[start + 1:start + 2] == b"/" else 1)
+    j = i
+    while j < len(buf) and (buf[j:j + 1].isalnum() or buf[j:j + 1] == b"-"):
+        j += 1
+    return buf[i:j].lower(), j
+
+
+class PageRewriter:
+    """Streams a page through, adding the snippet once and switching off a
+    policy in a <meta http-equiv> tag in the head.
+
+    The snippet goes after the leading run of comments, doctype, <html> and
+    <head>, matched in sequence from the start of the document, so a comment
+    or script quoting <head> is never taken for it. Only the bytes that cannot
+    be judged yet (an unfinished tag or comment) are held back.
+    """
+
+    def __init__(self, snippet):
+        self.snippet = snippet
+        self.buf = b""
+        self.started = False
+        self.inserted = False
+        self.seen_html = False
+        self.seen_head = False
+        self.rawtext = None
+        self.done = False
+
+    def feed(self, data):
+        if self.done:
+            return data
+        self.buf += data
+        out = []
+        pos = self._run(out)
+        self.buf = self.buf[pos:]
+        if not self.done and len(self.buf) > MAX_HELD:
+            if not self.inserted:
+                out.append(self.snippet)
+                self.inserted = True
+            out.append(self.buf)
+            self.buf = b""
+            self.done = True
+        return b"".join(out)
+
+    def finish(self):
+        out = []
+        if not self.inserted and (self.buf or self.started):
+            out.append(self.snippet)
+        out.append(self.buf)
+        self.buf = b""
+        self.done = True
+        return b"".join(out)
+
+    def _insert(self, out):
+        out.append(self.snippet)
+        self.inserted = True
+
+    def _run(self, out):
+        buf = self.buf
+        pos = 0
+        if not self.started:
+            if len(buf) < len(BOM) and BOM.startswith(buf):
+                return 0
+            self.started = True
+            if buf.startswith(BOM):
+                out.append(BOM)
+                pos = len(BOM)
+        while not self.done:
+            if not self.inserted:
+                step = self._lead(buf, pos, out)
+            else:
+                step = self._head(buf, pos, out)
+            if step is None:
+                return pos
+            pos = step
+        out.append(buf[pos:])
+        return len(buf)
+
+    def _lead(self, buf, pos, out):
+        """One step over the leading tokens: the position after it, or None to
+        wait for more bytes. Inserts the snippet where the run ends."""
+        n = len(buf)
+        i = pos
+        while i < n and buf[i:i + 1] in SPACE:
+            i += 1
+        out.append(buf[pos:i])
+        wait = None if i == pos else i
+        if n - i < 6:
+            # Too little to tell a comment, doctype, <html> or <head> apart.
+            return wait
+        start = buf[i:i + 6].lower()
+        if start.startswith(b"<!--"):
+            end = buf.find(b"-->", i + 4)
+            if end < 0:
+                return wait
+            out.append(buf[i:end + 3])
+            return end + 3
+        if start.startswith((b"<!", b"<?")):
+            end = buf.find(b">", i)
+            if end < 0:
+                return wait
+            out.append(buf[i:end + 1])
+            return end + 1
+        for name in (b"html", b"head"):
+            seen = self.seen_head or (self.seen_html and name == b"html")
+            if seen or not start.startswith(b"<" + name) or start[5:6] not in SPACE + b"/>":
+                continue
+            end = tag_end(buf, i)
+            if end is None:
+                return wait
+            out.append(buf[i:end])
+            if name == b"html":
+                self.seen_html = True
+            else:
+                self.seen_head = True
+                self._insert(out)
+            return end
+        self._insert(out)
+        return i
+
+    def _head(self, buf, pos, out):
+        """One step over the head after the snippet: switches off a meta policy,
+        and lets the rest through once the head ends."""
+        n = len(buf)
+        if self.rawtext is not None:
+            close = b"</" + self.rawtext
+            at = buf.lower().find(close, pos)
+            if at < 0:
+                keep = max(pos, n - len(close) + 1)
+                out.append(buf[pos:keep])
+                return None if keep == pos else keep
+            out.append(buf[pos:at])
+            self.rawtext = None
+            return at
+        lt = buf.find(b"<", pos)
+        if lt < 0:
+            out.append(buf[pos:])
+            return None if n == pos else n
+        out.append(buf[pos:lt])
+        if n - lt < 4:
+            return None if lt == pos else lt
+        if buf.startswith(b"<!--", lt):
+            end = buf.find(b"-->", lt + 4)
+            if end < 0:
+                return None if lt == pos else lt
+            out.append(buf[lt:end + 3])
+            return end + 3
+        if buf[lt + 1:lt + 2] in (b"!", b"?"):
+            end = buf.find(b">", lt)
+            if end < 0:
+                return None if lt == pos else lt
+            out.append(buf[lt:end + 1])
+            return end + 1
+        closing = buf[lt + 1:lt + 2] == b"/"
+        first = buf[lt + (2 if closing else 1):lt + (3 if closing else 2)]
+        if not first.isalpha():
+            out.append(b"<")
+            return lt + 1
+        end = tag_end(buf, lt)
+        if end is None:
+            return None if lt == pos else lt
+        name, _ = tag_name(buf, lt)
+        tag = buf[lt:end]
+        if closing:
+            out.append(tag)
+            if name == b"head":
+                self.done = True
+            return end
+        if name == b"body":
+            out.append(tag)
+            self.done = True
+            return end
+        if name == b"meta":
+            tag = META_POLICY.sub(rb"\1x-craft-off-\2", tag)
+        out.append(tag)
+        if name in RAWTEXT_TAGS:
+            self.rawtext = name
+        return end
+
+
+class Decoder:
+    """Opens a gzip or deflate body as it streams."""
+
+    def __init__(self, coding):
+        self.coding = coding
+        self.obj = zlib.decompressobj(16 + zlib.MAX_WBITS) if coding == "gzip" else None
+        self.first = b""
+
+    def feed(self, data):
+        if self.obj is None:
+            self.first += data
+            if len(self.first) < 2:
+                return []
+            b0, b1 = self.first[0], self.first[1]
+            wrapped = (b0 & 0x0F) == 8 and (b0 * 256 + b1) % 31 == 0
+            self.obj = zlib.decompressobj(zlib.MAX_WBITS if wrapped else -zlib.MAX_WBITS)
+            data, self.first = self.first, b""
+        return self._drain(data)
+
+    def _drain(self, data):
+        pieces = []
+        while data:
+            piece = self.obj.decompress(data, RECV_BYTES)
+            if piece:
+                pieces.append(piece)
+            data = self.obj.unconsumed_tail
+        return pieces
+
+    def finish(self):
+        if self.obj is None or not self.obj.eof:
+            raise CutShort()
+        return []
+
+
+# ---------------------------------------------------------------- reading and framing
+
+class Upstream:
+    """Reads the app's answer without ever timing out on a quiet stream, and
+    notices the browser hanging up in the meantime."""
+
+    def __init__(self, sock, watch):
+        self.sock = sock
+        self.watch = watch
+        self.buf = b""
+
+    def _fill(self):
+        while True:
+            pending = isinstance(self.sock, ssl.SSLSocket) and self.sock.pending()
+            if not pending:
+                socks = [self.sock] if self.watch is None else [self.sock, self.watch]
+                readable, _, _ = select.select(socks, [], [])
+                if self.sock not in readable:
+                    try:
+                        peeked = self.watch.recv(1, socket.MSG_PEEK)
+                    except (BlockingIOError, socket.timeout, InterruptedError):
+                        continue
+                    except OSError:
+                        raise BrowserGone()
+                    if not peeked:
+                        raise BrowserGone()
+                    # The browser sent its next request early; stop watching.
+                    self.watch = None
+                    continue
+            try:
+                data = self.sock.recv(RECV_BYTES)
+            except (ssl.SSLWantReadError, socket.timeout, BlockingIOError, InterruptedError):
+                continue
+            except OSError:
+                data = b""
+            self.buf += data
+            return bool(data)
+
+    def readline(self):
+        while b"\n" not in self.buf:
+            if len(self.buf) > MAX_LINE:
+                raise Refused()
+            if not self._fill():
+                line, self.buf = self.buf, b""
+                return line
+        at = self.buf.index(b"\n") + 1
+        line, self.buf = self.buf[:at], self.buf[at:]
+        return line
+
+    def read_some(self, limit):
+        if not self.buf and not self._fill():
+            return b""
+        piece, self.buf = self.buf[:limit], self.buf[limit:]
+        return piece
+
+
+def body_pieces(readline, read_some, framing):
+    """Yields the body's bytes as they arrive; raises CutShort when it ends
+    before its framing said it would. framing is ("length", n), ("chunked",),
+    ("close",) or ("none",)."""
+    kind = framing[0]
+    if kind == "none":
+        return
+    if kind == "length":
+        left = framing[1]
+        while left > 0:
+            piece = read_some(min(left, RECV_BYTES))
+            if not piece:
+                raise CutShort()
+            left -= len(piece)
+            yield piece
+        return
+    if kind == "close":
+        while True:
+            piece = read_some(RECV_BYTES)
+            if not piece:
+                return
+            yield piece
+    while True:
+        line = readline()
+        if not line.endswith(b"\n"):
+            raise CutShort()
+        try:
+            size = int(line.split(b";", 1)[0].strip(), 16)
+        except ValueError:
+            raise CutShort()
+        if size == 0:
+            while True:
+                trailer = readline()
+                if not trailer.endswith(b"\n"):
+                    raise CutShort()
+                if trailer in (b"\r\n", b"\n"):
+                    return
+        left = size
+        while left > 0:
+            piece = read_some(min(left, RECV_BYTES))
+            if not piece:
+                raise CutShort()
+            left -= len(piece)
+            yield piece
+        if readline() not in (b"\r\n", b"\n"):
+            raise CutShort()
+
+
+def framing_of(headers, no_body=False):
+    if no_body:
+        return ("none",)
+    coding = ",".join(v for k, v in headers if k.lower() == "transfer-encoding").lower()
+    if coding.strip():
+        return ("chunked",) if coding.split(",")[-1].strip() == "chunked" else ("close",)
+    lengths = [v.strip() for k, v in headers if k.lower() == "content-length"]
+    if lengths and all(x == lengths[0] for x in lengths) and lengths[0].isdigit():
+        return ("length", int(lengths[0]))
+    return ("close",)
+
+
+def read_response_head(up):
+    """(status, reason, headers) of the app's answer, after any 1xx but 101."""
+    while True:
+        line = up.readline()
+        if not line:
+            raise Refused()
+        parts = line.decode("latin-1").rstrip("\r\n").split(" ", 2)
+        if len(parts) < 2 or not parts[0].startswith("HTTP/") or not parts[1].isdigit():
+            raise Refused()
+        status = int(parts[1])
+        reason = parts[2] if len(parts) > 2 else ""
+        headers = []
+        while True:
+            line = up.readline()
+            if not line.endswith(b"\n"):
+                raise Refused()
+            if line in (b"\r\n", b"\n"):
+                break
+            text = line.decode("latin-1").rstrip("\r\n")
+            if text[:1] in (" ", "\t") and headers:
+                headers[-1] = (headers[-1][0], headers[-1][1] + " " + text.strip())
+                continue
+            name, sep, value = text.partition(":")
+            if sep and name.strip():
+                headers.append((name.strip(), value.strip()))
+            if len(headers) > MAX_HEADERS:
+                raise Refused()
+        if 100 <= status < 200 and status != 101:
+            continue
+        return status, reason, headers
+
+
+# ---------------------------------------------------------------- connecting
+
+def open_upstream(scheme, host, port, local, timeout):
+    """A connected socket to the site, through HTTPS_PROXY for an outside one."""
+    proxy = None
+    if not local:
+        proxy = getproxies_environment().get("https")
+        if proxy and proxy_bypass_environment(host):
+            proxy = None
+    if proxy:
+        p = urlsplit(proxy if "://" in proxy else "http://" + proxy)
+        sock = socket.create_connection((p.hostname, p.port or 80), timeout)
+        target = "%s:%d" % ("[%s]" % host if ":" in host else host, port)
+        head = "CONNECT %s HTTP/1.1\r\nHost: %s\r\n" % (target, target)
+        if p.username:
+            pair = "%s:%s" % (unquote(p.username), unquote(p.password or ""))
+            head += "Proxy-Authorization: Basic %s\r\n" % b64encode(pair.encode("utf-8")).decode("ascii")
+        sock.sendall((head + "\r\n").encode("latin-1"))
+        reader = Upstream(sock, None)
+        status, _, _ = read_response_head(reader)
+        if status != 200 or reader.buf:
+            sock.close()
+            raise Refused()
+    else:
+        sock = socket.create_connection((host, port), timeout)
+    if scheme == "https":
+        context = ssl.create_default_context()
+        if local:
+            # A local app's certificate is self-made more often than not.
+            context.check_hostname = False
+            context.verify_mode = ssl.CERT_NONE
+        context.set_alpn_protocols(["http/1.1"])
+        try:
+            sock = context.wrap_socket(sock, server_hostname=host)
+        except (OSError, ValueError):
+            sock.close()
+            raise
+    return sock
+
+
+# ---------------------------------------------------------------- the door
+
+class DoorServer(ThreadingHTTPServer):
+    daemon_threads = True
+
+    def __init__(self, port, site, snippet_for, reserved, socket_timeout, code):
+        self.site = site
+        self.snippet_for = snippet_for
+        self.reserved = reserved
+        self.socket_timeout = socket_timeout
+        self.code = code
+        self.connections = set()
+        self.connections_lock = threading.Lock()
+        super().__init__(("127.0.0.1", port), DoorHandler)
+
+    def server_bind(self):
+        # HTTPServer.server_bind looks the name up in DNS, which can stall.
+        socketserver.TCPServer.server_bind(self)
+        self.server_name = "localhost"
+        self.server_port = self.server_address[1]
+
+    def handle_error(self, request, client_address):
+        # A traceback could carry an address; nothing about a request is printed.
+        pass
+
+
+class Door:
+    """A running door. port is where it listens; close() stops it and drops
+    every connection it holds."""
+
+    def __init__(self, server):
+        self._server = server
+        self.port = server.server_address[1]
+        self.code = server.code
+        self.site = server.site.origin
+        self._thread = threading.Thread(target=server.serve_forever, daemon=True)
+        self._thread.start()
+
+    def close(self):
+        self._server.shutdown()
+        self._server.server_close()
+        with self._server.connections_lock:
+            held = list(self._server.connections)
+        for conn in held:
+            try:
+                conn.shutdown(socket.SHUT_RDWR)
+            except OSError:
+                pass
+
+
+def start_door(site, port, snippet_for, reserved, socket_timeout, code):
+    """Starts a door for site on 127.0.0.1:port (0 picks a free port) and
+    returns it. Raises OSError when the port is taken."""
+    server = DoorServer(port, Site(site), snippet_for, reserved, socket_timeout, code)
+    return Door(server)
+
+
+class DoorHandler(BaseHTTPRequestHandler):
+    protocol_version = "HTTP/1.1"
+
+    def setup(self):
+        self.timeout = self.server.socket_timeout
+        super().setup()
+        with self.server.connections_lock:
+            self.server.connections.add(self.connection)
+
+    def finish(self):
+        with self.server.connections_lock:
+            self.server.connections.discard(self.connection)
+        try:
+            super().finish()
+        except OSError:
+            pass
+
+    def log_message(self, format, *args):  # noqa: A002 - signature fixed by the base class
+        pass
+
+    def handle_one_request(self):
+        """Every method goes to one place: the door passes them all through."""
+        try:
+            self.raw_requestline = self.rfile.readline(MAX_LINE + 1)
+            if len(self.raw_requestline) > MAX_LINE:
+                self.close_connection = True
+                self._plain(414, "Request-URI Too Long")
+                return
+            if not self.raw_requestline:
+                self.close_connection = True
+                return
+            if not self.parse_request():
+                return
+            self._serve()
+            self.wfile.flush()
+        except (OSError, ValueError, CutShort, BrowserGone):
+            self.close_connection = True
+
+    # -- answers the door makes itself
+
+    def _plain(self, status, text, ctype="text/plain; charset=utf-8", close=False):
+        body = text.encode("utf-8")
+        self.send_response_only(status)
+        self.send_header("Content-Type", ctype)
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        if close:
+            self.send_header("Connection", "close")
+            self.close_connection = True
+        self.end_headers()
+        if self.command != "HEAD":
+            self.wfile.write(body)
+
+    def _page(self, status, sentence):
+        text = ('<!doctype html>\n<meta charset="utf-8">\n<title>Craft</title>\n<p>%s</p>\n'
+                % html.escape(sentence, quote=False))
+        self._plain(status, text, "text/html; charset=utf-8", close=True)
+
+    def _unreachable(self):
+        self._page(502, "Craft can't reach %s. Start the app, then reload this page." % self.server.site.origin)
+
+    def _refuse(self):
+        self._plain(403, "forbidden", close=True)
+
+    # -- routing
+
+    def _serve(self):
+        if not host_is_local(self.headers.get("Host")):
+            self._refuse()
+            return
+        words = self.requestline.split()
+        target = words[1] if len(words) > 1 else ""
+        if not target.startswith("/"):
+            self._plain(400, "bad request", close=True)
+            return
+        path, _, query = target.partition("?")
+        site = self.server.site
+        if path.startswith(VIA_PREFIX):
+            self._via(target)
+        elif path.startswith(RESERVED_PREFIX):
+            self.server.reserved(self, path, query)
+        elif site.scheme == "file":
+            self._serve_file(path)
+        else:
+            if (not site.local and self.command == "GET"
+                    and (self.headers.get("Service-Worker") or "").lower() == "script"):
+                self._plain(404, "not found")
+                return
+            self._forward(site.scheme, site.host, site.port, site.host_header, target, via=False)
+
+    def _door_tuple(self):
+        host = self.headers.get("Host", "").strip().lower()
+        match = HOST_PORT_SUFFIX.search(host)
+        port = int(match.group(0)[1:]) if match else 80
+        return "http", HOST_PORT_SUFFIX.sub("", host), port
+
+    def _door_origin(self):
+        return "http://" + self.headers.get("Host", "").strip().lower()
+
+    def _via(self, target):
+        """Forwards a page's call to another local port with the site's Origin."""
+        site = self.server.site
+        rest = target[len(VIA_PREFIX):]
+        parts = rest.split("/", 3)
+        if len(parts) < 3 or not site.local or site.scheme == "file":
+            self._refuse()
+            return
+        code, scheme, hostport = parts[0], parts[1].lower(), parts[2]
+        remainder = parts[3] if len(parts) > 3 else ""
+        if "?" in hostport:
+            hostport, _, tail = hostport.partition("?")
+            remainder = "?" + tail
+        if not hmac.compare_digest(code.encode("utf-8"), self.server.code.encode("utf-8")):
+            self._refuse()
+            return
+        origin = self.headers.get("Origin")
+        if origin is not None and origin_tuple(origin) != self._door_tuple():
+            self._refuse()
+            return
+        host, sep, port_text = hostport.rpartition(":")
+        if (scheme not in DEFAULT_PORTS or not sep or host.lower() not in LOCAL_NAMES
+                or not port_text.isdigit() or not 0 < int(port_text) < 65536):
+            self._refuse()
+            return
+        path = remainder if remainder.startswith("?") else "/" + remainder
+        if path.startswith("?"):
+            path = "/" + path
+        self._forward(scheme, host.lower(), int(port_text), "%s:%s" % (host.lower(), port_text), path, via=True)
+
+    # -- passing a request through
+
+    def _wants_page(self):
+        if self.command == "HEAD":
+            return False
+        dest = self.headers.get("Sec-Fetch-Dest")
+        if dest is not None:
+            return dest.strip().lower() in ("document", "iframe")
+        return "text/html" in (self.headers.get("Accept") or "").lower()
+
+    def _request_head(self, host_header, path, via, page, upgrade, body_framing):
+        site = self.server.site
+        door = self._door_tuple()
+        safari = is_safari(self.headers.get("User-Agent"))
+        named = {t.strip().lower() for v in self.headers.get_all("Connection", []) for t in v.split(",")}
+        lines = ["%s %s HTTP/1.1" % (self.command, path), "Host: " + host_header]
+        for name, value in self.headers.items():
+            low = name.lower()
+            if low in HOP_HEADERS or low in named or low in ("host", "expect", "content-length"):
+                continue
+            if low == "origin":
+                if via or origin_tuple(value) == door:
+                    value = site.origin
+            elif low == "referer":
+                if origin_tuple(value) == door:
+                    value = site.origin + after_netloc(value)
+            elif low == "cookie":
+                value = cookie_in(value, site.local or via, self.server.server_address[1], safari)
+                if value is None:
+                    continue
+            elif page and low == "accept-encoding":
+                continue
+            elif page and low in ("if-none-match", "if-modified-since"):
+                continue
+            lines.append("%s: %s" % (name, value))
+        if via and self.headers.get("Origin") is None:
+            lines.append("Origin: " + site.origin)
+        if page:
+            lines.append("Accept-Encoding: identity")
+        if upgrade:
+            lines.append("Connection: Upgrade")
+            lines.append("Upgrade: " + self.headers.get("Upgrade", ""))
+        else:
+            lines.append("Connection: close")
+            if body_framing[0] == "length" and (body_framing[1] or "Content-Length" in self.headers):
+                lines.append("Content-Length: %d" % body_framing[1])
+            elif body_framing[0] == "chunked":
+                lines.append("Transfer-Encoding: chunked")
+        return ("\r\n".join(lines) + "\r\n\r\n").encode("latin-1")
+
+    def _forward(self, scheme, host, port, host_header, path, via):
+        upgrade = (self.headers.get("Upgrade") is not None and "upgrade" in
+                   {t.strip().lower() for v in self.headers.get_all("Connection", []) for t in v.split(",")})
+        page = not via and not upgrade and self._wants_page()
+        if self.headers.get("Transfer-Encoding") is not None:
+            body_framing = framing_of([("Transfer-Encoding", self.headers["Transfer-Encoding"])])
+            if body_framing[0] != "chunked":
+                self._plain(400, "bad request", close=True)
+                return
+        else:
+            body_framing = framing_of([("Content-Length", self.headers.get("Content-Length", "0"))])
+            if body_framing[0] != "length":
+                self._plain(400, "bad request", close=True)
+                return
+        local = self.server.site.local or via
+        try:
+            sock = open_upstream(scheme, host, port, local, self.server.socket_timeout)
+        except (OSError, Refused, ValueError):
+            self.close_connection = True
+            self._unreachable()
+            return
+        try:
+            sock.sendall(self._request_head(host_header, path, via, page, upgrade, body_framing))
+            if upgrade:
+                self._splice(sock)
+                return
+            self._send_body(sock, body_framing)
+            self._relay_answer(sock, page, via)
+        finally:
+            try:
+                sock.close()
+            except OSError:
+                pass
+
+    def _send_body(self, sock, framing):
+        chunked = framing[0] == "chunked"
+        try:
+            for piece in body_pieces(lambda: self.rfile.readline(MAX_LINE),
+                                     lambda n: self.rfile.read1(n), framing):
+                sock.sendall(b"%x\r\n%s\r\n" % (len(piece), piece) if chunked else piece)
+        except (CutShort, socket.timeout):
+            # The browser stopped mid-upload: the app sees it stop too.
+            self.close_connection = True
+            raise CutShort()
+        if chunked:
+            sock.sendall(b"0\r\n\r\n")
+
+    def _splice(self, sock):
+        """Raw bytes both ways until either side closes."""
+        self.close_connection = True
+        browser = self.connection
+        browser.setblocking(False)
+        try:
+            early = self.rfile.read1(RECV_BYTES) or b""
+        except (BlockingIOError, OSError):
+            early = b""
+        finally:
+            browser.settimeout(self.timeout)
+        if early:
+            sock.sendall(early)
+        pair = {browser: sock, sock: browser}
+        while True:
+            pending = isinstance(sock, ssl.SSLSocket) and sock.pending()
+            readable = [sock] if pending else select.select([browser, sock], [], [])[0]
+            for side in readable:
+                try:
+                    data = side.recv(RECV_BYTES)
+                except (ssl.SSLWantReadError, socket.timeout, BlockingIOError):
+                    continue
+                except OSError:
+                    data = b""
+                if not data:
+                    for end in (browser, sock):
+                        try:
+                            end.shutdown(socket.SHUT_RDWR)
+                        except OSError:
+                            pass
+                    return
+                pair[side].sendall(data)
+
+    def _relay_answer(self, sock, page, via):
+        site = self.server.site
+        up = Upstream(sock, self.connection)
+        try:
+            status, reason, headers = read_response_head(up)
+        except Refused:
+            self._unreachable()
+            return
+        if status == 101:
+            self._unreachable()
+            return
+        no_body = self.command == "HEAD" or status in NO_BODY_STATUSES
+        framing = framing_of(headers, no_body)
+        ctype = next((v for k, v in headers if k.lower() == "content-type"), "")
+        rewrite = page and not no_body and status != 206 and ctype.split(";")[0].strip().lower() == "text/html"
+        decoder = None
+        if rewrite:
+            codings = [c.strip().lower() for v in (v for k, v in headers if k.lower() == "content-encoding")
+                       for c in v.split(",") if c.strip() and c.strip().lower() != "identity"]
+            codings = ["gzip" if c == "x-gzip" else c for c in codings]
+            if len(codings) == 1 and codings[0] in ("gzip", "deflate"):
+                decoder = Decoder(codings[0])
+            elif codings:
+                unknown = next((c for c in codings if c not in ("gzip", "deflate")), ",".join(codings))
+                self._page(502, "Craft can't add the comment sheet to this page: it is compressed as %s." % unknown)
+                return
+        safari = is_safari(self.headers.get("User-Agent"))
+        door_origin = self._door_origin()
+        out_headers = []
+        for name, value in headers:
+            low = name.lower()
+            if low in POLICY_HEADERS or low in HOP_HEADERS:
+                continue
+            if low == "clear-site-data" and not site.local:
+                continue
+            if low == "set-cookie":
+                value = cookie_out(value, site.local or via, self.server.server_address[1], safari)
+            elif low == "location" and site.scheme != "file":
+                if origin_tuple(value, site.scheme) == site.tuple:
+                    door = door_origin if not value.startswith("//") else door_origin[len("http:"):]
+                    value = door + after_netloc(value)
+            if rewrite and low in ("content-length", "content-encoding", "etag", "last-modified",
+                                   "cache-control", "expires", "pragma"):
+                continue
+            if low == "content-length" and framing[0] not in ("length", "none"):
+                continue
+            out_headers.append((name, value))
+        chunked_out = not no_body and (rewrite or framing[0] != "length")
+        if chunked_out and self.request_version < "HTTP/1.1":
+            chunked_out = False
+            self.close_connection = True
+        if rewrite:
+            out_headers.append(("Cache-Control", "no-store"))
+        if chunked_out:
+            out_headers.append(("Transfer-Encoding", "chunked"))
+        if self.close_connection:
+            out_headers.append(("Connection", "close"))
+        reason = reason.replace("\r", " ").replace("\n", " ")
+        head = ["HTTP/1.1 %d %s" % (status, reason)] + ["%s: %s" % h for h in out_headers]
+        self.wfile.write(("\r\n".join(head) + "\r\n\r\n").encode("latin-1"))
+        rewriter = PageRewriter(self.server.snippet_for(site.given).encode("ascii")) if rewrite else None
+        try:
+            for piece in body_pieces(up.readline, up.read_some, framing):
+                pieces = decoder.feed(piece) if decoder else [piece]
+                for one in pieces:
+                    self._emit(rewriter.feed(one) if rewriter else one, chunked_out)
+            if decoder:
+                decoder.finish()
+        except (CutShort, zlib.error):
+            # Never end it cleanly: the browser must see the answer was cut.
+            self.close_connection = True
+            try:
+                self.connection.shutdown(socket.SHUT_RDWR)
+            except OSError:
+                pass
+            return
+        if rewriter:
+            self._emit(rewriter.finish(), chunked_out)
+        if chunked_out:
+            self.wfile.write(b"0\r\n\r\n")
+        if framing[0] == "close" and not chunked_out:
+            self.close_connection = True
+
+    def _emit(self, data, chunked):
+        if not data:
+            return
+        self.wfile.write(b"%x\r\n%s\r\n" % (len(data), data) if chunked else data)
+
+    # -- a file site
+
+    def _serve_file(self, path):
+        site = self.server.site
+        if self.command not in ("GET", "HEAD"):
+            self._plain(405, "method not allowed", close=True)
+            return
+        if path == "/" and site.folder != "/":
+            self._redirect(quote(site.folder) + "/")
+            return
+        disk = posixpath.normpath(unquote(path))
+        if "\x00" in disk:
+            self._plain(404, "not found")
+            return
+        inside = site.folder.rstrip("/") + "/"
+        if disk != site.folder and not disk.startswith(inside):
+            self._plain(403, "forbidden")
+            return
+        real = os.path.realpath(disk)
+        real_inside = site.real.rstrip("/") + "/"
+        if real != site.real and not real.startswith(real_inside):
+            self._plain(403, "forbidden")
+            return
+        below = disk[len(inside):].split("/") if disk != site.folder else []
+        real_below = real[len(real_inside):].split("/") if real != site.real else []
+        if any(part.startswith(".") for part in below + real_below if part):
+            self._plain(403, "forbidden")
+            return
+        if os.path.isdir(real):
+            if not path.endswith("/"):
+                self._redirect(path + "/")
+                return
+            real = os.path.join(real, "index.html")
+        try:
+            handle = open(real, "rb")
+        except OSError:
+            self._plain(404, "not found")
+            return
+        with handle:
+            size = os.fstat(handle.fileno()).st_size
+            ctype = mimetypes.guess_type(real)[0] or "application/octet-stream"
+            rewrite = ctype == "text/html" and self._wants_page()
+            self.send_response_only(200)
+            self.send_header("Content-Type", ctype + ("; charset=utf-8" if ctype.startswith("text/") else ""))
+            self.send_header("Cache-Control", "no-store")
+            if rewrite:
+                self.send_header("Transfer-Encoding", "chunked")
+            else:
+                self.send_header("Content-Length", str(size))
+            self.end_headers()
+            if self.command == "HEAD":
+                return
+            rewriter = PageRewriter(self.server.snippet_for(site.given).encode("ascii")) if rewrite else None
+            while True:
+                piece = handle.read(RECV_BYTES)
+                if not piece:
+                    break
+                self._emit(rewriter.feed(piece) if rewriter else piece, rewrite)
+            if rewriter:
+                self._emit(rewriter.finish(), True)
+                self.wfile.write(b"0\r\n\r\n")
+
+    def _redirect(self, where):
+        self.send_response_only(302)
+        self.send_header("Location", where)
+        self.send_header("Content-Length", "0")
+        self.end_headers()

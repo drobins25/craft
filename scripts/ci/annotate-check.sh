@@ -28,9 +28,38 @@
 #   16. the listener refuses a request without the session code (403, readable by the page), and a SEND
 #       holding a stale code shows NOT ARMED
 #   17. a page file baked by `bake`, opened straight from disk, holds its stream and a SEND returns RETURNED
-#   18. a page on a foreign origin (a host-resolver map sends external.test to this machine) takes
-#       the pasted stamp and overlay, its SEND reaches the listener and the watch prints
-#       EXTERNAL ADDED, and the listener refuses a fetch that names it by that foreign host (403)
+#   18. an outside site (external.test, which Chrome's host-resolver map and a sitecustomize for this
+#       run's Python both send to this machine) opened at a door takes the sheet, its SEND reaches the
+#       listener and the watch prints EXTERNAL ADDED, and the door refuses a request that names it by
+#       that outside name (403)
+#   19. a page opened at a door (begin --page) rests with the sheet on, comment mode off, 0 marks, and
+#       makes no request to 127.0.0.1
+#   20. SEND from a door page whose app sends a policy of default-src 'none' returns RETURNED
+#   21. SEND from a door page with a <base href> elsewhere returns RETURNED
+#   22. an API on another local port that allows only the app's own address answers the door page
+#   23. a listener killed and restarted serves the same door address, and unsent pins are still there
+#   24. a cut-short run picked up with the page already open shows the saved changes, and the page's
+#       report answers apply
+#   25. clear returns the tab to the app's own address and the door stops answering
+#   26. a page opened from a file at a door keeps its address when the run ends, and the sheet and its
+#       changes are removed in place
+#   27. a tab keeps its id over a reload, and a tab opened as a copy of it (its sessionStorage copied)
+#       is handed one of its own
+#   28. with two tabs of one page at different widths, apply prints the numbers of the tab that sent
+#       the pin, even when the other tab answers first
+#   29. style prints the page's own computed value, null for no match, and a hostile selector runs nothing
+#   30. at a dial door, a show, a letter clicked in the page and a reload leave that letter on stage,
+#       and READ agrees
+#   31. dial --measure skips a hidden mobile copy and reports the visible element
+#   32. a candidate that lost a specificity fight is read back as what the page showed
+#   33. a real button a candidate adds shows only on its letter, comes back after a re-render, and is
+#       gone after the dial clear
+#   34. a detail and a readout holding markup are drawn as text
+#   35. with the comment sheet on, a pin made on B carries candidate B
+#   36. READ returns every field the dial-to-story reference acts on
+#   37. a mockup's tweak lands on the open baked page, survives a refresh and is gone once dropped,
+#       and the annotate run's sheet never shows there
+#   38. strip then announce leaves the open baked tab with no sheet
 #
 # scripts/ci/annotate-probe.mjs drives Chrome over its DevTools protocol with
 # node's built-in WebSocket (no packages), in real time.
@@ -120,11 +149,12 @@ echo "using node: $NODE ($NODE_VERSION)"
 TMP="$(mktemp -d)"
 SESSION_ID="annotate-check"
 # How many asserts the probe makes; the verdict below must report each of 1..ASSERT_COUNT.
-ASSERT_COUNT=18
+ASSERT_COUNT=38
 SESSION_DIR="$TMP/.craft/annotations/$SESSION_ID"
 # The external-page boundary pointer lives under the user's cache by default; keep this run's inside its root.
 export CRAFT_ANNOTATE_BOUNDARY_DIR="$TMP/boundary"
 SERVER_PID=""
+API_PID=""
 
 stop_pid() {
   local pid="${1:-}"
@@ -146,6 +176,7 @@ cleanup() {
   bash "$RUN_SH" disarm --root "$TMP" --session "$SESSION_ID" > /dev/null 2>&1 || true
   stop_pid "$(cat "$SESSION_DIR/listener.pid" 2>/dev/null || true)"
   stop_pid "$SERVER_PID"
+  stop_pid "$API_PID"
   rm -rf "$TMP"
 }
 trap cleanup EXIT
@@ -201,13 +232,89 @@ setInterval(render, 200);
 </html>
 HTMLEOF
 
+# A page whose app forbids everything the page did not bring itself, and one
+# whose <base> points somewhere else: the sheet must still send from both.
+cat > "$TMP/site/policy.html" <<'HTMLEOF'
+<!doctype html>
+<html><head><meta charset="utf-8"><title>policy</title></head>
+<body><p class="name" style="margin:40px">policy page</p></body></html>
+HTMLEOF
+# The dial page: a call-to-action whose hidden mobile copy comes first, a row whose gap an id rule
+# holds against any candidate, and a slot the app re-renders on a timer.
+cat > "$TMP/site/dial.html" <<'HTMLEOF'
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>dial fixture</title>
+<style>
+body { margin: 0; font: 16px/1.4 sans-serif; }
+.cta { display: inline-block; padding: 12px; }
+.cta.mobile { display: none; padding: 30px; }
+#root .row { display: flex; gap: 10px; margin: 20px; }
+.row span { width: 40px; height: 20px; background: rgb(200, 200, 200); }
+.name { margin: 40px; }
+.slot { min-height: 30px; margin: 20px; }
+</style>
+</head>
+<body>
+<div id="root">
+<a class="cta mobile" href="#">Go</a><a class="cta desktop" href="#">Go</a>
+<div class="row"><span></span><span></span><span></span></div>
+<p class="name">dial page</p>
+<div class="slot"></div>
+</div>
+<script>
+window.__slotRenders = 0;
+setInterval(function () { document.querySelector('.slot').innerHTML = '<em>slot</em>'; window.__slotRenders++; }, 300);
+</script>
+</body>
+</html>
+HTMLEOF
+cat > "$TMP/site/based.html" <<'HTMLEOF'
+<!doctype html>
+<html><head><meta charset="utf-8"><base href="http://example.invalid/elsewhere/"><title>based</title></head>
+<body><p class="name" style="margin:40px">based page</p></body></html>
+HTMLEOF
+
+# The fixture app serves the site folder; policy.html comes with a policy that
+# allows nothing. With "api <origin>" it is instead an API on a port of its own
+# that answers only that origin's calls.
 read -r -d '' SERVER_PY <<'PYEOF' || true
-import functools
 import http.server
+import json
 import sys
 
-handler = functools.partial(http.server.SimpleHTTPRequestHandler, directory=sys.argv[1])
-handler.log_message = lambda *args: None
+
+class Site(http.server.SimpleHTTPRequestHandler):
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, directory=sys.argv[1], **kwargs)
+
+    def log_message(self, *args):
+        pass
+
+    def end_headers(self):
+        if self.path.split("?")[0] == "/policy.html":
+            self.send_header("Content-Security-Policy", "default-src 'none'")
+        super().end_headers()
+
+
+class Api(http.server.BaseHTTPRequestHandler):
+    def log_message(self, *args):
+        pass
+
+    def do_GET(self):
+        body = json.dumps({"api": "hello", "origin": self.headers.get("Origin")}).encode()
+        self.send_response(200)
+        if self.headers.get("Origin") == sys.argv[3]:
+            self.send_header("Access-Control-Allow-Origin", sys.argv[3])
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+
+handler = Api if len(sys.argv) > 2 and sys.argv[2] == "api" else Site
 server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler)
 print("PORT %d" % server.server_address[1], flush=True)
 server.serve_forever()
@@ -227,6 +334,40 @@ if [ -z "$SITE_PORT" ]; then
   exit 1
 fi
 
+python3 -u -c "$SERVER_PY" "$TMP/site" api "http://localhost:$SITE_PORT" > "$TMP/api.out" 2>&1 < /dev/null &
+API_PID=$!
+disown "$API_PID" 2>/dev/null || true
+API_PORT=""
+for _ in $(seq 1 50); do
+  API_PORT="$(grep -m1 '^PORT ' "$TMP/api.out" 2>/dev/null | sed 's/^PORT //' || true)"
+  [ -n "$API_PORT" ] && break
+  sleep 0.1
+done
+if [ -z "$API_PORT" ]; then
+  echo "FAIL: the fixture API did not start"
+  exit 1
+fi
+
+# The outside-site check opens a door to external.test. Chrome's host-resolver map reaches only Chrome,
+# and the door runs inside the listener's Python, so every Python of this run resolves that name to this
+# machine too, the restarted listener included.
+mkdir -p "$TMP/pyhook"
+cat > "$TMP/pyhook/sitecustomize.py" <<'PYEOF'
+import socket
+
+_real_getaddrinfo = socket.getaddrinfo
+
+
+def _getaddrinfo(host, *args, **kwargs):
+    if isinstance(host, str) and host.lower() == "external.test":
+        host = "127.0.0.1"
+    return _real_getaddrinfo(host, *args, **kwargs)
+
+
+socket.getaddrinfo = _getaddrinfo
+PYEOF
+export PYTHONPATH="$TMP/pyhook${PYTHONPATH:+:$PYTHONPATH}"
+
 ARM_OUT="$(bash "$RUN_SH" arm --root "$TMP" --session "$SESSION_ID" --owner-pid $$ 2>&1)"
 case "$ARM_OUT" in
   "SESSION $SESSION_ID PORT "*) ;;
@@ -237,7 +378,7 @@ echo "armed: $ARM_OUT; page at http://127.0.0.1:$SITE_PORT/index.html"
 # --- Run the loop in real time and read the verdict back ----------------------
 VERDICT="$("$NODE" ${NODE_FLAGS[@]+"${NODE_FLAGS[@]}"} "$SCRIPT_DIR/annotate-probe.mjs" \
   "$CHROME" "$TMP/chrome-profile" "$TMP/chrome.pid" "$RUN_SH" "$CHANNEL_PY" "$TMP" "$SESSION_ID" \
-  "http://127.0.0.1:$SITE_PORT/index.html" 2>/dev/null | tail -1)"
+  "http://127.0.0.1:$SITE_PORT/index.html" "$API_PORT" 2>/dev/null | tail -1)"
 
 if [ -z "$VERDICT" ]; then
   echo "FAIL: the probe printed no verdict"

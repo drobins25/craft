@@ -14,7 +14,7 @@ ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 HARNESS="$ROOT/scripts/ci/annotate-check.sh"
 PROBE="$ROOT/scripts/ci/annotate-probe.mjs"
 # The number of asserts the probe makes; the harness keeps its own copy in ASSERT_COUNT.
-ASSERT_COUNT=18
+ASSERT_COUNT=38
 
 PASS_COUNT=0; FAIL_COUNT=0; TOTAL=0
 pass() { PASS_COUNT=$((PASS_COUNT+1)); TOTAL=$((TOTAL+1)); echo "  PASS: $1"; }
@@ -98,6 +98,21 @@ if grep -q "await step(17," "$PROBE" && grep -q "await step(18," "$PROBE" \
   pass "the probe makes asserts 17 and 18, the second through a host-resolver map"
 else
   fail "the probe is missing assert 17 or 18 or the host-resolver map"
+fi
+if grep -q "await step(19," "$PROBE" && grep -q "await step(26," "$PROBE" && grep -q "'begin', '--subject', 'door check', '--page'" "$PROBE"; then
+  pass "the probe makes asserts 19 to 26 on a page opened at a door"
+else
+  fail "the probe is missing assert 19 or 26, or never opens a door"
+fi
+if grep -q "await step(27," "$PROBE" && grep -q "await step(28," "$PROBE" && grep -q "window.open(location.href" "$PROBE"; then
+  pass "the probe makes asserts 27 and 28 with a second tab opened as a copy of the first"
+else
+  fail "the probe is missing assert 27 or 28, or never opens a copied tab"
+fi
+if grep -q 'api "http://localhost:\$SITE_PORT"' "$HARNESS" && grep -q "default-src 'none'" "$HARNESS"; then
+  pass "the fixture carries a second app that allows only the app's own address, and a page with a closed policy"
+else
+  fail "the second fixture app or the policy page is missing"
 fi
 if grep -q 'CRAFT_ANNOTATE_BOUNDARY_DIR="\$TMP/' "$HARNESS"; then
   pass "the harness keeps the boundary folder inside its temp root"

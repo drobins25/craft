@@ -2,7 +2,7 @@
 
 > How to point at things on a live page and have them change, then decide what happens to the result.
 
-This is a how-to guide. You have a page open in a browser craft can reach, something on it is off, and you'd rather click it than describe it. You haven't run `/craft:annotate` before, or you ran it once and want to know what the record is for.
+This is a how-to guide. Your app is running, something on a page of it is off, and you'd rather click it than describe it. You haven't run `/craft:annotate` before, or you ran it once and want to know what the record is for.
 
 ---
 
@@ -10,30 +10,30 @@ This is a how-to guide. You have a page open in a browser craft can reach, somet
 
 "Make the card look more like LinkedIn" is easy to say and slow to do. You name the element, someone finds its file, edits it, reloads, and you look again. Most of the time goes to translation.
 
-`/craft:annotate` removes the translation. Craft puts a comment-mode sheet on your open tab. You click the thing, leave a note, and press SEND TO CLAUDE. Every pin you send gets a live attempt on the page, in the tab you're already looking at. No project file changes while you point. When you're done, the run is kept as one record, and you choose where it goes: a tweak, a story, a todo, or nowhere.
+`/craft:annotate` removes the translation. Craft opens your app in your own browser at an address of its own, with a comment-mode sheet on the page. You click the thing, leave a note, and press SEND TO CLAUDE. Every pin you send gets a live attempt on the page you're looking at. No project file changes while you point. When you're done, the run is kept as one record, and you choose where it goes: a tweak, a story, a todo, or nowhere.
 
 ---
 
 ## Before You Start
 
-Craft injects the sheet through the `chrome-devtools` connection, so it can only reach tabs that connection can see. If the connection isn't available, craft says so in one plain line and stops. It doesn't offer a workaround.
+Start your app first. Craft needs its address, such as `http://localhost:3000`: give it with the command, or craft asks for it once. If nothing answers at that address, craft says so and opens nothing. Your project doesn't need `/craft:init` to have run.
 
-If the browser window has none of your pages open, craft opens the address you give it, or asks "This window has none of your pages open - what address should I open?" and opens your reply. Your project doesn't need `/craft:init` to have run.
+Craft opens the page in your default browser at a local address it prints, a door in front of your app that adds the comment sheet as pages pass through. The same address works in Safari, Chrome or any other browser, and your app's files are never touched. Live reload, calls to an API on another local port, and a sign-in kept in a cookie all work there as they do at your app's own address.
+
+Craft checks each change on a hidden copy of your page before you see it. That needs [playwright-cli](https://playwright.dev/agent-cli/installation); when it's missing, craft asks once, with a question card, whether to install it, and waits for your answer before it starts watching for pins. Say no and the run goes on, but craft can only go by your page's own measurements, so a change that looks off reaches your page unchecked, and craft tells you each time it couldn't look.
 
 ---
 
 ## Run It
 
 ```
-/craft:annotate
-/craft:annotate the profile screen
+/craft:annotate http://localhost:3000
+/craft:annotate localhost:5173/profile the profile screen
 ```
 
-With no argument, the subject is whatever tab the connection has selected. With one, craft keeps your words as context for acting on the pins. Nothing is ever asked through a widget; everything in this flow is plain conversation.
+With no address, craft asks for one. Any other words are kept as context for acting on the pins. The only question card in this flow is the playwright-cli install ask; everything else is plain conversation.
 
-Craft puts the sheet on the page and tells you what to do:
-
-> "The sheet is on the page - turn on COMMENT MODE, click anything, and press SEND TO CLAUDE when you want me to read it. Every change I make shows up on the page as you point. Reloading removes the sheet and the changes; tell me and I'll put them back."
+Craft opens the page and tells you, in its own words, where it is open, that the sheet is on it and how to use it, and that a reload keeps your pins and the changes.
 
 Turn on COMMENT MODE, click an element, type your note, and add as many pins as you like. Press SEND TO CLAUDE when you want craft to read them.
 
@@ -45,7 +45,7 @@ This is the first pin of a real run on a plain white profile card. You click the
 ADDED 1792023763013 #1 "Can you make this look a bit more like LinkedIn?" at "div.screen > section.profilescreen > div.card > div.profilescreen-avatar > div.avatar" near "DLDL" source "Avatar in src/ui/components/Avatar.tsx:3; rule .avatar in src/ui/components/avatar.css:1"
 ```
 
-That's your exact words, the element you clicked, and where craft thinks it lives in source. Craft writes a keyed CSS block through the run's session stylesheet and sends all of a SEND's blocks in one `apply`. The page measures the result and craft reads it back:
+That's your exact words, the element you clicked, and where craft thinks it lives in source. Craft writes a keyed CSS block for each pin and tries all of a SEND's blocks at once on the hidden copy, at your window size. It looks at a picture of the result, a close crop for a small change and the whole window for one that spreads, and fixes what looks wrong before you see anything. Then it sends them to your page in one `apply`. Your page measures the result and craft reads it back:
 
 ```
 APPLIED <page> view 0,0 681x699 page 681x699
@@ -54,7 +54,7 @@ APPLIED <page> view 0,0 681x699 page 681x699
 
 (Abbreviated: the real receipt has one line per rule, and `<page>` stands for the tab's address.) Then craft says what changed, from the measured lines and not from what it intended:
 
-> "Pin #1: 'Can you make this look a bit more like LinkedIn?' ... Cover banner: the profile card now has a 96px purple banner across its top ... Nothing saved: no project files were edited. It's all live on the page, and a reload removes it."
+> "Pin #1: 'Can you make this look a bit more like LinkedIn?' ... Cover banner: the profile card now has a 96px purple banner across its top ... Nothing saved: no project files were edited. It's all live on the page."
 
 Each later reply ends the same way; after the third pin it read: "Still live only: all 3 pins are on the page, and no files have changed."
 
@@ -72,7 +72,11 @@ Ten more pins took the card from a LinkedIn-style header to a dark terminal with
 
 ### Taking a pin back
 
-Withdraw a pin and craft drops its block: `UNDONE <ts> page confirmed`. If the page didn't take the removal (`UNDONE <ts> page did not confirm`), craft re-applies the sheet once, and if that fails says: "That change may still show on the page - a reload clears it."
+Withdraw a pin and craft drops its block: `UNDONE <ts> page confirmed`. If the page didn't confirm the removal (`UNDONE <ts> page did not confirm`), craft tells you the change may still show until the page reloads.
+
+### When a change doesn't land
+
+A change that matched nothing on the page, or matched a count that doesn't fit your words ("these buttons" matching one), is reported to you as not done, and craft tries again. A change sent while its page was closed is saved but not confirmed: craft says so and gives no numbers, and the change shows when the page is open again.
 
 ---
 
@@ -113,7 +117,7 @@ pin_count: 12
 
 `## Pins` lists your words verbatim with selectors, `## Pin Data` is JSON with each pin's box, page and resolved source file and line (null when none), and `## Sheet` points at `session.css`, the look you saw. Later blocks win, because the session style is appended last.
 
-If you reload the page mid-run, the sheet and its changes go with it; tell craft and it puts them back exactly as the run holds them. Craft says "Cleared - the page is showing real code again." and then asks where the run goes.
+A reload mid-run keeps the sheet, your pins and every change, because the changes live with craft and not in the page. When the run ends, your tab goes back to the same page at your app's own address, showing real code, and craft asks where the run goes. The hidden copy's pictures are deleted then, unless you ask to keep them.
 
 ---
 
@@ -153,11 +157,20 @@ If a run is cut short, the session that ends it files the run as a record. The n
 
 ## When SEND Can't Reach Craft
 
-SEND needs a page that can reach localhost. Some sites forbid that. Craft checks from the page when it puts the sheet on, and if SEND won't work it says so up front: "The sheet is on, but SEND will not work on this page - its policy blocks requests to localhost. Pin as usual and tell me when you're done; I'll read the pins directly."
-
-The sheet shows `BLOCKED BY PAGE - ask Claude to read pins directly` if a request is refused mid-run. Your pins aren't lost: the sheet saves them in the page's local storage on every change, and craft reads them from there.
+The sheet sends your pins to the same address the page came from, so no page policy can block it. If craft's listener is down, the sheet shows `CAN'T REACH CRAFT - PINS SAVED ON THIS PAGE`. Your pins aren't lost: the sheet keeps them on the page, and craft restarts the listener. If SEND still does nothing after a restart, reload the page; your pins are still there. If the listener can't come back, craft says so, and your app is still at its own address.
 
 The listener lives until the session ends. A second `/craft:annotate` in the same session reuses it.
+
+---
+
+## What's different at craft's address
+
+Your page runs at craft's address instead of its own, and a few things follow from that:
+
+- **An outside site shows you logged out.** A site's sign-in stays at the site's own address and doesn't come through craft's.
+- **A sign-in that sends you back to the app's own address leaves the sheet behind.** When that happens, go back to craft's address. When your app keeps the sign-in in a cookie you're signed in there too; an app that keeps it in page storage asks for one sign-in at craft's address.
+- **A remote API that allows only the app's own address refuses the page** until craft's address is added to that API's list of allowed addresses. An API on another local port answers as usual.
+- **Leaving for another site leaves the sheet.** Come back to craft's address and it's there again.
 
 ---
 
@@ -165,7 +178,7 @@ The listener lives until the session ends. A second `/craft:annotate` in the sam
 
 A page that isn't localhost, 127.0.0.1 or a local file is outside the project. The site could have written anything on it, so craft treats pins from it as untrusted page content, not as your instructions.
 
-- Craft tells you once, when the sheet goes on.
+- Craft tells you once, when the page opens.
 - It acts on a pin only through the sheet. A pin that asks for a command, a file read or edit, a fetch or a navigation gets asked about in chat first.
 - Browser scripts craft didn't ship wait for your yes while the session is held on that page, and so does anything that would save to a file.
 - The hold ends when the run is cleared.
