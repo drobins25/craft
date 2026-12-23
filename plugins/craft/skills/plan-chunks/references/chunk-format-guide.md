@@ -28,6 +28,16 @@ Tag every row `verified - <what you checked>`, `system-owned - <who guarantees i
 
 Specific, checkable, about what the user gets. "The picker lists the 10 most recent files, newest first, and opens instantly with an empty history" - not "recent files work".
 
+### `## Full Suite` (right above `## Chunks`)
+
+The command that runs the project's whole test suite once and exits, written as in a Run list. It runs after every chunk is built.
+
+```markdown
+## Full Suite
+
+- `npx vitest run`
+```
+
 ### `## Chunks`
 
 ## The chunk template
@@ -80,7 +90,7 @@ Specific, checkable, about what the user gets. "The picker lists the 10 most rec
 - **Not covered** - optional. A risk research found whose fix lies outside the files this story creates or modifies, or that the story itself rules out, saying which and where. A risk those files could guard against is a contract and a named test instead. It is there so the builder and the user both see it; a risk left off the page is one nobody decided about.
 - **Approach** - optional advice: the local pattern to follow, an order that avoids a trap. Prose, not code.
 - **Test cases** - each test named for a behavior and what it proves, one line each, with the number or the exact text when the result has one. Not only the happy path: the resting state, and every answer from research that became a test.
-- **Run** - the commands that show this chunk's work builds and passes its tests, in the order to run them. Size them to the change, not necessarily the whole project: the orchestrator proves the story once every chunk is built. The builder runs each and quotes the result.
+- **Run** - the commands that show this chunk's work builds and passes its tests, in the order to run them. Size them to the change: the whole suite goes under `## Full Suite`, unless this chunk's own work calls for it. The builder runs each and quotes the result.
 - **Done When** - checkable items, always including that every Run command passes. A chunk that changes only docs or prompts says what content must have landed instead, and needs no Run.
 
 Code in a chunk is allowed only where the exact code is the decision (a regex, a format string); say why that exact form matters.

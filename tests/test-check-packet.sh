@@ -1256,6 +1256,94 @@ assert_eq "a quoted \\L, \\P and \\N reach the command as U+2028, U+2029 and U+0
 echo ""
 
 # =====================================================================================
+begin_test "the story's Full Suite command runs after every chunk's commands, once"
+
+suite_story() { # <path> <chunk command> <full suite command>
+  cat > "$1" <<EOF
+# Story: Suite
+
+## Acceptance
+- [ ] ok
+
+## Full Suite
+
+- \`$3\`
+
+## Chunks
+
+### Chunk 1: First
+
+**Run:**
+- \`$2\`
+
+### Chunk 2: Second
+
+**Run:**
+- \`echo two >> ran.txt\`
+EOF
+}
+
+P="$(new_project suitelast)"
+suite_story "$ROOT/suite-story.md" 'echo one >> ran.txt' 'echo suite >> ran.txt'
+list "$ROOT/suite-story.md" "$P"
+assert_eq "the suite is listed last, though its section sits above the chunks" \
+"1. echo one >> ran.txt
+2. echo two >> ran.txt
+3. echo suite >> ran.txt" "$(commands_of "$OUT")"
+build "$ROOT/suite-story.md" "$P" "$ROOT/suitelast-out"
+assert_eq "build exits 0 when the suite passes too" "0" "$RC"
+assert_eq "the suite ran last" "one two suite" "$(tr '\n' ' ' < "$P/ran.txt" 2>/dev/null | sed 's/ $//')"
+
+P="$(new_project suiteonce)"
+suite_story "$ROOT/suite-once-story.md" 'echo one >> ran.txt' 'echo one >> ran.txt'
+build "$ROOT/suite-once-story.md" "$P" "$ROOT/suiteonce-out"
+assert_eq "a command in a Run list and the suite runs once" "one two" "$(tr '\n' ' ' < "$P/ran.txt" 2>/dev/null | sed 's/ $//')"
+
+P="$(new_project suitefails)"
+suite_story "$ROOT/suite-fails-story.md" 'echo one >> ran.txt' 'exit 7'
+build "$ROOT/suite-fails-story.md" "$P" "$ROOT/suitefails-out"
+assert_eq "a failing suite makes build exit 1" "1" "$RC"
+
+# No chunk lists a command: the project's own checks still run, then the suite.
+P="$(new_project suiteonly)"
+package_file "$P" <<'EOF'
+{"scripts": {"lint": "true", "test": "true"}}
+EOF
+cat > "$ROOT/suite-only-story.md" <<'EOF'
+# Story: Words only
+
+## Acceptance
+- [ ] ok
+
+## Full Suite
+
+- `npm test`
+- `echo suite >> ran.txt`
+Run the slow ones by hand as well.
+
+## Chunks
+
+```markdown
+## Full Suite
+
+- `echo from-the-example`
+```
+
+### Chunk 1: Words
+
+**Done When:**
+- [ ] The words are in
+EOF
+list "$ROOT/suite-only-story.md" "$P"
+assert_eq "project checks first, then the suite, a command in both listed once" \
+"1. npm run lint
+2. npm test
+3. echo suite >> ran.txt" "$(commands_of "$OUT")"
+assert_has_line "a line that is not a command goes to a reader" "Run the slow ones by hand as well." "$OUT"
+assert_lacks "a section inside a code fence adds no command" "from-the-example" "$OUT"
+echo ""
+
+# =====================================================================================
 begin_test "no page written by any test above says where its commands came from"
 
 PAGES=0
