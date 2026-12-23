@@ -2,6 +2,10 @@
 
 Notable, user-facing changes per version. Internal changes (tests, refactors, contributor tooling) bump the version without an entry, so version numbers here may skip.
 
+## 3.1.3 - 2026-12-23
+
+- Changed: when Craft needs a decision from you, it now asks one straight question you can just click. Ask something back and you get your answer, then the same question again.
+
 ## 3.1.2 - 2026-12-23
 
 - Improved how long stories take to build. Each chunk now runs the tests for its own work instead of your whole test suite every time, and Craft still checks the finished story before it commits.
