@@ -8,6 +8,12 @@ Notable, user-facing changes per version. Internal changes (tests, refactors, co
 - Changed reloads. Your pins and the changes you're trying stay on the page when you refresh.
 - Added a check before you see a change. Craft looks at it on a hidden copy first and fixes what looks wrong. It needs playwright-cli, and Craft offers to install it.
 - Fixed Craft reporting measurements from the wrong tab.
+- Changed how Craft checks your app in a browser. It now uses playwright-cli and runs out of sight, so no window takes over your screen. Craft offers to install it the first time a check needs it.
+- Added signing in once. When a check needs you signed in, Craft opens a window at the start, and later checks stay signed in. You'll sign in once more after this update.
+- Fixed skipped browser checks reading as clean. Craft now says "browser check skipped" and why.
+- Fixed screenshots piling up in your project. They're deleted when a check ends unless you keep them.
+- Fixed Craft asking for your OK on an outside page when its own command was only mistyped.
+- Removed the bundled Chrome DevTools and /craft:browser.
 
 ## 3.1.1 - 2026-12-22
 

@@ -140,7 +140,7 @@ mkdir -p "$S/other/.craft/annotations/dup1"
 OUT="$( cd "$S/other" && env -u PROJECT_ROOT CRAFT_PROJECT_ROOT="$S" bash "$RUN" status --session dup1 2>&1 )" || true
 assert_contains "resolves to the set-up project's listener" "^SESSION dup1 PORT [0-9]" "$OUT"
 
-begin_test "sweep, status --all and review-clear never walk"
+begin_test "sweep and status --all never walk"
 new_dir; W="$NEW_DIR"
 mkdir -p "$W/a/b"
 arm_at "$W/a" wk1 >/dev/null
@@ -148,7 +148,6 @@ assert_contains "status --all has no root" "no craft project root" "$(in_dir "$W
 OUT="$(in_dir "$W/a/b" "$RUN" sweep)"
 assert_eq "sweep prints nothing" "" "$OUT"
 assert_eq "sweep left the session folder alone" "yes" "$([ -d "$W/a/.craft/annotations/wk1" ] && echo yes || echo no)"
-in_dir "$W/a/b" "$RUN" review-clear >/dev/null
-assert_eq "review-clear created nothing" "no" "$([ -e "$W/a/b/.craft" ] && echo yes || echo no)"
+assert_eq "neither created anything" "no" "$([ -e "$W/a/b/.craft" ] && echo yes || echo no)"
 
 finish_tests "test-annotate-session-lookup"

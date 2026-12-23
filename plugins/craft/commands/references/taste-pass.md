@@ -38,8 +38,12 @@ The offer itself is ONE ignorable line, never an AskUserQuestion - notebook conv
 ## The scout
 
 On accept, find the spots that could inherit the loved taste. Default move: **screenshot the loved
-surface and the candidate surfaces and compare by eye** (needs a running app plus browser tooling -
-`craft:browser` or the chrome-devtools MCP). Rank candidates as siblings (same component family) and
+surface and the candidate surfaces and compare by eye** (needs a running app, and
+`bash "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/browser-run.sh" ready` printing `READY`; never offer
+an install here). Open it with `bash "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/browser-run.sh" open --url '<app address>'`,
+move with `playwright-cli goto "<address>" -s=<BROWSER>`, save each picture with
+`playwright-cli screenshot --filename="<SHOTS>/<surface>.png" -s=<BROWSER>` and Read it, and once
+the user has picked, run `bash "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/browser-run.sh" close --name <BROWSER>`. Rank candidates as siblings (same component family) and
 vibe-cousins (different surface, kindred feeling). The scout POINTS, never prescribes - it names where
 the taste could spread and one seed move for each, and hands the making to `/craft:mockup` unchanged.
 
@@ -50,8 +54,8 @@ decides. Divergence is a feature to spread, so:
 - NO `style-analyzer`, NO new agent, NO subagent - the scout is the orchestrator, vibe-driven, eyes
   and taste. The alchemist lives downstream, inside mockup.
 
-**Graceful degradation (no live app / no browser tooling):** when there is no running app or no browser
-channel, the scout DEGRADES - it points from component and structure by reading the code, and says so
+**Graceful degradation (no live app / no browser tooling):** when there is no running app, no browser
+(`ready` or `open` prints `NONE`), or the page asks for a sign-in, the scout DEGRADES - it points from component and structure by reading the code, and says so
 plainly:
 
 > "I can't see it live, so I'm pointing from the code - boot the app if you want a visual compare."

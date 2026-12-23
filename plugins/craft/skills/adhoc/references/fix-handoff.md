@@ -12,6 +12,8 @@ bash "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/fix-checks.sh" snapshot "<PROJECT_ROOT
 
 If the script exits non-zero or prints no id, go on with `-` in place of the snapshot id, because checks 1, 2, 4 and 5 still run without it. Run `git status --porcelain` now and keep its output as the list of what the user had already changed, for the hand comparison H-4's unnumbered note asks for: a path off the Files lines that is on that list is the user's and stays out of the commit, and any other path off the Files lines is ruled as a `3 undeclared path:` line. Say in the done message that this check could not run. Take the snapshot once per fix; a re-launch or a resumed Smith keeps the first id.
 
+For a visual fix, settle the browser now, because Smith cannot ask: do steps 1, 2 and 4 of `${CLAUDE_PLUGIN_ROOT}/commands/references/browser-check.md` (ready, the app's address, and a sign-in when the page will need one; close a run that `signin` started just for this). A fix nobody has to see skips this.
+
 Then **INVOKE the smith agent using the Task tool** in the foreground with `subagent_type: "craft:smith"`. It cannot resolve plugin variables or the project root, so the prompt carries literal paths:
 
 - `SYMPTOM:` what is broken, as the user described it and as you observed it at classification.
@@ -21,6 +23,8 @@ Then **INVOKE the smith agent using the Task tool** in the foreground with `suba
 - `PLUGIN_ROOT:` the resolved `${CLAUDE_PLUGIN_ROOT}`.
 - `EVIDENCE:` output kept at Step 2 as text, or the absolute path of a saved screenshot, because the launch prompt is text and an image that exists only in your conversation never reaches Smith. With neither, write `EVIDENCE: none, take your own`.
 - `EARLIER_FIXES:` the records and causes of fixes already done in this thread, when there are any.
+- `BROWSER:` for a visual fix only: `BROWSER: ready`, or `BROWSER: none - <reason>` when there is no browser (install declined, or a sign-in nobody will give).
+- `URL:` the app's address, when you know it.
 - `REVIEW:` only when a review handed the fix over: the review record's name, the finding's number, and the earlier source story when the defect predates the reviewed change.
 - `BUG:` only when the request pointed at a bug record in `.craft/bugs/` (its file, its slug or its line in the open pile): that record's dated file name without `.md`, the end of the `FILE=` path `bash "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/bugs-list.sh" --status=open` prints for it, for the fix record's `bug:` line. A bug that only looks like this defect is not named.
 
@@ -30,11 +34,13 @@ Note the agent ID if the launch result shows one. If the agent cannot start at a
 
 Before acting on any reply that names a `.craft/fixes/` record, put that record's path on this session's gate: `${CLAUDE_PLUGIN_ROOT}/hooks/scripts/write-gate.sh open adhoc "<record path>"`. Act on the first heading of Smith's reply. You decide what Smith passes up and what the H-4 checks find, working from the record and the report, because you hold the conversation and Smith's evidence, and a card puts a judgment in front of a user who may not be able to make it. Of those, only two reach the user as a question: a taste choice (H-3) and the story question under `## ESCALATION`. Every call made without asking, yours and the report's Settled lines, reaches the user as a report: listed before a card when one comes first (under `question-card.md`'s "Settled without asking - say which to reopen"), otherwise in the done message under "Also done" (H-6), one plain line each.
 
-- **`## FIX REPORT`:** H-4, then H-5.
+- **`## FIX REPORT`:** H-4, then H-5. When its Checked reads `browser check skipped: the page needs a sign-in`, first sign in (step 4 of `browser-check.md`) and send Smith back (H-2a) to run the check, once.
 - **`## PRODUCT DECISION`:** H-3.
 - **`## ESCALATION`:** confirm the record's status reads `escalated`, then ask on a card: create a story, with Why as the reason. Commit nothing, name any files Work state lists as left in the tree, and close the gate.
 - **`## BLOCKED`:** quote the refusal whole, word for word, never cut with an ellipsis. A missing brief field: launch again once with it filled. The write gate (message begins `BLOCKED: No active story or workflow session`): send the same Smith back once with the record path (H-2a), which re-opens the gate first. Any other refused write: stop the fix without retrying it, because a refusal is a limit you cannot lift, and one from the user's own permission prompt is already their answer. Commit nothing, name any files Work state lists as left in the tree, and close the gate.
 - **No reply, an empty reply, or text beginning with none of these headings:** say in one line that Smith returned no report, or text that is not a report, and state only what you can read: the record under `.craft/fixes/` and `git status --porcelain`. Launch Smith again once with `RECORD:` set to that record's path (H-2a), or with the brief alone when there is no record, because a resumed Smith re-reads the record and the tree. A second reply that is not a report stops the fix: commit nothing and close the gate.
+
+A browser run you opened for this fix holds the picture `EVIDENCE:` names, so close it only once Smith has returned and nothing is waiting to be sent back: `bash "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/browser-run.sh" close --name <BROWSER>`, with `--keep` when the user asked to keep its pictures.
 
 ## H-2a Sending anything to a Smith that has stopped
 
@@ -82,7 +88,7 @@ A send-back asks Smith to run a hit, record a ruling, add a file, or settle a re
 
 Write it yourself from the report, for a reader on the run who wants to know in one glance whether the problem is gone and whether it is saved. Say it in the words the user used for the thing when they asked, never Craft's words for its own parts: the record, the checks script, the agent's tools, the gate. Mention each thing once and stop, because the user asked for a fix, not an account of it. Plain lines and short bullets: no bold, no headings, no code formatting.
 
-The first line names the state: `It worked.` when the symptom was seen gone and the fix is committed; `Fixed, but not committed: [the reason: the check that did not run, a finding left standing, or the checks that could not run]` when the edits are left in the tree, so the user learns it before anything else and never from inside a paragraph; `Not fixed: [why]` when it stopped. Under it, one line on what now happens for the user, then a few short bullets: what changed, what showed it works, and that it is committed and its bug closed.
+The first line names the state: `It worked.` when the symptom was seen gone and the fix is committed; `Fixed, but not committed: [the reason: the check that did not run, a finding left standing, or the checks that could not run]` when the edits are left in the tree, so the user learns it before anything else and never from inside a paragraph; `Not fixed: [why]` when it stopped. A browser check that was skipped is given as its own line reads, word for word: `browser check skipped: <reason>`. Under it, one line on what now happens for the user, then a few short bullets: what changed, what showed it works, and that it is committed and its bug closed.
 
 `Also done` is a short heading for what was done beyond what the user asked, or differently from it, including a call made for them without asking that no card's settled list already showed. One plain line each, said as the useful thing it is. Leave it out when there is nothing.
 

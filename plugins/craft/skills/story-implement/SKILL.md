@@ -57,6 +57,8 @@ A story in a cycle that is not active is built when it or its cycle is named: st
 
 The user's ask sets the list, read from the lines above: one story, the stories they named, or a cycle's ready stories in printed order. Only a story with a `resume` or `build` line is built. Build them one at a time, in that order, and nothing they didn't ask for. When a story stops, the list stops with it: start no later story until the user has answered the stopped story's question.
 
+Before the first launch, when you judge that a story in the list will need a page behind a sign-in, do steps 1, 2 and 4 of `${CLAUDE_PLUGIN_ROOT}/commands/references/browser-check.md` once for the whole list, and close the run that `signin` started once it is hidden. The build runs where nobody can sign in for it.
+
 Launch one background agent of type craft:wright with the job below. In it, replace [story] with the story's full path: the first line `bash "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/story-root.sh" "<that story's path from its line>"` prints. Its second line is that story's project root; keep both for this story. A line starting `story-root:` is a refusal: say it and launch nothing for that story. Any later launch in this conversation (a yes to the offer at the end, or a story plan-chunks hands back as ready) invokes `craft:story-implement` again with that ask, so the lines are read fresh and never taken from an earlier load.
 
 ```

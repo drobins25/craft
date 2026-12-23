@@ -61,8 +61,8 @@ Usage: annotate-channel.py --dir <session-dir> [--socket-timeout SECONDS]
 
 --print-overlay writes the same bytes /overlay.js serves to stdout and exits;
 it is how the bake command reads the fence without a second parser.
---print-clear does the same for the annotate-clear fence, so review-clear
-reads the canonical clear through the one fence reader.
+--print-clear does the same for the annotate-clear fence, so the CI browser
+probe reads the canonical clear through the one fence reader.
 
 Doors: POST /door opens a door (annotate_proxy.py) for a site, a local address
 standing in front of the user's app inside this same process, and every page it

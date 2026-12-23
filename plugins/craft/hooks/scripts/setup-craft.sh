@@ -45,7 +45,7 @@ mkdir -p .craft/requests
 
 # Inspiration directory only for UI projects
 if [ "$PROJECT_TYPE" != "cli" ]; then
-  mkdir -p .craft/inspiration/screenshots
+  mkdir -p .craft/inspiration
 fi
 
 echo -e "  ${GREEN}✓${NC} Created .craft directories"

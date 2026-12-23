@@ -1,14 +1,10 @@
 #!/bin/bash
 # test-dial-wiring.sh — Doc-grep coverage for /craft:dial wiring
 #
-# Freezes three contracts:
-#   1. Every chrome-devtools browser entry point runs the canonical dial clear
-#      (the literal `craft-dial-style` is the fingerprint), and the live sweep
-#      fails when a NEW browser-touching file appears that neither carries the
-#      clear nor is excluded with a written reason.
-#   2. The dial flow files keep their load-bearing rules (timid-candidate rule,
+# Freezes two contracts:
+#   1. The dial flow files keep their load-bearing rules (timid-candidate rule,
 #      degradation rungs, no-AskUserQuestion discipline, injection handles).
-#   3. The tweak record template carries dial lineage without disturbing the
+#   2. The tweak record template carries dial lineage without disturbing the
 #      mockup port path or the Taste Pass counter's input field.
 
 set -euo pipefail
@@ -20,70 +16,8 @@ PASS_COUNT=0; FAIL_COUNT=0; TOTAL=0
 pass() { PASS_COUNT=$((PASS_COUNT+1)); TOTAL=$((TOTAL+1)); echo "  PASS: $1"; }
 fail() { FAIL_COUNT=$((FAIL_COUNT+1)); TOTAL=$((TOTAL+1)); echo "  FAIL: $1"; [ -n "${2:-}" ] && echo "    Expected: $2"; [ -n "${3:-}" ] && echo "    Got:      $3"; return 0; }
 
-# The eight files that must carry the canonical clear, named literally. The
-# annotate flow is not one: it opens the user's page through craft's own address
-# and never drives a browser through chrome-devtools.
-CLEAR_CARRIERS=(
-  "agents/qa-analyzer.md"
-  "agents/ux-analyzer.md"
-  "agents/style-analyzer.md"
-  "agents/walkthrough-analyzer.md"
-  "agents/creative-analyzer.md"
-  "skills/browser/SKILL.md"
-  "skills/adhoc/references/tweak.md"
-  "skills/adhoc/references/fix.md"
-)
-
-# Sweep coverage: files the live `grep -rliE "chrome[- ]devtools"` sweep finds that
-# must carry the clear (the analyzer agents - their mcpServers frontmatter is
-# the machine-readable lowercase marker, so a new browser agent always lands
-# in this sweep).
-REQUIRED_IN_SWEEP=(
-  "agents/qa-analyzer.md"
-  "agents/ux-analyzer.md"
-  "agents/style-analyzer.md"
-  "agents/walkthrough-analyzer.md"
-  "agents/creative-analyzer.md"
-  "skills/adhoc/references/fix.md"
-  "skills/browser/SKILL.md"
-)
-
-# Sweep hits that deliberately do NOT carry the clear - each with its reason.
-# A new hit that is neither required nor excluded fails the sweep until a
-# conscious decision puts it in one of these arrays.
-EXCLUSIONS=(
-  "commands/craft-analyze.md"           # describes analyzer browser access; the analyzers themselves carry the clear
-  "commands/craft-init.md"              # drives the browser but always navigates fresh URLs first - the reload wipes any injection
-  "agents/alchemist.md"                 # names the DevTools product in performance advice; never drives a browser
-  "agents/smith.md"                     # runs the fix flow in references/fix.md, which carries the clear
-  "commands/references/taste-pass.md"   # prose reference; the actual browsing happens in the tweak flow, which carries the clear
-)
-
 echo "=== test-dial-wiring.sh ==="
 echo ""
-
-echo "-- Test: clear literal present in all eight browser-touching entry points --"
-for f in "${CLEAR_CARRIERS[@]}"; do
-  if grep -q "craft-dial-style" "$REPO/$f"; then
-    pass "clear named in $f"
-  else
-    fail "clear named in $f" "literal craft-dial-style present" "absent"
-  fi
-done
-
-echo "-- Test: live sweep finds no unaccounted browser entry point --"
-SWEEP_HITS=$(cd "$REPO" && grep -rliE "chrome[- ]devtools" agents/ commands/ skills/ 2>/dev/null | sort)
-ACCOUNTED=$(printf '%s\n' "${REQUIRED_IN_SWEEP[@]}" "${EXCLUSIONS[@]}" | sort)
-if [ "$SWEEP_HITS" = "$ACCOUNTED" ]; then
-  pass "sweep hits equal required-plus-exclusions"
-else
-  fail "sweep hits equal required-plus-exclusions" "$(echo "$ACCOUNTED" | tr '\n' ' ')" "$(echo "$SWEEP_HITS" | tr '\n' ' ')"
-fi
-if printf '%s\n' "${REQUIRED_IN_SWEEP[@]}" | grep -q "playwright-browser"; then
-  fail "playwright-browser NOT in the required list" "absent - it drives playwright-cli, requiring it would be a false coverage claim" "present"
-else
-  pass "playwright-browser NOT in the required list"
-fi
 
 echo "-- Test: the annotate flow and its shell name no chrome-devtools connection --"
 for f in commands/references/annotate-inline.md commands/craft-annotate.md; do

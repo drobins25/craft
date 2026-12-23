@@ -1047,29 +1047,18 @@ Status indicators:
 
 ---
 
-## MCP Integration
+## Browser Checks
 
-### Servers
-
-| Server | Purpose |
-|--------|---------|
-| `chrome-devtools` | Inspection, accessibility audits, Lighthouse, console logs |
-| `playwright` | Browser automation, screenshots, E2E testing |
-
-### Chrome DevTools MCP (26 tools)
-
-- `navigate`, `screenshot`, `get_console_logs`
-- `inspect_element`, `accessibility_audit`, `lighthouse`
-- `get_network_requests`, `evaluate`
+Flows that use the running app drive it with `playwright-cli`, which craft does not ship: the user installs it once. Checks run hidden, in a browser craft opens and closes, and a check that cannot run says it was skipped.
 
 ### Analysis Phase Use Cases
 
-| Analysis | MCP Tools Used |
-|----------|----------------|
-| QA Pass | `get_console_logs`, `screenshot`, form testing |
-| UX Insights | `accessibility_audit`, `lighthouse`, viewport testing |
-| Creative Explore | `screenshot` references, competitor analysis |
-| Style Audit | `inspect_element`, computed styles |
+| Analysis | What it does in the browser |
+|----------|-----------------------------|
+| QA Pass | Console messages, screenshots, form testing |
+| UX Insights | Page outline, keyboard and viewport testing |
+| Creative Explore | Screenshots of the live experience |
+| Style Audit | Computed styles read in the page |
 
 ---
 
@@ -1312,7 +1301,7 @@ AskUserQuestion: "What's the energy?"
 ### Phase 2: Inspiration (if reference chosen)
 
 ```
-[MCP chrome-devtools]
+[playwright-cli, hidden browser]
 - Screenshot key pages
 - Extract color palette, typography, patterns
 
@@ -1639,7 +1628,6 @@ Generate interactive craft dashboard and open in browser.
 
 ### MCP Ecosystem
 
-- Chrome DevTools MCP: 26 specialized tools for debugging/analysis
 - Adopted by OpenAI, donated to Linux Foundation
 - De-facto standard for connecting agents to tools
 - 2025 spec: servers can ask users for input mid-session
@@ -1696,7 +1684,7 @@ Generate interactive craft dashboard and open in browser.
 - [ ] `inspiration/` folder structure
 - [ ] `sites.md` for reference URLs
 - [ ] `patterns.md` for UI patterns
-- [ ] Screenshot capture via MCP
+- [ ] Screenshot capture in the browser
 - [ ] Creative Phase reads inspiration for context
 - [ ] `/inspire` command
 
@@ -1722,7 +1710,7 @@ Generate interactive craft dashboard and open in browser.
 - [ ] `/preview` command
 
 ### Phase 6: Analysis
-- [ ] MCP integration (chrome-devtools, playwright)
+- [ ] Browser checks (playwright-cli)
 - [ ] `/analyze` command
 - [ ] QA Pass mode
 - [ ] UX Insights mode

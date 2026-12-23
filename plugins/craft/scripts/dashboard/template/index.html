@@ -1175,8 +1175,8 @@ const CARD_SLOTS = [
 // so the whole insight layer (chips and marks alike) stays hidden.
 const CARD_MIN_W = 1100, CARD_MIN_H = 700;
 function cardsViewportOk() { return window.innerWidth >= CARD_MIN_W && window.innerHeight >= CARD_MIN_H; }
-// window.NS and window.LT are page globals on purpose - the browser skill's
-// evaluate_script reaches them directly to try alternate values live.
+// window.NS and window.LT are page globals on purpose - a script run in the
+// page reaches them directly to try alternate values live.
 window.NS = window.NS || { cycleScale: 0.65 };
 window.LT = window.LT || { degreeAlwaysOn: Infinity, hubZoom: 2.2, dustZoom: 4.6, ramp: 0.8 };
 

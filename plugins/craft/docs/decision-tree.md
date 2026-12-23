@@ -412,12 +412,15 @@ flowchart TD
     WALK --> SCOPE
     ALL --> SCOPE
 
-    SCOPE --> CHECK_MCP{"chrome-devtools MCP available?"}
+    SCOPE --> READY{"playwright-cli ready?<br/>(browser-check.md)"}
 
-    CHECK_MCP -->|No| SETUP_MCP["Offer to setup MCP<br/>Create .mcp.json"]
-    SETUP_MCP --> RESTART["User must restart Claude"]
+    READY -->|No| INSTALL["Offer: npm install -g @playwright/cli@latest<br/>(cloud session: install without asking)"]
+    INSTALL -->|Yes| OPEN["Open craft's hidden browser<br/>on the app, sign in if needed"]
+    INSTALL -->|No| SKIP["browser check skipped: reason<br/>QA, UX, Creative, Style read code;<br/>walkthrough is not launched"]
 
-    CHECK_MCP -->|Yes| RUN["Step 4: Run analysis<br/>QA and walkthrough file bugs to .craft/bugs/<br/>UX, Creative, Style save to pending/*.yaml"]
+    READY -->|Yes| OPEN
+    OPEN --> RUN["Step 4: Run analysis<br/>QA and walkthrough file bugs to .craft/bugs/<br/>UX, Creative, Style save to pending/*.yaml"]
+    SKIP --> RUN
 
     RUN --> JUMP_REVIEW["Step 5: Review findings"]
 
@@ -448,7 +451,7 @@ flowchart TD
 
 Reached two ways: the user invokes `/craft:mockup` directly, or `/craft:init`'s First Cycle Kickoff routes here - init ends in a deterministic first-move question (Mock up a screen / Describe a feature / I'll take it from here) where the mockup option appears only for ui/hybrid projects and carries (Recommended) when the project was empty at scan time (`total_files == 0` in `.craft/design/.confidence-signals.yaml`).
 
-The mockup stays a page file on disk with the comment sheet baked in, opened once in the user's own default browser (`annotate-run.sh show`) and reloaded in place for each round. Each round's "did the page render" check is the flow's only DevTools step; its tab goes to about:blank before the flow counts connected pages. Polish tweaks go over the listener (`apply --no-run`) into the session's own `live.css`, so they show on the open page and survive a refresh; acceptance and abandon strip the file and announce, so the tab reloads clean.
+The mockup stays a page file on disk with the comment sheet baked in, opened once in the user's own default browser (`annotate-run.sh show`) and reloaded in place for each round. Each round's "did the page render" check is the flow's only browser step Claude drives; it runs in craft's own hidden browser, closed before the flow counts connected pages. Polish tweaks go over the listener (`apply --no-run`) into the session's own `live.css`, so they show on the open page and survive a refresh; acceptance and abandon strip the file and announce, so the tab reloads clean.
 
 ```mermaid
 %%{init: {'theme': 'dark'}}%%
@@ -801,10 +804,9 @@ flowchart LR
 | `/craft:annotate` | Point at anything on your app's page, in any browser - each pin you send gets a live attempt on the page, the run is kept as a record, and it leaves as a tweak, story or todo. User-invoked only. See [Annotate Flow](#annotate-flow-craftannotate) |
 | `/craft:riff` | Two-player thinking game in the main loop - pass an idea in small beats until it's ready to build; bare invocation opens from the oldest open notebook idea |
 | `/craft:planning` | Feature roadmap and planning - initiatives, concepts, open questions |
-| `/craft:browser` | Interactive browser session via playwright-cli (a skill invoked as a command) |
 
-<!-- skill-commands: adhoc, browser, story-implement -->
-<!-- Commands Reference contract: this table lists every command file (commands/craft.md as /craft, plus commands/craft-*.md as /craft:<name>) PLUS skills invoked as /craft: commands (the skill-commands marker above: adhoc, browser, story-implement). The doc-integrity check (Story 26) parses the marker to treat those three as skill-backed entry points, not command files. -->
+<!-- skill-commands: adhoc, story-implement -->
+<!-- Commands Reference contract: this table lists every command file (commands/craft.md as /craft, plus commands/craft-*.md as /craft:<name>) PLUS skills invoked as /craft: commands (the skill-commands marker above: adhoc, story-implement). The doc-integrity check (Story 26) parses the marker to treat those two as skill-backed entry points, not command files. -->
 
 ## Skills Reference
 
@@ -817,7 +819,6 @@ flowchart LR
 | `plan-chunks` | story-new, cycle-design | Break story into implementable pieces. Batch mode requires Dependencies section |
 | `adhoc` | /craft:adhoc | Adhoc fix or tweak without story ceremony |
 | `approve` | any (write gate) | Request scoped write permission from the user |
-| `browser` | /craft:browser | Launch persistent playwright-cli browser session |
 | `story-implement` | the user's ask | Builds stories in the background while the conversation stays free, and reports when each is done. |
 | `story-build` | Wright, launched by story-implement | The builder's own flow, hidden from the slash menu. Runs a story's chunks and Story Final. |
 
@@ -856,12 +857,6 @@ See `docs/agent-catalog.md` for full descriptions, model assignments, and usage 
 | `research-synthesizer` | /craft:research | Reads all branch files, writes _plan.md + _sources.md |
 | `verifier` | /craft:research-verify | Adversarial claim checker |
 | `practitioner-reviewer` | /craft:research-verify | Challenges verified claims from experience |
-
-**Browser**
-
-| Agent | Invoked During | Purpose |
-|-------|----------------|---------|
-| `playwright-browser` | browser skill | Owns a live browser session via playwright-cli |
 
 **Crystallized Experts** (consult via `/craft:ask`)
 

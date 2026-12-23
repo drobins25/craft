@@ -17,12 +17,11 @@
 #   annotate-run.sh try     [--root R] --session ID [--crop SELECTOR | --wide | --full] [--target TS=SELECTOR]...   (annotate only: blocks on stdin, shown on the hidden copy alone; prints TRIED <page>, the measured lines, then LOOK <picture> or LOOK none - <reason>)
 #   annotate-run.sh look    [--root R] --session ID [--crop SELECTOR | --wide | --full | --open]   (one picture of the hidden copy, changing nothing; --open opens the hidden browser)
 #   annotate-run.sh kind    --page URL   (prints project or external; needs no session)
-#   annotate-run.sh loader  [--root R] --session ID --page URL [--run]   (--run: annotate only, also stamps the run id; project page: ONE line for evaluate_script that loads the served overlay; external page: EXTERNAL)
+#   annotate-run.sh loader  [--root R] --session ID --page URL [--run]   (--run: annotate only, also stamps the run id; project page: ONE line of page script that loads the served overlay; external page: EXTERNAL)
 #   annotate-run.sh bake    [--root R] --session ID --file PATH   (mockup: splices the stamps and the overlay into the page file)
 #   annotate-run.sh strip   --file PATH   (mockup: removes every baked overlay element; needs no session)
 #   annotate-run.sh show    --file PATH   (mockup: opens the page file in the default browser; needs no session)
 #   annotate-run.sh ensure  [--root R] --session ID   (read beat: OK PORT p | REARMED PORT p STREAK k | GONE | FAILED; restarts a dead or hung listener)
-#   annotate-run.sh review-clear [--root R]   (review flows: OPEN <id> <subject> per open run, else ONE line, a function that clears leftover annotate changes and returns CLEARED; needs no session, writes nothing; before init it looks in the git top, else the current folder)
 #   annotate-run.sh style   [--root R] --session ID --selector CSS --props NAME[,NAME...]   (asks the user's page for the computed value of each named property on the first element the selector matches; prints one JSON line of values, null when nothing matches, or NO RECEIPT style <reason>; writes nothing)
 #   annotate-run.sh dial    [--root R] --session ID (--measure SELECTOR --props NAME[,NAME...] | --show | --letter X | --read X | --comments | --clear)   (asks the dial page the user has open at a dial door; --show takes the candidates as JSON on stdin; prints the page's answer as one JSON line, or exits 1 with: no dial page is open, the dial page did not answer, nothing is on the dial, letter <x> is missing)
 #   annotate-run.sh disarm  [--root R] --session ID
@@ -107,7 +106,9 @@
 # name: at clear, when the listener is told to stop, in sweep for a dead session
 # and on a second begin. Each change goes onto it first (try), is looked at, then
 # sent to the user's page (apply --tried). Without playwright-cli, or with no
-# browser for it, the run goes on and LOOK none says why.
+# browser for it, the run goes on and LOOK none says why. On a page of this
+# machine it starts with the sign-ins browser-run.sh saved, and never writes
+# them back; no page outside the project gets them.
 # Any directory holding record.md is a filed record, not a live session: status
 # --all and sweep never list or touch it.
 #
@@ -1625,6 +1626,7 @@ import annotate_write
 del sys.path[0]
 
 LOOK_SECONDS = 15.0
+THIS_MACHINE = ("localhost", "127.0.0.1")
 LOOK_NAME = re.compile(r"^ca[0-9a-f]{8}$")
 NOT_INSTALLED = "playwright-cli is not installed"
 NO_BROWSER = "playwright-cli has no browser to use"
@@ -1724,6 +1726,64 @@ class Look:
             except OSError:
                 pass
 
+    def doors(self):
+        try:
+            with open(os.path.join(self.dir, "proxy.json"), "r", encoding="utf-8") as handle:
+                return [(int(d["port"]), str(d["site"])) for d in json.load(handle)["doors"]]
+        except (OSError, ValueError, KeyError, TypeError):
+            return []
+
+    def on_this_machine(self, port=None):
+        """True when the door at port, or every door when no page says which,
+        serves a page of the project's own."""
+        sites = [site for found, site in self.doors() if port is None or found == port]
+        return bool(sites) and not any(page_is_external(site) for site in sites)
+
+    def sign_in_file(self):
+        """A file holding the saved cookies for this machine alone, for the copy
+        to load, or None. Stored items belong to the app's own address, which
+        the copy is not at."""
+        home = os.environ.get("CRAFT_BROWSER_HOME") or os.path.join(os.path.expanduser("~"), ".cache", "craft",
+                                                                    "browser")
+        try:
+            with open(os.path.join(home, "signed-in.json"), "r", encoding="utf-8") as handle:
+                cookies = [c for c in json.load(handle)["cookies"] if c.get("domain") in THIS_MACHINE]
+            if not cookies:
+                return None
+            path = os.path.join(os.path.abspath(home), "state-look-" + os.urandom(8).hex())
+            annotate_write.write_atomic(path, json.dumps({"cookies": cookies, "origins": []}), mode=0o600)
+            return path
+        except (OSError, ValueError, KeyError, TypeError, AttributeError):
+            return None
+
+    def sign_in(self, name, path):
+        """Loads and removes that file; the copy's state says when it took."""
+        try:
+            code, text = self.pw(name, ["state-load", path], self.left())
+        finally:
+            try:
+                os.unlink(path)
+            except OSError:
+                pass
+        if code == 0 and "### Error" not in text:
+            self.save(dict(self.state(), signed=True))
+
+    def match_sign_ins(self, page):
+        """Before the copy moves: signed in on this machine's pages, and not
+        where it is going otherwise. False when they could not be taken out."""
+        local = not page_is_external(page) if page else self.on_this_machine()
+        signed = bool(self.state().get("signed"))
+        if local and not signed:
+            path = self.sign_in_file()
+            if path:
+                self.sign_in(self.name(), path)
+        elif signed and not local:
+            code, text = self.pw(self.name(), ["cookie-clear"], self.left())
+            if code != 0 or "### Error" in text:
+                return False
+            self.save(dict(self.state(), signed=False))
+        return True
+
     def pw(self, name, args, seconds):
         """One playwright-cli call for this session's browser: (exit code or None
         when it could not run in time, what it printed). Its output goes to an
@@ -1782,7 +1842,13 @@ class Look:
         if not url:
             self.forget(DID_NOT_OPEN)
             return DID_NOT_OPEN
-        code, text = self.pw(name, ["open", "--config", os.path.join(self.folder, "cli.json"), url], self.left())
+        signs = self.sign_in_file() if self.on_this_machine(urllib.parse.urlsplit(url).port) else None
+        # With sign-ins to load, the browser opens blank and goes to the page after.
+        args = ["open", "--config", os.path.join(self.folder, "cli.json")] + ([] if signs else [url])
+        code, text = self.pw(name, args, self.left())
+        if signs:
+            self.sign_in(name, signs)
+            self.pw(name, ["goto", url], self.left())
         if code not in (None, 0) and "is not installed" in text:
             self.pw(name, ["close"], 5)
             self.forget(NO_BROWSER)
@@ -1812,6 +1878,8 @@ class Look:
         target = self.ask("GET", "/look/target")
         if not target or not target.get("ok"):
             return None, DID_NOT_OPEN
+        if not self.match_sign_ins(target.get("page")):
+            return target.get("page"), DID_NOT_OPEN
         size = target.get("size") if isinstance(target.get("size"), dict) else {}
         if whole_number(size.get("w")) and whole_number(size.get("h")):
             self.pw(self.name(), ["resize", str(int(size["w"])), str(int(size["h"]))], self.left())
@@ -1938,6 +2006,7 @@ PYEOF
 # look_py <action> <session-dir> <port> [mode] [selector] - runs LOOK_PY
 look_py() {
   python3 -c "$LOCAL_OPENER_PY
+$PAGE_KIND_PY
 $REPORT_LIB_PY
 $LOOK_PY" "$@"
 }
@@ -2285,8 +2354,8 @@ print('external' if page_is_external(sys.argv[1]) else 'project')" "$1"
 }
 
 # cmd_loader - the one line that loads the served overlay. It is an async
-# function because evaluate_script awaits a function's return value but only
-# runs an immediately invoked expression while building its handle. The session
+# function, not a self-call, so a tool that runs page scripts calls it and
+# awaits what it returns. The session
 # is resolved before the page kind on purpose: an external page is marked in its
 # session folder and listed under that folder's owner, so a missing session dies
 # here like every session verb rather than print EXTERNAL with nothing marked.
@@ -2568,45 +2637,6 @@ unmark_external(sys.argv[1])" "$dir"
   rm -rf "$dir"
 }
 
-# An open run is a folder with run.json, no record.md and an owner that is not a
-# dead pid. An unreadable or missing owner counts as open: unknown is never
-# treated as dead. Prints OPEN <id> <subject> per open run; with none, prints the
-# canonical clear as one function line. Writes nothing and contacts no listener.
-cmd_review_clear() {
-  local dir id owner subject open=0 clear
-  # Before /craft:init no root is known: look where the annotate flow arms
-  # then (git top, else this folder), so an open run's page is not cleared.
-  if [ -z "$ROOT" ]; then
-    ROOT="$( (source "$SCRIPT_DIR/find-workshop.sh" >/dev/null 2>&1 || true; craft_before_init_root) 2>/dev/null || true)"
-  fi
-  if [ -n "$ROOT" ]; then
-    for dir in "$ROOT"/.craft/annotations/*/; do
-      [ -d "$dir" ] || continue
-      [ -f "$dir/record.md" ] && continue
-      [ -f "$dir/run.json" ] || continue
-      owner="$(read_file "$dir/owner.pid")"
-      if is_number "$owner" && ! pid_alive "$owner"; then
-        continue
-      fi
-      id="$(basename "$dir")"
-      subject="$(python3 -c '
-import json, sys
-try:
-    with open(sys.argv[1], encoding="utf-8") as fh:
-        text = str(json.load(fh).get("subject", "")).replace("\n", " ").strip()
-except Exception:
-    text = ""
-print(text or "-")
-' "$dir/run.json" 2>/dev/null || echo "-")"
-      echo "OPEN $id $subject"
-      open=1
-    done
-  fi
-  [ "$open" = "0" ] || return 0
-  clear="$(python3 "$CHANNEL_PY" --print-clear)" || exit 1
-  echo "() => { $clear return 'CLEARED'; }"
-}
-
 # DIAL_PY - argv: <session-dir> <listener port> <op> <selector> <props> <letter>.
 # Sends one dial question to the listener, which asks the dial page, and prints
 # the page's answer as one JSON line. --show reads its candidates from stdin.
@@ -2786,7 +2816,7 @@ case "${OSTYPE:-}" in
 esac
 
 VERB="${1:-}"
-[ -n "$VERB" ] || die "usage: annotate-run.sh arm|listen|ready|status|wait|clear|announce|begin|open|watch|kind|style|dial|apply|try|look|loader|bake|strip|show|ensure|review-clear|sweep|disarm [options]"
+[ -n "$VERB" ] || die "usage: annotate-run.sh arm|listen|ready|status|wait|clear|announce|begin|open|watch|kind|style|dial|apply|try|look|loader|bake|strip|show|ensure|sweep|disarm [options]"
 shift
 
 ROOT_ARG=""
@@ -2876,7 +2906,7 @@ fi
 # belong to an unrelated project.
 LOOKUP_NAME=""
 case "$VERB" in
-  review-clear|kind|strip|show) ;;
+  kind|strip|show) ;;
   status) [ "$ALL" = "1" ] || ! valid_session_id "$SESSION" || LOOKUP_NAME="$SESSION" ;;
   *) ! valid_session_id "$SESSION" || LOOKUP_NAME="$SESSION" ;;
 esac
@@ -2902,7 +2932,6 @@ case "$VERB" in
   strip)  cmd_strip ;;
   show)   cmd_show ;;
   ensure) cmd_ensure ;;
-  review-clear) cmd_review_clear ;;
   style)  cmd_style ;;
   dial)   cmd_dial ;;
   disarm) cmd_disarm ;;

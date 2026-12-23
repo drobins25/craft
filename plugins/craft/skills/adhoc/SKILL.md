@@ -31,7 +31,16 @@ Apply the tie-breaker:
 
 - **Fix:** the change restores something that used to work, or makes behavior match a stated spec. There is a symptom and a root cause. ("The button doesn't respond." "Font weights render wrong.")
 - **Tweak:** the change alters something working as built because it doesn't look or read right. Nothing is broken; taste or intent changed. ("I want a different icon." "That heading is too loud.")
-- **Ambiguous from the words alone** ("the icon looks wrong", "this card looks bad"): **look before asking.** Screenshot or inspect the target first - broken-in-evidence (clipped, overflowing, misaligned, regressed) classifies as a fix; renders-as-built-but-displeasing classifies as a tweak. Ask the user only if the evidence doesn't settle it. Never silently pick a lane on a guess. Keep the shot: it becomes the fix path's symptom evidence or the tweak path's before-shot.
+- **Ambiguous from the words alone** ("the icon looks wrong", "this card looks bad"): **look before asking.** Screenshot or inspect the target first (below) - broken-in-evidence (clipped, overflowing, misaligned, regressed) classifies as a fix; renders-as-built-but-displeasing classifies as a tweak. Ask the user only if the evidence doesn't settle it. Never silently pick a lane on a guess. Keep the shot: it becomes the fix path's symptom evidence or the tweak path's before-shot.
+
+To look, do steps 1 to 4 of `${CLAUDE_PLUGIN_ROOT}/commands/references/browser-check.md`, which open craft's browser:
+
+```bash
+bash "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/browser-run.sh" open --url '<app address>'
+playwright-cli screenshot --filename="<SHOTS>/before.png" -s=<BROWSER>
+```
+
+For a fix, then run `bash "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/browser-run.sh" stop --name <BROWSER>`: the picture stays, and its path is Smith's `EVIDENCE:`. For a tweak, leave the run open, because it is the tweak's run. With no browser, say `browser check skipped: <reason>` and judge from the code.
 
 ## Step 3: Open the Gate
 
@@ -76,6 +85,12 @@ Commit message prefix: `fix:` for fixes, `tweak:` for tweaks. Example: `tweak: s
 ## Step 6: Close the Gate
 
 At **thread end** - the fix validated, escalated or left uncommitted, or the tweak record reached accepted/abandoned/escalated, or the user has visibly moved on, or a fix hand-off ended any other way (blocked, no report, dropped):
+
+First close any browser run you opened in this thread that is still open, with `--keep` when the user asked to keep its pictures:
+
+```bash
+bash "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/browser-run.sh" close --name <BROWSER>
+```
 
 ```bash
 # Close this session's adhoc hold on the write gate; it also drops an adhoc line

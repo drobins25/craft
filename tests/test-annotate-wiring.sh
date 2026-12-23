@@ -1351,25 +1351,23 @@ assert_contains_literal "the cold exits keep the pinned call" "craft_before_init
 assert_contains_literal "a held cold root is reused, not looked up again" "already holds \`<cold root>\`" "$COLD_EXITS"
 assert_contains_literal "the cold prefix stays" 'CRAFT_PROJECT_ROOT="<cold root>"' "$COLD_EXITS"
 
-begin_test "mockup-inline sends the check's tab to about:blank before it reads CLIENTS"
-CHECK_PARA="$(printf '%s\n' "$MOCKUP_TEXT" | grep -F '**Verification is orchestrator-owned.**' || true)"
-assert_contains_literal "the page check sends its tab to about:blank" "about:blank" "$CHECK_PARA"
-before "about:blank comes before the status read that gives CLIENTS" \
-  "$(pos_of 'about:blank' "$MOCKUP_TEXT")" "$(pos_of 'annotate-run.sh" status --session "<id>"' "$MOCKUP_TEXT")"
-before "about:blank comes before the first announce" \
-  "$(pos_of 'about:blank' "$MOCKUP_TEXT")" "$(pos_of 'annotate-run.sh" announce --session "<id>"' "$MOCKUP_TEXT")"
+begin_test "mockup-inline closes the check's browser before it reads CLIENTS"
+# A baked page open in the check's browser counts as a connected page, so the
+# user's own browser would never be opened while it is there.
+CHECK_CLOSE='browser-run.sh" close --name <BROWSER>'
+assert_contains_literal "the flow closes the check's browser" "$CHECK_CLOSE" "$MOCKUP_TEXT"
+before "close comes before the status read that gives CLIENTS" \
+  "$(pos_of "$CHECK_CLOSE" "$MOCKUP_TEXT")" "$(pos_of 'annotate-run.sh" status --session "<id>"' "$MOCKUP_TEXT")"
+before "close comes before the first announce" \
+  "$(pos_of "$CHECK_CLOSE" "$MOCKUP_TEXT")" "$(pos_of 'annotate-run.sh" announce --session "<id>"' "$MOCKUP_TEXT")"
 
-begin_test "annotate, dial and mockup name evaluate_script only in mockup's page check"
+begin_test "annotate, dial and mockup name no evaluate_script"
 # The flows' own files; annotate-overlay.md is the shared overlay reference the
 # review flows' clear also reads, and it is not one of these flows.
 for f in commands/craft-annotate.md commands/references/annotate-inline.md commands/craft-dial.md \
-  commands/references/dial-inline.md commands/references/dial-inject.md commands/craft-mockup.md; do
+  commands/references/dial-inline.md commands/references/dial-inject.md commands/craft-mockup.md \
+  commands/references/mockup-inline.md; do
   assert_eq "$(basename "$f") names no evaluate_script" "0" "$(grep -c 'evaluate_script' "$REPO/$f" || true)"
 done
-MOCKUP_EVAL="$(grep -n 'evaluate_script' "$MOCKUP" || true)"
-assert_not_eq "mockup's page check names evaluate_script" "" "$MOCKUP_EVAL"
-assert_eq "every evaluate_script line in mockup-inline.md is the page check" \
-  "$(printf '%s\n' "$MOCKUP_EVAL" | grep -c . || true)" \
-  "$(printf '%s\n' "$MOCKUP_EVAL" | grep -cF '**Verification is orchestrator-owned.**' || true)"
 
 finish_tests "test-annotate-wiring"

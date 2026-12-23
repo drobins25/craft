@@ -1,3 +1,4 @@
+import functools
 import json
 import os
 import re
@@ -13,16 +14,14 @@ DENY_REASON = (
     "page run on their own; this call waits for the user's yes. Ask the user in plain chat "
     "what you want to do and why, then end your turn - their typed reply allows it for one turn."
 )
+# For a command this check would run if it were typed the way it reads commands.
+# The reason holds only the plugin's own path and a script and verb from
+# ALLOWED_VERBS: text taken from the call could be text the page wrote.
+FORM_REASON = (
+    "This call was not run because of how it is typed, not because it needs the user's yes. "
+    'Type it alone on one line, starting with: bash "%s/hooks/scripts/%s" %s'
+)
 
-BROWSER_PREFIXES = ("mcp__plugin_craft_chrome-devtools__", "mcp__chrome-devtools__")
-BROWSER_TOOLS = {"evaluate_script", "take_screenshot", "take_snapshot", "list_pages", "wait_for"}
-# These save their output to any path named in filePath instead of returning it,
-# so they run on their own only when the result comes back inline. The filePath
-# check runs first, so even craft's own page script waits when it names a file.
-BROWSER_FILE_WRITERS = {"evaluate_script", "take_screenshot", "take_snapshot"}
-# evaluate_script runs code in the page, so it runs on its own only when its
-# function is one of craft's own page scripts (page_script_allowed below).
-PAGE_SCRIPT_TOOL = "evaluate_script"
 PLAIN_TOOLS = {"ToolSearch", "TaskOutput", "TaskStop"}
 
 # Only these script/verb pairs run while blocked. clear ends the boundary, bake and
@@ -33,52 +32,32 @@ PLAIN_TOOLS = {"ToolSearch", "TaskOutput", "TaskStop"}
 ALLOWED_VERBS = {
     "annotate-run.sh": {
         "arm", "status", "ensure", "begin", "watch", "wait", "apply",
-        "loader", "kind", "announce", "review-clear", "style", "listen", "ready",
+        "loader", "kind", "announce", "style", "listen", "ready",
         "try", "look",
     },
     "annotate-resolve.sh": {"where"},
+    # open only on the page the session is already on (open_bound). signin and
+    # hide wait.
+    "browser-run.sh": {"ready", "open", "stop", "close"},
 }
 # Allowed verbs that wait anyway when they carry one of these: begin --page opens
 # a page in the user's browser.
 HELD_FLAGS = {("annotate-run.sh", "begin"): {"--page"}}
-
-# The page scripts craft prints. Each is fixed code with its data spliced in;
-# a slot (INT, STR, URL_QUOTED) must hold exactly one value of that kind, so
-# data can never become code. Kept in step with the printer in annotate-run.sh
-# (loader); tests/test-annotate-external-gate.sh runs every printer
-# through this list. review-clear and the pasted snippets are matched against
-# the reference fences instead (fixed_scripts).
-INT, STR, URL_QUOTED = "int", "str", "url-quoted"
-RUN_STAMP = ["window.__craftAnnotateRun = ", STR, "; "]
-LOADER_HEAD = ["async () => { window.__craftAnnotatePort = ", INT, "; window.__craftAnnotateCode = ", STR, "; "]
-LOADER_TAIL = [
-    "if (window.__craftAnnotateInstalled) return 'LOADED'; try { return await new Promise((resolve) => { "
-    "let timer = null; const settle = (status) => { clearTimeout(timer); resolve(status); }; "
-    "const el = document.createElement('script'); el.src = 'http://127.0.0.1:", INT,
-    "/overlay.js?code=", URL_QUOTED, "'; el.setAttribute('data-craft-annotate-injected', ''); "
-    "el.onload = () => settle(window.__craftAnnotateInstalled ? 'LOADED' : 'SCRIPT-BLOCKED'); "
-    "el.onerror = () => settle('SCRIPT-BLOCKED'); timer = setTimeout(() => settle('SCRIPT-BLOCKED'), 3000); "
-    "document.head.appendChild(el); }); } catch (error) { return 'SCRIPT-BLOCKED'; } }",
-]
-PRINTED_SCRIPTS = (
-    LOADER_HEAD + LOADER_TAIL,
-    LOADER_HEAD + RUN_STAMP + LOADER_TAIL,
-)
-INT_TEXT = re.compile(r"[0-9]+")
-URL_QUOTED_TEXT = re.compile(r"[A-Za-z0-9_.~%-]*")
-
-# The snippets a flow pastes as the body of () => { ... }: fences read from
-# the plugin's own reference files, (file, fence opener lines).
-SNIPPET_FENCES = (
-    ("commands/references/annotate-overlay.md", ("```overlay-source", "```annotate-clear")),
-)
-CLEAR_FENCE = ("commands/references/annotate-overlay.md", "```annotate-clear")
 
 PLUGIN_ROOT_VAR = "${CLAUDE_PLUGIN_ROOT}"
 UNQUOTED_FORBIDDEN = set(";&|<>()$\\`'{}")
 QUOTED_FORBIDDEN = set("$\\`")
 HEREDOC_OPENER = re.compile(r"^(.*\S) <<'([A-Za-z_][A-Za-z0-9_]*)'$")
 SCRIPT_NAME = re.compile(r"^[A-Za-z0-9._-]+$")
+# An element of the page outline, the only argument a picture or outline takes.
+ELEMENT_REF = re.compile(r"(f[0-9]+)?e[0-9]+\Z")
+# The form message is only worked out for a command of ordinary size: a hook that
+# runs past its timeout blocks nothing, so the deny has to come quickly.
+FORM_MAX_CHARS = 100000
+FORM_MAX_COMMANDS = 50
+# What may stand before the command it runs.
+LEADING_WORD = re.compile(
+    r"""(?:[A-Za-z_]\w*=(?:"[^"]*"|'[^']*'|[^\s"'])*|env|time|command|exec|nohup|then|do|else|!|\{)\s+""")
 
 NOT_TYPED_STARTS = ("<task-notification>", "Another Claude session sent a message")
 NOT_TYPED_CONTAINS = ("EXTERNAL ADDED ", "EXTERNAL EDITED ")
@@ -242,9 +221,24 @@ def owner_sessions(owner):
     return [s for s in sessions if isinstance(s, str) and os.path.isabs(s)] if isinstance(sessions, list) else []
 
 
+@functools.lru_cache(maxsize=None)
+def browser_gate():
+    """browser-gate.py beside this script, which owns how craft's live browser
+    records are read and what counts as inside a run's folder. Loaded only for a
+    call that asks, since this program runs on every tool call."""
+    import importlib.util
+    path = os.path.join(os.environ["CRAFT_GATE_HOME"], "hooks", "scripts", "browser-gate.py")
+    spec = importlib.util.spec_from_file_location("craft_browser_gate", path)
+    module = importlib.util.module_from_spec(spec)
+    sys.dont_write_bytecode = True
+    spec.loader.exec_module(module)
+    return module
+
+
 def read_allowed(tool_input, owner):
-    """A file of the plugin, or a picture of the hidden copy in the looks folder
-    of one of the owner's own sessions; both judged after links are followed."""
+    """A file of the plugin, a picture of the hidden copy in the looks folder of
+    one of the owner's own sessions, or a picture or page outline in the folder
+    of a browser craft has open; all judged after links are followed."""
     path = tool_input.get("file_path")
     if not isinstance(path, str) or not os.path.isabs(path):
         return False
@@ -253,13 +247,16 @@ def read_allowed(tool_input, owner):
         real_root = os.path.realpath(root)
         if real == real_root or real.startswith(real_root + os.sep):
             return True
-    if not real.endswith(".png"):
+    if real.endswith(".png"):
+        for session in owner_sessions(owner):
+            looks = os.path.realpath(os.path.join(session, "looks"))
+            if os.path.dirname(real) == looks:
+                return True
+    # The path with its .. folded first can name another file, so both must pass.
+    kinds = (".png", ".yml")
+    if not (real.endswith(kinds) and os.path.realpath(os.path.normpath(path)).endswith(kinds)):
         return False
-    for session in owner_sessions(owner):
-        looks = os.path.realpath(os.path.join(session, "looks"))
-        if os.path.dirname(real) == looks:
-            return True
-    return False
+    return browser_gate().read_allowed({}, path)
 
 
 def split_double_quoted(text):
@@ -347,6 +344,108 @@ def args_bound(text, owner):
     return True
 
 
+def has_unquoted(text, characters):
+    """True when one of the characters stands outside double quotes."""
+    in_quotes = False
+    for char in text:
+        if char == '"':
+            in_quotes = not in_quotes
+        elif not in_quotes and char in characters:
+            return True
+    return False
+
+
+def external_pages(owner):
+    """The page recorded by each of the owner's sessions that is marked outside,
+    with None for a marker whose page cannot be read. A session with no
+    external.json is not marked."""
+    pages = []
+    for session in owner_sessions(owner):
+        marker = os.path.join(session, "external.json")
+        try:
+            os.lstat(marker)
+        except (FileNotFoundError, NotADirectoryError):
+            continue
+        except OSError:
+            pass  # it may be there, so it counts as one that cannot be read
+        try:
+            with open(marker, "r", encoding="utf-8") as handle:
+                page = json.load(handle).get("page")
+        except (OSError, ValueError, AttributeError):
+            page = None
+        pages.append(page if isinstance(page, str) and page else None)
+    return pages
+
+
+def open_bound(args, owner):
+    """True when browser-run.sh open asks for exactly the page every marked
+    session is on. All of them, because a session can be marked with any address
+    without a yes; one that differs or cannot be read makes the call wait. The
+    address is compared as written, because anything added to it would be sent
+    to the site. One --url only: the script takes the last one."""
+    if has_unquoted(args, "*?["):
+        return False  # bash could expand it into another address
+    words = arg_words(args)
+    addresses = []
+    index = 0
+    while index < len(words):
+        word = words[index]
+        if word == "--fresh":
+            index += 1
+            continue
+        if word not in ("--url", "--root") or index + 1 >= len(words):
+            return False
+        if word == "--url":
+            addresses.append(words[index + 1])
+        index += 2
+    pages = external_pages(owner)
+    return len(addresses) == 1 and bool(pages) and all(page == addresses[0] for page in pages)
+
+
+def playwright_allowed(command):
+    """True for one line that takes a picture or a page outline on a browser
+    craft has open, and writes nowhere but that browser's run folder. Every word
+    must be one this list knows."""
+    if not isinstance(command, str):
+        return False
+    line = command.rstrip("\n")
+    if "\n" in line or not line.startswith("playwright-cli "):
+        return False
+    args = line[len("playwright-cli "):]
+    # A glob can expand into a path other than the one checked here.
+    if not scan_args(args) or has_unquoted(args, "*?["):
+        return False
+    words = arg_words(args)
+    verb = ref = None
+    names, files = [], []
+    index = 0
+    while index < len(words):
+        word = words[index]
+        if word.startswith("-s="):
+            names.append(word[len("-s="):])
+        elif word.startswith("--filename="):
+            files.append(word[len("--filename="):])
+        elif word == "--filename" and index + 1 < len(words):
+            index += 1
+            files.append(words[index])
+        elif word == "--full-page" and verb == "screenshot":
+            pass
+        elif verb is None and word in ("screenshot", "snapshot"):
+            verb = word
+        elif verb is not None and ref is None and ELEMENT_REF.match(word):
+            ref = word
+        else:
+            return False
+        index += 1
+    if verb is None or len(names) != 1 or len(files) > 1:
+        return False
+    gate = browser_gate()
+    folder = gate.live_folder(names[0])
+    if folder is None:
+        return False
+    return all(os.path.isabs(path) and gate.inside(path, folder) for path in files)
+
+
 def script_path_ok(path):
     """The script's name when path is a plugin script, else None."""
     prefixes = [PLUGIN_ROOT_VAR + "/hooks/scripts/"]
@@ -399,112 +498,171 @@ def command_allowed(command, owner):
     args = words[1] if len(words) > 1 else ""
     if HELD_FLAGS.get((name, words[0]), set()) & set(arg_words(args)):
         return False
+    if (name, words[0]) == ("browser-run.sh", "open") and not open_bound(args, owner):
+        return False
     return scan_args(args) and args_bound(args, owner)
 
 
-def reject_constant(name):
-    raise ValueError("not a JSON constant: %s" % name)
+def simple_commands(command):
+    """The commands on a shell line as their own text: split at unquoted
+    operators, without redirects, comments or heredoc bodies, so a script that
+    is only mentioned in one of those is never read as run."""
+    found, current, heredocs = [], [], []
+    quote = None
+    delimiter_next = None  # a redirect's target is being read; True/False strips tabs
+    target = None
+    i, size = 0, len(command)
+
+    def end_target():
+        nonlocal target, delimiter_next
+        if target and delimiter_next is not None:
+            heredocs.append(("".join(c for c in target if c not in "'\"\\"), delimiter_next))
+        if target:
+            target, delimiter_next = None, None
+
+    def end_command():
+        text = "".join(current).strip(" \t\r")
+        if text:
+            found.append(text)
+        del current[:]
+
+    while i < size and len(found) <= FORM_MAX_COMMANDS:
+        char = command[i]
+        into = current if target is None else target
+        if quote:
+            step = 2 if char == "\\" and quote == '"' else 1
+            into.append(command[i:i + step])
+            if char == quote:
+                quote = None
+            i += step
+            continue
+        if char in "'\"":
+            quote = char
+            into.append(char)
+            i += 1
+            continue
+        if char == "\\":
+            if command[i + 1:i + 2] != "\n":
+                into.append(command[i:i + 2])
+            i += 2
+            continue
+        if char in " \t\r" and target is not None:
+            end_target()
+            i += 1
+            continue
+        if char == "#" and target is None and (not current or current[-1] in (" ", "\t")):
+            end = command.find("\n", i)
+            i = size if end < 0 else end
+            continue
+        if char in "<>":
+            end_target()
+            # The number of a redirected stream (2>) is not an argument.
+            digits = len(current)
+            while digits and len(current) - digits < 4 and current[digits - 1].isdigit():
+                digits -= 1
+            if not digits or current[digits - 1] in (" ", "\t"):
+                del current[digits:]
+            heredoc = command[i:i + 2] == "<<" and command[i:i + 3] != "<<<"
+            while i < size and command[i] in "<>&|":
+                i += 1
+            if heredoc:
+                delimiter_next = command[i:i + 1] == "-"
+                i += 1 if delimiter_next else 0
+            while i < size and command[i] in " \t":
+                i += 1
+            target = []
+            continue
+        if char in ";&|()\n":
+            end_target()
+            target, delimiter_next = None, None
+            end_command()
+            i += 1
+            if char == "\n" and heredocs:
+                i = browser_gate().heredoc_end(command, i, heredocs)
+                del heredocs[:]
+            continue
+        into.append(char)
+        i += 1
+    end_command()
+    return found
 
 
-JSON_DATA = json.JSONDecoder(parse_constant=reject_constant)
-
-
-def take_slot(text, pos, kind):
-    """The end of one value of the slot's kind starting at pos, or None."""
-    if kind in (INT, URL_QUOTED):
-        found = (INT_TEXT if kind == INT else URL_QUOTED_TEXT).match(text, pos)
-        return found.end() if found else None
-    try:
-        value, end = JSON_DATA.raw_decode(text, pos)
-    except ValueError:
-        return None
-    if kind == STR and isinstance(value, str):
-        return end
+def own_script(path, cwd):
+    """The ALLOWED_VERBS name of the script a path reaches, however it is typed,
+    when it is this plugin's own file."""
+    root = os.environ.get("CRAFT_GATE_HOME", "")
+    home = os.environ.get("HOME", "")
+    for start, value in (("~/", home), ("$HOME/", home), ("${HOME}/", home),
+                         ("$CLAUDE_PLUGIN_ROOT/", root), (PLUGIN_ROOT_VAR + "/", root)):
+        if path.startswith(start) and value:
+            path = value + "/" + path[len(start):]
+            break
+    if not os.path.isabs(path):
+        if not isinstance(cwd, str) or not os.path.isabs(cwd):
+            return None
+        path = os.path.join(cwd, path)
+    real = os.path.realpath(path)
+    for name in ALLOWED_VERBS:
+        if root and real == os.path.realpath(os.path.join(root, "hooks", "scripts", name)):
+            return name
     return None
 
 
-def matches_printed(text, parts):
-    """True when text is exactly this printed shape: every literal part in
-    order, and every slot one value of its kind."""
-    pos = 0
-    for part in parts:
-        if part in (INT, STR, URL_QUOTED):
-            pos = take_slot(text, pos, part)
-            if pos is None:
-                return False
-        elif text.startswith(part, pos):
-            pos += len(part)
-        else:
-            return False
-    return pos == len(text)
+def invocation(text, cwd):
+    """(script name, verb, argument text) when this command runs one of the
+    scripts in ALLOWED_VERBS, else None."""
+    start = 0
+    lead = LEADING_WORD.match(text)
+    while lead:
+        start = lead.end()
+        lead = LEADING_WORD.match(text, start)
+    text = re.sub(r"\A(bash|sh)\s+", "", text[start:])
+    if text[:1] in ('"', "'"):
+        end = text.find(text[0], 1)
+        if end < 0:
+            return None
+        path, rest = text[1:end], text[end + 1:]
+    else:
+        parts = text.split(None, 1)
+        path, rest = (parts + ["", ""])[:2]
+    name = own_script(path, cwd) if path else None
+    if name is None:
+        return None
+    words = rest.split(None, 1)
+    return name, words[0] if words else "", words[1] if len(words) > 1 else ""
 
 
-def fences(relative, openers):
-    """Bodies of every fence in a plugin reference file that opens with one of
-    the opener lines, without their final newline."""
+def form_reason(command, owner, cwd):
+    """FORM_REASON when typing is all that holds this command: every craft script
+    on the line would run with no yes once typed alone with the plugin's path.
+    That is judged by command_allowed itself. None otherwise."""
+    if not isinstance(command, str) or len(command) > FORM_MAX_CHARS:
+        return None
     root = os.environ.get("CRAFT_GATE_HOME", "")
-    if not root:
-        return []
-    try:
-        with open(os.path.join(root, relative), "r", encoding="utf-8", newline="") as handle:
-            lines = handle.read().split("\n")
-    except (OSError, UnicodeDecodeError):
-        return []
-    bodies = []
-    body = None
-    for line in lines:
-        if body is None:
-            if line in openers:
-                body = []
-        elif line == "```":
-            bodies.append("\n".join(body))
-            body = None
-        else:
-            body.append(line)
-    return bodies
-
-
-def fixed_scripts():
-    """Every exact script text the flow sends from a reference fence: each
-    snippet as the body of () => { ... } on one line or on its own lines, and
-    the line review-clear prints from the annotate-clear fence."""
-    scripts = set()
-    for relative, openers in SNIPPET_FENCES:
-        for body in fences(relative, openers):
-            for before in (" ", "\n"):
-                for after in (" ", "\n"):
-                    scripts.add("() => {" + before + body + after + "}")
-    for body in fences(CLEAR_FENCE[0], (CLEAR_FENCE[1],)):
-        scripts.add("() => { " + body + " return 'CLEARED'; }")
-    return scripts
-
-
-def page_script_allowed(function):
-    """True only for one of craft's own page scripts, exactly as printed or
-    pasted (one trailing newline aside)."""
-    if not isinstance(function, str):
-        return False
-    text = function[:-1] if function.endswith("\n") else function
-    if any(matches_printed(text, parts) for parts in PRINTED_SCRIPTS):
-        return True
-    return text in fixed_scripts()
+    first = None
+    found_commands = simple_commands(command)
+    if len(found_commands) > FORM_MAX_COMMANDS:
+        return None
+    for text in found_commands:
+        found = invocation(text, cwd)
+        if found is None:
+            continue
+        name, verb, args = found
+        typed = 'bash "%s/hooks/scripts/%s" %s %s' % (root, name, verb, args)
+        if verb not in ALLOWED_VERBS[name] or not command_allowed(typed, owner):
+            return None
+        first = first or (name, verb)
+    return FORM_REASON % (root, first[0], first[1]) if first else None
 
 
 def tool_allowed(tool_name, tool_input, owner):
     if tool_name in PLAIN_TOOLS:
         return True
-    for prefix in BROWSER_PREFIXES:
-        if tool_name.startswith(prefix):
-            name = tool_name[len(prefix):]
-            if name in BROWSER_FILE_WRITERS and tool_input.get("filePath") not in (None, ""):
-                return False
-            if name == PAGE_SCRIPT_TOOL:
-                return page_script_allowed(tool_input.get("function"))
-            return name in BROWSER_TOOLS
     if tool_name == "Read":
         return read_allowed(tool_input, owner)
     if tool_name in ("Bash", "Monitor"):
-        return command_allowed(tool_input.get("command"), owner)
+        command = tool_input.get("command")
+        return command_allowed(command, owner) or playwright_allowed(command)
     return False
 
 
@@ -555,7 +713,10 @@ def run_pre_tool(data, owner):
         deny(DENY_REASON)
         return
     if not tool_allowed(tool_name, tool_input, owner):
-        deny(DENY_REASON)
+        reason = None
+        if tool_name in ("Bash", "Monitor"):
+            reason = form_reason(tool_input.get("command"), owner, data.get("cwd"))
+        deny(reason or DENY_REASON)
 
 
 def main(mode):

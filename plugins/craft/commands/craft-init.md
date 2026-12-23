@@ -684,26 +684,38 @@ If the response is unparseable or mentions an aspect not in the enum, ask one cl
 
 **Extract from the source site:**
 
-Check if chrome-devtools MCP tools are available by looking for `navigate_page` tool.
+```bash
+bash "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/browser-run.sh" ready
+```
 
-**If chrome-devtools MCP is available (primary path):**
+**If it prints `READY` (primary path):**
 
-Step 1 - Navigate: Use `navigate_page` tool with the URL. Wait for page load.
+Step 1 - Open the page in a browser with no saved sign-ins:
 
-Step 2 - Screenshot: Use `take_screenshot` tool. Save to `.craft/inspiration/screenshots/[domain-slug].png`.
+```bash
+bash "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/browser-run.sh" open --fresh --url '<URL>'
+```
 
-Step 3 - Extract: Use `evaluate_script` tool with JavaScript that extracts the requested aspects. The script depends on which aspects were selected: `evaluate_script` takes a function and calls it, so each script goes in as written - a function - and a self-calling script runs but the tool reports `fn is not a function` and the data is lost.
+It prints `BROWSER <name>` and `SHOTS <folder>`. If it prints `NONE - <reason>` instead, use the fallback below.
 
-For **colors**: Run this JavaScript via `evaluate_script`:
+Step 2 - Screenshot, then Read the picture:
+
+```bash
+playwright-cli screenshot --filename="<SHOTS>/[domain-slug].png" -s=<BROWSER>
+```
+
+Step 3 - Extract: run JavaScript that extracts the requested aspects. The script depends on which aspects were selected, and goes to `eval` between single quotes, as written: `playwright-cli eval '<the function>' -s=<BROWSER>`. `eval` takes a function and calls it, so a self-calling script fails with `result is not a function` and the data is lost. Keep single quotes out of the script itself.
+
+For **colors**: Run this JavaScript with `eval`:
 ```javascript
 () => {
   const colors = new Map();
-  const els = document.querySelectorAll('*');
+  const els = document.querySelectorAll("*");
   for (const el of els) {
     const s = getComputedStyle(el);
-    for (const prop of ['color', 'backgroundColor', 'borderColor', 'boxShadow']) {
+    for (const prop of ["color", "backgroundColor", "borderColor", "boxShadow"]) {
       const v = s[prop];
-      if (v && v !== 'rgba(0, 0, 0, 0)' && v !== 'transparent' && v !== 'rgb(0, 0, 0)') {
+      if (v && v !== "rgba(0, 0, 0, 0)" && v !== "transparent" && v !== "rgb(0, 0, 0)") {
         const hex = rgbToHex(v);
         if (hex) colors.set(hex, (colors.get(hex) || 0) + 1);
       }
@@ -713,10 +725,10 @@ For **colors**: Run this JavaScript via `evaluate_script`:
     try { return [...s.cssRules]; } catch { return []; }
   });
   for (const rule of rootSheet) {
-    if (rule.selectorText === ':root' && rule.style) {
+    if (rule.selectorText === ":root" && rule.style) {
       for (let i = 0; i < rule.style.length; i++) {
         const prop = rule.style[i];
-        if (prop.startsWith('--') && /color|bg|surface|brand|primary|accent/i.test(prop)) {
+        if (prop.startsWith("--") && /color|bg|surface|brand|primary|accent/i.test(prop)) {
           const val = rule.style.getPropertyValue(prop).trim();
           colors.set(val, (colors.get(val) || 0) + 100);
         }
@@ -726,22 +738,22 @@ For **colors**: Run this JavaScript via `evaluate_script`:
   function rgbToHex(rgb) {
     const m = rgb.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)/);
     if (!m) return null;
-    return '#' + [m[1],m[2],m[3]].map(x => parseInt(x).toString(16).padStart(2,'0')).join('');
+    return "#" + [m[1],m[2],m[3]].map(x => parseInt(x).toString(16).padStart(2,"0")).join("");
   }
   return [...colors.entries()].sort((a,b) => b[1] - a[1]).slice(0, 20).map(([hex, count]) => ({hex, count}));
 }
 ```
 
-For **typography**: Run this JavaScript via `evaluate_script`:
+For **typography**: Run this JavaScript with `eval`:
 ```javascript
 () => {
   const fonts = new Map();
   const sizes = new Map();
   const weights = new Map();
-  const els = document.querySelectorAll('h1,h2,h3,h4,h5,h6,p,span,a,li,button,label,input');
+  const els = document.querySelectorAll("h1,h2,h3,h4,h5,h6,p,span,a,li,button,label,input");
   for (const el of els) {
     const s = getComputedStyle(el);
-    const family = s.fontFamily.split(',')[0].trim().replace(/['"]/g, '');
+    const family = s.fontFamily.split(",")[0].trim().replace(/[\x27"]/g, "");
     fonts.set(family, (fonts.get(family) || 0) + 1);
     sizes.set(s.fontSize, (sizes.get(s.fontSize) || 0) + 1);
     weights.set(s.fontWeight, (weights.get(s.fontWeight) || 0) + 1);
@@ -754,21 +766,21 @@ For **typography**: Run this JavaScript via `evaluate_script`:
 }
 ```
 
-For **spacing**: Run this JavaScript via `evaluate_script`:
+For **spacing**: Run this JavaScript with `eval`:
 ```javascript
 () => {
   const gaps = new Map();
   const paddings = new Map();
-  const els = document.querySelectorAll('*');
+  const els = document.querySelectorAll("*");
   for (const el of els) {
     const s = getComputedStyle(el);
-    for (const prop of ['gap', 'rowGap', 'columnGap']) {
+    for (const prop of ["gap", "rowGap", "columnGap"]) {
       const v = s[prop];
-      if (v && v !== 'normal' && v !== '0px') gaps.set(v, (gaps.get(v) || 0) + 1);
+      if (v && v !== "normal" && v !== "0px") gaps.set(v, (gaps.get(v) || 0) + 1);
     }
-    for (const prop of ['paddingTop', 'paddingRight', 'paddingBottom', 'paddingLeft']) {
+    for (const prop of ["paddingTop", "paddingRight", "paddingBottom", "paddingLeft"]) {
       const v = s[prop];
-      if (v && v !== '0px') paddings.set(v, (paddings.get(v) || 0) + 1);
+      if (v && v !== "0px") paddings.set(v, (paddings.get(v) || 0) + 1);
     }
   }
   return {
@@ -778,25 +790,25 @@ For **spacing**: Run this JavaScript via `evaluate_script`:
 }
 ```
 
-For **shadows**: Run via `evaluate_script`:
+For **shadows**: Run with `eval`:
 ```javascript
 () => {
   const shadows = new Map();
-  for (const el of document.querySelectorAll('*')) {
+  for (const el of document.querySelectorAll("*")) {
     const s = getComputedStyle(el).boxShadow;
-    if (s && s !== 'none') shadows.set(s, (shadows.get(s) || 0) + 1);
+    if (s && s !== "none") shadows.set(s, (shadows.get(s) || 0) + 1);
   }
   return [...shadows.entries()].sort((a,b) => b[1] - a[1]).slice(0, 5);
 }
 ```
 
-For **radius**: Run via `evaluate_script`:
+For **radius**: Run with `eval`:
 ```javascript
 () => {
   const radii = new Map();
-  for (const el of document.querySelectorAll('*')) {
+  for (const el of document.querySelectorAll("*")) {
     const r = getComputedStyle(el).borderRadius;
-    if (r && r !== '0px') radii.set(r, (radii.get(r) || 0) + 1);
+    if (r && r !== "0px") radii.set(r, (radii.get(r) || 0) + 1);
   }
   return [...radii.entries()].sort((a,b) => b[1] - a[1]).slice(0, 5);
 }
@@ -812,21 +824,22 @@ Step 4 - Present extraction results to user:
 > **Colors:** [top 5-8 colors with hex values and usage counts]
 > **Typography:** [font families, top sizes, weights]
 > **Spacing:** [gap/padding patterns]
-> [etc.]
->
-> Screenshot saved to `.craft/inspiration/screenshots/[slug].png`"
+> [etc.]"
 
-Step 5 - Update the session file. Append a new entry to the `sources` array with the URL, site name (derive from domain - e.g., "linear.app" becomes "Linear"), aspects selected, and extracted values. Write the updated YAML to `.craft/design/.inspiration-session`.
+Step 5 - Update the session file. Append a new entry to the `sources` array with the URL, site name (derive from domain - e.g., "linear.app" becomes "Linear"), aspects selected, and extracted values. Write the updated YAML to `.craft/design/.inspiration-session`. Then close the browser:
 
-**If chrome-devtools MCP is NOT available (WebFetch fallback):**
+```bash
+bash "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/browser-run.sh" close --name <BROWSER>
+```
+
+**Otherwise (WebFetch fallback):** go straight to it, and never offer to install anything here.
 
 Use WebFetch to fetch the URL. Extract what's available from HTML/CSS:
 - Colors from inline styles, style tags, and linked stylesheets (limited - only what's in the HTML response)
 - Font families from CSS font-family declarations
 - Note that spacing/shadows/radius are less reliable from static HTML
 
-Present results with a caveat:
-> "I used basic HTML extraction (browser tools aren't available). Results may be less accurate than full browser extraction. Consider restarting Claude Code to enable chrome-devtools MCP for better results."
+Present results, and say in your own words that you read the page's HTML because there is no browser tool here, so the results may be less accurate.
 
 Still update the session file the same way.
 
@@ -1080,7 +1093,6 @@ SKIP_INSPIRATION=${SKIP_INSPIRATION:-0} ${CLAUDE_PLUGIN_ROOT}/hooks/scripts/setu
 ├── cycles/                     ← Empty, ready for cycles
 ├── projects/                   ← Empty, ready for projects
 ├── inspiration/
-│   ├── screenshots/            ← From Phase 3
 │   ├── sites.md                ← Reference URLs
 │   └── patterns.md             ← UI patterns to follow
 ├── design/

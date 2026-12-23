@@ -20,7 +20,7 @@ The page under review stays the hero. There is no tint, dim, or shadow over the 
 
 - **Install guard.** The source opens with `if (window.__craftAnnotateInstalled) return;`. A page that is re-injected after navigation, or injected twice by mistake, must not grow two strips. The canonical clear deletes the flag so a deliberate re-install still works.
 - **Placement.** The style element goes in `head`; the sheet and strip go in `body` as the last children. Framework re-renders reconcile only their own root, so anything appended inside it is eventually eaten. Pins are inserted just before the strip so the strip stays last.
-- **Namespaced handles.** `ca-style`, `ca-sheet`, `ca-strip` are ids; every other real node carries `data-craft-annotate-injected`. The canonical clear is total by construction because of that attribute. The overlay never sets the marker owned by the dial flow, because dial's clear runs unconditionally on arrival, while review flows clear annotate only through `review-clear`, which leaves the page alone during an open run.
+- **Namespaced handles.** `ca-style`, `ca-sheet`, `ca-strip` are ids; every other real node carries `data-craft-annotate-injected`. The canonical clear is total by construction because of that attribute. The overlay never sets the marker owned by the dial flow, because dial's clear runs unconditionally on arrival.
 - **No port in the source.** A page served through a door talks to the address it was loaded from: the channel base is `location.origin + window.__craftAnnotateBase`, so no page policy can block it and it works behind any front door that serves the page at the root of its own address. It is never a bare path, because a page's `<base>` would send it elsewhere. Any other page uses `'http://127.0.0.1:' + window.__craftAnnotatePort`: each session's listener has its own OS-assigned port, stamped into its own pages, and a literal in shared source would point every page at one session. With neither stamp SEND shows `NOT ARMED - no craft session listening` while everything else keeps working locally. A request that fails outright (the listener is down, or the browser refused to send it) shows `CAN'T REACH CRAFT - PINS SAVED ON THIS PAGE`: the pins are still in the page's local storage, and SEND works again once the listener is back.
 - **Inert until asked.** An injected page makes no network request before a user gesture. The loader's one script request is the delivery itself, made by the flow and never by the overlay. Only a page stamped as baked opens the event stream, exactly once at load, and reloads itself on the `reload` event; it also fetches the mockup's own sheet, `GET /live.css`, at load, on each `live` event and when its stream reopens, and answers each `live` event with a report like a run page's, with no run. Two exceptions, because the flow's own delivery is the ask: a page stamped with a run id (see [The stamps](#the-stamps)) fetches the session sheet and holds the change stream from install, and a page served through a door holds the change stream from install with or without a run, so it can be told to reload when a run begins and to leave when it ends. A page the loader line put the sheet on, with no run, stays inert. A dropped stream retries quietly with a bounded backoff, and a change stream that never opened gives up after a few tries; a door page never gives up, retries at least every 3 seconds, and fetches the sheet again when it reconnects, because its listener may be restarting behind it. There is no polling.
 - **Honest confirmation.** `RETURNED` is stamped only inside the resolved-200 branch of the SEND post, and every pin in the delivered set then gains a visible sent-stamp. A non-200 reply shows `NOT ARMED - no craft session listening` and stamps nothing. A request that fails outright is no answer from craft at all: it shows `CAN'T REACH CRAFT - PINS SAVED ON THIS PAGE` and stamps nothing. A refused code is still `NOT ARMED`. Every other channel failure is quiet; SEND alone is loud. A stamp written from a swallowed error is a lie the user acts on.
@@ -1123,22 +1123,13 @@ Two details of the source worth knowing before editing it. Pins keep the click's
 
 ## The canonical annotate clear
 
-This is the literal every flow runs to strip the overlay, stated once. It is safe to run unconditionally: on a page that was never annotated every step is a no-op.
+This is the literal that strips the overlay, stated once. It is safe to run unconditionally: on a page that was never annotated every step is a no-op.
 
 ```annotate-clear
 document.getElementById('ca-style')?.remove(); document.getElementById('ca-sheet')?.remove(); document.getElementById('ca-strip')?.remove(); document.querySelectorAll('[data-craft-annotate-injected],.ca-pin,.ca-popover,.ca-box').forEach(el => el.remove()); document.body.classList.remove('ca-mode'); delete window.__craftAnnotateInstalled;
 ```
 
 Removing the strip is what retires the overlay's handlers and any open stream: each one notices the strip is gone the next time it fires and unregisters itself. Pins the user has not sent stay in local storage; the clear removes the page's overlay, not the user's work. A flow that wants the channel emptied as well posts the tombstone separately (below).
-
-## Clearing leftovers before a review
-
-The five analyzers (creative, qa, style, ux and walkthrough) and adhoc fix and adhoc tweak start by clearing annotate changes left on the page from an earlier review. They never paste the clear above directly; they run `annotate-run.sh review-clear` and act on its one of two outputs:
-
-- `OPEN <id> <subject>`, one line per run: an annotate run is open in this project. The flow does not clear, leaves the page untouched, and tells the user which run it is waiting on by id and subject.
-- One line, a function ending in `return 'CLEARED'`: no run is open. The flow pastes that line to `evaluate_script` verbatim.
-
-The gate exists because an open run's page is the user's live review: clearing it would pull the overlay out from under someone mid-comment. The verb needs no session, writes nothing and contacts no listener; it reads the clear from the fence above at run time, so the text is stated once. The clear removes the overlay and the live session styles but never the pins waiting in local storage.
 
 ## Starting the listener
 

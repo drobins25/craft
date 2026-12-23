@@ -36,7 +36,8 @@ cat > "$FAKE_DIR/playwright-cli" <<'PY'
 """A stand-in for playwright-cli. Each call is logged to calls.jsonl in
 FAKE_PW_STATE. open starts a daemon that plays the page a real browser would
 show: it follows the look route, holds the change stream, answers go, sheet and
-reload events. The mode file in the state folder picks a failure: nobrowser,
+reload events. An open with no address starts nothing until goto. state-load logs
+what it was given, and fails when a file named refuse-load is there. The mode file in the state folder picks a failure: nobrowser,
 noconnect or login."""
 import http.client
 import json
@@ -199,6 +200,8 @@ class Page:
             if go.get("door") == self.origin and go.get("to") == self.to:
                 self.arrive(go)
             else:
+                door = urlsplit(go["door"])
+                self.netloc, self.port, self.origin = door.netloc, door.port, go["door"]
                 self.follow(go["url"][len(go["door"]):])
         elif kind == "sheet":
             self.answer(json.loads(raw))
@@ -246,16 +249,30 @@ def daemon(name, url):
         time.sleep(1)
 
 
+def start_page(name, url):
+    proc = subprocess.Popen([sys.executable, os.path.abspath(__file__), "--daemon", name, url],
+                            stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                            start_new_session=True)
+    write(name + ".pid", "%d\n" % proc.pid)
+
+
 def main():
     args = sys.argv[1:]
     if args[:1] == ["--daemon"]:
         daemon(args[1], args[2])
         return 0
-    write("calls.jsonl", json.dumps({"argv": args, "cwd": os.getcwd()}) + "\n", append=True)
+    row = {"argv": args, "cwd": os.getcwd()}
     name = None
     if args and args[0].startswith("-s="):
         name, args = args[0][3:], args[1:]
     cmd = args[0] if args else ""
+    if cmd == "state-load":
+        with open(args[1]) as fh:
+            row["loaded"] = json.load(fh)
+    write("calls.jsonl", json.dumps(row) + "\n", append=True)
+    if cmd == "state-load" and read("refuse-load") is not None:
+        print("### Error\nError: refused")
+        return 1
     if cmd == "open":
         if mode() == "nobrowser":
             print('Error: browser "chrome" is not installed. Run `playwright-cli install-browser` first.')
@@ -263,12 +280,13 @@ def main():
         if mode() == "noconnect":
             print("### Browser `%s` opened" % name)
             return 0
-        proc = subprocess.Popen([sys.executable, os.path.abspath(__file__), "--daemon", name, args[-1]],
-                                stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                                start_new_session=True)
-        write(name + ".pid", "%d\n" % proc.pid)
+        if args[-1].startswith("http"):
+            start_page(name, args[-1])
         litter(name)
         print("### Browser `%s` opened" % name)
+        return 0
+    if cmd == "goto":
+        start_page(name, args[1])
         return 0
     if cmd == "resize":
         write(name + ".size", json.dumps({"w": int(args[1]), "h": int(args[2])}))
@@ -332,6 +350,9 @@ SCRIPTS_DIR = os.environ["SCRIPTS_DIR"]
 WORK = os.environ["WORK"]
 FAKE_DIR = os.environ["FAKE_DIR"]
 PW_STATE = os.path.join(WORK, "pw")
+# Each case runs in its own process; none reads the real saved sign-ins.
+BROWSER_HOME = os.path.join(WORK, "browser-home-%d" % os.getpid())
+SIGNED = os.path.join(BROWSER_HOME, "signed-in.json")
 RUN = os.path.join(SCRIPTS_DIR, "annotate-run.sh")
 NAME = re.compile(r"^ca[0-9a-f]{8}$")
 NOT_INSTALLED = "LOOK none - playwright-cli is not installed"
@@ -406,6 +427,7 @@ class App(ThreadingHTTPServer):
     def __init__(self):
         super().__init__(("127.0.0.1", 0), AppHandler)
         self.port = self.server_address[1]
+        self.cookies = []
         threading.Thread(target=self.serve_forever, args=(0.05,), daemon=True).start()
         CLEANUP.append(self.stop)
 
@@ -424,6 +446,7 @@ class AppHandler(BaseHTTPRequestHandler):
         pass
 
     def do_GET(self):
+        self.server.cookies.append(self.headers.get("Cookie") or "")
         body = (b"<!doctype html><html><head><title>app</title><style>.a{color:rgb(1,2,3)}</style></head>"
                 b"<body><h1 class=a>Hello</h1><p>page</p></body></html>")
         self.send_response(200)
@@ -450,6 +473,7 @@ class Project:
                     if k.lower() not in ("https_proxy", "http_proxy", "all_proxy", "no_proxy")}
         self.env["CRAFT_ANNOTATE_BOUNDARY_DIR"] = os.path.join(WORK, "boundary")
         self.env["FAKE_PW_STATE"] = PW_STATE
+        self.env["CRAFT_BROWSER_HOME"] = BROWSER_HOME
         rest = os.environ["PATH"] if playwright == "real" else without_playwright(os.environ["PATH"])
         front = [self.fake_openers()] + ([FAKE_DIR] if playwright == "fake" else [])
         self.env["PATH"] = os.pathsep.join(front + [rest])
@@ -711,12 +735,102 @@ def case_begin_clear():
     check("nothing ends every browser", not any(v in ("close-all", "kill-all") for v, _ in order), order)
 
 
+def cookie(domain, value):
+    return {"name": "sess", "value": value, "domain": domain, "path": "/", "expires": -1, "httpOnly": True,
+            "secure": False, "sameSite": "Lax"}
+
+
+def save_sign_ins(text=None):
+    os.makedirs(BROWSER_HOME, exist_ok=True)
+    if text is None:
+        text = json.dumps({"cookies": [cookie("localhost", "LOCAL"), cookie(".accounts.example.com", "ELSEWHERE")],
+                           "origins": [{"origin": "http://localhost:3000",
+                                        "localStorage": [{"name": "tok", "value": "STORED"}]}]})
+    with open(SIGNED, "w") as fh:
+        fh.write(text)
+    return text
+
+
+def calls_for(name):
+    return [c for c in calls() if name_of(c) == name]
+
+
+def case_sign_ins():
+    set_mode("normal")
+    text = save_sign_ins()
+    app, p, site, rc, out, err = ready_project("signins")
+    if not started(p, out):
+        return
+    name = p.look_name()
+    check("on localhost: LOOK ready, and the output names no sign-ins",
+          rc == 0 and lines_of(out)[-1:] == ["LOOK ready"] and "sess" not in out + err, out + err)
+    verbs = [verb_of(c) for c in calls_for(name) if verb_of(c) in ("open", "state-load", "goto")]
+    check("loaded before the page is first opened", verbs == ["open", "state-load", "goto"], verbs)
+    opened = [c for c in calls_for(name) if verb_of(c) == "open"]
+    check("the blank open carries no address", opened and not opened[0]["argv"][-1].startswith("http"), opened)
+    loads = [c for c in calls_for(name) if verb_of(c) == "state-load"]
+    got = loads[0]["loaded"] if loads else {}
+    check("only this machine's cookies, and no stored items, go to the copy",
+          [c["value"] for c in got.get("cookies", [])] == ["LOCAL"] and got.get("origins") == [], got)
+    source = loads[0]["argv"][-1] if loads else ""
+    check("from a file in the browser home that is gone afterwards",
+          source.startswith(BROWSER_HOME + os.sep) and not os.path.exists(source), source)
+    check("the copy keeps its own browser: no saved profile", opened and "--profile" not in opened[0]["argv"], opened)
+
+    away = App()
+    outside = "http://0.0.0.0:%d" % away.port
+    q = Project("signins-outside")
+    rc, out2, err2, _ = q.begin(outside + "/")
+    second = q.look_name()
+    check("on an outside site: LOOK ready", rc == 0 and lines_of(out2)[-1:] == ["LOOK ready"], out2 + err2)
+    check("and nothing is loaded there", second and not [c for c in calls_for(second) if verb_of(c) == "state-load"],
+          calls_for(second))
+
+    # The same run turns to an outside page: the sign-ins leave the copy first.
+    rc, out3, err3 = p.run("open", "--page", outside + "/", "--no-show")
+    with open(os.path.join(p.dir, "proxy.json")) as fh:
+        door = next(d for d in json.load(fh)["doors"] if "0.0.0.0" in d["site"])
+    tab = Tab(door["port"], door["code"], outside + "/", p.run_id(), base="/__craft__",
+              host="127.0.0.1:%d" % door["port"])
+    tab.send([1])
+    rc, out3, err3 = p.run("look")
+    verbs = [verb_of(c) for c in calls_for(name)]
+    check("moving to an outside page clears the copy's cookies first",
+          "cookie-clear" in verbs and picture(lines_of(out3)[-1]), "%s %s %s" % (verbs, out3, err3))
+    mine = p.tab("/", site=site)
+    mine.send([2])
+    rc, out3, err3 = p.run("look")
+    verbs = [verb_of(c) for c in calls_for(name)]
+    check("and back on this machine's page they are loaded again",
+          verbs.count("state-load") == 2 and verbs.index("cookie-clear") < len(verbs) - 1 - verbs[::-1].index("state-load"),
+          verbs)
+    p.run("clear")
+    with open(SIGNED) as fh:
+        check("the file is never written back", fh.read() == text)
+    check("and no state is ever saved from the copy", not [c for c in calls() if verb_of(c) == "state-save"])
+
+
+def case_sign_ins_bad():
+    set_mode("normal")
+    for label, content, refused in (("half-written", '{"cookies":[{"na', False), ("empty", "", False),
+                                    ("refused", None, True)):
+        text = save_sign_ins(content)
+        if refused:
+            set_fake("refuse-load", "")
+        app, p, site, rc, out, err = ready_project(label)
+        check("%s sign-ins change nothing it prints" % label,
+              rc == 0 and lines_of(out)[-1:] == ["LOOK ready"] and len(lines_of(out)) == 3 and not err, out + err)
+        with open(SIGNED) as fh:
+            check("%s: the file is left as it was" % label, fh.read() == text)
+
+
 def case_real():
     if not shutil.which("playwright-cli"):
         print("skip\treal playwright-cli is not installed", flush=True)
         check("skipped: playwright-cli is not installed", True)
         return
     app = App()
+    save_sign_ins(json.dumps({"cookies": [cookie("localhost", "REAL-SIGN-IN")], "origins": []}))
     p = Project("real", playwright="real")
     site = "http://localhost:%d" % app.port
     rc, out, err, took = p.begin(site + "/")
@@ -724,6 +838,7 @@ def case_real():
         return
     check("the real browser opens: LOOK ready", lines_of(out)[-1:] == ["LOOK ready"], out + err)
     name = p.look_name()
+    check("the real hidden copy asks the app signed in", any("sess=REAL-SIGN-IN" in c for c in app.cookies), app.cookies)
     user = p.tab("/", site=site, width=900, height=700)
     user.send([1])
     rc, out, err = p.run("try", stdin=block(1, ".a { color: rgb(200, 0, 0); }"))
@@ -1067,5 +1182,7 @@ run_case login "a signed-out copy that landed on /login says which page it shows
 run_case differs "a covered element on the user's page that was visible in the trial prints DIFFERS and a second LOOK"
 run_case folder "after a look the folder holds pictures only; after clear it is gone; with --keep-looks it stays"
 run_case stop_sweep "a listener told to stop closes the browser; a killed one is closed by the next sweep"
+run_case sign_ins "the hidden copy gets sign-ins on localhost and none on an outside site"
+run_case sign_ins_bad "sign-ins that cannot be loaded change nothing the hidden copy prints"
 
 finish_tests
