@@ -127,7 +127,8 @@
 #      names pnpm, npm, yarn or bun, else the first lockfile found
 #      (pnpm-lock.yaml, yarn.lock, bun.lockb, package-lock.json), else npm.
 #      On this path a gate with "blocking: false" that fails, or cannot
-#      start (exit 127), is shown and does not fail the run. Any other
+#      start (exit 127), is shown and does not fail the run, unless the Full
+#      Suite names the same command: then it blocks. Any other
 #      command that cannot start fails the run like any failure, and the page
 #      says it could not start. Among the story's own commands every exit
 #      other than 0 is a failure.
@@ -867,6 +868,9 @@ def make_plan(story_path, project):
         unread = unread + project_unread
     listed = [command['text'] for command in commands]
     commands += [{'text': text, 'kind': 'story'} for text in texts if text not in listed]
+    for command in commands:  # a command the Full Suite names blocks, whatever its gate says
+        if command['kind'] == 'gate-soft' and command['text'] in texts:
+            command['kind'] = 'gate'
     has_section, blocks = acceptance_blocks(lines)
     return {
         'story': os.path.abspath(story_path),

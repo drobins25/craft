@@ -1344,6 +1344,53 @@ assert_lacks "a section inside a code fence adds no command" "from-the-example" 
 echo ""
 
 # =====================================================================================
+begin_test "a Full Suite command fails the run even where the project lets it fail"
+
+P="$(new_project suiteshared)"
+cat > "$ROOT/suite-shared-story.md" <<'EOF'
+# Story: Shared command
+
+## Acceptance
+- [ ] ok
+
+## Full Suite
+
+- `echo suite >> ran.txt; exit 7`
+EOF
+gates_file "$P" <<'EOF'
+gates:
+  steady:
+    command: "true"
+    verified: 2026-03-04
+  shared:
+    blocking: false
+    command: "echo suite >> ran.txt; exit 7"
+    verified: 2026-03-04
+  advisory:
+    blocking: false
+    command: "exit 5"
+    verified: 2026-03-04
+EOF
+list "$ROOT/suite-shared-story.md" "$P"
+assert_eq "the shared command is listed once, in its place" \
+"1. true
+2. echo suite >> ran.txt; exit 7
+3. exit 5" "$(commands_of "$OUT")"
+assert_contains_literal "only the command outside the suite is allowed to fail" "A failure of command 3 is shown but does not fail the run." "$OUT"
+build "$ROOT/suite-shared-story.md" "$P" "$ROOT/suiteshared-out"
+assert_eq "the failing suite makes build exit 1" "1" "$RC"
+PAGE="$(page "$ROOT/suiteshared-out")"
+assert_contains_literal "the suite command is a plain failure" '| 2 | `echo suite >> ran.txt; exit 7` | FAILED (exit 7) |' "$PAGE"
+assert_contains_literal "the other command still only warns" '| 3 | `exit 5` | FAILED (exit 5), does not block |' "$PAGE"
+assert_eq "the shared command ran once" "suite" "$(cat "$P/ran.txt" 2>/dev/null)"
+
+# A suite that names neither of them: both still only warn.
+printf '# Story: Shared command\n\n## Full Suite\n\n- `true`\n' > "$ROOT/suite-shared-pass-story.md"
+build "$ROOT/suite-shared-pass-story.md" "$P" "$ROOT/suitesharedpass-out"
+assert_eq "failing commands outside the suite do not fail the run" "0" "$RC"
+assert_contains_literal "they are shown as warnings" "commands: 3 run, none FAILED, 2 shown with a warning" "$OUT"
+
+# =====================================================================================
 begin_test "no page written by any test above says where its commands came from"
 
 PAGES=0
