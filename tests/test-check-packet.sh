@@ -1256,6 +1256,141 @@ assert_eq "a quoted \\L, \\P and \\N reach the command as U+2028, U+2029 and U+0
 echo ""
 
 # =====================================================================================
+begin_test "the story's Full Suite command runs after every chunk's commands, once"
+
+suite_story() { # <path> <chunk command> <full suite command>
+  cat > "$1" <<EOF
+# Story: Suite
+
+## Acceptance
+- [ ] ok
+
+## Full Suite
+
+- \`$3\`
+
+## Chunks
+
+### Chunk 1: First
+
+**Run:**
+- \`$2\`
+
+### Chunk 2: Second
+
+**Run:**
+- \`echo two >> ran.txt\`
+EOF
+}
+
+P="$(new_project suitelast)"
+suite_story "$ROOT/suite-story.md" 'echo one >> ran.txt' 'echo suite >> ran.txt'
+list "$ROOT/suite-story.md" "$P"
+assert_eq "the suite is listed last, though its section sits above the chunks" \
+"1. echo one >> ran.txt
+2. echo two >> ran.txt
+3. echo suite >> ran.txt" "$(commands_of "$OUT")"
+build "$ROOT/suite-story.md" "$P" "$ROOT/suitelast-out"
+assert_eq "build exits 0 when the suite passes too" "0" "$RC"
+assert_eq "the suite ran last" "one two suite" "$(tr '\n' ' ' < "$P/ran.txt" 2>/dev/null | sed 's/ $//')"
+
+P="$(new_project suiteonce)"
+suite_story "$ROOT/suite-once-story.md" 'echo one >> ran.txt' 'echo one >> ran.txt'
+build "$ROOT/suite-once-story.md" "$P" "$ROOT/suiteonce-out"
+assert_eq "a command in a Run list and the suite runs once" "one two" "$(tr '\n' ' ' < "$P/ran.txt" 2>/dev/null | sed 's/ $//')"
+
+P="$(new_project suitefails)"
+suite_story "$ROOT/suite-fails-story.md" 'echo one >> ran.txt' 'exit 7'
+build "$ROOT/suite-fails-story.md" "$P" "$ROOT/suitefails-out"
+assert_eq "a failing suite makes build exit 1" "1" "$RC"
+
+# No chunk lists a command: the project's own checks still run, then the suite.
+P="$(new_project suiteonly)"
+package_file "$P" <<'EOF'
+{"scripts": {"lint": "true", "test": "true"}}
+EOF
+cat > "$ROOT/suite-only-story.md" <<'EOF'
+# Story: Words only
+
+## Acceptance
+- [ ] ok
+
+## Full Suite
+
+- `npm test`
+- `echo suite >> ran.txt`
+Run the slow ones by hand as well.
+
+## Chunks
+
+```markdown
+## Full Suite
+
+- `echo from-the-example`
+```
+
+### Chunk 1: Words
+
+**Done When:**
+- [ ] The words are in
+EOF
+list "$ROOT/suite-only-story.md" "$P"
+assert_eq "project checks first, then the suite, a command in both listed once" \
+"1. npm run lint
+2. npm test
+3. echo suite >> ran.txt" "$(commands_of "$OUT")"
+assert_has_line "a line that is not a command goes to a reader" "Run the slow ones by hand as well." "$OUT"
+assert_lacks "a section inside a code fence adds no command" "from-the-example" "$OUT"
+echo ""
+
+# =====================================================================================
+begin_test "a Full Suite command fails the run even where the project lets it fail"
+
+P="$(new_project suiteshared)"
+cat > "$ROOT/suite-shared-story.md" <<'EOF'
+# Story: Shared command
+
+## Acceptance
+- [ ] ok
+
+## Full Suite
+
+- `echo suite >> ran.txt; exit 7`
+EOF
+gates_file "$P" <<'EOF'
+gates:
+  steady:
+    command: "true"
+    verified: 2026-03-04
+  shared:
+    blocking: false
+    command: "echo suite >> ran.txt; exit 7"
+    verified: 2026-03-04
+  advisory:
+    blocking: false
+    command: "exit 5"
+    verified: 2026-03-04
+EOF
+list "$ROOT/suite-shared-story.md" "$P"
+assert_eq "the shared command is listed once, in its place" \
+"1. true
+2. echo suite >> ran.txt; exit 7
+3. exit 5" "$(commands_of "$OUT")"
+assert_contains_literal "only the command outside the suite is allowed to fail" "A failure of command 3 is shown but does not fail the run." "$OUT"
+build "$ROOT/suite-shared-story.md" "$P" "$ROOT/suiteshared-out"
+assert_eq "the failing suite makes build exit 1" "1" "$RC"
+PAGE="$(page "$ROOT/suiteshared-out")"
+assert_contains_literal "the suite command is a plain failure" '| 2 | `echo suite >> ran.txt; exit 7` | FAILED (exit 7) |' "$PAGE"
+assert_contains_literal "the other command still only warns" '| 3 | `exit 5` | FAILED (exit 5), does not block |' "$PAGE"
+assert_eq "the shared command ran once" "suite" "$(cat "$P/ran.txt" 2>/dev/null)"
+
+# A suite that names neither of them: both still only warn.
+printf '# Story: Shared command\n\n## Full Suite\n\n- `true`\n' > "$ROOT/suite-shared-pass-story.md"
+build "$ROOT/suite-shared-pass-story.md" "$P" "$ROOT/suitesharedpass-out"
+assert_eq "failing commands outside the suite do not fail the run" "0" "$RC"
+assert_contains_literal "they are shown as warnings" "commands: 3 run, none FAILED, 2 shown with a warning" "$OUT"
+
+# =====================================================================================
 begin_test "no page written by any test above says where its commands came from"
 
 PAGES=0

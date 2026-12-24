@@ -814,7 +814,8 @@ for n in 1 2 3; do
   printf -- '---\nstatus: complete\nchunks_total: 2\nchunks_complete: 2\n---\n' > "$TEST_DIR/.craft/cycles/2-finishedmark/stories/$n-done.md"
 done
 TRACE=$(cd "$TEST_DIR" && unset PROJECT_ROOT CRAFT_PROJECT_ROOT && export CLAUDE_ENV_FILE="$(mktemp)" && printf '%s' "$(session_input sessZ)" | bash -x "$SESSION_SCRIPT" 2>&1 >/dev/null)
-READS=$(printf '%s\n' "$TRACE" | grep 'read_field .*stories/' || true)
+# Only a line that runs read_field: newer Bash prints a whole awk program on one line, comments included.
+READS=$(printf '%s\n' "$TRACE" | grep -E '^\++ read_field .*stories/' || true)
 assert_contains_literal "the open cycle's story is read" "cycles/1-open/stories/1-work.md" "$READS"
 assert_not_contains "no story of the finished cycle is read" "2-finishedmark" "$READS"
 assert_eq "the summary" "Open cycles: 1, newest Open (0 of 1 done) | Story in progress: 1-work (chunk 2/2)" "$(start_summary "$TEST_DIR" "$(session_input sessZ)")"

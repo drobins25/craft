@@ -51,8 +51,8 @@ is never repeated. When the user names a settled item, it is asked on a card
 in the flow's normal order.
 
 After each answer, one line reads the ruling back in product words and
-confirms the write: `Ruled (a): <behavior>. In the story.` after the edit has
-landed in the story file, or `Ruled (a): <behavior> - kept as planned.` when
+confirms the write: `Ruled: <behavior>. In the story.` after the edit has
+landed in the story file, or `Ruled: <behavior> - kept as planned.` when
 the answer changes nothing in the file. The read-back prints only after the
 write lands, and the next card renders only after that, so an answer survives
 a session that dies mid-flow.
@@ -64,8 +64,8 @@ close it. A question from the user is answered in full and never with a
 question; the agent's job at that moment is to show the thing clearly, in
 plain words, and then put the same card back, with nothing between the answer
 and the card. When the user asks about a card, or says they do not follow it,
-the answer goes above the card and gives them a handle on it: a plain example
-from outside this codebase, or the strongest case for the other option,
+the answer goes in a message of its own, never inside the AskUserQuestion,
+and gives them a handle on it: a plain example from outside this codebase, or the strongest case for the other option,
 whichever shows what is at stake. It adds what the card left out. The same
 card comes back unchanged, word for word.
 
@@ -227,6 +227,10 @@ schedule and b throws away data you already collect.
 
 The user replies: "b. Support needs one send time."
 
-Ruled (b): the digest sends at a fixed 8am UTC for everyone. In the story.
+Ruled: the digest sends at a fixed 8am UTC for everyone. In the story.
 </example>
 </examples>
+
+The card above is your own thinking, and the user never sees it. This is the user's project, and they've already told you what they want: work the card out for yourself, then use **AskUserQuestion** to ask them straight up. Say the one thing standing between them and what they want, then ask about that same thing, in the names the project uses. Literally say the thing, don't just point at it, the way you'd say it to them out loud, once. If they didn't ask for it, say who added it. If what they did ask for can't be done, or you haven't proven it can, say so, and offer to take it out and keep the story moving, or to save it for later. Each option says only what they'd get. Say the question literally. The user has to answer this in one question, and should not have to ask for clarity.
+
+Anywhere you can't use **AskUserQuestion**, render the question card instead.

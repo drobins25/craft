@@ -65,6 +65,8 @@ setTimeout(() => { result.error = result.error || 'probe exceeded ' + HARD_CAP_M
 // --- launch Chrome on a free port it chooses itself --------------------------
 chrome = spawn(chromeBin, [
   '--headless=new', '--disable-gpu', '--no-sandbox', '--no-first-run',
+  // macOS: never touch the user's keychain (see annotate-probe.mjs).
+  '--use-mock-keychain',
   '--remote-debugging-port=0', '--user-data-dir=' + profileDir,
   '--window-size=' + WIDTH + ',' + HEIGHT, 'about:blank'
 ], { stdio: 'ignore', detached: true });
