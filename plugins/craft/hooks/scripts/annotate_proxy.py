@@ -49,7 +49,8 @@ import threading
 import zlib
 from base64 import b64encode
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from urllib.parse import quote, unquote, urlsplit
+from types import SimpleNamespace
+from urllib.parse import quote, unquote, urljoin, urlsplit
 from urllib.request import getproxies_environment, proxy_bypass_environment
 
 RESERVED_PREFIX = "/__craft__/"
@@ -633,6 +634,71 @@ def open_upstream(scheme, host, port, local, timeout):
             sock.close()
             raise
     return sock
+
+
+# ---------------------------------------------------------------- where a page lands
+
+# A door stands in front of one origin, so a site that answers under its other
+# name would send every page off the door: it is asked where it is first.
+MAX_OPEN_HOPS = 5
+REDIRECT_STATUSES = (301, 302, 303, 307, 308)
+
+
+def other_name(url, target):
+    """True when target is url's site under its other name: the same host with
+    or without www., or https in place of http, never the other way."""
+    here, there = origin_tuple(url), origin_tuple(target)
+    if here is None or there is None or here == there:
+        return False
+    bare = [host[4:] if host.startswith("www.") else host for host in (here[1], there[1])]
+    if bare[0] != bare[1]:
+        return False
+    if here[0] == there[0]:
+        return here[2] == there[2]
+    return (here[0], there[0]) == ("http", "https") and (here[2] == there[2] or (here[2], there[2]) == (80, 443))
+
+
+def redirect_of(url, timeout):
+    """The Location the page at url answers with, not followed; None when it
+    answers anything else or not at all."""
+    try:
+        site = Site(url)
+        path = quote(urlsplit(url).path or "/", safe="!$%&'()*+,/:;=@~")
+        sock = open_upstream(site.scheme, site.host, site.port, site.local, timeout)
+    except (OSError, Refused, ValueError):
+        return None
+    try:
+        sock.sendall(("GET %s HTTP/1.1\r\nHost: %s\r\nUser-Agent: Mozilla/5.0\r\nAccept: text/html\r\n"
+                      "Connection: close\r\n\r\n" % (path, site.host_header)).encode("latin-1"))
+        with sock.makefile("rb") as answer:
+            # Upstream waits without limit; this asking must give up.
+            status, _, headers = read_response_head(SimpleNamespace(readline=lambda: answer.readline(MAX_LINE)))
+    except (OSError, Refused, ValueError):
+        return None
+    finally:
+        sock.close()
+    if status not in REDIRECT_STATUSES:
+        return None
+    value = next((v for k, v in headers if k.lower() == "location"), None)
+    # The header's own bytes, with anything an address cannot hold percent-encoded.
+    return None if value is None else quote(value.encode("latin-1"), safe="!#$%&'()*+,/:;=?@[]~")
+
+
+def landing(url, timeout):
+    """Where the page at url (http or https, without its ? part) is served: url
+    itself, or where its redirects to the site's other name end."""
+    for _ in range(MAX_OPEN_HOPS):
+        location = redirect_of(url.split("?", 1)[0], timeout)
+        if location is None:
+            break
+        try:
+            target = urljoin(url, location)
+            if not other_name(url, target):
+                break
+        except ValueError:
+            break
+        url = target
+    return url
 
 
 # ---------------------------------------------------------------- the door

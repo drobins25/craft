@@ -807,8 +807,9 @@ cmd_wait() {
   fi
 }
 
-# OPEN_PY - argv: <session-dir> <listener port> <page> <flow> <show 0|1>. Asks
-# the listener for the door of the page's site, prints OPEN with the door's
+# OPEN_PY - argv: <session-dir> <listener port> <page> <flow> <show 0|1>. Moves
+# to the site's other name when the page redirects there, asks the listener for
+# the door of that site, prints OPEN with the door's
 # address for the page (never what follows a ?), marks an outside site's
 # session and prints its notice, then hands the whole address to the first
 # opener that works, unless a page of that door is already connected.
@@ -851,6 +852,18 @@ try:
         site = "file://" + folder
         shown = quote(disk)
     else:
+        # The outside-page record keeps the address as typed: it is the one a
+        # later open is asked for, and that is compared as written.
+        recorded = annotate_proxy.Site("%s://%s" % (scheme, parts.netloc)).origin + (parts.path or "/")
+        if scheme in annotate_proxy.DEFAULT_PORTS:
+            # Asked without the ? part, so a one-use sign-in token is not spent.
+            typed = "%s://%s%s" % (scheme, parts.netloc, parts.path)
+            landed = annotate_proxy.landing(typed, 10)
+            if landed != typed:
+                new = urlsplit(landed)
+                parts = parts._replace(scheme=new.scheme, netloc=new.netloc, path=new.path,
+                                       query=parts.query or new.query, fragment=parts.fragment or new.fragment)
+                scheme = new.scheme.lower()
         site = annotate_proxy.Site("%s://%s" % (scheme, parts.netloc)).origin
         shown = parts.path or "/"
 except ValueError:
@@ -874,7 +887,7 @@ except (OSError, ValueError):
 
 print("OPEN %s%s" % (door["address"], shown), flush=True)
 if page_is_external(site):
-    if mark_external(session_dir, site + shown):
+    if mark_external(session_dir, recorded):
         print(boundary_notice(session_dir), flush=True)
 if show == "1" and not door.get("connected"):
     for opener in ("open", "wslview", "xdg-open"):

@@ -169,7 +169,7 @@ class Project:
 
     counter = 0
 
-    def __init__(self, name, background_runner=False, failing=()):
+    def __init__(self, name, background_runner=False, failing=(), extra_env=None):
         Project.counter += 1
         self.root = os.path.join(WORK, "r%d-%s" % (Project.counter, name))
         os.makedirs(os.path.join(self.root, ".craft"), exist_ok=True)
@@ -184,6 +184,7 @@ class Project:
                                         if d and not os.path.exists(os.path.join(d, "playwright-cli")))
         self.env.update({"PATH": self.bin + os.pathsep + no_playwright, "OPEN_LOG": self.open_log,
                          "CRAFT_ANNOTATE_BOUNDARY_DIR": os.path.join(WORK, "boundary")})
+        self.env.update(extra_env or {})
         self.runner = None
         CLEANUP.append(self.stop)
         if background_runner:
@@ -519,6 +520,80 @@ def case_outside():
     rc, lines, err, _ = open_door(p, "http://%s:%d/" % (OUTSIDE, dead_port()), "--no-show")
     check("an outside site that does not answer leaves no marker",
           rc == 1 and not os.path.exists(os.path.join(p.dir, "external.json")), "%s %s" % (rc, err))
+
+
+class Web(App):
+    """Outside sites by name, reached the way a company network reaches them:
+    through HTTPS_PROXY, which answers every CONNECT and then the request inside
+    it. moves maps a host to where each of its pages redirects."""
+
+    def __init__(self, moves):
+        super().__init__()
+        self.moves = moves
+        self.RequestHandlerClass = WebHandler
+
+
+class WebHandler(AppHandler):
+    def do_CONNECT(self):
+        self.send_response(200, "Connection established")
+        self.end_headers()
+
+    def do_GET(self):
+        to = self.server.moves.get((self.headers.get("Host") or "").lower())
+        if to is None:
+            AppHandler.do_GET(self)
+            return
+        raw = self.requestline.split(" ")[1]
+        self.server.seen.append({"path": raw, "host": self.headers.get("Host")})
+        self.reply(301, b"", "text/plain", [("Location", to + raw)])
+
+
+def check_other_name_rule():
+    """http to https cannot be shown end to end without certificates, so the
+    rule is asked directly."""
+    sys.path.insert(0, SCRIPTS_DIR)
+    import annotate_proxy
+    pairs = [
+        ("http://a.test/", "http://www.a.test/", True), ("https://www.a.test/", "https://a.test/x", True),
+        ("http://a.test/", "https://a.test/", True), ("http://a.test/", "https://www.a.test/", True),
+        ("http://a.test:3000/", "https://a.test:3000/", True),
+        ("https://a.test/", "http://a.test/", False), ("https://a.test/", "https://a.test/login", False),
+        ("https://a.test/", "https://app.a.test/", False), ("https://a.test/", "https://other.test/", False),
+        ("http://localhost:3000/", "http://localhost:4000/", False), ("https://a.test/", "/login", False),
+    ]
+    wrong = [(a, b, want) for a, b, want in pairs if annotate_proxy.other_name(a, b) is not want]
+    check("the other name is www or not, or http to https, on one host and nothing else", not wrong, wrong)
+
+
+def case_other_name():
+    web = Web({"a.test": "http://www.a.test", "away.test": "http://sign-in.test"})
+    proxy = {"HTTPS_PROXY": "http://127.0.0.1:%d" % web.port}
+    p = Project("othername", extra_env=proxy)
+    if p.port is None:
+        check("the listener starts", False)
+        return
+    rc, lines, err, port = open_door(p, "http://a.test/dash?token=abc#top")
+    check("a redirect to the site's www name opens the door and prints the path, with nothing after the ?",
+          rc == 0 and port is not None and lines == ["OPEN http://127.0.0.1:%d/dash" % port, NOTICE], "%s %s %s" % (rc, lines, err))
+    if port is None:
+        return
+    check("the door stands in front of where the site lands", [d["site"] for d in p.doors()] == ["http://www.a.test"], p.doors())
+    with open(os.path.join(p.dir, "external.json")) as fh:
+        marker = json.load(fh)
+    check("the marker keeps the address as typed, so opening it again still matches",
+          marker.get("page") == "http://a.test/dash", marker)
+    check("the browser is handed the ? and # parts that were typed",
+          p.opened() and p.opened()[0].endswith(" http://127.0.0.1:%d/dash?token=abc#top" % port), p.opened())
+    check("asking where the page lands never sends what follows the ?",
+          web.seen and not any("token" in s["path"] for s in web.seen), web.seen)
+    status, headers, body = page_request(port, "/dash", host="127.0.0.1:%d" % port)
+    check("the page at the door is served with the sheet, not sent off the door",
+          status == 200 and b"/overlay.js?code=" in body, "%s %s" % (status, headers.get("location")))
+    p.run("clear")
+    rc, lines, err, port = open_door(p, "http://away.test/dash", "--no-show")
+    check("a redirect to another domain is not followed",
+          rc == 0 and [d["site"] for d in p.doors()] == ["http://away.test"], "%s %s %s" % (rc, lines, err))
+    check_other_name_rule()
 
 
 def case_codes():
@@ -860,6 +935,7 @@ run_case() {
 run_case open "open prints the door address and the page served there loads the overlay from the same address"
 run_case pin_source "a pin made at the door names the real address, and its source file still resolves"
 run_case outside "a door page that claims to be localhost still arrives as EXTERNAL ADDED from an outside site"
+run_case other_name "a page that redirects to its site's other name opens at a door for where it lands"
 run_case codes "the door's code is refused by the listener's own port, and the session's code by the door"
 run_case moved "a taken port gives MOVED with the new address; a half-written proxy.json gives DOORS LOST and a working next open"
 run_case restart "a listener killed and restarted serves the same address with the same code"
