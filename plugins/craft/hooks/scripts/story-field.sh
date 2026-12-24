@@ -1,7 +1,7 @@
 #!/bin/bash
 # story-field.sh - The one writer of a story's own frontmatter field. Sourced by
-# planning-stage.sh, build-stopped.sh and update-story-status.sh; each keeps its
-# own command and its own last stdout line.
+# planning-stage.sh, build-stopped.sh, update-story-status.sh and start-story.sh;
+# each keeps its own command and its own last stdout line.
 #
 # Usage (after sourcing):
 #   story_field <story-file> <field> <value>   set the field to the value

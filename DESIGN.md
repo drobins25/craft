@@ -91,6 +91,7 @@ plugins/craft/
 │   ├── design-vibe/           ← Visual cohesion review across stories
 │   ├── adhoc/                 ← Adhoc fix or tweak; shell + references/{fix,fix-handoff,tweak}.md
 │   ├── lock-decision/         ← Formalize approved decisions
+│   ├── worktree/              ← A git worktree beside the project for new work; `scripts/make-worktree.sh` makes it and links the real `.craft` in
 │   ├── story-implement/       ← `/craft:story-implement`: builds stories in the background through Wright and reports when each is done; `scripts/story-readiness.sh` says which stories can be built
 │   ├── story-build/           ← The builder Wright runs (hidden from the slash menu, `user-invocable: false`); `references/` holds story-done.md and story-final.md
 │   └── plan-chunks/           ← Batch planning with file-based dependency verification
@@ -241,7 +242,7 @@ See `plugins/craft/docs/workflow-reference.md` for the full format spec and exam
 
 Write access restricted to `.craft/` and `.claude/`. Used for story creation, design, planning, and locking decisions - no source-code edits.
 
-**Included skills:** content-spark, creative-spark, design-vibe, lock-decision, plan-chunks, adhoc, approve, browser, story-implement, story-build
+**Included skills:** content-spark, creative-spark, design-vibe, lock-decision, plan-chunks, adhoc, approve, browser, story-implement, story-build, worktree
 **Included agents:** plan-chunks-agent, project-scanner, muse, riff, alchemist, conductor, doc-writer, product-anthropologist, pr-reviewer-expert, maze-architect, researcher, research-synthesizer, verifier, practitioner-reviewer, playwright-browser, become-researcher, crystallizer, guide
 **Included commands:** craft, craft:init, craft:cycle-design, craft:cycle-start, craft:cycle-complete, craft:cycle-assign, craft:story-new, craft:story-archive, craft:story-delete, craft:status, craft:update-docs, craft:docs, craft:review, craft:become, craft:ask, craft:workflow, craft:workflow-run, craft:workflow-design, craft:research, craft:research-verify, craft:adhoc, craft:mockup, craft:dial, craft:annotate, craft:bugs, craft:dashboard, craft:decisions, craft:guide, craft:notebook, craft:planning, craft:reflect, craft:riff
 
@@ -351,12 +352,12 @@ The band reads `.craft/.global-state`, story files' frontmatter and `.craft/sett
 | `update-story-status.sh` | Change story status in frontmatter; clears the story's planning stage on ready, active and complete |
 | `planning-stage.sh` | Write, rewrite or clear a story's `planning_stage` frontmatter field, the one line the progress band's planning view reads |
 | `build-stopped.sh` | Set or clear a story's `build_stopped` frontmatter field: a build that stops while its session holds the story sets it, a resume clears it, and the progress band's building view reads it as `stopped` |
-| `story-field.sh` | Sourced by `planning-stage.sh`, `build-stopped.sh` and `update-story-status.sh`: the one writer of a story's own frontmatter field, atomic (its temp file sits in the ignored `.craft/.gate` folder, so an interrupted write leaves nothing a commit picks up), with no write when nothing changes and a refusal for a story with no closed frontmatter block or under no `.craft` folder |
+| `story-field.sh` | Sourced by `planning-stage.sh`, `build-stopped.sh`, `update-story-status.sh` and `start-story.sh`: the one writer of a story's own frontmatter field, atomic (its temp file sits in the ignored `.craft/.gate` folder, so an interrupted write leaves nothing a commit picks up), with no write when nothing changes and a refusal for a story with no closed frontmatter block or under no `.craft` folder |
 | `session-story.sh` | The one shell lookup of this session's story: the story file line 1 of this session's write gate names (line 1 read directly, the way `write-gate.sh holder` reads it, under every root a gate can sit in a monorepo), with its cycle from its path and its chunk numbers from its own file. Hooks source it with the session id from their input; prompts run it |
 | `session-dir.sh` | Sourced: one folder per terminal, `.craft/.session/<session id>/`, for what belongs to that terminal only. Makes it (the first one seeds an ignore file). Only its own session reads it or removes it, at session end; a crashed session's folder stays |
 | `story-rules.sh` | Print the extra rules a story's sources bring, for the planner or the builder. Each source a story carries (a mockup, decisions in its header, planning sources, a Motion line) gets the facts checked about it and that reader's part of the source's `*-story-rules.md` file. The same script tells the planner when the project is empty and gives the builder the interface rules on a user-interface story. The plan-chunks skill runs it as a third reader before planning, and hears only about a story whose look was settled in a mockup, an annotate run or a dial and whose binding table is missing. A story with none of these prints nothing |
 | `find-workshop.sh` | Locate the project for the folder the terminal is in. Also owns the shared before-init lookup (`craft_before_init_root`: the set-up project, then the git top level, then the current folder) |
-| `story-root.sh` | A story's full path and its project root, for a build that may run from another folder (a repository's top, for a story in a project beneath it). A relative path is looked up only in this terminal's project, never by climbing past it; start-story and complete-story resolve one through it |
+| `story-root.sh` | A story's full path and its project root, for a build that may run from another folder (a repository's top, for a story in a project beneath it). A relative path is looked up only in this terminal's project, never by climbing past it; start-story and complete-story resolve one through it. A story whose frontmatter names a worktree (`worktree:`, written by start-story) is answered with its path and project inside that worktree, or refused when that worktree is not there with the same `.craft` |
 | `count-requests.sh` | Count pending items in requests queue |
 | `process-request.sh` | Route a request to a story or cycle |
 | `read-events.sh` | Read from the event log |

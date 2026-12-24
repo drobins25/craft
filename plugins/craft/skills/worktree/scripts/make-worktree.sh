@@ -1,0 +1,185 @@
+#!/bin/bash
+# make-worktree.sh <name> <start branch> - a git worktree beside the project,
+# on a new branch <name>, with the project's real .craft linked into it.
+#
+# Exit 0 prints three lines on stdout (worktree:, folder:, branch:) and git's own
+# output goes to stderr. Exit 1 prints nothing on stdout and ends stderr with a
+# "make-worktree: " line, after taking back whatever this call made.
+
+set -u
+
+# Only the three result lines reach stdout; everything git or a hook says does not.
+exec 3>&1 1>&2 </dev/null
+
+# Text from outside is shown with each control character as ?, so it can never
+# split the line that says why.
+shown() { printf '%s' "${1//[[:cntrl:]]/?}"; }
+
+DONE="" WHY="" MAIN="" DEST="" NAME=""
+MADE_BRANCH="" MADE_PARENT="" MADE_DEST="" MADE_WORKTREE=""
+
+die() {
+  WHY="$1"
+  exit 1
+}
+
+# Takes back only what this call made, then says why as the last line.
+finish() {
+  [ -z "$DONE" ] || return 0
+  if [ -n "$MADE_WORKTREE" ]; then
+    git -C "$MAIN" worktree remove --force "$DEST"
+  fi
+  if [ -n "$MADE_DEST" ] && [ -e "$DEST" ]; then
+    rm -rf -- "$DEST"
+  fi
+  if [ -n "$MADE_BRANCH" ]; then
+    git -C "$MAIN" branch -q -D "$NAME"
+  fi
+  if [ -n "$MADE_PARENT" ]; then
+    rmdir "${DEST%/*}" 2>/dev/null
+  fi
+  printf 'make-worktree: %s\n' "${WHY:-stopped before the worktree was ready}" >&2
+  exit 1
+}
+trap finish EXIT
+trap 'exit 1' HUP INT TERM
+
+[ "$#" -eq 2 ] && [ -n "$1" ] && [ -n "$2" ] || die "needs a name and a start branch"
+NAME="$1"
+START="$2"
+
+# The name becomes a folder, a branch and a front matter value.
+LC_ALL=C
+[[ "$NAME" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]] \
+  || die "the name '$(shown "$NAME")' must be letters, digits, '.', '_' or '-', starting with a letter or digit"
+unset LC_ALL
+git check-ref-format --branch "$NAME" >/dev/null \
+  || die "git does not accept '$NAME' as a branch name"
+
+WORKTREE_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+HOOKS_DIR="${WORKTREE_DIR%/skills/worktree/scripts}/hooks/scripts"
+# find-workshop.sh skips resolution when PROJECT_ROOT is already set, so an
+# inherited value would point this script at the wrong project.
+unset PROJECT_ROOT
+# shellcheck disable=SC1091
+source "$HOOKS_DIR/find-workshop.sh" >/dev/null && [ -d "${PROJECT_ROOT:-}.craft" ] \
+  || die "no Craft project found in this folder"
+
+PROJECT=$(cd "$PROJECT_ROOT" && pwd -P) || die "the project folder cannot be opened"
+# Resolved through every link, so a worktree made from a worktree names the original.
+REAL_CRAFT=$(cd "$PROJECT/.craft" && pwd -P) || die "the project's .craft cannot be opened"
+TOP=$(git -C "$PROJECT" rev-parse --show-toplevel) || die "the project is not in a git repository"
+# The project's folder from the repository's top: empty, or ending in a slash.
+PREFIX=$(git -C "$PROJECT" rev-parse --show-prefix) || die "the project is not in a git repository"
+COMMON=$(cd "$PROJECT" && cd "$(git rev-parse --git-common-dir)" && pwd -P) \
+  || die "the repository's git folder cannot be opened"
+
+# git lists the repository's own folder first.
+LISTING=$(git -C "$PROJECT" worktree list --porcelain) || die "git could not list the worktrees"
+MAIN="${LISTING%%$'\n'*}"
+MAIN="${MAIN#worktree }"
+if [ "$(printf '%s\n' "$LISTING" | sed -n '2p')" != "bare" ]; then
+  # For a submodule git names a folder inside another repository's git folder.
+  [ "$(git -C "$MAIN" rev-parse --is-inside-work-tree)" = "true" ] \
+    || die "git does not name a checkout as this repository's own folder (a submodule, or a separate git folder)"
+fi
+DEST="$MAIN-worktrees/$NAME"
+
+case "$START" in -*) die "'$(shown "$START")' is not a branch" ;; esac
+START_COMMIT=$(git -C "$PROJECT" rev-parse --verify --quiet "$START^{commit}") \
+  || die "no branch or commit named '$(shown "$START")'"
+
+[ ! -e "$DEST" ] && [ ! -L "$DEST" ] || die "$(shown "$DEST") is already there"
+# git would quietly call a second worktree of this name <name>1.
+[ ! -e "$COMMON/worktrees/$NAME" ] \
+  || die "git already has a worktree named '$NAME' (git worktree list shows them, git worktree prune forgets deleted ones)"
+
+CRAFT_PATH="${PREFIX}.craft"
+IN_START=$(git -C "$TOP" ls-tree -r --name-only "$START_COMMIT" -- "$CRAFT_PATH/") \
+  || die "git could not read '$(shown "$START")'"
+IN_INDEX=""
+if [ "$(git -C "$MAIN" rev-parse --is-inside-work-tree)" = "true" ]; then
+  IN_INDEX=$(git -C "$MAIN" ls-files -- ":(literal)$CRAFT_PATH/") \
+    || die "git could not read the main folder's index"
+fi
+
+# Creating the branch is the claim on the name: of two runs, only one gets it.
+git -C "$MAIN" branch --no-track "$NAME" "$START_COMMIT" \
+  || die "the branch '$NAME' could not be created (is there one already?)"
+MADE_BRANCH=1
+if [ ! -d "${DEST%/*}" ]; then
+  mkdir -p "${DEST%/*}" || die "$(shown "${DEST%/*}") could not be made"
+  MADE_PARENT=1
+fi
+mkdir "$DEST" || die "$(shown "$DEST") could not be made"
+MADE_DEST=1
+git -C "$MAIN" worktree add -q --no-checkout "$DEST" "$NAME" \
+  || die "git could not add the worktree"
+MADE_WORKTREE=1
+GIT_DIR_NEW=$(git -C "$DEST" rev-parse --absolute-git-dir) || die "git could not add the worktree"
+
+# A backslash before each character git reads as a pattern.
+pattern_text() { printf '%s' "$1" | sed 's/[[\*?]/\\&/g'; }
+
+# A committed .craft is left out of the worktree, so the link can take its place.
+if [ -n "$IN_START$IN_INDEX" ]; then
+  mkdir -p "$GIT_DIR_NEW/info" || die "the worktree's git folder cannot be written"
+  # init can fail harmlessly when the repository has no files at its top.
+  git -C "$DEST" sparse-checkout init --no-cone
+  git -C "$DEST" sparse-checkout set '/*' "!/$(pattern_text "$CRAFT_PATH")/" \
+    || die "git could not leave .craft out of the worktree (sparse-checkout failed)"
+  # Without this git brings the files back once something is at their path.
+  git -C "$DEST" config --worktree sparse.expectFilesOutsideOfPatterns true \
+    || die "git could not leave .craft out of the worktree (the setting was refused)"
+fi
+
+# Judged by what is on disk: a post-checkout hook that fails makes git exit 1
+# with every file in place.
+git -C "$DEST" checkout -q "$NAME"
+git -C "$DEST" diff-index --cached --quiet "$START_COMMIT" \
+  && MISSING=$(git -C "$DEST" ls-files --deleted) && [ -z "$MISSING" ] \
+  || die "git did not put the files of '$(shown "$START")' in the worktree"
+
+# Ignore the link through the exclude file every worktree shares, but not the
+# main folder's real .craft. Both lines name this project's .craft only, so
+# another project in the repository reads as it did.
+MAIN_IGNORED=""
+if [ -d "$MAIN/$CRAFT_PATH" ] \
+  && git -C "$MAIN" check-ignore -q --no-index "$CRAFT_PATH"; then
+  MAIN_IGNORED=1
+fi
+EXCLUDE="$COMMON/info/exclude"
+mkdir -p "$COMMON/info" || die "git's exclude file cannot be written"
+add_exclude() { # <line>...
+  if [ -s "$EXCLUDE" ] && [ -n "$(tail -c 1 "$EXCLUDE")" ]; then
+    printf '\n' >> "$EXCLUDE" || return 1
+  fi
+  printf '%s\n' "$@" >> "$EXCLUDE"
+}
+OWN="/$(pattern_text "$CRAFT_PATH")"
+# Read through the environment: awk -v would take the backslashes out.
+if ! own="$OWN" awk '{ sub(/\r$/, "") } $0 == ENVIRON["own"] { a = 1 } a && $0 == "!" ENVIRON["own"] "/" { b = 1 } END { exit !b }' \
+  "$EXCLUDE" 2>/dev/null; then
+  add_exclude "$OWN" "!$OWN/" || die "git's exclude file cannot be written"
+fi
+if [ -n "$MAIN_IGNORED" ] && ! git -C "$MAIN" check-ignore -q --no-index "$CRAFT_PATH"; then
+  add_exclude "$OWN/" || die "git's exclude file cannot be written"
+fi
+
+LINK_HOME="$DEST/$PREFIX"
+LINK_HOME="${LINK_HOME%/}"
+mkdir -p "$LINK_HOME" || die "the project's folder could not be made in the worktree"
+# A folder on the way there can be a link in the start branch, leading outside.
+FOLDER=$(cd "$LINK_HOME" && pwd -P) || die "the project's folder could not be opened in the worktree"
+case "$FOLDER/" in
+  "$(cd "$DEST" && pwd -P)"/*) ;;
+  *) die "the project's folder in '$(shown "$START")' leads outside the worktree" ;;
+esac
+# ln would put the link inside a .craft folder that is already there.
+[ ! -e "$FOLDER/.craft" ] && [ ! -L "$FOLDER/.craft" ] \
+  || die "git put a .craft of its own in the worktree, so the real one cannot be linked"
+ln -s "$REAL_CRAFT" "$FOLDER/.craft" && [ "$(readlink "$FOLDER/.craft")" = "$REAL_CRAFT" ] \
+  || die ".craft could not be linked into the worktree"
+
+DONE=1
+printf 'worktree: %s\nfolder: %s\nbranch: %s from %s\n' "$NAME" "$FOLDER" "$NAME" "$START" >&3

@@ -4,6 +4,9 @@
 #
 # Updates:
 # - Story: status = active (its own chunks_complete says where the build is)
+# - Story: worktree = <git's name for the worktree>, when its project is in a
+#   linked worktree and its .craft is a link; story-root.sh reads it back, so
+#   every later build runs there
 # - This session's write gate names the story: that is how this session, and
 #   only this one, knows which story it builds. The gate opens in the project the
 #   terminal is in (the story's, when the terminal is in none), and a project
@@ -18,7 +21,8 @@
 # changed: take the start snapshot (fix-checks.sh snapshot; needs git), take the
 # story lock, refuse a story whose status is already active ("already active":
 # resume it instead), check the gate can open, append the start snapshot to the
-# story's event log and read it back. Only then does the story become active.
+# story's event log and read it back, and write the worktree line when one is
+# due. Only then does the story become active.
 # The lock is held until the gate is open and story_started is written, so of
 # two sessions starting one story at once, one starts it and the other finds it
 # active, with no snapshot, event or gate of its own.
@@ -169,6 +173,29 @@ EVENTS_DIR="$BUILD_DIR/.events"
 if ! tail -n 1 "$EVENTS_DIR/$STORY_NAME.jsonl" 2>/dev/null | grep -qF "\"snapshot\":\"$SNAP\""; then
   echo "Error: the start snapshot did not reach $EVENTS_DIR/$STORY_NAME.jsonl; the story was not started"
   exit 1
+fi
+
+# A story started in a linked worktree that shares another folder's .craft says
+# which, so a resume from that folder builds here and not there. A worktree with
+# its own real .craft holds its own story file, which no other folder reads.
+# Written after the last refusal, and before the status moves: a story active
+# without the line would resume in the wrong folder.
+if [ -n "$PROJECT_ROOT" ] && [ -L "${PROJECT_ROOT}.craft" ]; then
+  if ! _gitdir=$(git -C "$PROJECT_ROOT" rev-parse --absolute-git-dir) \
+     || ! _common=$(git -C "$PROJECT_ROOT" rev-parse --git-common-dir); then
+    echo "Error: git could not say whether the project is in a worktree; the story was not started"
+    exit 1
+  fi
+  [[ "$_common" == /* ]] || _common="${PROJECT_ROOT}$_common"
+  # Only a linked worktree's git folder sits in <common git dir>/worktrees.
+  if [ "${_gitdir%/*}" -ef "$_common/worktrees" ]; then
+    # shellcheck source=story-field.sh
+    source "$SCRIPT_DIR/story-field.sh"
+    if ! story_field "$STORY_FILE" worktree "${_gitdir##*/}"; then
+      echo "Error: the story's worktree could not be written in it; the story was not started"
+      exit 1
+    fi
+  fi
 fi
 
 # Update story status to active. The dashboard refresh waits until the lock is
