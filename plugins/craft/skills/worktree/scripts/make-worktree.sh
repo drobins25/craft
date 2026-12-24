@@ -140,14 +140,8 @@ git -C "$DEST" diff-index --cached --quiet "$START_COMMIT" \
   && MISSING=$(git -C "$DEST" ls-files --deleted) && [ -z "$MISSING" ] \
   || die "git did not put the files of '$(shown "$START")' in the worktree"
 
-# Ignore the link through the exclude file every worktree shares, but not the
-# main folder's real .craft. Both lines name this project's .craft only, so
-# another project in the repository reads as it did.
-MAIN_IGNORED=""
-if [ -d "$MAIN/$CRAFT_PATH" ] \
-  && git -C "$MAIN" check-ignore -q --no-index "$CRAFT_PATH"; then
-  MAIN_IGNORED=1
-fi
+# Ignore the link through the exclude file every worktree shares. The lines name
+# this project's .craft only, so another project in the repository reads as it did.
 EXCLUDE="$COMMON/info/exclude"
 mkdir -p "$COMMON/info" || die "git's exclude file cannot be written"
 add_exclude() { # <line>...
@@ -157,13 +151,30 @@ add_exclude() { # <line>...
   printf '%s\n' "$@" >> "$EXCLUDE"
 }
 OWN="/$(pattern_text "$CRAFT_PATH")"
+# The "!" line keeps a real .craft folder showing. It would also un-hide one that
+# only this machine ignores, so git is asked which file the rule is in (empty when
+# none ignores it). -z gives that name unquoted.
+SOURCE="" PATTERN=""
+{ IFS= read -r -d '' SOURCE; IFS= read -r -d '' _; IFS= read -r -d '' PATTERN; } \
+  < <(printf '%s\0' "${REAL_CRAFT##*/}" \
+    | git -C "${REAL_CRAFT%/*}" check-ignore --no-index -v -z --stdin 2>/dev/null)
+WANTED=("$OWN" "!$OWN/")
+case "$PATTERN" in
+  '' | '!'*) ;;
+  *)
+    # A project's .gitignore is named from the repository's top and outranks the
+    # "!" line. A global file has a full path, even one called .gitignore.
+    case "$SOURCE" in
+      /* | [A-Za-z]:/*) WANTED=("$OWN") ;;
+      .gitignore | */.gitignore) ;;
+      *) WANTED=("$OWN") ;;
+    esac
+    ;;
+esac
 # Read through the environment: awk -v would take the backslashes out.
-if ! own="$OWN" awk '{ sub(/\r$/, "") } $0 == ENVIRON["own"] { a = 1 } a && $0 == "!" ENVIRON["own"] "/" { b = 1 } END { exit !b }' \
+if ! own="$OWN" want="${#WANTED[@]}" awk '{ sub(/\r$/, "") } $0 == ENVIRON["own"] { a = 1 } a && $0 == "!" ENVIRON["own"] "/" { b = 1 } END { exit !(ENVIRON["want"] == 1 ? a : b) }' \
   "$EXCLUDE" 2>/dev/null; then
-  add_exclude "$OWN" "!$OWN/" || die "git's exclude file cannot be written"
-fi
-if [ -n "$MAIN_IGNORED" ] && ! git -C "$MAIN" check-ignore -q --no-index "$CRAFT_PATH"; then
-  add_exclude "$OWN/" || die "git's exclude file cannot be written"
+  add_exclude "${WANTED[@]}" || die "git's exclude file cannot be written"
 fi
 
 LINK_HOME="$DEST/$PREFIX"

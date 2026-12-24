@@ -148,8 +148,79 @@ for where in global exclude; do
   assert_eq "$where: git status reads the same" "$BEFORE" "$(HOME="$H" status_of "$R")"
   assert_eq "$where: worktree clean" "" "$(HOME="$H" status_of "$R-worktrees/w" 2>&1)"
   HOME="$H" run_make "$R" w2 main
-  assert_eq "$where: a second worktree adds no third line again" "1" "$(grep -cxF '/.craft/' "$R/.git/info/exclude")"
+  assert_eq "$where: one line to hide the link, however many worktrees" "1/0" \
+    "$(grep -cxF '/.craft' "$R/.git/info/exclude")/$(grep -cF '!' "$R/.git/info/exclude")"
 done
+
+begin_test "a private .craft in the folder you are in, which is not the repository's own folder, stays ignored"
+H="$TMP/home-private"
+mkdir -p "$H/.config/git"
+printf '.craft/\n' > "$H/.config/git/ignore"
+new_project "$TMP/private-seed" plain
+git clone -q --bare "$TMP/private-seed" "$TMP/private-bare.git"
+g "$TMP/private-bare.git" worktree add -q "$TMP/private-of-bare" main
+git init -q -b main "$TMP/private-main"
+g "$TMP/private-main" commit -q --allow-empty -m e
+g "$TMP/private-main" worktree add -q "$TMP/private-linked" -b linked main
+for R in "$TMP/private-of-bare" "$TMP/private-linked"; do
+  mkdir -p "$R/.craft/cycles"
+  printf 'secret\n' > "$R/.craft/project.md"
+  assert_eq "${R##*/}: ignored before" "" "$(HOME="$H" status_of "$R")"
+  HOME="$H" run_make "$R" "from-${R##*/}" main
+  assert_eq "${R##*/}: exit 0" "0" "$RC"
+  assert_eq "${R##*/}: git status reads the same" "" "$(HOME="$H" status_of "$R")"
+done
+
+begin_test "a global ignore file that is itself named .gitignore counts as this machine's, not the project's"
+H="$TMP/home-named"
+mkdir -p "$H"
+printf '.craft/\n' > "$H/.gitignore"
+printf '[core]\n\texcludesFile = ~/.gitignore\n' > "$H/.gitconfig"
+R="$TMP/named-linked"
+git init -q -b main "$TMP/named-main"
+g "$TMP/named-main" commit -q --allow-empty -m e
+g "$TMP/named-main" worktree add -q "$R" -b named main
+mkdir -p "$R/.craft/cycles"
+printf 'secret\n' > "$R/.craft/project.md"
+assert_eq "ignored before" "" "$(HOME="$H" status_of "$R")"
+HOME="$H" run_make "$R" from-named main
+assert_eq "exit 0" "0" "$RC"
+assert_eq "git status reads the same" "" "$(HOME="$H" status_of "$R")"
+
+# A .gitignore that differs between checkouts or over time: new .craft files keep
+# showing where .craft is committed.
+new_story() { printf 'n\n' > "$1/.craft/new.md"; status_of "$1" | grep -F '.craft' || true; }
+
+begin_test "the main folder commits .craft, the worktree is made from a linked folder that ignores it in .gitignore: main still shows new files"
+R="$TMP/main-commits"
+new_project "$R" commit
+g "$R" worktree add -q "$R-side" -b side main
+g "$R-side" rm -q -r --cached .craft
+printf '.craft/\n' > "$R-side/.gitignore"
+g "$R-side" add .gitignore && g "$R-side" commit -qm ignore
+run_make "$R-side" from-side side
+assert_eq "exit 0" "0" "$RC"
+assert_eq "main shows the new file" "?? .craft/new.md" "$(new_story "$R")"
+
+begin_test "the main folder ignores .craft in .gitignore, a second checkout commits it: the second still shows new files"
+R="$TMP/main-ignores"
+new_project "$R" gitignore
+g "$R" worktree add -q "$R-side" -b side main
+rm "$R-side/.gitignore"
+mkdir -p "$R-side/.craft"
+printf 'p\n' > "$R-side/.craft/project.md"
+g "$R-side" add -A && g "$R-side" commit -qm commit-craft
+run_make "$R" from-main main
+assert_eq "exit 0" "0" "$RC"
+assert_eq "the second checkout shows the new file" "?? .craft/new.md" "$(new_story "$R-side")"
+
+begin_test "a .gitignore line removed after a worktree was made: .craft shows again"
+R="$TMP/unignore"
+new_project "$R" gitignore
+run_make "$R" w main
+assert_eq "exit 0" "0" "$RC"
+: > "$R/.gitignore"
+assert_eq "the new file shows" "?? .craft/new.md" "$(new_story "$R" | grep -F new.md)"
 
 begin_test "two Craft projects in one repository, both .craft ignored only on this machine: a worktree from one changes neither status"
 R="$TMP/two projects"
@@ -175,7 +246,7 @@ PAIRS=$(cat "$R/.git/info/exclude")
 HOME="$H" run_make "$R/a" from-a-again main
 HOME="$H" run_make "$R/b c" from-b-again main
 assert_eq "once per project, however many worktrees" "$PAIRS" "$(cat "$R/.git/info/exclude")"
-assert_eq "both projects, their own lines" '/a/.craft !/a/.craft/ /a/.craft/ /b c/.craft !/b c/.craft/ /b c/.craft/' \
+assert_eq "both projects, their own lines" '/a/.craft /b c/.craft' \
   "$(grep -F '.craft' "$R/.git/info/exclude" | tr '\n' ' ' | sed 's/ $//')"
 
 begin_test "an older plain .craft line in the exclude file: the main folder reads the same"
