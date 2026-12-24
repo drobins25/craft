@@ -5,7 +5,7 @@
 #
 # The first cases use the real playwright-cli when it is installed and say they
 # skipped when it is not. The one that opens a visible window also skips where
-# there is no screen. The rest use tests/fixtures/fake-playwright-cli, where
+# there is no screen, and runs only with CRAFT_TEST_SHOW_WINDOWS=1. The rest use tests/fixtures/fake-playwright-cli, where
 # writing a browser's jar file stands for a person signing in. Every case has a
 # browser home of its own, so the real ~/.cache/craft is never read.
 # Usage: bash tests/test-browser-signin.sh
@@ -185,6 +185,9 @@ if ! command -v playwright-cli >/dev/null 2>&1; then
   echo "  SKIP: playwright-cli is not installed"
 elif [ "$REAL_SCREEN" = 0 ]; then
   echo "  SKIP: there is no screen to show a window on"
+elif [ "${CRAFT_TEST_SHOW_WINDOWS:-0}" != 1 ]; then
+  # It opens a real window on the screen, so a local run asks for it by name.
+  echo "  SKIP: opens a visible window; set CRAFT_TEST_SHOW_WINDOWS=1 to run it"
 else
   new_case real-signin
   REAL_P="$P"
