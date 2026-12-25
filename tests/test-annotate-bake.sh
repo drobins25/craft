@@ -579,6 +579,28 @@ def case_drop():
     check("--tried with --no-run is refused", rc == 1 and err.strip() == "annotate-run: --tried and --no-run do not go together", "%s %r" % (rc, err))
 
 
+def case_flow_command():
+    p = Project("flow-command")
+    if not armed(p):
+        return
+    plugin = os.path.dirname(os.path.dirname(SCRIPTS_DIR))
+    with open(os.path.join(plugin, "commands", "references", "mockup-inline.md"), encoding="utf-8") as fh:
+        fences = re.findall(r"^```bash\n(.*?)^```$", fh.read(), re.M | re.S)
+    tweak = [f for f in fences if 'apply --session "<id>" --no-run' in f]
+    check("the flow shows one command for a live tweak", len(tweak) == 1, tweak)
+    if len(tweak) != 1:
+        return
+    css = ".t::before { content: 'New'; font-family: 'Source Sans 3', \"Old Face\"; }"
+    command = tweak[0]
+    for name, value in (("<id>", p.session), ("<key>", "quoted"), ("<selector> { <property>: <value>; }", css)):
+        check("the command has a place for %s" % name, name in command, command)
+        command = command.replace(name, value)
+    proc = subprocess.run(["bash", "-c", command], capture_output=True, text=True, timeout=60, cwd=p.root,
+                          env=dict(p.env, CLAUDE_PLUGIN_ROOT=plugin, CRAFT_PROJECT_ROOT=p.root))
+    check("CSS holding both kinds of quotes reaches live.css as written", p.text("live.css") == block("quoted", css),
+          "%s %r %s" % (proc.returncode, p.text("live.css"), proc.stderr))
+
+
 def case_show():
     p = Project("show")
     if not armed(p):
@@ -637,6 +659,7 @@ live_case second_mockup "a second mockup starts with no leftover tweaks"
 live_case not_open "with no mockup page open, apply --no-run says NO RECEIPT with the page-not-open reason"
 live_case isolated "a mockup tweak and an annotate run in one session never answer for each other"
 live_case drop "apply --no-run --drop removes a tweak, and --tried does not go with --no-run"
+live_case flow_command "the mockup flow's own tweak command sends CSS with quotes in it unchanged"
 live_case show "show --file opens the mockup in the default browser"
 
 finish_tests "test-annotate-bake"

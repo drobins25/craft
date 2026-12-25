@@ -209,10 +209,13 @@ The finalist iterates until explicit acceptance. This round runs differently: th
 
 **Tell the user ONCE when the loop starts**, in your own words: the changes are live on the page only until they keep them, and a refresh is fine - the changes stay.
 
-**A live tweak** is one keyed CSS block, the key naming its ledger line (letters, digits, dash, underscore), sent on stdin:
+**A live tweak** is one keyed CSS block, the key naming its ledger line (letters, digits, dash, underscore), sent on a quoted heredoc so the quotes in its CSS arrive as written:
 
 ```bash
-printf '%s\n' '/* annotate-key <key> */' '<selector> { <property>: <value>; }' | bash "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/annotate-run.sh" apply --session "<id>" --no-run
+bash "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/annotate-run.sh" apply --session "<id>" --no-run <<'CSS'
+/* annotate-key <key> */
+<selector> { <property>: <value>; }
+CSS
 ```
 
 On the cold path add `--root "<cold root>"`. It writes the block to the session's mockup sheet, the open page fetches it, and the command prints what that page measured: an `APPLIED <page>` block with one line per rule. `FAILED <key> <selector> matched nothing`, or a count that does not fit what the user asked for, is a tweak that did not land: tell the user it is not done and try again with a better selector. `NO RECEIPT <key> <reason>` means no mockup page is open: the tweak is saved and shows when the page is back, so tell the user it was sent but not confirmed, with the reason, and give no numbers.
