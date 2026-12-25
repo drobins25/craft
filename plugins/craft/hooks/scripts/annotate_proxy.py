@@ -12,7 +12,8 @@ difference, with these exceptions:
     dropped: the Content-Security-Policy headers, Strict-Transport-Security and
     X-Frame-Options, and a policy in a <meta http-equiv> tag is switched off.
   - Host, and an Origin or Referer naming the door, become the site's; a
-    Location naming the site becomes the door's.
+    Location naming the site becomes the door's, and a redirect inside a
+    forwarded API (below) stays on its via address.
   - Cookies: every local port shares one cookie jar, so an outside site's
     cookies are kept under a craft_<port>_ name and it receives only those.
     Safari (WebKit) refuses Secure and __Host-/__Secure- cookies over http, so
@@ -20,7 +21,8 @@ difference, with these exceptions:
   - Everything under /__craft__/ is answered by the caller's reserved handler,
     except /__craft__/via/<code>/<scheme>/<host:port>/<path>, which forwards a
     page's call to another local port with the site's Origin, so an API that
-    allows only the app's own address still answers the page.
+    allows only the app's own address still answers the page, its
+    own redirects included.
 
 Bodies stream both ways and are never held whole; an answer that goes quiet is
 never cut, and one the app cuts short is cut short for the browser too. An
@@ -846,7 +848,7 @@ class DoorHandler(BaseHTTPRequestHandler):
                     and (self.headers.get("Service-Worker") or "").lower() == "script"):
                 self._plain(404, "not found")
                 return
-            self._forward(site.scheme, site.host, site.port, site.host_header, target, via=False)
+            self._forward(site.scheme, site.host, site.port, site.host_header, target, via="")
 
     def _door_tuple(self):
         host = self.headers.get("Host", "").strip().lower()
@@ -885,7 +887,8 @@ class DoorHandler(BaseHTTPRequestHandler):
         path = remainder if remainder.startswith("?") else "/" + remainder
         if path.startswith("?"):
             path = "/" + path
-        self._forward(scheme, host.lower(), int(port_text), "%s:%s" % (host.lower(), port_text), path, via=True)
+        self._forward(scheme, host.lower(), int(port_text), "%s:%s" % (host.lower(), port_text), path,
+                      via=VIA_PREFIX + "/".join((code, scheme, hostport)))
 
     # -- passing a request through
 
@@ -964,7 +967,7 @@ class DoorHandler(BaseHTTPRequestHandler):
                 self._splice(sock)
                 return
             self._send_body(sock, body_framing)
-            self._relay_answer(sock, page, via)
+            self._relay_answer(sock, page, via, (scheme, host, port))
         finally:
             try:
                 sock.close()
@@ -1017,7 +1020,23 @@ class DoorHandler(BaseHTTPRequestHandler):
                     return
                 pair[side].sendall(data)
 
-    def _relay_answer(self, sock, page, via):
+    def _location_out(self, value, status, via, upstream):
+        """A Location as the browser at the door should have it. The site's own
+        address becomes the door's; a redirect inside a forwarded API stays on
+        its via address. Only a redirect: the page itself reads a 201's Location
+        and calls it on the API, and that call comes through via anyway."""
+        site = self.server.site
+        door = self._door_origin()
+        if via and status in REDIRECT_STATUSES:
+            if value.startswith("/") and not value.startswith("//"):
+                return via + value
+            if origin_tuple(value, upstream[0]) == upstream:
+                return door + via + after_netloc(value)
+        if origin_tuple(value, site.scheme) == site.tuple:
+            return (door if not value.startswith("//") else door[len("http:"):]) + after_netloc(value)
+        return value
+
+    def _relay_answer(self, sock, page, via, upstream):
         site = self.server.site
         up = Upstream(sock, self.connection)
         try:
@@ -1044,7 +1063,6 @@ class DoorHandler(BaseHTTPRequestHandler):
                 self._page(502, "Craft can't add the comment sheet to this page: it is compressed as %s." % unknown)
                 return
         safari = is_safari(self.headers.get("User-Agent"))
-        door_origin = self._door_origin()
         out_headers = []
         for name, value in headers:
             low = name.lower()
@@ -1055,9 +1073,7 @@ class DoorHandler(BaseHTTPRequestHandler):
             if low == "set-cookie":
                 value = cookie_out(value, site.local or via, self.server.server_address[1], safari)
             elif low == "location" and site.scheme != "file":
-                if origin_tuple(value, site.scheme) == site.tuple:
-                    door = door_origin if not value.startswith("//") else door_origin[len("http:"):]
-                    value = door + after_netloc(value)
+                value = self._location_out(value, status, via, upstream)
             if rewrite and low in ("content-length", "content-encoding", "etag", "last-modified",
                                    "cache-control", "expires", "pragma"):
                 continue

@@ -285,6 +285,10 @@ class AppHandler(BaseHTTPRequestHandler):
                 "/redirect-relative": "/landing",
             }[bare]
             self.reply(302, b"", "text/plain", [("Location", where)])
+        elif bare == "/moved-to":
+            self.reply(307, b"", "text/plain", [("Location", path.partition("?")[2])])
+        elif bare == "/created":
+            self.reply(201, b"{}", "application/json", [("Location", "/items/5")])
         elif bare == "/setcookie":
             self.send_response(200)
             self.send_header("Set-Cookie", "sid=new; Domain=%s; Path=/; HttpOnly" % OUTSIDE)
@@ -881,6 +885,23 @@ def case_via():
     check("via sends the target's own Host", seen.get("host") == "localhost:%d" % api.port, seen)
     status, _, body = request(door.port, "/__craft__/via/%s/http/127.0.0.1:%d/ping" % (CODE, api.port))
     check("via with no Origin and a 127.0.0.1 target is allowed", status == 200 and b'"/ping"' in body, status)
+    via = "/__craft__/via/%s/http/localhost:%d" % (CODE, api.port)
+    status, h, _ = request(door.port, via + "/redirect-relative", {"Origin": d})
+    check("an API's relative redirect stays on its via address",
+          status == 302 and hdr(h, "Location") == via + "/landing", hdr(h, "Location"))
+    _, h, _ = request(door.port, via + "/redirect-self", {"Origin": d})
+    where = hdr(h, "Location") or ""
+    check("an API's redirect to its own full address stays on its via address", where == d + via + "/landing?next=1", where)
+    status, _, body = request(door.port, where[len(d):] if where.startswith(d + "/") else "/not-on-the-door", {"Origin": d})
+    check("following that address reaches the API", status == 200 and api.last("/landing?next=1") is not None, "%d %r" % (status, body[:120]))
+    _, h, _ = request(door.port, via + "/moved-to?http://localhost:%d/landing" % app.port, {"Origin": d})
+    check("an API's redirect to the app goes to the door", hdr(h, "Location") == d + "/landing", hdr(h, "Location"))
+    _, h, _ = request(door.port, via + "/redirect-trick", {"Origin": d})
+    check("an address that only starts like the API's is left alone",
+          hdr(h, "Location") == "http://localhost:%d@evil.example/x" % api.port, hdr(h, "Location"))
+    status, h, _ = request(door.port, via + "/created", {"Origin": d})
+    check("a 201's Location, which the page reads, is left alone",
+          status == 201 and hdr(h, "Location") == "/items/5", hdr(h, "Location"))
     before = len(api.seen)
     refusals = [
         ("/__craft__/via/%s/http/localhost:%d/api" % ("f" * 32, api.port), {"Origin": d}, "a wrong code"),
