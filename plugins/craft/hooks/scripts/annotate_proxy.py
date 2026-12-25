@@ -151,7 +151,7 @@ class Site:
             self.folder = folder.rstrip("/") or "/"
             self.real = os.path.realpath(self.folder)
             self.local = True
-            self.origin = "file://" + self.folder
+            self.origin = "file://" + quote(self.folder)
             return
         if self.scheme not in DEFAULT_PORTS or not parts.hostname:
             raise ValueError("a site is an http, https or file address")

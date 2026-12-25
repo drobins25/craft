@@ -849,7 +849,7 @@ try:
     if scheme == "file":
         disk = unquote(parts.path)
         folder = disk if os.path.isdir(disk) else os.path.dirname(disk)
-        site = "file://" + folder
+        site = "file://" + quote(folder)
         shown = quote(disk)
     else:
         # The outside-page record keeps the address as typed: it is the one a

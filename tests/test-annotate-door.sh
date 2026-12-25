@@ -42,6 +42,7 @@ import sys
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import quote
 
 SCRIPTS_DIR = os.environ["SCRIPTS_DIR"]
 WORK = os.environ["WORK"]
@@ -693,6 +694,39 @@ def case_restart():
     check("with the same code", status == 200, status)
 
 
+def case_file_folder():
+    p = Project("file-folder")
+    if p.port is None:
+        check("the session arms", False)
+        return
+    ports = {}
+    # Read as an address instead of a name, each of these is the folder in the second column.
+    for name, misread in (("C# demo", "C"), ("what? now", "what"), ("100%41 done", "100A done")):
+        for folder in (name, misread):
+            os.makedirs(os.path.join(p.root, "pages", folder))
+            with open(os.path.join(p.root, "pages", folder, "index.html"), "w") as fh:
+                fh.write("<html><head></head><body>page of [%s]</body></html>" % folder)
+        page = os.path.join(p.root, "pages", name, "index.html")
+        rc, lines, err, port = open_door(p, page, "--no-show")
+        check("open gives a door for a page in %s" % name, rc == 0 and port is not None, "%s %s %s" % (rc, lines, err))
+        if port is None:
+            continue
+        ports[name] = port
+        status, _, body = page_request(port, quote(page))
+        check("the door serves that page with the sheet", status == 200 and b"page of [%s]" % name.encode() in body
+              and b"__craftAnnotateBase" in body, "%s %r" % (status, body[-120:]))
+        status, _, body = page_request(port, quote(os.path.join(p.root, "pages", misread, "index.html")))
+        check("and refuses the folder %s" % misread, status == 403 and b"page of" not in body, "%s %r" % (status, body[-120:]))
+        rc, _, err, again = open_door(p, "file://" + quote(page), "--no-show")
+        check("its file: address opens the same door", rc == 0 and again == port, "%s %s %s" % (port, again, err))
+    p.kill_listener()
+    rc, out, err = p.run("ensure")
+    check("ensure restarts the listener with no MOVED line", out.startswith("REARMED PORT ") and "MOVED" not in out and "DOORS LOST" not in out, out)
+    for name, port in ports.items():
+        status, _, body = page_request(port, quote(os.path.join(p.root, "pages", name, "index.html")))
+        check("a restarted listener still serves %s" % name, status == 200 and b"page of [%s]" % name.encode() in body, "%s %r" % (status, body[-120:]))
+
+
 def case_relay():
     app = App()
     p = Project("relay")
@@ -939,6 +973,7 @@ run_case other_name "a page that redirects to its site's other name opens at a d
 run_case codes "the door's code is refused by the listener's own port, and the session's code by the door"
 run_case moved "a taken port gives MOVED with the new address; a half-written proxy.json gives DOORS LOST and a working next open"
 run_case restart "a listener killed and restarted serves the same address with the same code"
+run_case file_folder "a page in a folder named with #, ? or % and two digits opens at a door for that folder"
 run_case relay "a page behind a second relay on another port sends through that relay"
 run_case nothing "nothing answering exits 1 with the exact line and leaves no door"
 run_case token "?token=abc reaches the app and appears in no file of the session folder and no printed line"
