@@ -7,7 +7,13 @@ difference, with these exceptions:
   - A page (a text/html answer to a request the browser makes for a document or
     an iframe) gets the snippet the caller supplies placed right after its
     leading comments, doctype, <html> and <head> tags, and is answered
-    Cache-Control: no-store, so a cached copy never carries an old run.
+    Cache-Control: no-store, so a cached copy never carries an old run. Any
+    other text/html answer is no-store too, its body untouched, so the browser
+    never opens a kept copy that has no snippet.
+  - Every file of a local app's service worker gets one line at the top, so
+    top-level page loads and the sheet's own requests come to the door instead
+    of the worker; it is answered no-store too.
+    An outside site, and a page served from a file, get no service worker.
   - Page policies that could stop the snippet talking to its own address are
     dropped: the Content-Security-Policy headers, Strict-Transport-Security and
     X-Frame-Options, and a policy in a <meta http-equiv> tag is switched off.
@@ -63,6 +69,16 @@ MAX_HEADERS = 256
 # How much of a page may be held while the door looks for where the snippet
 # goes, or waits for the rest of a tag; past it the page is let through as is.
 MAX_HELD = 256 * 1024
+# The first line of every service worker file a local app serves. A page load
+# then comes to the door, not through the worker or its saved copy, so it gets
+# the snippet; so do the sheet's own requests, which a worker that saves
+# everything would answer from an old copy. The worker handles the rest: frames,
+# and the page's calls through via. Chrome runs listeners in the order they were
+# added, and a module worker runs its imports first, so each file carries the
+# line. Firefox does not mark those imports, and there the `true` puts the
+# line's listener ahead of theirs.
+WORKER_LINE = (b"self.addEventListener('fetch', function (e) { if (e.request.destination === 'document' || "
+               b"/^\\/__craft__\\/(?!via\\/)/.test(new URL(e.request.url).pathname)) e.stopImmediatePropagation(); }, true);")
 
 LOCAL_NAMES = ("127.0.0.1", "localhost")
 DEFAULT_PORTS = {"http": 80, "https": 443}
@@ -841,13 +857,11 @@ class DoorHandler(BaseHTTPRequestHandler):
             self._via(target)
         elif path.startswith(RESERVED_PREFIX):
             self.server.reserved(self, path, query)
+        elif (site.scheme == "file" or not site.local) and self._wants_worker():
+            self._plain(404, "not found")
         elif site.scheme == "file":
             self._serve_file(path)
         else:
-            if (not site.local and self.command == "GET"
-                    and (self.headers.get("Service-Worker") or "").lower() == "script"):
-                self._plain(404, "not found")
-                return
             self._forward(site.scheme, site.host, site.port, site.host_header, target, via="")
 
     def _door_tuple(self):
@@ -900,7 +914,14 @@ class DoorHandler(BaseHTTPRequestHandler):
             return dest.strip().lower() in ("document", "iframe")
         return "text/html" in (self.headers.get("Accept") or "").lower()
 
-    def _request_head(self, host_header, path, via, page, upgrade, body_framing):
+    def _wants_worker(self):
+        """A service worker's own script, or a file a module worker imports. Older
+        WebKit names only the first header when it checks for a new version, and
+        an import carries only the second."""
+        return ((self.headers.get("Service-Worker") or "").strip().lower() == "script"
+                or (self.headers.get("Sec-Fetch-Dest") or "").strip().lower() == "serviceworker")
+
+    def _request_head(self, host_header, path, via, changed, upgrade, body_framing):
         site = self.server.site
         door = self._door_tuple()
         safari = is_safari(self.headers.get("User-Agent"))
@@ -920,14 +941,14 @@ class DoorHandler(BaseHTTPRequestHandler):
                 value = cookie_in(value, site.local or via, self.server.server_address[1], safari)
                 if value is None:
                     continue
-            elif page and low == "accept-encoding":
+            elif changed and low == "accept-encoding":
                 continue
-            elif page and low in ("if-none-match", "if-modified-since"):
+            elif changed and low in ("if-none-match", "if-modified-since"):
                 continue
             lines.append("%s: %s" % (name, value))
         if via and self.headers.get("Origin") is None:
             lines.append("Origin: " + site.origin)
-        if page:
+        if changed:
             lines.append("Accept-Encoding: identity")
         if upgrade:
             lines.append("Connection: Upgrade")
@@ -944,6 +965,7 @@ class DoorHandler(BaseHTTPRequestHandler):
         upgrade = (self.headers.get("Upgrade") is not None and "upgrade" in
                    {t.strip().lower() for v in self.headers.get_all("Connection", []) for t in v.split(",")})
         page = not via and not upgrade and self._wants_page()
+        worker = self._wants_worker()
         if self.headers.get("Transfer-Encoding") is not None:
             body_framing = framing_of([("Transfer-Encoding", self.headers["Transfer-Encoding"])])
             if body_framing[0] != "chunked":
@@ -962,12 +984,12 @@ class DoorHandler(BaseHTTPRequestHandler):
             self._unreachable()
             return
         try:
-            sock.sendall(self._request_head(host_header, path, via, page, upgrade, body_framing))
+            sock.sendall(self._request_head(host_header, path, via, page or worker, upgrade, body_framing))
             if upgrade:
                 self._splice(sock)
                 return
             self._send_body(sock, body_framing)
-            self._relay_answer(sock, page, via, (scheme, host, port))
+            self._relay_answer(sock, page, worker, via, (scheme, host, port))
         finally:
             try:
                 sock.close()
@@ -1036,7 +1058,7 @@ class DoorHandler(BaseHTTPRequestHandler):
             return (door if not value.startswith("//") else door[len("http:"):]) + after_netloc(value)
         return value
 
-    def _relay_answer(self, sock, page, via, upstream):
+    def _relay_answer(self, sock, page, worker, via, upstream):
         site = self.server.site
         up = Upstream(sock, self.connection)
         try:
@@ -1050,7 +1072,11 @@ class DoorHandler(BaseHTTPRequestHandler):
         no_body = self.command == "HEAD" or status in NO_BODY_STATUSES
         framing = framing_of(headers, no_body)
         ctype = next((v for k, v in headers if k.lower() == "content-type"), "")
-        rewrite = page and not no_body and status != 206 and ctype.split(";")[0].strip().lower() == "text/html"
+        is_html = ctype.split(";")[0].strip().lower() == "text/html"
+        rewrite = not no_body and (worker or page and is_html and status != 206)
+        # A page the app's own code asked for has no snippet, and the browser
+        # would open a kept copy of it without asking the door.
+        unkept = rewrite or is_html and not via
         decoder = None
         if rewrite:
             codings = [c.strip().lower() for v in (v for k, v in headers if k.lower() == "content-encoding")
@@ -1074,8 +1100,9 @@ class DoorHandler(BaseHTTPRequestHandler):
                 value = cookie_out(value, site.local or via, self.server.server_address[1], safari)
             elif low == "location" and site.scheme != "file":
                 value = self._location_out(value, status, via, upstream)
-            if rewrite and low in ("content-length", "content-encoding", "etag", "last-modified",
-                                   "cache-control", "expires", "pragma"):
+            if rewrite and low in ("content-length", "content-encoding", "etag", "last-modified"):
+                continue
+            if unkept and low in ("cache-control", "expires", "pragma"):
                 continue
             if low == "content-length" and framing[0] not in ("length", "none"):
                 continue
@@ -1084,7 +1111,7 @@ class DoorHandler(BaseHTTPRequestHandler):
         if chunked_out and self.request_version < "HTTP/1.1":
             chunked_out = False
             self.close_connection = True
-        if rewrite:
+        if unkept:
             out_headers.append(("Cache-Control", "no-store"))
         if chunked_out:
             out_headers.append(("Transfer-Encoding", "chunked"))
@@ -1093,7 +1120,9 @@ class DoorHandler(BaseHTTPRequestHandler):
         reason = reason.replace("\r", " ").replace("\n", " ")
         head = ["HTTP/1.1 %d %s" % (status, reason)] + ["%s: %s" % h for h in out_headers]
         self.wfile.write(("\r\n".join(head) + "\r\n\r\n").encode("latin-1"))
-        rewriter = PageRewriter(self.server.snippet_for(site.given).encode("ascii")) if rewrite else None
+        rewriter = PageRewriter(self.server.snippet_for(site.given).encode("ascii")) if rewrite and page else None
+        if rewrite and worker:
+            self._emit(WORKER_LINE, chunked_out)
         try:
             for piece in body_pieces(up.readline, up.read_some, framing):
                 pieces = decoder.feed(piece) if decoder else [piece]

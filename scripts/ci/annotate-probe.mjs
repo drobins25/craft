@@ -761,6 +761,32 @@ try {
       detail: `API ${JSON.stringify(answer)}; fetch to the site ${own}; XMLHttpRequest to the site ${xhr}; the link landed at ${landed}` };
   });
 
+  // 39. an app whose service worker opens it from a saved copy, and saves everything else. Six loads,
+  // because a browser that installs a new version of the worker does so a load or two later.
+  await step(39, 'a page whose service worker saves everything kept the sheet over six loads, showed each change, and still framed a page the worker builds', async () => {
+    if (!(await atDoor('/worker/'))) return { ok: false, detail: 'the sheet never came up on the first load' };
+    const inCharge = await waitFor('!!navigator.serviceWorker.controller', 8000);
+    const kept = [true];
+    while (kept.length < 6) {
+      await send('Page.reload');
+      await sleep(500);
+      kept.push((await waitFor(`window.__craftAnnotateInstalled === true && !!document.getElementById('ca-send')`, 5000)) >= 0);
+    }
+    const shown = [];
+    for (const color of ['rgb(200, 0, 0)', 'rgb(0, 150, 0)']) {
+      await verb(['apply'], block('worker', `.name { color: ${color}; }`));
+      shown.push((await waitFor(`getComputedStyle(document.querySelector('.name')).color === '${color}'`, 3000)) >= 0);
+    }
+    await verb(['apply', '--drop', 'worker']);
+    const frame = page => evaluate(`new Promise(done => { const f = document.createElement('iframe'); f.src = '${page}';
+      f.onload = () => done(f.contentDocument.body.innerText.trim()); document.body.appendChild(f); })`);
+    const framed = [await frame('built.html'), await frame('framed.html')];
+    const alone = await atDoor('/worker/framed.html');
+    await atDoor('/index.html', 'window.__renders > 0');
+    return { ok: inCharge >= 0 && kept.every(Boolean) && shown.every(Boolean) && framed[0] === 'built by the worker' && framed[1] === 'framed page' && alone,
+      detail: `worker in charge ${inCharge >= 0}; sheet on each load ${JSON.stringify(kept)}; each change shown ${JSON.stringify(shown)}; frames read ${JSON.stringify(framed)}; the framed page opened by itself had the sheet ${alone}` };
+  });
+
   // 23. a listener killed and restarted serves the same address, and unsent pins are still on the page
   await step(23, 'a listener killed and restarted served the same door address, and unsent pins were still on the page', async () => {
     await makePin('.name', null, 'unsent through a restart');

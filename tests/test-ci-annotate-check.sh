@@ -14,7 +14,7 @@ ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 HARNESS="$ROOT/scripts/ci/annotate-check.sh"
 PROBE="$ROOT/scripts/ci/annotate-probe.mjs"
 # The number of asserts the probe makes; the harness keeps its own copy in ASSERT_COUNT.
-ASSERT_COUNT=38
+ASSERT_COUNT=39
 
 PASS_COUNT=0; FAIL_COUNT=0; TOTAL=0
 pass() { PASS_COUNT=$((PASS_COUNT+1)); TOTAL=$((TOTAL+1)); echo "  PASS: $1"; }

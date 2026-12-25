@@ -540,7 +540,7 @@ for f in "$FLOW" "$SHELL_FILE"; do
   assert_eq "vocab scan exits 0 on $(basename "$f")" "0" "$FV_RC"
 done
 
-begin_test "docs name all four differences at craft's address"
+begin_test "docs name all five differences at craft's address"
 DIFF_SEC="$(section_of "## What's different at craft's address" "$(cat "$REPO/docs/annotate.md")")"
 assert_not_eq "docs/annotate.md has the section" "" "$DIFF_SEC"
 assert_contains_literal "an outside site shows logged out" "logged out" "$DIFF_SEC"
@@ -549,9 +549,10 @@ assert_contains_literal "go back to craft's address" "go back to craft's address
 assert_contains_literal "a remote API that allows only the app's own address refuses" "API" "$DIFF_SEC"
 assert_contains_literal "until craft's address is added to its list" "added" "$DIFF_SEC"
 assert_contains_literal "leaving for another site leaves the sheet" "another site" "$DIFF_SEC"
+assert_contains_literal "the app's service worker does not handle top-level page loads" "service worker" "$DIFF_SEC"
 FLOW_DIFF="$(section_of "## What's different at craft's address" "$FLOW_TEXT")"
 assert_not_eq "the flow gives the matching line" "" "$FLOW_DIFF"
-for word in "logged out" "sign-in" "API" "another site"; do
+for word in "logged out" "sign-in" "API" "another site" "service worker"; do
   assert_contains_literal "the flow names: $word" "$word" "$FLOW_DIFF"
 done
 assert_contains_literal "the flow gives the matching line when the user reports one" "reports" "$FLOW_DIFF"

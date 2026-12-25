@@ -70,6 +70,7 @@ PAGES = {
     "/page/bare": b"<p>just a paragraph</p>",
 }
 FRAGMENT = b"<div class=\"row\"><head>not a head</head><p>fragment</p></div>"
+WORKER_JS = b"self.addEventListener('fetch', (e) => e.respondWith(caches.match('/')));\n"
 JSON_BODY = b'{"items": [1, 2, 3], "html": "<head>"}'
 IMAGE = bytes(random.Random(7).getrandbits(8) for _ in range(20000))
 POLICY_PAGE_1 = b'<!doctype html><html><head><meta http-equiv="Content-Secu'
@@ -306,6 +307,10 @@ class AppHandler(BaseHTTPRequestHandler):
             self.reply(200, b"bye", "text/plain", [("Clear-Site-Data", '"cookies", "storage"')])
         elif bare == "/sw.js":
             self.reply(200, b"self.addEventListener('fetch', () => {});", "text/javascript")
+        elif bare == "/worker-gz.js":
+            self.reply(200, gzip.compress(WORKER_JS), "text/javascript", [("Content-Encoding", "gzip")])
+        elif bare == "/worker.js":
+            self.reply(200, WORKER_JS, "text/javascript", [("ETag", '"w1"'), ("Cache-Control", "max-age=3600")])
         else:
             body = json.dumps({"path": path, "cookie": self.header_all("Cookie"),
                                "host": self.headers.get("Host"), "origin": self.headers.get("Origin"),
@@ -581,6 +586,9 @@ def case_bytes():
         status, h, body = request(door.port, path, headers)
         check(desc + " comes back byte for byte", status == 200 and body == direct and len(direct) > 0 or
               (path == "/empty" and status == 200 and body == b""), "%d %r" % (status, body[:80]))
+    _, h, body = request(door.port, "/page/basic", {"Sec-Fetch-Dest": "empty"})
+    check("a page the app fetches is unchanged and never kept, so opening it later asks the door",
+          body == PAGES["/page/basic"] and hdr_all(h, "Cache-Control") == ["no-store"], h)
     door.stop()
     app.stop()
 
@@ -833,7 +841,7 @@ def case_outside_cookies():
     local = DoorProc("http://localhost:%d" % app.port)
     if need_door(local, "the door starts for a local site"):
         status, _, body = request(local.port, "/sw.js", {"Service-Worker": "script"})
-        check("a local site's service worker script still passes", status == 200 and b"addEventListener" in body, status)
+        check("a local site's service worker script still passes", status == 200 and body.endswith(b"self.addEventListener('fetch', () => {});"), "%d %r" % (status, body[-80:]))
         _, h, _ = request(local.port, "/clear-site-data")
         check("a local site's Clear-Site-Data still passes", hdr(h, "Clear-Site-Data") is not None, h)
         local.stop()
@@ -933,6 +941,8 @@ def case_file():
         fh.write(PAGES["/page/basic"])
     with open(os.path.join(site_dir, "css", "app.css"), "wb") as fh:
         fh.write(b"body { color: red; }\n")
+    with open(os.path.join(site_dir, "sw.js"), "wb") as fh:
+        fh.write(WORKER_JS)
     with open(os.path.join(site_dir, ".env"), "wb") as fh:
         fh.write(b"SECRET_IN_ENV=1\n")
     with open(os.path.join(root, "outside", "secret.txt"), "wb") as fh:
@@ -946,6 +956,10 @@ def case_file():
     check("a file page is served at its disk path with the snippet", status == 200 and body == EXPECTED["/page/basic"], "%d %r" % (status, body[:100]))
     status, _, body = request(door.port, base + "/sub/../css/app.css", {"Sec-Fetch-Dest": "style"})
     check("../css/app.css from a page resolves inside the folder", status == 200 and body == b"body { color: red; }\n", "%d %r" % (status, body[:100]))
+    status, _, _ = request(door.port, base + "/sw.js", {"Service-Worker": "script", "Sec-Fetch-Dest": "serviceworker"})
+    check("a file page gets no service worker, as when it is opened from disk", status == 404, status)
+    status, _, body = request(door.port, base + "/sw.js", {"Sec-Fetch-Dest": "script"})
+    check("the same file is served to a page that loads it", status == 200 and body == WORKER_JS, status)
     refused = [
         (base + "/../outside/secret.txt", "a .. out of the folder"),
         (base + "/%2e%2e/outside/secret.txt", "an encoded .. out of the folder"),
@@ -957,6 +971,37 @@ def case_file():
         status, _, body = request(door.port, path)
         check("a file site refuses %s" % why, status != 200 and b"SECRET" not in body, "%d %r" % (status, body[:80]))
     door.stop()
+
+
+def case_worker():
+    app = App()
+    door = DoorProc("http://localhost:%d" % app.port)
+    if not need_door(door, "the door starts"):
+        return
+    # As browsers ask: a worker's own file, then a file a module worker imports.
+    own = {"Service-Worker": "script", "Sec-Fetch-Dest": "serviceworker", "Accept-Encoding": "gzip, br",
+           "If-None-Match": '"w1"'}
+    imported = {"Sec-Fetch-Dest": "serviceworker"}
+    status, h, body = request(door.port, "/worker.js", own)
+    line = body[:-len(WORKER_JS)]
+    check("a local app's worker keeps every byte of its script, after one line of craft's",
+          status == 200 and body.endswith(WORKER_JS) and b"stopImmediatePropagation" in line and b"\n" not in line, body[:200])
+    check("the worker script is never cached with the line in it",
+          hdr(h, "Cache-Control") == "no-store" and hdr(h, "ETag") is None, h)
+    _, _, again = request(door.port, "/worker.js", own)
+    check("the worker script comes back the same each time, so the browser sees no new version", again == body, again[:200])
+    _, _, body = request(door.port, "/worker.js", {"Service-Worker": "script"})
+    check("an update check that names only Service-Worker, as older WebKit sends, gets the same bytes",
+          bool(line) and body == line + WORKER_JS, body[:200])
+    _, _, body = request(door.port, "/worker.js", imported)
+    check("a file a module worker imports carries the line too", bool(line) and body == line + WORKER_JS, body[:200])
+    _, h, body = request(door.port, "/worker-gz.js", own)
+    check("a gzip worker script is opened and carries the line",
+          body == line + WORKER_JS and hdr(h, "Content-Encoding") is None, body[:200])
+    _, h, body = request(door.port, "/worker.js", {"Sec-Fetch-Dest": "script"})
+    check("the same file loaded by a page is left alone", body == WORKER_JS and hdr(h, "ETag") == '"w1"', body[:200])
+    door.stop()
+    app.stop()
 
 
 def case_host_and_token():
@@ -1222,6 +1267,7 @@ run_case quiet "a stream that is quiet for longer than the socket timeout is not
 run_case host_origin "the app sees its own Host and Origin; a foreign Origin reaches it unchanged"
 run_case redirect "a redirect to the site's own address stays on the door; one to another site is left alone"
 run_case outside_cookies "an outside site never receives a cookie it did not set, and gets its own back under its own name"
+run_case worker "a local app's service worker script opens with the line that keeps page loads off the worker"
 run_case safari "a Safari request gets Secure cookies it can keep, a Chrome request gets them unchanged"
 run_case via "via reaches a second local port with the site's Origin; refused with a wrong code, a foreign Origin, an outside target or an outside site"
 run_case file "a file site refuses .., a link out of the folder and .env"

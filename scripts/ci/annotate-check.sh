@@ -60,6 +60,9 @@
 #   37. a mockup's tweak lands on the open baked page, survives a refresh and is gone once dropped,
 #       and the annotate run's sheet never shows there
 #   38. strip then announce leaves the open baked tab with no sheet
+#   39. a door page whose service worker opens it from a saved copy and saves everything else keeps the
+#       sheet over six loads, shows each change, still frames a page the worker builds, and a page it
+#       framed has the sheet when opened by itself
 #
 # scripts/ci/annotate-probe.mjs drives Chrome over its DevTools protocol with
 # node's built-in WebSocket (no packages), in real time.
@@ -149,7 +152,7 @@ echo "using node: $NODE ($NODE_VERSION)"
 TMP="$(mktemp -d)"
 SESSION_ID="annotate-check"
 # How many asserts the probe makes; the verdict below must report each of 1..ASSERT_COUNT.
-ASSERT_COUNT=38
+ASSERT_COUNT=39
 SESSION_DIR="$TMP/.craft/annotations/$SESSION_ID"
 # The external-page boundary pointer lives under the user's cache by default; keep this run's inside its root.
 export CRAFT_ANNOTATE_BOUNDARY_DIR="$TMP/boundary"
@@ -276,6 +279,36 @@ cat > "$TMP/site/based.html" <<'HTMLEOF'
 <html><head><meta charset="utf-8"><base href="http://example.invalid/elsewhere/"><title>based</title></head>
 <body><p class="name" style="margin:40px">based page</p></body></html>
 HTMLEOF
+
+# An app whose service worker opens it from a saved copy, saves everything else it is asked for, and
+# builds one page itself. Its folder is its scope, so no other page here is under it.
+mkdir -p "$TMP/site/worker"
+cat > "$TMP/site/worker/index.html" <<'HTMLEOF'
+<!doctype html>
+<html><head><meta charset="utf-8"><title>worker</title></head>
+<body><p class="name" style="margin:40px">worker page</p>
+<script>navigator.serviceWorker.register('sw.js');</script></body></html>
+HTMLEOF
+cat > "$TMP/site/worker/framed.html" <<'HTMLEOF'
+<!doctype html>
+<html><head><meta charset="utf-8"><title>framed</title></head><body><p>framed page</p></body></html>
+HTMLEOF
+cat > "$TMP/site/worker/sw.js" <<'JSEOF'
+self.addEventListener('install', e => { self.skipWaiting(); e.waitUntil(caches.open('saved').then(c => c.add('./'))); });
+self.addEventListener('activate', e => e.waitUntil(clients.claim()));
+self.addEventListener('fetch', e => {
+  if (e.request.destination === 'document') e.respondWith(caches.match('./'));
+  else if (e.request.url.endsWith('/built.html')) {
+    e.respondWith(new Response('<!doctype html><p>built by the worker</p>', { headers: { 'Content-Type': 'text/html' } }));
+  } else if (e.request.method === 'GET') e.respondWith(caches.open('saved').then(async c => {
+    const held = await c.match(e.request);
+    if (held) return held;
+    const answer = await fetch(e.request);
+    c.put(e.request, answer.clone());
+    return answer;
+  }));
+});
+JSEOF
 
 # The fixture app serves the site folder; policy.html comes with a policy that
 # allows nothing. With "api <origin>" it is instead an API on a port of its own
