@@ -590,14 +590,15 @@ def case_flow_command():
     check("the flow shows one command for a live tweak", len(tweak) == 1, tweak)
     if len(tweak) != 1:
         return
-    css = ".t::before { content: 'New'; font-family: 'Source Sans 3', \"Old Face\"; }"
+    # Quotes, and what an unquoted heredoc would change: a variable, a backtick pair and backslashes.
+    css = ".t::before { content: 'New $HOME `echo ran` \\\\ \\$5'; font-family: 'Source Sans 3', \"Old Face\"; }"
     command = tweak[0]
     for name, value in (("<id>", p.session), ("<key>", "quoted"), ("<selector> { <property>: <value>; }", css)):
         check("the command has a place for %s" % name, name in command, command)
         command = command.replace(name, value)
     proc = subprocess.run(["bash", "-c", command], capture_output=True, text=True, timeout=60, cwd=p.root,
                           env=dict(p.env, CLAUDE_PLUGIN_ROOT=plugin, CRAFT_PROJECT_ROOT=p.root))
-    check("CSS holding both kinds of quotes reaches live.css as written", p.text("live.css") == block("quoted", css),
+    check("CSS holding quotes, $HOME, backticks and backslashes reaches live.css as written", p.text("live.css") == block("quoted", css),
           "%s %r %s" % (proc.returncode, p.text("live.css"), proc.stderr))
 
 
@@ -659,7 +660,7 @@ live_case second_mockup "a second mockup starts with no leftover tweaks"
 live_case not_open "with no mockup page open, apply --no-run says NO RECEIPT with the page-not-open reason"
 live_case isolated "a mockup tweak and an annotate run in one session never answer for each other"
 live_case drop "apply --no-run --drop removes a tweak, and --tried does not go with --no-run"
-live_case flow_command "the mockup flow's own tweak command sends CSS with quotes in it unchanged"
+live_case flow_command "the mockup flow's own tweak command sends its CSS unchanged"
 live_case show "show --file opens the mockup in the default browser"
 
 finish_tests "test-annotate-bake"
