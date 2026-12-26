@@ -1073,11 +1073,12 @@ dir_path, start, subject, resumes, resume_dir = sys.argv[1:6]
 
 
 def without_secret(word):
-    """An address loses what follows its ?, and a # part that holds a value:
-    a sign-in can hand its secret back in either."""
+    """An address loses what follows its ?, and a # part that holds a value: a
+    sign-in can hand its secret back in either. A = inside [] is a CSS selector's."""
     head, mark, _ = word.partition("?")
     word = head if mark and re.search(r"[/:.]", head) else word
     head, _, part = word.partition("#")
+    part = re.sub(r"\[[^\]]*(\]|$)", "", part)
     return head if "=" in part and re.search(r"[/:.]", head) else word
 
 

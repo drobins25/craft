@@ -882,6 +882,15 @@ def case_token():
         subject = json.load(fh)["subject"]
     check("begin drops a # part that holds a value, and keeps a route and a plain name",
           subject == site + "/cb and " + site + "/#/team in app.css#fonts", subject)
+    p.run("begin", "--subject", "make .card#hero[data-state=open] like h.example/cb#access_token=SECRET and " + site + "/#/cb&access_token=SECRET")
+    with open(os.path.join(p.dir, "run.json")) as fh:
+        subject = json.load(fh)["subject"]
+    check("a CSS selector stays whole beside addresses that lose their token",
+          subject == "make .card#hero[data-state=open] like h.example/cb and " + site + "/", subject)
+    p.run("begin", "--subject", "after " + site + "/cb#!access_token=SECRET and " + site + "/cb#auth[token]=SECRET")
+    with open(os.path.join(p.dir, "run.json")) as fh:
+        subject = json.load(fh)["subject"]
+    check("a token goes however its # part is written", subject == "after " + site + "/cb and " + site + "/cb", subject)
 
 
 def case_tabs():
