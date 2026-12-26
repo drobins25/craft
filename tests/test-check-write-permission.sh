@@ -218,9 +218,12 @@ edit_json() {
   printf '{"session_id":"%s","tool_name":"Edit","tool_input":{"file_path":"%s"},"cwd":"."}' "$1" "$2"
 }
 
-# linked_worktree <project>: a folder beside the project whose .craft is a link
-# to the project's .craft, as the worktree skill makes it. Prints the folder.
+# linked_worktree <project>: a git worktree beside the project whose .craft is a
+# link to the project's .craft, as the worktree skill makes it. Prints the folder.
 linked_worktree() {
+  git init -q "$1" >&2
+  git -C "$1" -c user.name=t -c user.email=t@example.com commit -q --allow-empty -m init >&2
+  git -C "$1" worktree add -q -b w "$1-worktrees/w" >&2
   mkdir -p "$1-worktrees/w/src"
   ln -s "$1/.craft" "$1-worktrees/w/.craft"
   printf '%s' "$1-worktrees/w"
@@ -285,6 +288,26 @@ assert_not_contains "a folder that links another project's .craft is allowed" "d
 
 rm -f "$TEST_DIR-other-link/.craft"
 rm_tmp "$TEST_DIR-plain" "$TEST_DIR-other-link" "$TEST_DIR" "$OTHER"
+echo ""
+
+# Test 6e: a .craft kept in another folder or repository joins no folders
+begin_test "A project whose .craft is linked from another folder leaves that folder's files outside the gate"
+
+for kind in "a plain folder" "another repository"; do
+  STORE=$(fresh_project)
+  TEST_DIR=$(make_tmp)
+  TEST_DIR=$(cd "$TEST_DIR" && pwd -P)
+  [ "$kind" = "a plain folder" ] || git init -q "$STORE"
+  git init -q "$TEST_DIR"
+  mkdir -p "$TEST_DIR/src"
+  ln -s "$STORE/.craft" "$TEST_DIR/.craft"
+  RESULT=$(run_hook_in "$TEST_DIR" "$(edit_json $SESSION_A "$STORE/notes.txt")")
+  assert_not_contains "$kind: a file beside the real .craft is allowed" "deny" "$RESULT"
+  RESULT=$(run_hook_in "$TEST_DIR" "$(edit_json $SESSION_A "$TEST_DIR/src/app.ts")")
+  assert_contains "$kind: the project's own file is still denied" "deny" "$RESULT"
+  rm -f "$TEST_DIR/.craft"
+  rm_tmp "$TEST_DIR" "$STORE"
+done
 echo ""
 
 # Test 7: Read tool — always allowed (not a write)
