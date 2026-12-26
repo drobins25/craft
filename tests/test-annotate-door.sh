@@ -953,8 +953,10 @@ def case_begin_reload():
 def case_fcntl():
     shim = os.path.join(WORK, "nofcntl")
     os.makedirs(shim, exist_ok=True)
-    with open(os.path.join(shim, "fcntl.py"), "w") as fh:
-        fh.write("raise ImportError('no fcntl here')\n")
+    # Python runs sitecustomize as it starts. A fcntl.py here would not do: Debian's and Ubuntu's
+    # Python have fcntl built in, and a built-in module is found before any file.
+    with open(os.path.join(shim, "sitecustomize.py"), "w") as fh:
+        fh.write("import sys\nsys.modules['fcntl'] = None\n")
     env = {k: v for k, v in os.environ.items()}
     env.update({"OSTYPE": "msys", "PYTHONPATH": shim})
     for args in (["sweep"], ["kind", "--page", "http://localhost:3000/"], ["status", "--all", "--root", WORK], ["open", "--page", "x"]):
