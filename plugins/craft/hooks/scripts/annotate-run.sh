@@ -7,7 +7,7 @@
 #   annotate-run.sh ready   [--root R] --session ID [--timeout SECONDS]   (waits for the listener started by listen; prints SESSION <id> PORT <port>)
 #   annotate-run.sh status  [--root R] (--session ID | --all)   (CLIENTS is a count, or 'unreachable' when the listener does not answer)
 #   annotate-run.sh wait    [--root R] --session ID --timeout SECONDS [--since SEQ]   (--since: the last seq already acted on; a SEND past it returns at once)
-#   annotate-run.sh clear   [--root R] --session ID [--keep-looks]   (closes the hidden browser, sends every door's pages back to the real site and closes the doors, empties live.css, then posts the tombstone; the looks folder goes unless --keep-looks)
+#   annotate-run.sh clear   [--root R] --session ID   (closes the hidden browser, sends every door's pages back to the real site and closes the doors, empties live.css, then posts the tombstone; the looks folder goes)
 #   annotate-run.sh announce [--root R] --session ID
 #   annotate-run.sh sweep   [--root R]
 #   annotate-run.sh begin   [--root R] --session ID [--subject TEXT] [--resume RECORD] [--page ADDRESS]   (annotate only: marks the run's start seq; --resume seeds the sheet from a saved open record and names it in run.json; every page already held through a door reloads; --page then does what open does and opens the hidden copy: LOOK ready or LOOK none - <reason>)
@@ -948,10 +948,10 @@ import sys
 
 unmark_external(sys.argv[1])" "$dir"
   # The hidden browser closes first, by its own name, so it is never sent to the
-  # real site with the user's pages. Its pictures go unless --keep-looks.
+  # real site with the user's pages. Its pictures go with it.
   look_py close "$dir" "" || true
   rm -f "$dir/tried.json" "$dir/dial.json"
-  [ "$KEEP_LOOKS" = "1" ] || rm -rf "$dir/looks"
+  rm -rf "$dir/looks"
   # A mockup's tweaks end with it, even when the listener is already gone. The
   # sheet is replaced whole under the lock apply --no-run takes.
   [ ! -f "$dir/live.css" ] || python3 - "$dir/live.css" <<'PYEOF'
@@ -2859,7 +2859,6 @@ APPLY_TRIED=0
 LOOK_PICK=""
 LOOK_SELECTOR=""
 LOOK_OPEN=0
-KEEP_LOOKS=0
 DIAL_OP=""
 DIAL_SELECTOR=""
 DIAL_LETTER=""
@@ -2900,7 +2899,6 @@ while [ $# -gt 0 ]; do
     --wide)      set_pick wide; shift ;;
     --full)      set_pick full; shift ;;
     --open)      LOOK_OPEN=1; shift ;;
-    --keep-looks) KEEP_LOOKS=1; shift ;;
     --measure)   [ $# -ge 2 ] || die "--measure needs a selector"; set_dial measure; DIAL_SELECTOR="$2"; shift 2 ;;
     --show)      set_dial show; shift ;;
     --letter)    [ $# -ge 2 ] || die "--letter needs a letter"; set_dial letter; DIAL_LETTER="$2"; shift 2 ;;

@@ -514,7 +514,6 @@ assert_eq "begin --page is held" "deny" "$(verdict "$(bash_call "bash $RS begin 
 assert_eq "begin with --page in quotes is held" "deny" "$(verdict "$(bash_call "bash $RS begin --session x \"--page\" https://example.test/")")"
 assert_eq "open is held" "deny" "$(verdict "$(bash_call "bash $RS open --session x --page https://example.test/")")"
 assert_eq "a typed playwright-cli command is held" "deny" "$(verdict "$(bash_call "playwright-cli -s=ca12345678 goto https://example.test/")")"
-assert_eq "clear --keep-looks is held like clear" "deny" "$(verdict "$(bash_call "bash $RS clear --session x --keep-looks")")"
 prompt 'yes, open it' ppic >/dev/null
 assert_eq "a typed turn lets begin --page through" "silent" "$(verdict "$(bash_call "bash $RS begin --session x --page https://example.test/" ppic)")"
 

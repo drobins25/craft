@@ -1084,20 +1084,11 @@ def case_folder():
         config = json.load(fh)
     check("the .gitignore ignores everything and cli.json names the folder's absolute path",
           ignore == "*\n" and config.get("outputDir") == looks, "%r %s" % (ignore, config))
-    rc, out, err = p.run("clear")
-    check("after clear the folder is gone", rc == 0 and not os.path.exists(looks), os.listdir(p.dir))
-    app2, kept, site2, rc, out, err = ready_project("keep")
-    if not started(kept, out):
-        return
-    kept.tab("/", site=site2).send([1])
-    kept.run("try", stdin=block(1))
-    rc, out, err = kept.run("look", "--crop", ".missing")
+    rc, out, err = p.run("look", "--crop", ".missing")
     check("a crop of an element the copy lacks says so", lines_of(out) == ["LOOK none - .missing is not on the hidden copy"],
           out + err)
-    rc, out, err = kept.run("clear", "--keep-looks")
-    folder = os.path.join(kept.dir, "looks")
-    check("with --keep-looks it stays, with its pictures",
-          rc == 0 and os.path.isdir(folder) and any(n.endswith(".png") for n in os.listdir(folder)), err)
+    rc, out, err = p.run("clear")
+    check("after clear the folder is gone", rc == 0 and not os.path.exists(looks), os.listdir(p.dir))
 
 
 def case_stop_sweep():
@@ -1180,7 +1171,7 @@ run_case two_tries "a second SEND's try started while the first is still running
 run_case copy_matches "the copy matches the user's window size, scroll and \`?\` address, and that address is in no command line or file"
 run_case login "a signed-out copy that landed on /login says which page it shows"
 run_case differs "a covered element on the user's page that was visible in the trial prints DIFFERS and a second LOOK"
-run_case folder "after a look the folder holds pictures only; after clear it is gone; with --keep-looks it stays"
+run_case folder "after a look the folder holds pictures only; after clear it is gone"
 run_case stop_sweep "a listener told to stop closes the browser; a killed one is closed by the next sweep"
 run_case sign_ins "the hidden copy gets sign-ins on localhost and none on an outside site"
 run_case sign_ins_bad "sign-ins that cannot be loaded change nothing the hidden copy prints"

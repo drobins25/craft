@@ -871,11 +871,10 @@ assert_contains_literal "a destination after nothing graduates the filed record"
 assert_contains_literal "the abandon and error exits file too" "abandon" "$TEAR"
 assert_contains_literal "the live folder keeps its files" "live session folder" "$TEAR"
 
-begin_test "annotate teardown: the tab goes back to the app's own address, and the pictures stay only when asked"
+begin_test "annotate teardown: the tab goes back to the app's own address"
 assert_contains_literal "the tab is back on the app's own address" "back on the app's own address" "$TEAR"
 assert_contains_literal "showing real code" "real code" "$TEAR"
 assert_contains_literal "a file page's tab does not move" "file:" "$TEAR"
-assert_contains_literal "kept pictures take --keep-looks" 'clear --session "<id>" --keep-looks' "$TEAR"
 lacks_literal "no scripted cleared line" '> "Cleared - the page is showing real code again."' "$TEAR"
 
 begin_test "annotate flow: the story exit reads story-from-annotate.md inline"

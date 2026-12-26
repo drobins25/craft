@@ -182,13 +182,11 @@ The page runs at craft's address, not its own, and a few things follow from that
 
 On every exit path, including abandonment and error - the user says they are done, the page closes, the flow is interrupted - run, in this order:
 
-1. The tombstone, so nothing sent can be read again. It also sends the user's tab back to the same path on the app's own address, closes the door and closes the hidden copy's browser:
+1. The tombstone, so nothing sent can be read again. It also sends the user's tab back to the same path on the app's own address, closes the door, closes the hidden copy's browser and deletes its pictures:
 
    ```bash
    bash "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/annotate-run.sh" clear --session "<id>"
    ```
-
-   When the user wants to keep the hidden copy's pictures, run `clear --session "<id>" --keep-looks` instead and give them the folder: `looks` inside the session's folder, `.craft/annotations/<id>/` in the project.
 2. File the record, with the outcome known at that moment (`nothing`, `tweak`, `story`, `todo`, `abandon` or `error`):
 
    ```bash
