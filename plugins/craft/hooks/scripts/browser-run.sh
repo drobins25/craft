@@ -146,7 +146,8 @@ running() {
 }
 
 # state_copy <from> <to> <cookies|all> - a checked copy of a storage-state file.
-# 0 written, 3 valid with nothing in it, 1 unreadable as one. The saved profile
+# 0 written, 3 valid with nothing in it, 4 not a storage state at all; anything
+# else means it could not be copied this time. The saved profile
 # gets cookies only: its stored items are already on disk, and loading an
 # origin's items empties that origin's IndexedDB.
 state_copy() {
@@ -159,8 +160,8 @@ try:
     origins = data.get("origins", [])
     if not isinstance(cookies, list) or not isinstance(origins, list):
         raise ValueError
-except (OSError, ValueError, KeyError, TypeError, AttributeError):
-    sys.exit(1)
+except (ValueError, KeyError, TypeError, AttributeError):
+    sys.exit(4)
 if sys.argv[3] == "cookies":
     origins = []
 if not cookies and not origins:
@@ -183,7 +184,8 @@ snapshot_state() {
   chmod 600 "$3" 2>/dev/null
   [ -s "$3" ] || return 1
   state_copy "$3" /dev/null all
-  [ $? != 1 ]
+  case $? in 0|3) return 0 ;; esac
+  return 1
 }
 
 forget_unsaved() { # <name>
@@ -367,7 +369,18 @@ attempt() {
     left=$((deadline - SECONDS))
     [ "$left" -gt 0 ] || left=1
     pw "$FROM" "$left" "-s=$NAME" state-load "$(tool_path "$load")"
-    ! grep -q '^### Error' "$OUT" || REFUSED=1
+    if [ $? = 124 ]; then
+      RESULT=other
+      return
+    fi
+    if grep -q '^### Error' "$OUT"; then
+      # A browser still open turned the sign-ins down; one that is gone never judged them.
+      if ! running "$NAME" "$FROM"; then
+        RESULT=other
+        return
+      fi
+      REFUSED=1
+    fi
     left=$((deadline - SECONDS))
     [ "$left" -gt 0 ] || left=1
     pw "$FROM" "$left" "-s=$NAME" goto "$ADDRESS"
@@ -388,22 +401,24 @@ attempt() {
 # browser ended without saving, so the file is older than the profile).
 launch() {
   local try="$1" carry="${2:-}" load="" own=""
-  SAVED=0 NOTICE="" PRIOR=0
+  SAVED=0 NOTICE="" PRIOR=0 RESULT="" REFUSED=0
   if [ "$try" = 1 ] && ! { mkdir -p "$HOME_B/profile" 2>/dev/null && chmod 700 "$HOME_B/profile" 2>/dev/null; }; then
     NOTICE="$NOTICE_BROKEN"
     try=0
   fi
   if [ "$try" = 1 ]; then
     [ ! -e "$UNSAVED" ] || PRIOR=1
-    if [ "$PRIOR" = 0 ] && [ -f "$SIGNED" ] && [ -r "$SIGNED" ] && load="$(new_temp)"; then
-      state_copy "$SIGNED" "$load" cookies
+    if [ "$PRIOR" = 0 ] && [ -f "$SIGNED" ] && [ -r "$SIGNED" ]; then
+      load="$(new_temp)" && state_copy "$SIGNED" "$load" cookies
       case $? in
         0) ;;
         3) load="" ;;
-        *) rm -f "$SIGNED"; load="" ;;
+        4) rm -f "$SIGNED"; load="" ;;
+        # Opened without them, the saved browser would save over them when it closes.
+        *) RESULT=other ;;
       esac
     fi
-    attempt 1 "$load"
+    [ "$RESULT" = other ] || attempt 1 "$load"
     [ "$REFUSED" = 0 ] || rm -f "$SIGNED"
     case "$RESULT" in
       ok) SAVED=1; return ;;

@@ -293,6 +293,30 @@ for bad in half empty garbage refused; do
   assert_eq "$bad: on the page" "http://localhost:3000" "$(field PAGE)"
 done
 
+begin_test "a passing failure to copy or load the sign-ins leaves the file, through the close after it"
+mkdir -p "$WORK/nocopy"
+printf '#!/bin/bash\ncase "$*" in *" cookies") exit 1 ;; esac\nexec "%s" "$@"\n' "$(command -v python3)" > "$WORK/nocopy/python3"
+chmod +x "$WORK/nocopy/python3"
+for how in copy load-1.59 load-0.1.27; do
+  new_case "passing-$how"
+  [ "$how" = copy ] || export FAKE_PW_VERSION="${how#load-}"
+  signed_run KEPT
+  if [ "$how" = copy ]; then
+    OUT="$(cd "$P" && PATH="$WORK/nocopy:$FAKE_BIN:$PATH" bash "$SCRIPT" open --url http://localhost:3000)"
+  else
+    : > "$S/die-on-load"
+    br open --url http://localhost:3000
+    rm "$S/die-on-load"
+  fi
+  assert_contains "$how: a browser" '^BROWSER cb[0-9a-f]\{8\}$' "$OUT"
+  assert_eq "$how: the user is told" "NOTICE Craft's saved browser would not open, so this one starts fresh - you may need to sign in there." "$(printf '%s\n' "$OUT" | grep '^NOTICE')"
+  assert_eq "$how: the file is as it was" "KEPT" "$(saved_values)"
+  br close --name "$(field BROWSER)"
+  assert_eq "$how: and after the close" "KEPT" "$(saved_values)"
+  br open --url http://localhost:3000
+  assert_eq "$how: the next run is signed in" "['KEPT']" "$(calls "values('$(field BROWSER)')")"
+done
+
 begin_test "a missing sign-ins file opens with no message"
 new_case nofile
 br open --url http://localhost:3000

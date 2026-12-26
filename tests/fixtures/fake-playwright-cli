@@ -16,7 +16,7 @@ The mode file in the state folder picks what happens:
 Each open browser has its own jar (jar-<name>), empty when it opens: state-save
 writes it out and state-load replaces it, so a test signs in by writing the jar.
 A file named "exclusive" makes a second --profile browser be refused, and
-"refuse-load" makes state-load fail.
+"refuse-load" makes state-load fail. "die-on-load" ends the browser during it.
 """
 import json
 import os
@@ -180,6 +180,10 @@ def main():
             fh.write(read("jar-" + name, EMPTY))
         print("### Result\n- [Storage state](%s)" % argv[1])
     elif command == "state-load":
+        if os.path.exists(state_path("die-on-load")):
+            os.unlink(marker)
+            print("### Error\nError: browserContext.setStorageState: Target page, context or browser has been closed")
+            sys.exit(0 if VERSION == "1.59" else 1)
         if os.path.exists(state_path("refuse-load")):
             print("### Error\nError: browserContext.setStorageState: refused")
             sys.exit(0 if VERSION == "1.59" else 1)
