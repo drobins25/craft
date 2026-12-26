@@ -524,9 +524,10 @@ def case_outside():
 
 
 class Web(App):
-    """Outside sites by name, reached the way a company network reaches them:
-    through HTTPS_PROXY, which answers every CONNECT and then the request inside
-    it. moves maps a host to where each of its pages redirects."""
+    """Outside sites by name, reached the way a company network reaches them, by
+    a proxy that answers 407 to a request without its sign-in:
+    through HTTP_PROXY, which is asked for whole addresses and never for a
+    tunnel. moves maps a host to where each of its pages redirects."""
 
     def __init__(self, moves):
         super().__init__()
@@ -535,11 +536,16 @@ class Web(App):
 
 
 class WebHandler(AppHandler):
-    def do_CONNECT(self):
-        self.send_response(200, "Connection established")
-        self.end_headers()
-
     def do_GET(self):
+        method, address, version = self.requestline.split(" ")
+        prefix = "http://" + (self.headers.get("Host") or "")
+        if not address.startswith(prefix + "/"):
+            self.reply(400, b"not a whole address", "text/plain")
+            return
+        self.requestline = " ".join((method, address[len(prefix):], version))
+        if prefix == "http://locked.test" or self.headers.get("Proxy-Authorization") != "Basic bWU6cEBzcw==":
+            self.reply(407, b"proxy sign-in", "text/plain", [("Proxy-Authenticate", 'Basic realm="corp"')])
+            return
         to = self.server.moves.get((self.headers.get("Host") or "").lower())
         if to is None:
             AppHandler.do_GET(self)
@@ -547,6 +553,13 @@ class WebHandler(AppHandler):
         raw = self.requestline.split(" ")[1]
         self.server.seen.append({"path": raw, "host": self.headers.get("Host")})
         self.reply(301, b"", "text/plain", [("Location", to + raw)])
+
+
+class SignInHandler(AppHandler):
+    """An app whose own answer is a 407, such as a proxy being worked on."""
+
+    def do_GET(self):
+        self.reply(407, b"mine", "text/plain")
 
 
 def check_other_name_rule():
@@ -569,7 +582,7 @@ def check_other_name_rule():
 
 def case_other_name():
     web = Web({"a.test": "http://www.a.test", "away.test": "http://sign-in.test"})
-    proxy = {"HTTPS_PROXY": "http://127.0.0.1:%d" % web.port}
+    proxy = {"HTTP_PROXY": "http://me:p%%40ss@127.0.0.1:%d" % web.port}
     p = Project("othername", extra_env=proxy)
     if p.port is None:
         check("the listener starts", False)
@@ -604,6 +617,13 @@ def case_other_name():
         with open(os.path.join(p.dir, "external.json"), encoding="utf-8") as fh:
             page = json.load(fh)["page"]
     check("and its marker keeps the name as typed", page == "http://пример.test/dash", page)
+    rc, lines, err, port = open_door(p, "http://locked.test/", "--no-show")
+    check("a site the proxy wants a sign-in for is said not to answer",
+          rc == 1 and err.strip() == "annotate-run: nothing answers at http://locked.test", "%s %s %s" % (rc, lines, err))
+    own = App()
+    own.RequestHandlerClass = SignInHandler
+    rc, lines, err, port = open_door(p, "http://localhost:%d/" % own.port, "--no-show")
+    check("a local app that answers 407 itself opens", rc == 0 and port is not None, "%s %s %s" % (rc, lines, err))
     check_other_name_rule()
 
 

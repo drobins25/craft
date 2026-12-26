@@ -309,6 +309,8 @@ class AppHandler(BaseHTTPRequestHandler):
             self.end_headers()
         elif bare == "/clear-site-data":
             self.reply(200, b"bye", "text/plain", [("Clear-Site-Data", '"cookies", "storage"')])
+        elif bare.endswith("/asks-sign-in"):
+            self.reply(407, b"proxy sign-in", "text/plain", [("Proxy-Authenticate", 'Basic realm="corp"')])
         elif bare == "/sw.js":
             self.reply(200, b"self.addEventListener('fetch', () => {});", "text/javascript")
         elif bare == "/worker-gz.js":
@@ -1241,8 +1243,9 @@ def case_non_latin():
 
 
 def case_https_proxy():
-    """A CONNECT relay standing in for the user's HTTPS_PROXY."""
-    app = App()
+    """A CONNECT relay standing in for the user's HTTPS_PROXY, and an app of its
+    own for HTTP_PROXY, which is asked for the whole address."""
+    app, plain = App(), App()
     connects = []
     relay = socket.socket()
     relay.bind(("127.0.0.1", 0))
@@ -1280,19 +1283,55 @@ def case_https_proxy():
         c.close()
         u.close()
     threading.Thread(target=serve, daemon=True).start()
-    env = {"HTTPS_PROXY": "http://127.0.0.1:%d" % relay.getsockname()[1]}
-    door = DoorProc("http://%s:%d" % (OUTSIDE, app.port), env=env)
+    target = "%s:%d" % (OUTSIDE, app.port)
+    env = {"HTTPS_PROXY": "http://me:p%%40ss@127.0.0.1:%d" % relay.getsockname()[1],
+           "HTTP_PROXY": "http://me:p%%40ss@127.0.0.1:%d" % plain.port}
+    door = DoorProc("http://" + target, env=env)
     if need_door(door, "the door starts for an outside site"):
-        status, _, body = request(door.port, "/echo")
-        check("an outside site goes through HTTPS_PROXY", status == 200 and connects == ["%s:%d" % (OUTSIDE, app.port)], connects)
+        status, _, body = request(door.port, "/echo?a=1")
+        seen = json.loads(body) if status == 200 else {"status": status}
+        check("an outside http site is asked of HTTP_PROXY by its whole address, with no tunnel",
+              seen.get("path") == "http://%s/echo?a=1" % target and seen.get("host") == target and connects == [], [seen, connects])
+        sent = dict(plain.seen[-1]["headers"]) if plain.seen else {}
+        check("with the proxy's own sign-in", sent.get("Proxy-Authorization") == "Basic bWU6cEBzcw==", sent)
+        sentence = ("Craft can't reach http://%s." % target).encode()
+        for method, body in (("GET", None), ("POST", b"a=1")):
+            asked = len(plain.seen)
+            status, _, got = request(door.port, "/asks-sign-in", method=method, body=body)
+            check("a %s the proxy wants a sign-in for is asked once and answered with the can't-reach page" % method,
+                  status == 502 and sentence in got and len(plain.seen) == asked + 1, "%d %r" % (status, got[:120]))
+        s = socket.create_connection(("127.0.0.1", door.port), timeout=3)
+        s.sendall(b"GET /ws HTTP/1.1\r\nHost: localhost:%d\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n\r\n" % door.port)
+        check("its WebSocket goes through a tunnel on HTTPS_PROXY, as a browser's does",
+              read_head(s).startswith(b"HTTP/1.1 101") and connects == [target], connects)
+        inside = dict(app.last("/ws")["headers"]) if app.last("/ws") else {}
+        check("and the site inside the tunnel is never sent the proxy's sign-in", inside and "Proxy-Authorization" not in inside, inside)
+        s.close()
         door.stop()
+    asked = len(plain.seen)
+    del connects[:]
+    excepted = DoorProc("http://" + target, env=dict(env, NO_PROXY=OUTSIDE))
+    if need_door(excepted, "the door starts for a site NO_PROXY names"):
+        status, _, body = request(excepted.port, "/echo")
+        check("a site NO_PROXY names is asked directly",
+              status == 200 and json.loads(body)["path"] == "/echo" and connects == [] and len(plain.seen) == asked, "%d %r" % (status, body[:120]))
+        excepted.stop()
+    secure = DoorProc("https://" + target, env=env)
+    if need_door(secure, "the door starts for an outside https site"):
+        request(secure.port, "/echo")
+        check("an outside https site goes through a tunnel on HTTPS_PROXY", connects == [target] and len(plain.seen) == asked, connects)
+        secure.stop()
     local = DoorProc("http://localhost:%d" % app.port, env=env)
     if need_door(local, "the door starts for a local site"):
         before = list(connects)
         status, _, _ = request(local.port, "/echo")
-        check("a local site never goes through HTTPS_PROXY", status == 200 and connects == before, connects)
+        check("a local site never goes through a proxy", status == 200 and connects == before and len(plain.seen) == asked, connects)
+        second = "/__craft__/via/%s/http/localhost:%d" % (CODE, app.port)
+        got = [request(local.port, way + "/asks-sign-in")[::2] for way in ("", second)]
+        check("a 407 of the app's own, or of a second local API, reaches the page as it is", got == [(407, b"proxy sign-in")] * 2, got)
         local.stop()
     relay.close()
+    plain.stop()
     app.stop()
 
 
@@ -1388,7 +1427,7 @@ run_case down "an app that is down gives 502 with the exact sentence, and works 
 run_case policy "policy headers are dropped and a policy in a meta tag is switched off"
 run_case reserved_and_close "requests under /__craft__/ go to the reserved handler, and a closed door stops answering"
 run_case non_latin "a site with a non-Latin name is asked for by the name a browser sends"
-run_case https_proxy "outside sites go through HTTPS_PROXY when it is set; local ones never do"
+run_case https_proxy "outside sites go through the proxy a browser would use, spoken to as a browser does; local ones never do"
 run_case https "https to a local site skips certificate checks; to an outside site it does not"
 
 finish_tests

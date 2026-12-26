@@ -632,8 +632,9 @@ def framing_of(headers, no_body=False):
     return ("close",)
 
 
-def read_response_head(up):
-    """(status, reason, headers) of the app's answer, after any 1xx but 101."""
+def read_response_head(up, base=""):
+    """(status, reason, headers) of the app's answer, after any 1xx but 101.
+    base is open_upstream's: set when it was the user's proxy that was asked."""
     while True:
         line = up.readline()
         if not line:
@@ -661,27 +662,37 @@ def read_response_head(up):
                 raise Refused()
         if 100 <= status < 200 and status != 101:
             continue
+        if status == 407 and base:
+            # The proxy wants a sign-in, so the site was never reached, and
+            # Chrome shows no page for this answer from any proxy but its own.
+            raise Refused()
         return status, reason, headers
 
 
 # ---------------------------------------------------------------- connecting
 
-def open_upstream(scheme, host, port, local, timeout):
-    """A connected socket to the site, through HTTPS_PROXY for an outside one."""
-    proxy = None
-    if not local:
-        proxy = getproxies_environment().get("https")
-        if proxy and proxy_bypass_environment(host):
-            proxy = None
+def open_upstream(scheme, host, port, local, timeout, upgrade=False):
+    """(socket, base, sign_in) for a request to the site, through the user's
+    proxy for an outside one, picked and spoken to as a browser does. https and
+    a WebSocket get a tunnel. Plain http is asked of the proxy itself: base goes
+    before the request's path and sign_in is a header line of its own. Both are
+    empty for every other request."""
+    proxy, sign_in = None, ""
+    if not local and not proxy_bypass_environment(host):
+        proxies = getproxies_environment()
+        # A browser tries the https proxy first for a WebSocket, ws: included.
+        proxy = proxies.get("https") or proxies.get("http") if upgrade else proxies.get(scheme)
     if proxy:
         p = urlsplit(proxy if "://" in proxy else "http://" + proxy)
         sock = socket.create_connection((p.hostname, p.port or 80), timeout)
-        target = "%s:%d" % ("[%s]" % host if ":" in host else host, port)
-        head = "CONNECT %s HTTP/1.1\r\nHost: %s\r\n" % (target, target)
+        name = "[%s]" % host if ":" in host else host
+        target = "%s:%d" % (name, port)
         if p.username:
             pair = "%s:%s" % (unquote(p.username), unquote(p.password or ""))
-            head += "Proxy-Authorization: Basic %s\r\n" % b64encode(pair.encode("utf-8")).decode("ascii")
-        sock.sendall((head + "\r\n").encode("latin-1"))
+            sign_in = "Proxy-Authorization: Basic %s\r\n" % b64encode(pair.encode("utf-8")).decode("ascii")
+        if scheme == "http" and not upgrade:
+            return sock, "http://" + (name if port == 80 else target), sign_in
+        sock.sendall(("CONNECT %s HTTP/1.1\r\nHost: %s\r\n%s\r\n" % (target, target, sign_in)).encode("latin-1"))
         reader = Upstream(sock, None)
         status, _, _ = read_response_head(reader)
         if status != 200 or reader.buf:
@@ -701,7 +712,7 @@ def open_upstream(scheme, host, port, local, timeout):
         except (OSError, ValueError):
             sock.close()
             raise
-    return sock
+    return sock, "", ""
 
 
 # ---------------------------------------------------------------- where a page lands
@@ -726,21 +737,26 @@ def other_name(url, target):
     return (here[0], there[0]) == ("http", "https") and (here[2] == there[2] or (here[2], there[2]) == (80, 443))
 
 
+def answer_head(sock, base):
+    """read_response_head for an asking that must give up, by the socket's
+    timeout: Upstream waits without limit."""
+    with sock.makefile("rb") as answer:
+        return read_response_head(SimpleNamespace(readline=lambda: answer.readline(MAX_LINE)), base)
+
+
 def redirect_of(url, timeout):
     """The Location the page at url answers with, not followed; None when it
     answers anything else or not at all."""
     try:
         site = Site(url)
         path = quote(urlsplit(url).path or "/", safe="!$%&'()*+,/:;=@~")
-        sock = open_upstream(site.scheme, site.host, site.port, site.local, timeout)
+        sock, base, sign_in = open_upstream(site.scheme, site.host, site.port, site.local, timeout)
     except (OSError, Refused, ValueError):
         return None
     try:
-        sock.sendall(("GET %s HTTP/1.1\r\nHost: %s\r\nUser-Agent: Mozilla/5.0\r\nAccept: text/html\r\n"
-                      "Connection: close\r\n\r\n" % (path, site.host_header)).encode("latin-1"))
-        with sock.makefile("rb") as answer:
-            # Upstream waits without limit; this asking must give up.
-            status, _, headers = read_response_head(SimpleNamespace(readline=lambda: answer.readline(MAX_LINE)))
+        sock.sendall(("GET %s HTTP/1.1\r\nHost: %s\r\n%sUser-Agent: Mozilla/5.0\r\nAccept: text/html\r\n"
+                      "Connection: close\r\n\r\n" % (base + path, site.host_header, sign_in)).encode("latin-1"))
+        status, _, headers = answer_head(sock, base)
     except (OSError, Refused, ValueError):
         return None
     finally:
@@ -979,7 +995,7 @@ class DoorHandler(BaseHTTPRequestHandler):
         return ((self.headers.get("Service-Worker") or "").strip().lower() == "script"
                 or (self.headers.get("Sec-Fetch-Dest") or "").strip().lower() == "serviceworker")
 
-    def _request_head(self, host_header, path, via, changed, upgrade, body_framing):
+    def _request_head(self, host_header, path, via, changed, upgrade, body_framing, sign_in):
         site = self.server.site
         door = self._door_tuple()
         safari = is_safari(self.headers.get("User-Agent"))
@@ -1017,7 +1033,7 @@ class DoorHandler(BaseHTTPRequestHandler):
                 lines.append("Content-Length: %d" % body_framing[1])
             elif body_framing[0] == "chunked":
                 lines.append("Transfer-Encoding: chunked")
-        return ("\r\n".join(lines) + "\r\n\r\n").encode("latin-1")
+        return ("\r\n".join(lines) + "\r\n" + sign_in + "\r\n").encode("latin-1")
 
     def _forward(self, scheme, host, port, host_header, path, via):
         upgrade = (self.headers.get("Upgrade") is not None and "upgrade" in
@@ -1036,17 +1052,17 @@ class DoorHandler(BaseHTTPRequestHandler):
                 return
         local = self.server.site.local or via
         try:
-            sock = open_upstream(scheme, host, port, local, self.server.socket_timeout)
+            sock, base, sign_in = open_upstream(scheme, host, port, local, self.server.socket_timeout, upgrade)
         except (OSError, Refused, ValueError):
             self._unreachable(via, sent=False)
             return
         try:
-            sock.sendall(self._request_head(host_header, path, via, page or worker, upgrade, body_framing))
+            sock.sendall(self._request_head(host_header, base + path, via, page or worker, upgrade, body_framing, sign_in))
             if upgrade:
                 self._splice(sock)
                 return
             self._send_body(sock, body_framing)
-            self._relay_answer(sock, page, worker, via, "%s://%s%s" % (scheme, host_header, path))
+            self._relay_answer(sock, page, worker, via, "%s://%s%s" % (scheme, host_header, path), base)
         finally:
             try:
                 sock.close()
@@ -1114,11 +1130,11 @@ class DoorHandler(BaseHTTPRequestHandler):
             return (door if not value.startswith("//") else door[len("http:"):]) + after_netloc(value)
         return value
 
-    def _relay_answer(self, sock, page, worker, via, upstream):
+    def _relay_answer(self, sock, page, worker, via, upstream, base):
         site = self.server.site
         up = Upstream(sock, self.connection)
         try:
-            status, reason, headers = read_response_head(up)
+            status, reason, headers = read_response_head(up, base)
         except Refused:
             self._unreachable(via, sent=True)
             return

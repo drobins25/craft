@@ -729,25 +729,22 @@ def ports_from(first):
 
 
 def site_answers(site):
-    """True when anything at the site gives an HTTP answer; a file site answers
-    when its folder is there."""
+    """True when asking for the site gives an HTTP answer, its own or, for plain
+    http, the user's proxy's in its place; not when that proxy only wants a
+    sign-in. A file site answers when its folder is there."""
     if site.scheme == "file":
         return os.path.isdir(site.folder)
     try:
-        sock = annotate_proxy.open_upstream(site.scheme, site.host, site.port, site.local, ANSWER_WAIT_SECONDS)
+        sock, base, sign_in = annotate_proxy.open_upstream(site.scheme, site.host, site.port, site.local, ANSWER_WAIT_SECONDS)
     except (OSError, annotate_proxy.Refused, ValueError):
         return False
     try:
         sock.settimeout(ANSWER_WAIT_SECONDS)
-        sock.sendall(("GET / HTTP/1.1\r\nHost: %s\r\nConnection: close\r\n\r\n" % site.host_header).encode("latin-1"))
-        head = b""
-        while len(head) < 5:
-            piece = sock.recv(64)
-            if not piece:
-                break
-            head += piece
-        return head.startswith(b"HTTP/")
-    except (OSError, ValueError):
+        sock.sendall(("GET %s/ HTTP/1.1\r\nHost: %s\r\n%sConnection: close\r\n\r\n"
+                      % (base, site.host_header, sign_in)).encode("latin-1"))
+        annotate_proxy.answer_head(sock, base)
+        return True
+    except (OSError, annotate_proxy.Refused, ValueError):
         return False
     finally:
         try:
