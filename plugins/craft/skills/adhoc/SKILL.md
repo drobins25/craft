@@ -57,11 +57,10 @@ The reference owns the record file, the gate question (confidence vs fit), the e
 
 Runs after each validated set of edits (a fix's single pass, or each tweak attempt). Stage ONLY the files the change touched - never the whole tree. The staged set comes from the record file's `files_changed`; if that list is empty or stale, fall back to `git diff --name-only HEAD` so real changes are never silently dropped. For a fix the smith agent ran, `files_changed` is a count, so the staged set is the paths on the record's Solution Files lines, after the checks in `references/fix-handoff.md`.
 
+When the files were edited in a worktree, the `cd` line goes to the project's folder inside that worktree instead, because `CRAFT_PROJECT_ROOT` names the main folder, and that folder's own changes to the same file would be committed.
+
 ```bash
-# Where the files were edited. In a worktree that is the project's folder in the
-# worktree: CRAFT_PROJECT_ROOT names the main folder, whose own changes to the same
-# file would be committed instead.
-cd "[the worktree's project folder, or ${CRAFT_PROJECT_ROOT:-.} when not in one]"
+cd "${CRAFT_PROJECT_ROOT:-.}" || exit 1
 
 # Stage each file from the record's files_changed list, each path in single quotes (a ' inside written '\'')
 git add -- '[path from files_changed]' '[path from files_changed]' ...
