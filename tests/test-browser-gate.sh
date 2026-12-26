@@ -181,6 +181,7 @@ assert_eq "another agent" "$DENY_FILE" "$(run_gate "$(call Bash "$(jq -nc --arg 
 assert_eq "after cd and &&" "$DENY_FILE" "$(main_bash "cd /tmp && playwright-cli screenshot --filename=one.png -s=$B")"
 assert_eq "inside \$( )" "$DENY_FILE" "$(main_bash "OUT=\$(playwright-cli screenshot --filename=one.png -s=$B)")"
 assert_eq "--session=" "$DENY_FILE" "$(main_bash "playwright-cli screenshot --filename=one.png --session=$B")"
+assert_eq "through npx, by its package name" "$DENY_FILE" "$(main_bash "npx @playwright/cli screenshot --filename=one.png -s=$B")"
 assert_eq "outside path" "$DENY_FILE" "$(main_bash "playwright-cli screenshot --filename=$PROJ/one.png -s=$B")"
 assert_eq "path that climbs out" "$DENY_FILE" "$(main_bash "playwright-cli screenshot --filename=$SHOTS/../one.png -s=$B")"
 assert_eq "through a link" "$DENY_FILE" "$(main_bash "playwright-cli screenshot --filename=$SHOTS/linked-dir/one.png -s=$B")"

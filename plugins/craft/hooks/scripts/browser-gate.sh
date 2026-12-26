@@ -10,7 +10,8 @@
 # permission flow. The decision logic is browser-gate.py beside this script.
 #
 # Cost: this runs on every Read and Bash call. The input is read once, and unless
-# it mentions the walkthrough or playwright-cli nothing else starts.
+# it mentions the walkthrough or playwright-cli, under its package name too,
+# nothing else starts.
 #
 # Failure: when the check cannot run, a walkthrough call is held (exit 2) and
 # every other call passes, so a broken gate never blocks ordinary work. Only
@@ -19,7 +20,7 @@
 IFS= read -r -d '' INPUT
 
 case "$INPUT" in
-  *walkthrough-analyzer*|*playwright-cli*) ;;
+  *walkthrough-analyzer*|*playwright-cli*|*@playwright/cli*) ;;
   *) exit 0 ;;
 esac
 
