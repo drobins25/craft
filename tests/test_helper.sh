@@ -264,7 +264,11 @@ assert_file_not_contains() {
 # the home folder, so make_tmp prints nothing and fails then, and rm_tmp skips
 # any path that is not under a temp folder.
 is_tmp_path() { # <path>
-  case "$1" in /tmp/?*|/private/tmp/?*|/var/folders/?*|/private/var/folders/?*) return 0 ;; *) return 1 ;; esac
+  case "$1" in
+    /tmp/?*|/private/tmp/?*|/var/folders/?*|/private/var/folders/?*) return 0 ;;
+    /[a-zA-Z]/Users/*/AppData/Local/Temp/?*) return 0 ;; # Git Bash on Windows
+    *) return 1 ;;
+  esac
 }
 make_tmp() { # prints a new temp folder, resolved, or fails with nothing printed
   local d
