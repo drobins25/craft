@@ -558,6 +558,7 @@ def check_other_name_rule():
         ("http://a.test/", "http://www.a.test/", True), ("https://www.a.test/", "https://a.test/x", True),
         ("http://a.test/", "https://a.test/", True), ("http://a.test/", "https://www.a.test/", True),
         ("http://a.test:3000/", "https://a.test:3000/", True),
+        ("http://пример.test/", "https://xn--e1afmkfd.test/", True),
         ("https://a.test/", "http://a.test/", False), ("https://a.test/", "https://a.test/login", False),
         ("https://a.test/", "https://app.a.test/", False), ("https://a.test/", "https://other.test/", False),
         ("http://localhost:3000/", "http://localhost:4000/", False), ("https://a.test/", "/login", False),
@@ -594,6 +595,15 @@ def case_other_name():
     rc, lines, err, port = open_door(p, "http://away.test/dash", "--no-show")
     check("a redirect to another domain is not followed",
           rc == 0 and [d["site"] for d in p.doors()] == ["http://away.test"], "%s %s %s" % (rc, lines, err))
+    p.run("clear")
+    rc, lines, err, port = open_door(p, "http://пример.test/dash", "--no-show")
+    check("a site with a non-Latin name opens, under the name a browser sends",
+          rc == 0 and [d["site"] for d in p.doors()] == ["http://xn--e1afmkfd.test"], "%s %s %s" % (rc, lines, err))
+    page = None
+    if rc == 0:
+        with open(os.path.join(p.dir, "external.json"), encoding="utf-8") as fh:
+            page = json.load(fh)["page"]
+    check("and its marker keeps the name as typed", page == "http://пример.test/dash", page)
     check_other_name_rule()
 
 

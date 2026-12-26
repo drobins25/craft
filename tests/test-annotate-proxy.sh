@@ -332,7 +332,7 @@ del sys.path[0]
 
 real_getaddrinfo = socket.getaddrinfo
 def fake_getaddrinfo(host, *args, **kwargs):
-    if isinstance(host, str) and host.lower() == "craft-outside.test":
+    if isinstance(host, str) and host.lower().encode("idna") in (b"craft-outside.test", b"xn--e1afmkfd.test"):
         host = "127.0.0.1"
     return real_getaddrinfo(host, *args, **kwargs)
 socket.getaddrinfo = fake_getaddrinfo
@@ -1214,6 +1214,32 @@ def case_reserved_and_close():
     app.stop()
 
 
+def case_non_latin():
+    app = App()
+    door = DoorProc("http://пример.test:%d" % app.port)
+    if not need_door(door, "the door starts"):
+        return
+    real, own = "http://xn--e1afmkfd.test:%d" % app.port, "http://localhost:%d" % door.port
+    status, _, body = request(door.port, "/echo", {"Origin": own, "Referer": own + "/page"})
+    seen = json.loads(body) if status == 200 else {"status": status}
+    check("the site is sent its own name as a browser writes it, in Host, Origin and Referer",
+          [seen.get("host"), seen.get("origin"), seen.get("referer")] == [real[len("http://"):], real, real + "/page"], seen)
+    _, h, _ = request(door.port, "/moved-to?" + real + "/next")
+    check("its redirect to its own full address stays on the door", hdr(h, "Location") == own + "/next", hdr(h, "Location"))
+    door.stop()
+    app.stop()
+    sys.path.insert(0, SCRIPTS_DIR)
+    import annotate_proxy
+    # What Chrome's own new URL(...).hostname gives for each.
+    names = {"ПРИМЕР.test": "xn--e1afmkfd.test", "bücher.test": "xn--bcher-kva.test", "faß.test": "xn--fa-hia.test",
+             "βόλος.test": "xn--nxasmm1c.test", "例え。テスト": "xn--r8jz45g.xn--zckzah", "e\u0301.test": "xn--9ca.test",
+             "under_score.test": "under_score.test", "xn--e1afmkfd.test": "xn--e1afmkfd.test",
+             "ΟΔΟΣ-ΑΘΗΝΑ.gr": "xn----zlbajrf0bkb4b.gr", "𝐄xample.com": "example.com", "❤\ufe0f.ws": "xn--qei.ws"}
+    wrong = {n: annotate_proxy.Site("http://" + n).host for n, want in names.items()
+             if annotate_proxy.Site("http://" + n).host != want}
+    check("each name is written as a browser writes it, ß and a capital Σ at a word's end included", not wrong, wrong)
+
+
 def case_https_proxy():
     """A CONNECT relay standing in for the user's HTTPS_PROXY."""
     app = App()
@@ -1361,6 +1387,7 @@ run_case host_and_token "a foreign Host gets 403; an address with ?token=x reach
 run_case down "an app that is down gives 502 with the exact sentence, and works again once it is up"
 run_case policy "policy headers are dropped and a policy in a meta tag is switched off"
 run_case reserved_and_close "requests under /__craft__/ go to the reserved handler, and a closed door stops answering"
+run_case non_latin "a site with a non-Latin name is asked for by the name a browser sends"
 run_case https_proxy "outside sites go through HTTPS_PROXY when it is set; local ones never do"
 run_case https "https to a local site skips certificate checks; to an outside site it does not"
 

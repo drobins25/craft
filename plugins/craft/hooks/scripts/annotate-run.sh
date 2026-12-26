@@ -854,7 +854,7 @@ try:
     else:
         # The outside-page record keeps the address as typed: it is the one a
         # later open is asked for, and that is compared as written.
-        recorded = annotate_proxy.Site("%s://%s" % (scheme, parts.netloc)).origin + (parts.path or "/")
+        recorded = annotate_proxy.Site("%s://%s" % (scheme, parts.netloc)).typed + (parts.path or "/")
         if scheme in annotate_proxy.DEFAULT_PORTS:
             # Asked without the ? part, so a one-use sign-in token is not spent.
             typed = "%s://%s%s" % (scheme, parts.netloc, parts.path)

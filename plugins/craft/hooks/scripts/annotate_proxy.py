@@ -54,6 +54,7 @@ import socket
 import socketserver
 import ssl
 import threading
+import unicodedata
 import zlib
 from base64 import b64encode
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -94,6 +95,10 @@ NO_BODY_STATUSES = (204, 304)
 SAFARI_RENAMES = (("__Host-", "__craft_host_"), ("__Secure-", "__craft_secure_"))
 CRAFT_COOKIE = re.compile(r"^craft_[0-9]+_")
 HOST_PORT_SUFFIX = re.compile(r":[0-9]+$")
+# What a browser leaves out of a host name: marks that show nothing of their own,
+# such as the one a Mac types after a heart.
+HOST_DROPPED = re.compile("[\u00ad\u034f\u115f\u1160\u17b4\u17b5\u180b-\u180f\u200b\u2060-\u2064\u206a-\u206f\u3164"
+                          "\ufe00-\ufe0f\ufeff\uffa0\U0001bca0-\U0001bca3\U0001d173-\U0001d17a\U000e0100-\U000e01ef]")
 META_POLICY = re.compile(rb"(http-equiv\s*=\s*[\"']?\s*)(content-security-policy)", re.I)
 RAWTEXT_TAGS = (b"script", b"style", b"title", b"textarea", b"xmp", b"noscript", b"noembed", b"noframes", b"iframe")
 SPACE = b" \t\r\n\f"
@@ -134,6 +139,17 @@ def name_is_local(host):
         return False
 
 
+def ascii_host(netloc):
+    """The host of an address's netloc as a browser sends it: a part outside
+    ASCII in its xn-- form. Python's own ways turn some letters into others,
+    which names another site: its idna codec ß into ss, and lower() on a whole
+    word, urlsplit's hostname included, a capital Σ at its end into ς."""
+    host = HOST_DROPPED.sub("", re.sub(r":[0-9]*$", "", netloc.rpartition("@")[2]).strip("[]"))
+    host = "".join(c.lower() for c in unicodedata.normalize("NFKC", host)).replace("\u3002", ".")
+    return ".".join(part if part.isascii() else "xn--" + part.encode("punycode").decode("ascii")
+                    for part in host.split("."))
+
+
 def origin_tuple(url, default_scheme=None):
     """(scheme, host, port) of an absolute or protocol-relative address, or None."""
     try:
@@ -145,7 +161,7 @@ def origin_tuple(url, default_scheme=None):
         return None
     if not parts.netloc or not host or scheme not in DEFAULT_PORTS:
         return None
-    return scheme, host.lower(), port or DEFAULT_PORTS[scheme]
+    return scheme, ascii_host(parts.netloc), port or DEFAULT_PORTS[scheme]
 
 
 def after_netloc(url):
@@ -203,11 +219,13 @@ class Site:
             return
         if self.scheme not in DEFAULT_PORTS or not parts.hostname:
             raise ValueError("a site is an http, https or file address")
-        self.host = parts.hostname.lower()
+        self.host = ascii_host(parts.netloc)
         self.port = parts.port or DEFAULT_PORTS[self.scheme]
         shown = "[%s]" % self.host if ":" in self.host else self.host
         self.host_header = shown if self.port == DEFAULT_PORTS[self.scheme] else "%s:%d" % (shown, self.port)
         self.origin = "%s://%s" % (self.scheme, self.host_header)
+        # The same address with the name as it was typed.
+        self.typed = "%s://%s" % (self.scheme, self.host_header.replace(self.host, parts.hostname, 1))
         self.local = name_is_local(self.host)
         self.tuple = (self.scheme, self.host, self.port)
 
