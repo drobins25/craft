@@ -52,7 +52,7 @@ def live_folder(name):
     if not text.endswith("\n"):
         return None
     fields = dict(line.split("=", 1) for line in text.split("\n") if "=" in line)
-    if not fields.get("folder") or not fields.get("project") or not fields.get("started", "").isdigit():
+    if not fields.get("folder") or not fields.get("from") or not fields.get("started", "").isdigit():
         return None
     return fields["folder"]
 

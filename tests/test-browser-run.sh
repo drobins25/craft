@@ -88,7 +88,7 @@ record() {
   local dir="$P/.craft/.session/other/browser/$1"
   mkdir -p "$B/live" "$dir"
   echo png > "$dir/a.png"
-  printf 'folder=%s\nproject=%s\nowner_pid=%s\ncli_dir=1\nkeep=%s\nstarted=%s\n' \
+  printf 'folder=%s\nfrom=%s\nowner_pid=%s\ncli_dir=1\nkeep=%s\nstarted=%s\n' \
     "$dir" "$P" "$2" "$P/.craft/analysis/screenshots/$1" "$3" > "$B/live/$1"
 }
 dead_pid() { local p; sleep 0 & p=$!; wait "$p"; echo "$p"; }
@@ -159,6 +159,14 @@ else
   NAME="$(field BROWSER)"; REAL_NAMES="$REAL_NAMES $NAME"
   assert_eq "bare address lands" "http://127.0.0.1:$PORT/" "$(field PAGE)"
   real close --name "$NAME"
+
+  begin_test "the real playwright-cli reaches the browser from a subfolder with a .playwright of its own"
+  mkdir -p "$P/frontend/.playwright"
+  OUT="$(cd "$P/frontend" && bash "$SCRIPT" open --fresh --root "$P" --url "http://127.0.0.1:$PORT/" 2>/dev/null)"
+  NAME="$(field BROWSER)"; REAL_NAMES="$REAL_NAMES $NAME"
+  assert_contains "a call from that folder answers" "Local page" "$(cd "$P/frontend" && playwright-cli eval '() => document.title' -s="$NAME" 2>&1)"
+  real close --name "$NAME"
+  assert_eq "close from the project ends it" "0" "$(cd "$P/frontend" && playwright-cli list 2>&1 | grep -A1 -- "- $NAME:" | grep -c 'status: open' || true)"
   unset PLAYWRIGHT_DAEMON_SESSION_DIR
   kill "$SERVER_PID" 2>/dev/null; wait "$SERVER_PID" 2>/dev/null; SERVER_PID=""
 fi
@@ -198,13 +206,13 @@ assert_dir_exists "SHOTS exists" "$SHOTS"
 assert_eq "one record" "$NAME" "$(records)"
 assert_eq "record is 0600" "600" "$(file_mode "$B/live/$NAME")"
 assert_file_contains "record: folder" "^folder=$SHOTS\$" "$B/live/$NAME"
-assert_file_contains "record: project" "^project=$P\$" "$B/live/$NAME"
+assert_file_contains "record: from" "^from=$P\$" "$B/live/$NAME"
 assert_file_contains "record: owner_pid" "^owner_pid=$CLAUDE_PID\$" "$B/live/$NAME"
 assert_file_contains "record: started" '^started=[0-9]\{9,\}$' "$B/live/$NAME"
 assert_eq "saved profile passed" "$B/profile" "$(open_value 0 'r["args"][r["args"].index("--profile")+1]')"
 assert_eq "profile folder is 0700" "700" "$(file_mode "$B/profile")"
 assert_eq "outputDir is the folder's absolute path" "{'outputDir': '$SHOTS'}" "$(open_value 0 'r["config"]')"
-assert_eq "open runs from the project folder" "$P" "$(open_value 0 'r["cwd"]')"
+assert_eq "open runs from the folder it was called from" "$P" "$(open_value 0 'r["cwd"]')"
 
 begin_test "a file: page allows file access, and --fresh uses no saved profile"
 new_case filepage
@@ -231,7 +239,19 @@ new_case rootflag
 mkdir -p "$CASE/other/.craft"
 br open --root "$CASE/other" --url http://localhost:3000
 assert_eq "SHOTS under --root" "$CASE/other/.craft/.session/craft-test-session/browser/$(field BROWSER)" "$(field SHOTS)"
-assert_eq "open runs from --root" "$CASE/other" "$(open_value 0 'r["cwd"]')"
+assert_eq "open still runs from the folder it was called from" "$P" "$(open_value 0 'r["cwd"]')"
+
+begin_test "every call for a run is made from the folder open was called from, and the pictures stay with the project"
+new_case subfolder
+mkdir -p "$P/frontend"
+OUT="$(cd "$P/frontend" && PATH="$FAKE_BIN:$PATH" bash "$SCRIPT" open --root "$P" --url http://localhost:3000)"
+NAME="$(field BROWSER)"
+assert_eq "SHOTS in the project" "$P/.craft/.session/craft-test-session/browser/$NAME" "$(field SHOTS)"
+br signin --name "$NAME" --url http://localhost:3000
+br hide --name "$NAME"
+br stop --name "$NAME"
+br close --name "$NAME"
+assert_eq "one folder for every call" "$P/frontend" "$(calls | python3 -c 'import json,sys; print("\n".join(sorted({json.loads(x)["cwd"] for x in sys.stdin})))')"
 
 begin_test "an address with no scheme is opened as http"
 new_case bare
@@ -417,7 +437,7 @@ begin_test "the sweep deletes nothing a record points at outside craft's run fol
 new_case outside
 mkdir -p "$B/live" "$CASE/precious"
 echo keep > "$CASE/precious/file"
-printf 'folder=%s\nproject=%s\nowner_pid=%s\ncli_dir=1\nkeep=\nstarted=%s\n' \
+printf 'folder=%s\nfrom=%s\nowner_pid=%s\ncli_dir=1\nkeep=\nstarted=%s\n' \
   "$CASE/precious" "$P" "$(dead_pid)" "$(date +%s)" > "$B/live/cbdead0009"
 br open --url http://localhost:3000
 assert_file_exists "untouched" "$CASE/precious/file"
@@ -425,7 +445,7 @@ assert_file_exists "untouched" "$CASE/precious/file"
 begin_test "a half-written live record is skipped and open still works"
 new_case half
 mkdir -p "$B/live" "$P/.craft/.session/other/browser/cbdead0001"
-printf 'folder=%s\nproject=%s\nowner_pid=1\nstarted=17' "$P/.craft/.session/other/browser/cbdead0001" "$P" > "$B/live/cbdead0001"
+printf 'folder=%s\nfrom=%s\nowner_pid=1\nstarted=17' "$P/.craft/.session/other/browser/cbdead0001" "$P" > "$B/live/cbdead0001"
 : > "$B/live/cbdead0002"
 printf 'junk\n\000\001\n' > "$B/live/cbdead0003"
 echo x > "$B/live/notours"

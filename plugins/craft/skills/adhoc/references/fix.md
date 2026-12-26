@@ -19,7 +19,7 @@ playwright-cli console -s=<BROWSER>
 bash "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/browser-run.sh" close --name <BROWSER>
 ```
 
-`open` prints `BROWSER <name>`, `SHOTS <folder>`, `PAGE <address>` and sometimes `NOTICE <line>`, which the user is told. Run the `playwright-cli` commands from the project root, write the command first and the browser last, and give every `--filename` an absolute path inside `SHOTS`. Read a picture or an outline with Read. A `### Error` line means the command failed. The address is the app's own; when nothing answers there, start the app as step 2 of `browser-check.md` says. Close the run you opened before you report or stop, whichever way the fix ends.
+`open` prints `BROWSER <name>`, `SHOTS <folder>`, `PAGE <address>` and sometimes `NOTICE <line>`, which the user is told. Run the `playwright-cli` commands from the folder you ran `open` in, because the tool finds a browser by folder. Write the command first and the browser last, and give every `--filename` an absolute path inside `SHOTS`. Read a picture or an outline with Read. A `### Error` line means the command failed. The address is the app's own; when nothing answers there, start the app as step 2 of `browser-check.md` says. Close the run you opened before you report or stop, whichever way the fix ends.
 
 ## Step 1: Create the Fix File
 

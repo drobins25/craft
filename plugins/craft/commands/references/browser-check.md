@@ -34,7 +34,7 @@ bash "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/browser-run.sh" open --url "<app addre
 
 It prints `BROWSER <name>`, `SHOTS <folder>`, `PAGE <address it landed on>` and sometimes `NOTICE <line>`, which you pass to the user. Keep the name and the folder. `NONE - <reason>` means there is no browser: print the skipped line. For `playwright-cli has no browser to use`, the install offer above covers it, with `playwright-cli install-browser` as the command: after an earlier yes run it without asking again, otherwise make the offer now. Then `open` again.
 
-In your own `playwright-cli` commands, write the command first and the browser last: `playwright-cli snapshot -s=<BROWSER>`.
+In your own `playwright-cli` commands, write the command first and the browser last: `playwright-cli snapshot -s=<BROWSER>`. Run them, and launch any agent that uses the browser, from the folder you ran `open` in: the tool finds a browser by folder, and an agent starts in yours.
 
 ## 4. Sign-in
 

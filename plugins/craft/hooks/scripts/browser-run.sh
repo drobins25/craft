@@ -23,12 +23,13 @@
 # Every verb exits 0, a second stop or close included. Wrong usage exits 1.
 #
 # Each browser craft has open is one key=value file, live/<name>, under
-# ~/.cache/craft/browser (CRAFT_BROWSER_HOME moves it): folder, project,
-# owner_pid, started, keep (where --keep puts the pictures), cli_dir (1 when
-# the project already had a .playwright-cli folder), saved (1 while it holds the
-# saved profile), fresh and url (the first signin address). The record sits outside the
-# project because the session's own folder goes when the session ends, while its
-# browser may still be running. Craft closes only the names it recorded.
+# ~/.cache/craft/browser (CRAFT_BROWSER_HOME moves it): folder, from (the folder
+# every call for the run is made from), owner_pid, started, keep (where --keep
+# puts the pictures), cli_dir (1 when that folder already had a .playwright-cli
+# folder), saved (1 while it holds the saved profile), fresh and url (the first
+# signin address). The record sits outside the project because the session's own
+# folder goes when the session ends, while its browser may still be running.
+# Craft closes only the names it recorded.
 #
 # Sign-ins: the saved profile keeps what a site stores on disk but loses cookies
 # with no end date, so they are written to signed-in.json (mode 0600) whenever a
@@ -130,13 +131,13 @@ pw() {
   return 0
 }
 
-close_browser() { # <name> <project>
+close_browser() { # <name> <from>
   have_tool || return 0
   make_out
   pw "$2" "$CLOSE_SECONDS" "-s=$1" close
 }
 
-# running <name> <project> - only an open browser is ever asked for its sign-ins:
+# running <name> <from> - only an open browser is ever asked for its sign-ins:
 # some versions answer for a closed one by starting it again, empty.
 running() {
   have_tool && make_out && pw "$2" "$CLOSE_SECONDS" list || return 1
@@ -169,7 +170,7 @@ with open(sys.argv[2], "w", encoding="utf-8") as handle:
 PY
 }
 
-# snapshot_state <name> <project> <file> - what that browser is signed in to
+# snapshot_state <name> <from> <file> - what that browser is signed in to
 snapshot_state() {
   running "$1" "$2" || return 1
   pw "$2" "$CLOSE_SECONDS" "-s=$1" state-save "$(tool_path "$3")" || return 1
@@ -190,7 +191,7 @@ forget_unsaved() { # <name>
   return 0
 }
 
-# save_sign_ins <name> <project> <saved> - replaces the file only with a good one
+# save_sign_ins <name> <from> <saved> - replaces the file only with a good one
 save_sign_ins() {
   local tmp
   [ "$3" = 1 ] || return 0
@@ -210,22 +211,22 @@ holder_state() {
     name="${file##*/}"
     [ "$name" != "$NAME" ] && valid_name "$name" && read_record "$name" || continue
     [ "$R_SAVED" = 1 ] && [ "$R_OWNER" = "$CLAUDE_PID" ] || continue
-    snapshot_state "$name" "$R_PROJECT" "$1" && return 0
+    snapshot_state "$name" "$R_FROM" "$1" && return 0
   done
   return 1
 }
 
-# read_record <name> - sets R_FOLDER, R_PROJECT, R_OWNER, R_STARTED, R_KEEP,
+# read_record <name> - sets R_FOLDER, R_FROM, R_OWNER, R_STARTED, R_KEEP,
 # R_CLI_DIR, R_SAVED, R_FRESH and R_URL. Returns 1 for a record that is missing, unreadable or half written.
 read_record() {
   local file="$LIVE/$1" line
-  R_FOLDER="" R_PROJECT="" R_OWNER="" R_STARTED="" R_KEEP="" R_CLI_DIR=1 R_SAVED=0 R_FRESH=0 R_URL=""
+  R_FOLDER="" R_FROM="" R_OWNER="" R_STARTED="" R_KEEP="" R_CLI_DIR=1 R_SAVED=0 R_FRESH=0 R_URL=""
   [ -f "$file" ] && [ -r "$file" ] || return 1
   [ -z "$(tail -c 1 "$file" 2>/dev/null)" ] || return 1
   while IFS= read -r line; do
     case "$line" in
       folder=*) R_FOLDER="${line#folder=}" ;;
-      project=*) R_PROJECT="${line#project=}" ;;
+      from=*) R_FROM="${line#from=}" ;;
       owner_pid=*) R_OWNER="${line#owner_pid=}" ;;
       started=*) R_STARTED="${line#started=}" ;;
       keep=*) R_KEEP="${line#keep=}" ;;
@@ -235,15 +236,15 @@ read_record() {
       url=*) R_URL="${line#url=}" ;;
     esac
   done < "$file"
-  [ -n "$R_FOLDER" ] && [ -n "$R_PROJECT" ] || return 1
+  [ -n "$R_FOLDER" ] && [ -n "$R_FROM" ] || return 1
   case "$R_STARTED" in ''|*[!0-9]*) return 1 ;; esac
   return 0
 }
 
 # write_record <name> - the R_ values, written whole
 write_record() {
-  (umask 077 && printf 'folder=%s\nproject=%s\nowner_pid=%s\nstarted=%s\nkeep=%s\ncli_dir=%s\nsaved=%s\nfresh=%s\nurl=%s\n' \
-    "$R_FOLDER" "$R_PROJECT" "$R_OWNER" "$R_STARTED" "$R_KEEP" "$R_CLI_DIR" "$R_SAVED" "$R_FRESH" "$R_URL" \
+  (umask 077 && printf 'folder=%s\nfrom=%s\nowner_pid=%s\nstarted=%s\nkeep=%s\ncli_dir=%s\nsaved=%s\nfresh=%s\nurl=%s\n' \
+    "$R_FOLDER" "$R_FROM" "$R_OWNER" "$R_STARTED" "$R_KEEP" "$R_CLI_DIR" "$R_SAVED" "$R_FRESH" "$R_URL" \
     > "$LIVE/.$1.tmp" && mv -f "$LIVE/.$1.tmp" "$LIVE/$1") 2>/dev/null
 }
 
@@ -256,7 +257,7 @@ own_folder() { # <folder> <name>
 # A .playwright-cli folder that appeared during the run goes, but only when it
 # holds nothing except the files the tool names itself: people keep browser
 # profiles in there.
-drop_tool_folder() { # <project> <was there at open: 0 or 1>
+drop_tool_folder() { # <from> <was there at open: 0 or 1>
   local dir="$1/.playwright-cli" entry
   [ "$2" = 0 ] && [ -d "$dir" ] && [ ! -L "$dir" ] || return 0
   for entry in "$dir"/* "$dir"/.[!.]* "$dir"/..?*; do
@@ -296,9 +297,9 @@ sweep() {
       esac
     fi
     [ "$gone" = 1 ] || continue
-    save_sign_ins "$name" "$R_PROJECT" "$R_SAVED"
-    close_browser "$name" "$R_PROJECT"
-    drop_tool_folder "$R_PROJECT" "$R_CLI_DIR"
+    save_sign_ins "$name" "$R_FROM" "$R_SAVED"
+    close_browser "$name" "$R_FROM"
+    drop_tool_folder "$R_FROM" "$R_CLI_DIR"
     forget "$name" "$R_FOLDER"
   done
 }
@@ -344,7 +345,7 @@ attempt() {
   [ "$saved" = 0 ] || args+=(--profile "$(tool_path "$HOME_B/profile")")
   # With sign-ins to load, the browser opens blank and goes to the page after.
   [ -n "$load" ] || args+=("$ADDRESS")
-  pw "$ROOT" "$OPEN_SECONDS" "-s=$NAME" "${args[@]}"
+  pw "$FROM" "$OPEN_SECONDS" "-s=$NAME" "${args[@]}"
   if [ $? = 124 ]; then
     RESULT=other
     return
@@ -363,11 +364,11 @@ attempt() {
   if [ -n "$load" ]; then
     left=$((deadline - SECONDS))
     [ "$left" -gt 0 ] || left=1
-    pw "$ROOT" "$left" "-s=$NAME" state-load "$(tool_path "$load")"
+    pw "$FROM" "$left" "-s=$NAME" state-load "$(tool_path "$load")"
     ! grep -q '^### Error' "$OUT" || REFUSED=1
     left=$((deadline - SECONDS))
     [ "$left" -gt 0 ] || left=1
-    pw "$ROOT" "$left" "-s=$NAME" goto "$ADDRESS"
+    pw "$FROM" "$left" "-s=$NAME" goto "$ADDRESS"
     if [ $? = 124 ] || ! grep -q '^### ' "$OUT"; then
       RESULT=other
       return
@@ -409,7 +410,7 @@ launch() {
     esac
     NOTICE="$NOTICE_BROKEN"
     [ "$RESULT" != held ] || NOTICE="$NOTICE_HELD"
-    close_browser "$NAME" "$ROOT"
+    close_browser "$NAME" "$FROM"
     [ "$PRIOR" = 1 ] || forget_unsaved "$NAME"
     # Held by this conversation's own run: its sign-ins come along, unannounced.
     if [ "$RESULT" = held ] && [ -z "$carry" ] && own="$(new_temp)" && holder_state "$own"; then
@@ -464,9 +465,9 @@ landed() {
 }
 
 give_up() { # <reason>
-  close_browser "$NAME" "$ROOT"
+  close_browser "$NAME" "$FROM"
   [ "${PRIOR:-0}" = 1 ] || forget_unsaved "$NAME"
-  drop_tool_folder "$ROOT" "$CLI_DIR"
+  drop_tool_folder "$FROM" "$CLI_DIR"
   forget "$NAME" "$FOLDER"
   echo "NONE - $1"
   exit 0
@@ -475,9 +476,9 @@ give_up() { # <reason>
 interrupted() {
   trap '' INT TERM HUP
   kill_client
-  close_browser "$NAME" "$ROOT"
+  close_browser "$NAME" "$FROM"
   [ "${PRIOR:-0}" = 1 ] || forget_unsaved "$NAME"
-  drop_tool_folder "$ROOT" "$CLI_DIR"
+  drop_tool_folder "$FROM" "$CLI_DIR"
   forget "$NAME" "$FOLDER"
   exit 0
 }
@@ -486,7 +487,7 @@ interrupted() {
 interrupted_reopen() {
   trap '' INT TERM HUP
   kill_client
-  close_browser "$NAME" "$ROOT"
+  close_browser "$NAME" "$FROM"
   [ "${PRIOR:-0}" = 1 ] || forget_unsaved "$NAME"
   exit 0
 }
@@ -538,11 +539,14 @@ start_run() {
     FOLDER="$HOME_B/runs/$NAME"
   fi
   FOLDER="$(tool_path "$FOLDER")"
+  # The tool finds a browser by the folder it is called from, and the flow and its
+  # agents go on in the folder they opened from. The project only places the pictures.
+  FROM="$PWD"
   CLI_DIR=0
-  [ -e "$ROOT/.playwright-cli" ] && CLI_DIR=1
+  [ -e "$FROM/.playwright-cli" ] && CLI_DIR=1
 
   # The record comes before the browser, so nothing ever runs unrecorded.
-  R_FOLDER="$FOLDER" R_PROJECT="$ROOT" R_OWNER="${CLAUDE_PID:-}" R_STARTED="$(date +%s)"
+  R_FOLDER="$FOLDER" R_FROM="$FROM" R_OWNER="${CLAUDE_PID:-}" R_STARTED="$(date +%s)"
   R_KEEP="$keep" R_CLI_DIR="$CLI_DIR" R_SAVED=0 R_FRESH="$fresh" R_URL=""
   write_record "$NAME" || { echo "NONE - $DID_NOT_OPEN"; exit 0; }
   trap interrupted INT TERM HUP
@@ -552,7 +556,7 @@ start_run() {
   [ "$RESULT" = ok ] || give_up "$(reason)"
 
   # Looking for another run's sign-ins read other records over these values.
-  R_FOLDER="$FOLDER" R_PROJECT="$ROOT" R_OWNER="${CLAUDE_PID:-}" R_STARTED="$(date +%s)"
+  R_FOLDER="$FOLDER" R_FROM="$FROM" R_OWNER="${CLAUDE_PID:-}" R_STARTED="$(date +%s)"
   R_KEEP="$keep" R_CLI_DIR="$CLI_DIR" R_SAVED="$SAVED" R_FRESH="$fresh" R_URL=""
   write_record "$NAME"
 }
@@ -573,31 +577,31 @@ cmd_open() {
 reopen() {
   local carry="" try
   HEADED="$1" ADDRESS="$2"
-  ROOT="$R_PROJECT" FOLDER="$R_FOLDER" CLI_DIR="$R_CLI_DIR"
+  FROM="$R_FROM" FOLDER="$R_FOLDER" CLI_DIR="$R_CLI_DIR"
   local saved="$R_SAVED" fresh="$R_FRESH" owner="$R_OWNER" started="$R_STARTED" keep="$R_KEEP" first="$R_URL"
 
   trap interrupted_reopen INT TERM HUP
   if [ "$saved" = 1 ]; then
-    save_sign_ins "$NAME" "$ROOT" 1
+    save_sign_ins "$NAME" "$FROM" 1
     try=1
   else
     # A browser without the saved profile takes its own sign-ins across.
-    { carry="$(new_temp)" && snapshot_state "$NAME" "$ROOT" "$carry"; } || carry=""
+    { carry="$(new_temp)" && snapshot_state "$NAME" "$FROM" "$carry"; } || carry=""
     # A window is for signing in to keep, so it asks for the saved profile again.
     try=0
     [ "$HEADED" = 0 ] || [ "$fresh" = 1 ] || try=1
   fi
-  close_browser "$NAME" "$ROOT"
+  close_browser "$NAME" "$FROM"
 
   PRIOR=0
   if write_config; then launch "$try" "$carry"; else RESULT=other; fi
 
-  R_FOLDER="$FOLDER" R_PROJECT="$ROOT" R_OWNER="$owner" R_STARTED="$started"
+  R_FOLDER="$FOLDER" R_FROM="$FROM" R_OWNER="$owner" R_STARTED="$started"
   R_KEEP="$keep" R_CLI_DIR="$CLI_DIR" R_SAVED="${SAVED:-0}" R_FRESH="$fresh" R_URL="$first"
   [ "$RESULT" = ok ] && [ "$HEADED" = 1 ] && R_URL="$ADDRESS"
   write_record "$NAME"
   if [ "$RESULT" != ok ]; then
-    close_browser "$NAME" "$ROOT"
+    close_browser "$NAME" "$FROM"
     [ "$PRIOR" = 1 ] || forget_unsaved "$NAME"
     echo "NONE - $(reason)"
     exit 0
@@ -629,11 +633,11 @@ cmd_signin() {
     write_record "$NAME"
   fi
   while [ "$i" -lt "${#urls[@]}" ]; do
-    pw "$ROOT" "$OPEN_SECONDS" "-s=$NAME" tab-new
-    pw "$ROOT" "$OPEN_SECONDS" "-s=$NAME" goto "$(full_address "${urls[$i]}")"
+    pw "$FROM" "$OPEN_SECONDS" "-s=$NAME" tab-new
+    pw "$FROM" "$OPEN_SECONDS" "-s=$NAME" goto "$(full_address "${urls[$i]}")"
     i=$((i + 1))
   done
-  [ "${#urls[@]}" = 1 ] || pw "$ROOT" "$CLOSE_SECONDS" "-s=$NAME" tab-select 0
+  [ "${#urls[@]}" = 1 ] || pw "$FROM" "$CLOSE_SECONDS" "-s=$NAME" tab-select 0
   trap - INT TERM HUP
   echo "BROWSER $NAME"
   echo "SIGN-IN OPEN"
@@ -653,8 +657,8 @@ cmd_hide() {
 
 cmd_stop() {
   read_record "$1" || return 0
-  save_sign_ins "$1" "$R_PROJECT" "$R_SAVED"
-  close_browser "$1" "$R_PROJECT"
+  save_sign_ins "$1" "$R_FROM" "$R_SAVED"
+  close_browser "$1" "$R_FROM"
 }
 
 cmd_close() {
@@ -668,9 +672,9 @@ cmd_close() {
     echo "CLOSED"
     return 0
   fi
-  save_sign_ins "$name" "$R_PROJECT" "$R_SAVED"
-  close_browser "$name" "$R_PROJECT"
-  drop_tool_folder "$R_PROJECT" "$R_CLI_DIR"
+  save_sign_ins "$name" "$R_FROM" "$R_SAVED"
+  close_browser "$name" "$R_FROM"
+  drop_tool_folder "$R_FROM" "$R_CLI_DIR"
 
   if [ "$keep" = 1 ] && [ -d "$R_FOLDER" ] && own_folder "$R_FOLDER" "$name"; then
     dest="${R_KEEP:-$HOME_B/kept/$name}"

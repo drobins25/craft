@@ -29,9 +29,9 @@ echo "- heading" > "$SHOTS/page.yml"
 echo "export default 1" > "$PROJ/src/App.tsx"
 ln -s "$PROJ/src/App.tsx" "$SHOTS/linked.png"
 ln -s "$PROJ/src" "$SHOTS/linked-dir"
-printf 'folder=%s\nproject=%s\nowner_pid=1\nstarted=1700000000\n' "$SHOTS" "$PROJ" > "$CRAFT_BROWSER_HOME/live/$B"
+printf 'folder=%s\nfrom=%s\nowner_pid=1\nstarted=1700000000\n' "$SHOTS" "$PROJ" > "$CRAFT_BROWSER_HOME/live/$B"
 # A record cut off mid-write: no closing new line.
-printf 'folder=%s\nproject=%s\nstarted=17' "$PROJ" "$PROJ" > "$CRAFT_BROWSER_HOME/live/cbdeadbeef"
+printf 'folder=%s\nfrom=%s\nstarted=17' "$PROJ" "$PROJ" > "$CRAFT_BROWSER_HOME/live/cbdeadbeef"
 
 # run_gate <json> - "stdout|rc=N|err=..."
 run_gate() {
