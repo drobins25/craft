@@ -1310,7 +1310,8 @@ def case_non_latin():
     names = {"ПРИМЕР.test": "xn--e1afmkfd.test", "bücher.test": "xn--bcher-kva.test", "faß.test": "xn--fa-hia.test",
              "βόλος.test": "xn--nxasmm1c.test", "例え。テスト": "xn--r8jz45g.xn--zckzah", "e\u0301.test": "xn--9ca.test",
              "under_score.test": "under_score.test", "xn--e1afmkfd.test": "xn--e1afmkfd.test",
-             "ΟΔΟΣ-ΑΘΗΝΑ.gr": "xn----zlbajrf0bkb4b.gr", "𝐄xample.com": "example.com", "❤\ufe0f.ws": "xn--qei.ws"}
+             "ΟΔΟΣ-ΑΘΗΝΑ.gr": "xn----zlbajrf0bkb4b.gr", "𝐄xample.com": "example.com", "❤\ufe0f.ws": "xn--qei.ws",
+             "J\u030c.test": "xn--ska.test"}
     wrong = {n: annotate_proxy.Site("http://" + n).host for n, want in names.items()
              if annotate_proxy.Site("http://" + n).host != want}
     check("each name is written as a browser writes it, ß and a capital Σ at a word's end included", not wrong, wrong)

@@ -146,6 +146,8 @@ def ascii_host(netloc):
     word, urlsplit's hostname included, a capital Σ at its end into ς."""
     host = HOST_DROPPED.sub("", re.sub(r":[0-9]*$", "", netloc.rpartition("@")[2]).strip("[]"))
     host = "".join(c.lower() for c in unicodedata.normalize("NFKC", host)).replace("\u3002", ".")
+    # Again after lowercasing: a mark may join a small letter and no capital.
+    host = unicodedata.normalize("NFC", host)
     return ".".join(part if part.isascii() else "xn--" + part.encode("punycode").decode("ascii")
                     for part in host.split("."))
 
