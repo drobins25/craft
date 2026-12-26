@@ -17,7 +17,7 @@ Then **INVOKE the smith agent using the Task tool** in the foreground with `suba
 - `SYMPTOM:` what is broken, as the user described it and as you observed it at classification.
 - `APPROVED_FIX:` only when the user approved a specific fix in this conversation, pasted word for word with nothing added, reworded or softened, because Smith judges what was approved by its exact words. A test or check you want run belongs nowhere in it.
 - `POINTED_AT:` only the files and lines the user named or classification found; Smith reads around on its own, and a widened list hides which lines were the user's.
-- `PROJECT_ROOT:` the absolute path from `cd "${CRAFT_PROJECT_ROOT:-.}" && pwd`.
+- `PROJECT_ROOT:` the absolute path from `cd "${CRAFT_PROJECT_ROOT:-.}" && pwd`. When this work is happening in a worktree, the project's folder inside that worktree instead, because `CRAFT_PROJECT_ROOT` names the main folder and the fix and its commit would land there. Every `<PROJECT_ROOT>` below is this same folder.
 - `PLUGIN_ROOT:` the resolved `${CLAUDE_PLUGIN_ROOT}`.
 - `EVIDENCE:` output kept at Step 2 as text, or the absolute path of a saved screenshot, because the launch prompt is text and an image that exists only in your conversation never reaches Smith. With neither, write `EVIDENCE: none, take your own`.
 - `EARLIER_FIXES:` the records and causes of fixes already done in this thread, when there are any.
