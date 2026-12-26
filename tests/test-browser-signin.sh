@@ -317,6 +317,27 @@ for how in copy load-1.59 load-0.1.27; do
   assert_eq "$how: the next run is signed in" "['KEPT']" "$(calls "values('$(field BROWSER)')")"
 done
 
+begin_test "sign-ins that never finish loading leave the file, and a fresh browser opens with the notice"
+cp -R "$SCRIPTS_DIR" "$WORK/quick"
+sed -i.bak 's/^OPEN_SECONDS=30$/OPEN_SECONDS=3/' "$WORK/quick/browser-run.sh"
+assert_eq "this copy waits 3 seconds" "1" "$(grep -c '^OPEN_SECONDS=3$' "$WORK/quick/browser-run.sh")"
+new_case hung-load
+signed_run KEPT
+: > "$S/hang-on-load"
+OUT="$(cd "$P" && PATH="$FAKE_BIN:$PATH" bash "$WORK/quick/browser-run.sh" open --url http://localhost:3000)"
+assert_eq "the user is told" "NOTICE Craft's saved browser would not open, so this one starts fresh - you may need to sign in there." "$(printf '%s\n' "$OUT" | grep '^NOTICE')"
+br close --name "$(field BROWSER)"
+assert_eq "the file is as it was" "KEPT" "$(saved_values)"
+
+begin_test "a save cut off partway never replaces the sign-ins file"
+new_case half-save
+signed_run KEPT
+br open --url http://localhost:3000
+: > "$S/half-save"
+br close --name "$(field BROWSER)"
+assert_eq "closed" "CLOSED" "$OUT"
+assert_eq "the file is as it was" "KEPT" "$(saved_values)"
+
 begin_test "a missing sign-ins file opens with no message"
 new_case nofile
 br open --url http://localhost:3000
