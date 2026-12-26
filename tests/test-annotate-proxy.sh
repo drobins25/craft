@@ -1004,6 +1004,11 @@ def case_via():
         except (http.client.RemoteDisconnected, ConnectionResetError):
             got = "hung up"
         check("a Location the door cannot resolve is passed on as written: '%s'" % written, got == written, got)
+    for asked, want, why in [("/moved-to??", via + "/moved-to", "an empty ? drops the query, so a redirect to itself is not asked again"),
+                             ("/moved-to?https:example.com/finish", "https:example.com/finish", "another scheme's address with no slashes is left for it to read")]:
+        _, h, _ = request(door.port, via + asked, {"Origin": d})
+        got = (hdr(h, "Location") or "").replace(d, "", 1)
+        check("a redirect goes where a browser takes it: " + why, got == want, got)
     where = lands(via + "/moved-to?//evil.example/x")
     check("an API's // redirect to another host goes there", where == "http://evil.example/x", where)
     _, h, _ = request(door.port, via + "/redirect-self", {"Origin": d})

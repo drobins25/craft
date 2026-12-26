@@ -184,7 +184,9 @@ def browser_join(base, address):
         joined, named = urlsplit(urljoin(base, slashed)), urlsplit(slashed)
     except ValueError:
         return address
-    no_host = not named.netloc and re.match(r"(https?:)?//", slashed, re.I)
+    # Without a host, another scheme's address is the browser's to read.
+    no_host = not named.netloc and (named.scheme not in ("", urlsplit(base).scheme)
+                                    or re.match(r"(https?:)?//", slashed, re.I))
     if not address or no_host or joined.scheme not in DEFAULT_PORTS:
         return address
     path = named.path
@@ -202,7 +204,9 @@ def browser_join(base, address):
             del kept[-1:]
         if i == len(segments) - 1:
             kept.append("")
-    return urlunsplit(joined._replace(path="/" + "/".join(kept)))
+    # An empty ? drops the base's query, where urljoin keeps it.
+    query = named.query if "?" in slashed.partition("#")[0] else joined.query
+    return urlunsplit(joined._replace(path="/" + "/".join(kept), query=query))
 
 
 class Site:
