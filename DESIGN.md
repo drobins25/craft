@@ -83,7 +83,7 @@ plugins/craft/
 │       ├── story-from-craft-designs.md ← Story source: search, list, pick and hand-off for the mockups and annotate runs waiting to be built (read by story-new and cycle-design)
 │       ├── story-from-annotate.md ← Story ramp: pre-fill a story from an annotate record (the look carries verbatim, content becomes scope; selector and component are anchors)
 │       └── story-from-mockup.md   ← Story ramp: pre-fill a story from a converged mockup (CSS normative)
-├── skills/                    ← Orchestrator-context skills (10 skills)
+├── skills/                    ← Orchestrator-context skills (11 skills)
 │   ├── approve/               ← Scoped write permission gate (AskUserQuestion + printed approval line)
 │   ├── browser/               ← playwright-cli browser automation launcher
 │   ├── content-spark/         ← Surface content assumptions before creative/planning
