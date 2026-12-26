@@ -465,7 +465,8 @@ new_project "$R" commit
 BEFORE=$(craft_sums "$R")
 PATH="$TMP/stub:$PATH" run_make "$R" lo main
 assert_refused "left behind"
-assert_contains_literal "says a folder was left, and where" ". A folder was left at $R-worktrees/lo" "$(last_err)"
+assert_contains_literal "says a folder and its branch were left, and where" ". A folder was left at $R-worktrees/lo, and the branch 'lo' with it" "$(last_err)"
+assert_eq "the branch is still there, as the line says" "lo main " "$(branches "$R")"
 assert_eq "the folder and what git put in it are still there" "yes" "$([ -e "$R-worktrees/lo/.git" ] && echo yes || echo no)"
 assert_eq "the real .craft is whole" "$BEFORE" "$(craft_sums "$R")"
 

@@ -6,9 +6,9 @@
 # output goes to stderr. Exit 1 prints nothing on stdout and ends stderr with a
 # "make-worktree: " line, after taking back the branch and the worktree this call
 # made. The script itself removes nothing but its own link and empty folders: git
-# takes back the worktree git made, and a folder that is still there after that is
-# left, with that last line saying where it is. One git setting a committed .craft
-# needs (extensions.worktreeConfig) stays in the repository either way.
+# takes back the worktree git made, and a folder or branch that is still there
+# after that is left, with that last line naming it. One git setting a committed
+# .craft needs (extensions.worktreeConfig) stays in the repository either way.
 
 set -u
 
@@ -45,6 +45,14 @@ finish() {
   fi
   if [ -n "$MADE_BRANCH" ]; then
     git -C "$MAIN" branch -q -D "$NAME"
+    # Still there when git could not take the worktree back: that worktree holds it.
+    if git -C "$MAIN" show-ref --verify --quiet "refs/heads/$NAME"; then
+      if [ -n "$left" ]; then
+        left="$left, and the branch '$NAME' with it"
+      else
+        left=". The branch '$NAME' was left"
+      fi
+    fi
   fi
   if [ -n "$MADE_PARENT" ]; then
     rmdir "${DEST%/*}" 2>/dev/null
