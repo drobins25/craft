@@ -176,7 +176,7 @@ The page runs at craft's address, not its own, and a few things follow from that
 - A sign-in that sends them back to the app's own address leaves the sheet behind: go back to craft's address (the `OPEN` one) and they are signed in there too, when the app keeps its sign-in in a cookie; an app that keeps it in page storage asks for one sign-in at craft's address.
 - A remote API that allows only the app's own address refuses the page until craft's address is added to that API's list of allowed addresses. An API on another local port answers as usual, live updates included, unless the call comes from a web worker. When their app keeps live streams open, they should use one or two tabs at craft's address: a browser allows six connections to one address, and craft's sheet uses one per tab.
 - Leaving for another site leaves the sheet; coming back to craft's address brings it back.
-- The app's service worker does not handle top-level page loads: every page they open comes from the app itself, so a page the worker makes, or keeps for offline use, does not show at craft's address, and anything the worker adds to page requests, such as a sign-in, is missing. The worker still handles everything else.
+- The app's service worker does not handle top-level page loads: every page they open comes from the app itself, so a page the worker makes, or keeps for offline use, does not show at craft's address, and anything the worker adds to a page load, such as a sign-in or cross-origin isolation, is missing. The worker still handles everything else.
 
 ## Teardown, then file, on EVERY exit path
 
