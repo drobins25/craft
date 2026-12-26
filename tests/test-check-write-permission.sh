@@ -213,6 +213,122 @@ assert_not_contains "no deny for external file" "deny" "$RESULT"
 cleanup_test_dir
 echo ""
 
+# edit_json <session id> <absolute file>: an Edit of one file
+edit_json() {
+  printf '{"session_id":"%s","tool_name":"Edit","tool_input":{"file_path":"%s"},"cwd":"."}' "$1" "$2"
+}
+
+# linked_worktree <project>: a git worktree beside the project whose .craft is a
+# link to the project's .craft, as the worktree skill makes it. Prints the folder.
+linked_worktree() {
+  git init -q "$1" >&2
+  git -C "$1" -c user.name=t -c user.email=t@example.com commit -q --allow-empty -m init >&2
+  git -C "$1" worktree add -q -b w "$1-worktrees/w" >&2
+  mkdir -p "$1-worktrees/w/src"
+  ln -s "$1/.craft" "$1-worktrees/w/.craft"
+  printf '%s' "$1-worktrees/w"
+}
+
+# drop_worktree <project>: take the link away first, then the folders
+drop_worktree() {
+  rm -f "$1-worktrees/w/.craft"
+  rm_tmp "$1-worktrees" "$1"
+}
+
+# Test 6b: a worktree that links the project's .craft is under the project's gate
+begin_test "A worktree that links the project's .craft is under the same write gate, both ways"
+
+TEST_DIR=$(fresh_project)
+WT=$(linked_worktree "$TEST_DIR")
+RESULT=$(run_hook_in "$TEST_DIR" "$(edit_json $SESSION_A "$WT/src/app.ts")")
+assert_contains "no gate: a session in the project is denied a worktree file" "deny" "$RESULT"
+RESULT=$(run_hook_in "$WT" "$(edit_json $SESSION_A "$TEST_DIR/src/app.ts")")
+assert_contains "no gate: a session in the worktree is denied a project file" "deny" "$RESULT"
+RESULT=$(run_hook_in "$WT" "$(edit_json $SESSION_A "$WT/src/app.ts")")
+assert_contains "no gate: a session in the worktree is denied a worktree file" "deny" "$RESULT"
+
+hold_gate "$TEST_DIR" "$SESSION_A"
+RESULT=$(run_hook_in "$TEST_DIR" "$(edit_json $SESSION_A "$WT/src/app.ts")")
+assert_not_contains "gate held: the session in the project writes a worktree file" "deny" "$RESULT"
+RESULT=$(run_hook_in "$WT" "$(edit_json $SESSION_A "$TEST_DIR/src/app.ts")")
+assert_not_contains "gate held: the session in the worktree writes a project file" "deny" "$RESULT"
+RESULT=$(run_hook_in "$TEST_DIR" "$(edit_json $SESSION_B "$WT/src/app.ts")")
+assert_contains "another session's gate opens nothing for this one" "deny" "$RESULT"
+
+drop_worktree "$TEST_DIR"
+echo ""
+
+# Test 6c: dev_mode in the shared settings turns the gate off in the worktree too
+begin_test "dev_mode: true covers the worktree that links the project's .craft"
+
+TEST_DIR=$(fresh_project)
+WT=$(linked_worktree "$TEST_DIR")
+echo "dev_mode: true" > "$TEST_DIR/.craft/settings.yaml"
+RESULT=$(run_hook_in "$TEST_DIR" "$(edit_json $SESSION_A "$WT/src/app.ts")")
+assert_not_contains "from the project, a worktree file is allowed" "deny" "$RESULT"
+RESULT=$(run_hook_in "$WT" "$(edit_json $SESSION_A "$TEST_DIR/src/app.ts")")
+assert_not_contains "from the worktree, a project file is allowed" "deny" "$RESULT"
+
+drop_worktree "$TEST_DIR"
+echo ""
+
+# Test 6d: only a link to this project's .craft joins a folder to the project
+begin_test "A folder beside the project with no .craft, its own .craft, or another project's .craft stays outside"
+
+TEST_DIR=$(fresh_project)
+OTHER=$(fresh_project)
+mkdir -p "$TEST_DIR-plain/src" "$TEST_DIR-other-link/src"
+ln -s "$OTHER/.craft" "$TEST_DIR-other-link/.craft"
+RESULT=$(run_hook_in "$TEST_DIR" "$(edit_json $SESSION_A "$TEST_DIR-plain/src/app.ts")")
+assert_not_contains "a folder with no .craft is allowed" "deny" "$RESULT"
+RESULT=$(run_hook_in "$TEST_DIR" "$(edit_json $SESSION_A "$OTHER/src/app.ts")")
+assert_not_contains "another Craft project is allowed" "deny" "$RESULT"
+RESULT=$(run_hook_in "$TEST_DIR" "$(edit_json $SESSION_A "$TEST_DIR-other-link/src/app.ts")")
+assert_not_contains "a folder that links another project's .craft is allowed" "deny" "$RESULT"
+
+rm -f "$TEST_DIR-other-link/.craft"
+rm_tmp "$TEST_DIR-plain" "$TEST_DIR-other-link" "$TEST_DIR" "$OTHER"
+echo ""
+
+# Test 6e: a .craft kept in another folder or repository joins no folders
+begin_test "A project whose .craft is linked from another folder leaves that folder's files outside the gate"
+
+for kind in "a plain folder" "another repository"; do
+  STORE=$(fresh_project)
+  TEST_DIR=$(make_tmp)
+  TEST_DIR=$(cd "$TEST_DIR" && pwd -P)
+  [ "$kind" = "a plain folder" ] || git init -q "$STORE"
+  git init -q "$TEST_DIR"
+  mkdir -p "$TEST_DIR/src"
+  ln -s "$STORE/.craft" "$TEST_DIR/.craft"
+  RESULT=$(run_hook_in "$TEST_DIR" "$(edit_json $SESSION_A "$STORE/notes.txt")")
+  assert_not_contains "$kind: a file beside the real .craft is allowed" "deny" "$RESULT"
+  RESULT=$(run_hook_in "$TEST_DIR" "$(edit_json $SESSION_A "$TEST_DIR/src/app.ts")")
+  assert_contains "$kind: the project's own file is still denied" "deny" "$RESULT"
+  rm -f "$TEST_DIR/.craft"
+  rm_tmp "$TEST_DIR" "$STORE"
+done
+echo ""
+
+# Test 6f: two folders of one checkout sharing a .craft are not worktrees
+begin_test "Two folders of one checkout that share a .craft stay separate for the gate"
+
+TEST_DIR=$(make_tmp)
+TEST_DIR=$(cd "$TEST_DIR" && pwd -P)
+git init -q "$TEST_DIR"
+mkdir -p "$TEST_DIR/shared/.craft" "$TEST_DIR/app"
+printf 'project\n' > "$TEST_DIR/shared/.craft/project.md"
+ln -s "../shared/.craft" "$TEST_DIR/app/.craft"
+RESULT=$(run_hook_in "$TEST_DIR/app" "$(edit_json $SESSION_A "$TEST_DIR/shared/a.ts")")
+assert_not_contains "from the folder with the link: the other folder is allowed" "deny" "$RESULT"
+RESULT=$(run_hook_in "$TEST_DIR/shared" "$(edit_json $SESSION_A "$TEST_DIR/app/a.ts")")
+assert_not_contains "from the folder with the real .craft: the other folder is allowed" "deny" "$RESULT"
+RESULT=$(run_hook_in "$TEST_DIR/app" "$(edit_json $SESSION_A "$TEST_DIR/app/a.ts")")
+assert_contains "the project's own file is still denied" "deny" "$RESULT"
+rm -f "$TEST_DIR/app/.craft"
+rm_tmp "$TEST_DIR"
+echo ""
+
 # Test 7: Read tool — always allowed (not a write)
 begin_test "Read tool — always allowed"
 

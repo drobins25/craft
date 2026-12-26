@@ -38,6 +38,9 @@ if [ -z "${CRAFT_TEST_HOME:-}" ]; then
 fi
 export HOME="$CRAFT_TEST_HOME"
 unset CRAFT_PROJECT_ROOT
+# A git hook hands these to what it runs, and git -C does not override them: a
+# test's commits would land in the real repository.
+unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR GIT_PREFIX
 
 # --- Strict YAML readers ---
 # A flat YAML file read by a real parser (PyYAML, else ruby's Psych) and printed as
@@ -261,7 +264,11 @@ assert_file_not_contains() {
 # the home folder, so make_tmp prints nothing and fails then, and rm_tmp skips
 # any path that is not under a temp folder.
 is_tmp_path() { # <path>
-  case "$1" in /tmp/?*|/private/tmp/?*|/var/folders/?*|/private/var/folders/?*) return 0 ;; *) return 1 ;; esac
+  case "$1" in
+    /tmp/?*|/private/tmp/?*|/var/folders/?*|/private/var/folders/?*) return 0 ;;
+    /[a-zA-Z]/Users/*/AppData/Local/Temp/?*) return 0 ;; # Git Bash on Windows
+    *) return 1 ;;
+  esac
 }
 make_tmp() { # prints a new temp folder, resolved, or fails with nothing printed
   local d

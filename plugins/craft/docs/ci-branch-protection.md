@@ -5,7 +5,7 @@ This is a runbook, not a reference page: an ordered procedure the repo admin
 the next. Applying branch protection is a human action; no agent or automation
 applies it. Follow the steps in order - step 2 is dangerous without step 1.
 
-Context: `.github/workflows/ci.yml` runs nine jobs on every pull request
+Context: `.github/workflows/ci.yml` runs ten jobs on every pull request
 targeting `main`. Eight are blocking checks; making them *required checks*
 is what turns a red job into a blocked merge button. Until then, a PR with
 failing checks still shows a green merge button to anyone who does not
@@ -35,6 +35,11 @@ runner's Chrome and its Linux behavior was unproven when it shipped; it
 reports its result on every PR but never blocks a merge. If it proves
 solid over time, promoting it is a one-line
 addition to the `checks` array below - a later decision, on purpose.
+
+`worktree-windows` is NOT required either. It proves the worktree
+essentials (`tests/test-worktree-essentials.sh`) under Git Bash on a Windows
+runner. None of it had run on Windows when the job was added, so it reports
+its result on every PR but never blocks a merge.
 
 ## Step 1 - read what is there (do this first, save the output)
 
@@ -75,7 +80,7 @@ EOF
 
 About `strict: false` (GitHub's "require branches to be up to date before
 merging"): recommended OFF. On, every green PR that outlives another merge
-to main demands an update-branch plus a full re-run of all nine jobs before
+to main demands an update-branch plus a full re-run of all ten jobs before
 the merge button unblocks - overt friction on a repo where the maintainer
 merges frequently. Off accepts a small window where two PRs green against
 the same base merge in sequence and conflict semantically on main; because
@@ -129,10 +134,11 @@ this template does not list, add it.
 
 Open a pull request (any small change). Confirm:
 
-1. The eight required checks and `browser` all appear in the PR's checks
-   section.
+1. The eight required checks, `browser` and `worktree-windows` all appear in
+   the PR's checks section.
 2. The merge button is blocked while any required check is red or pending.
 3. `browser` reports a result but a red `browser` does not block the merge.
+   The same holds for `worktree-windows`.
 
 `tests/test-ci-workflow.sh` keeps this document and the workflow's job ids
 in agreement - if a job is ever renamed in `ci.yml`, that test fails until

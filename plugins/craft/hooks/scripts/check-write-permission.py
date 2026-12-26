@@ -5,7 +5,8 @@ PreToolUse hook — allows writes if:
   1. File is in .craft/ or .claude/ directory
   2. File is outside the project workspace, or the project was never set up
      (neither .craft/.global-state nor .craft/project.md: write-gate.sh opens
-     no gate there)
+     no gate there). A folder that shares the project's .craft through a link,
+     as a worktree does, is inside the project
   3. dev_mode: true in .craft/settings.yaml
   4. The writing session holds a gate file, .craft/.gate/<session_id>
      (a workflow session's writes clear here too, on the gate of the session
@@ -20,6 +21,13 @@ import os
 import re
 import subprocess
 import sys
+
+
+def _fwd(path):
+    """`path` written with forward slashes, the way every comparison below is
+    written. Windows hands folders over with backslashes. On a system whose own
+    separator is the forward slash, the path comes back as it went in."""
+    return path.replace("\\", "/") if os.sep == "\\" else path
 
 
 def _git_repo_root():
@@ -45,7 +53,7 @@ def _may_be_project(d):
     home = os.environ.get("HOME", "")
     if home:
         h = os.path.realpath(home)
-        if p == h or h.startswith(p.rstrip("/") + "/"):
+        if p == h or h.startswith(p.rstrip(os.sep) + os.sep):
             return False
     return True
 
@@ -108,12 +116,13 @@ def find_workshop():
     # 1. Check env var
     env_root = os.environ.get("CRAFT_PROJECT_ROOT", "")
     if env_root:
-        root = env_root.rstrip("/") + "/"
+        root = _fwd(env_root).rstrip("/") + "/"
         if os.path.isdir(os.path.join(root, ".craft")):
             return root
 
     # 2. Walk up from cwd
-    return _find_nearest_craft()
+    root = _find_nearest_craft()
+    return _fwd(root) if root else root
 
 
 SESSION_ID_RE = re.compile(r"^[A-Za-z0-9_-]{1,128}$")
@@ -147,6 +156,48 @@ def session_holds_gate(session_id, project_root, file_path, cwd):
         if os.path.isfile(os.path.join(root, ".craft", ".gate", session_id)):
             return True
     return False
+
+
+def _git_checkout(folder):
+    """(checkout, git folder) for `folder`: the top of its working tree, and the
+    git folder every worktree of its repository shares. None outside git."""
+    try:
+        result = subprocess.run(
+            ["git", "-C", folder, "rev-parse", "--show-toplevel", "--git-common-dir"],
+            capture_output=True, text=True, timeout=5
+        )
+        if result.returncode == 0:
+            top, common = result.stdout.splitlines()
+            return os.path.realpath(top), os.path.realpath(os.path.join(folder, common))
+    except Exception:
+        pass
+    return None
+
+
+def _shares_project_craft(path, project_root):
+    """True when `path` is in another worktree of this repository whose .craft is
+    this project's own .craft through a link, as in a worktree Craft made. Folders
+    joined that way are one project under one write gate. A .craft linked from
+    another repository, from a plain folder or from a folder of the same checkout
+    joins nothing. Where no .craft is a link, this is always False."""
+    own = os.path.join(project_root, ".craft")
+    own_real = os.path.realpath(own)
+    own_linked = os.path.islink(own)
+    d = os.path.dirname(os.path.normpath(path))
+    while True:
+        other = os.path.join(d, ".craft")
+        if (
+            (own_linked or os.path.islink(other))
+            and os.path.isdir(other)
+            and os.path.realpath(other) == own_real
+        ):
+            here = _git_checkout(project_root)
+            there = _git_checkout(d) if here else None
+            return bool(there) and here[1] == there[1] and here[0] != there[0]
+        parent = os.path.dirname(d)
+        if parent == d:
+            return False
+        d = parent
 
 
 def deny():
@@ -184,9 +235,10 @@ def main():
     # If we can't determine file path, allow (fail open)
     if not file_path:
         return
+    file_path = _fwd(file_path)
 
     # Get the working directory from input
-    cwd = input_data.get("cwd", ".")
+    cwd = _fwd(input_data.get("cwd", "."))
 
     # Check 0: an EXISTING .craft/design/tokens.yaml is a merge target - the Write
     # tool regenerates whole files, which destroys every key and comment it didn't
@@ -241,16 +293,14 @@ def main():
     if not project_root or not _is_craft_project(project_root.rstrip("/")):
         return
 
-    # Check 2: Is the file outside the project? Always allow
-    if file_path.startswith("/"):
-        # Absolute path — check if inside project
-        if not file_path.startswith(project_root):
-            return
-    else:
-        # Relative path — resolve against cwd
-        resolved = os.path.join(cwd, file_path)
-        if not resolved.startswith(project_root):
-            return
+    # Check 2: Is the file outside the project? Always allow. A folder that
+    # shares this project's .craft through a link is inside it. normcase lets a
+    # Windows path match whatever its slashes and letter case; elsewhere it
+    # changes nothing.
+    resolved = file_path if os.path.isabs(file_path) else os.path.join(cwd, file_path)
+    inside = os.path.normcase(resolved).startswith(os.path.normcase(project_root))
+    if not inside and not _shares_project_craft(resolved, project_root):
+        return
 
     # Check 3: dev_mode enabled?
     settings_file = os.path.join(project_root, ".craft", "settings.yaml")

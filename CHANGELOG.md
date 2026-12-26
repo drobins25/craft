@@ -2,7 +2,7 @@
 
 Notable, user-facing changes per version. Internal changes (tests, refactors, contributor tooling) bump the version without an entry, so version numbers here may skip.
 
-## 3.2.0 - 2026-12-23
+## 3.3.0 - 2026-12-26
 
 - Added annotate and dial in your own browser. Craft gives you an address for your app, and it works in Safari, Chrome or any other browser.
 - Changed reloads. Your pins and the changes you're trying stay on the page when you refresh.
@@ -14,6 +14,31 @@ Notable, user-facing changes per version. Internal changes (tests, refactors, co
 - Fixed screenshots piling up in your project. They're deleted when a check ends unless you keep them.
 - Fixed Craft asking for your OK on an outside page when its own command was only mistyped.
 - Removed the bundled Chrome DevTools and /craft:browser.
+
+## 3.2.0 - 2026-12-26
+
+Craft 3.2 builds your features in parallel with git worktrees. Checkout in one session, search in another, the login fix in a third. All of them move at once, and nothing waits its turn.
+
+In 3.1, two stories could build at once, but they shared one folder and one branch. Now each feature gets its own worktree and its own branch, start to finish. Merge the one that's ready, keep going on the one that isn't, drop the one that didn't work out. And every one of them builds from the same stories, notes and decisions. Your features split up. Craft doesn't.
+
+### Parallel features with worktrees
+
+- Added worktrees. Say "craft worktree" and the new work gets its own worktree on its own branch. Open another session, start the next feature, and both build at once.
+- Added starting something new mid-feature. Your half-done changes stay exactly where they are while the new work happens next to them.
+- Added the offer. When new work should stay apart from what you have open, Craft suggests a worktree in one sentence. Nothing is made until you say yes.
+
+### Nothing crosses wires
+
+- Added one shared Craft behind every feature. Plan a cycle in one session and build it in another. File a bug from anywhere and it's there everywhere.
+- Changed stories to remember where they're being built. Pick one back up from any session and it carries on in the right worktree, on the right branch.
+- Changed the write gate to cover all of your session's work. Approve once and that session can build across the project and its worktrees, while every other session still waits for your yes.
+- Changed small fixes to be committed on the branch they were made on.
+- Improved long conversations. When one is shortened, the session still knows which worktrees it made.
+
+### Your work stays yours
+
+- Added a hard line around your `.craft` folder. Craft never deletes it, and never removes a worktree on its own.
+- On Windows, worktrees need Developer Mode turned on. Without it, Craft stops and tells you.
 
 ## 3.1.3 - 2026-12-23
 

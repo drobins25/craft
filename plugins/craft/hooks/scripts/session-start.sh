@@ -210,6 +210,15 @@ else
   fi
 fi
 
+# The worktrees this session made (make-worktree.sh saves them), while they are there.
+made=$(session_dir_path "$PROJECT_ROOT" "$SESSION_ID") || made=""
+if [ -f "$made/worktrees" ]; then
+  while read -r _name _folder; do
+    [ "$_folder/.craft" -ef "${PROJECT_ROOT}.craft" ] || continue
+    context="$context | This session made the worktree $_name: $_folder"
+  done < "$made/worktrees"
+fi
+
 # Package manager info
 if [ -n "$PM" ]; then
   context="$context | Package manager: $PM"
