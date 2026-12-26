@@ -17,6 +17,7 @@ difference, with these exceptions:
   - Page policies that could stop the snippet talking to its own address are
     dropped: the Content-Security-Policy headers, Strict-Transport-Security and
     X-Frame-Options, and a policy in a <meta http-equiv> tag is switched off.
+    One of the door's own takes their place: only its own pages may frame a page.
   - Host, and an Origin or Referer naming the door, become the site's; a
     Location naming the site becomes the door's, and a redirect inside a
     forwarded API (below) stays on its via address.
@@ -87,6 +88,7 @@ POLICY_HEADERS = frozenset((
     "content-security-policy", "content-security-policy-report-only",
     "strict-transport-security", "x-frame-options",
 ))
+FRAME_POLICY = ("Content-Security-Policy", "frame-ancestors 'self'")
 HOP_HEADERS = frozenset((
     "connection", "keep-alive", "proxy-connection", "proxy-authorization", "proxy-authenticate",
     "te", "trailer", "transfer-encoding", "upgrade",
@@ -1212,6 +1214,7 @@ class DoorHandler(BaseHTTPRequestHandler):
             if low == "content-length" and framing[0] not in ("length", "none"):
                 continue
             out_headers.append((name, value))
+        out_headers.append(FRAME_POLICY)
         chunked_out = not no_body and (rewrite or framing[0] != "length")
         if chunked_out and self.request_version < "HTTP/1.1":
             chunked_out = False
@@ -1301,6 +1304,7 @@ class DoorHandler(BaseHTTPRequestHandler):
             rewrite = ctype == "text/html" and self._wants_page()
             self.send_response_only(200)
             self.send_header("Content-Type", ctype + ("; charset=utf-8" if ctype.startswith("text/") else ""))
+            self.send_header(*FRAME_POLICY)
             self.send_header("Cache-Control", "no-store")
             if rewrite:
                 self.send_header("Transfer-Encoding", "chunked")

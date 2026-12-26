@@ -1093,8 +1093,9 @@ def case_file():
     if not need_door(door, "the door starts for a file site"):
         return
     base = site_dir
-    status, _, body = request(door.port, base + "/sub/page.html", DOC)
+    status, h, body = request(door.port, base + "/sub/page.html", DOC)
     check("a file page is served at its disk path with the snippet", status == 200 and body == EXPECTED["/page/basic"], "%d %r" % (status, body[:100]))
+    check("and only the door's own pages may frame it", hdr_all(h, "Content-Security-Policy") == ["frame-ancestors 'self'"], h)
     status, _, body = request(door.port, base + "/sub/../css/app.css", {"Sec-Fetch-Dest": "style"})
     check("../css/app.css from a page resolves inside the folder", status == 200 and body == b"body { color: red; }\n", "%d %r" % (status, body[:100]))
     status, _, _ = request(door.port, base + "/sw.js", {"Service-Worker": "script", "Sec-Fetch-Dest": "serviceworker"})
@@ -1237,8 +1238,10 @@ def case_policy():
         return
     status, h, body = request(door.port, "/policy", DOC)
     names = [k.lower() for k, _ in h]
-    for name in ("content-security-policy", "content-security-policy-report-only", "strict-transport-security", "x-frame-options"):
+    for name in ("content-security-policy-report-only", "strict-transport-security", "x-frame-options"):
         check("%s is dropped from the answer" % name, name not in names, names)
+    check("the page's own policy gives way to the door's: only the door's pages may frame it",
+          hdr_all(h, "Content-Security-Policy") == ["frame-ancestors 'self'"], h)
     check("other headers stay", hdr(h, "X-Keep") == "yes", h)
 
     class Metas(html.parser.HTMLParser):
@@ -1257,7 +1260,7 @@ def case_policy():
     check("text in the body that spells the policy is left alone",
           b'<p>http-equiv="Content-Security-Policy" is how it is spelled</p>' in body, body[-160:])
     _, h, _ = request(door.port, "/policy-json")
-    check("a policy on a non-page answer is dropped too", hdr(h, "Content-Security-Policy") is None, h)
+    check("and so does a policy on a non-page answer", hdr_all(h, "Content-Security-Policy") == ["frame-ancestors 'self'"], h)
     door.stop()
     app.stop()
 
