@@ -501,6 +501,11 @@ def case_forged():
     rc, out, err = p.dial("--read", "a")
     check("a read whose readable is not true reads as unreadable, and nothing else is kept",
           rc == 0 and answer_of(out) == {"readable": False}, out)
+    with open(os.path.join(p.dir, "external.json"), "w") as fh:
+        fh.write("{}")
+    rc, out, err = p.dial("--measure", ".a", "--props", "gap")
+    check("in a session marked external a measure opens with EXTERNAL", out.startswith('EXTERNAL {"found": 3, "selector": ".a"'), out[:200])
+    os.unlink(os.path.join(p.dir, "external.json"))
     rc, out, err = p.dial("--letter", "b")
     check("an answer that is not an object never counts", rc == 1 and err == SILENT + "\n", "%s %r %r" % (rc, out, err))
     check("and the page was told it did not count", any(r[1] == {"ok": True, "counted": False} for r in page.replies if isinstance(r[1], dict)),

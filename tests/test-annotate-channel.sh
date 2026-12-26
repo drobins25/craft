@@ -2580,6 +2580,10 @@ assert_eq "the line is the page's values as JSON, from the newest SEND's page an
   "{'color': 'rgb(1, 2, 3)', 'font-size': '16px'}" "$(python3 -c 'import json,sys; print(json.loads(sys.argv[1]))' "$STY_OUT" 2>&1)"
 STY_OUT="$(CRAFT_PROJECT_ROOT="$ROOT" bash "$RUN" style --session sty1 --selector .missing --props color 2>&1)"
 assert_eq "a selector that matches nothing prints null" "null" "$STY_OUT"
+printf '{}' > "$ROOT/.craft/annotations/sty1/external.json"
+assert_eq "in a session marked external the values open with EXTERNAL" 'EXTERNAL {"color": "rgb(1, 2, 3)"}' \
+  "$(CRAFT_PROJECT_ROOT="$ROOT" bash "$RUN" style --session sty1 --selector .title --props color 2>&1)"
+rm -f "$ROOT/.craft/annotations/sty1/external.json"
 stop_job "$MINE_PID" "$OTHER_PID"
 sleep 0.6
 STY_RC=0; STY_OUT="$(CRAFT_PROJECT_ROOT="$ROOT" bash "$RUN" style --session sty1 --selector .title --props color 2>&1)" || STY_RC=$?

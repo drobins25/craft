@@ -1046,10 +1046,15 @@ def case_login():
         user = p.tab("/dash", site=site)
         user.send([1])
         rc, out, err = p.run("try", stdin=block(1))
+        with open(os.path.join(p.dir, "external.json"), "w") as fh:
+            fh.write("{}")
+        marked = p.run("look")[1]
     finally:
         set_mode("normal")
     check("a copy that landed on /login says which page it shows",
           rc == 0 and look_lines(out) == ["LOOK none - the hidden copy shows a different page (%s/login)" % site], out + err)
+    check("in a session marked external that address is marked as the site's",
+          lines_of(marked) == ['EXTERNAL LOOK none - the hidden copy shows a different page ("%s/login")' % site], marked)
 
 
 def case_no_sheet():
@@ -1096,6 +1101,13 @@ def case_differs():
           differs and "covered by div.modal" in lines[differs[0]] and "visible" in lines[differs[0]], out + err)
     check("and one more LOOK line follows, a picture", differs and len(look_lines(out)) == 1
           and lines.index(look_lines(out)[0]) > differs[-1] and picture(look_lines(out)[0]), out)
+    with open(os.path.join(p.dir, "external.json"), "w") as fh:
+        fh.write("{}")
+    p.run("try", stdin=block(1, ".a { color: rgb(4, 4, 4); }"))
+    rc, out, err = p.run("apply", "--tried")
+    lines = lines_of(out)
+    check("in a session marked external DIFFERS is marked too and still brings its picture",
+          any(l.startswith("EXTERNAL DIFFERS 1 ") for l in lines) and len(look_lines(out)) == 1 and picture(look_lines(out)[0]), out + err)
 
 
 def case_folder():

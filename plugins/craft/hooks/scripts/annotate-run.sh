@@ -1318,9 +1318,14 @@ if mode == "apply":
     sys.stdout.write(json.dumps(compare) + "\n")
 PYEOF
 
-# How a measured rule reads as a line: shared by apply's report and try's.
+# How a measured rule reads as a line: shared by apply's report and try's. A page
+# outside the project can put any words in its report. In a session marked
+# external each line holding some opens with EXTERNAL, as its pins do, and shows
+# them quoted and short; a line without that mark holds craft's own words alone,
+# which is how watch can trust "<key> dropped".
 read -r -d '' REPORT_LIB_PY <<'PYEOF' || true
 import json
+import os
 import re
 import sys
 
@@ -1334,13 +1339,42 @@ REASON_ORDER = ["zero-size", "off-screen", "covered", "out of view", "layout", "
 NO_RECEIPT = {"not open": "the page it came from is not open", "did not answer": "the page it came from did not answer"}
 
 
+MARKED = False
+SITE_WORDS = 200
+SITE_ITEMS = 100
+
+
+def is_marked(session_dir):
+    return os.path.isfile(os.path.join(session_dir, "external.json"))
+
+
 def one_line(text, limit=None):
     text = re.sub(r"\s+", " ", str(text)).strip()
     return text[:limit] if limit else text
 
 
+def page_words(text, limit=None):
+    """Words the page wrote, as a line shows them."""
+    text = one_line(text, limit)
+    if not MARKED:
+        return text
+    return json.dumps(text if len(text) <= SITE_WORDS else text[:SITE_WORDS] + "...", ensure_ascii=False)
+
+
+def page_line(line):
+    """A line that holds the page's words."""
+    return "EXTERNAL " + line if MARKED else line
+
+
+def page_items(items):
+    """The dicts of a list the page sent: all of them, or the first few of an outside page's."""
+    found = [item for item in items if isinstance(item, dict)] if isinstance(items, list) else []
+    return found[:SITE_ITEMS] if MARKED else found
+
+
 def number(value):
-    return value if isinstance(value, (int, float)) and not isinstance(value, bool) else None
+    # Past any page's size, infinity included, it is no measurement.
+    return value if isinstance(value, (int, float)) and not isinstance(value, bool) and abs(value) < 1e9 else None
 
 
 def box_of(rule):
@@ -1358,7 +1392,7 @@ def visibility_of(rule):
     if top is True:
         return "visible"
     if top is False:
-        return "covered by %s" % one_line(rule.get("coveredBy") or "another element", 60)
+        return "covered by %s" % (page_words(rule["coveredBy"], 60) if rule.get("coveredBy") else "another element")
     if "top" in rule and top is None and rule.get("inView") is True:
         return "not checked"
     return None
@@ -1390,12 +1424,17 @@ def reasons_of(rule, page_size):
     return found
 
 
+def matched_of(rule):
+    matched = rule.get("matched", 1)
+    return one_line(matched) if number(matched) is not None else page_words(matched)
+
+
 def rule_line(block_name, rule):
     block_name = one_line(block_name)
-    selector = one_line(rule.get("selector", ""))
+    selector = page_words(rule.get("selector", ""))
     if rule.get("matched") == 0:
-        return "%s %s x0" % (block_name, selector)
-    line = "%s %s x%s" % (block_name, selector, one_line(rule.get("matched", 1)))
+        return page_line("%s %s x0" % (block_name, selector))
+    line = "%s %s x%s" % (block_name, selector, matched_of(rule))
     box = box_of(rule)
     if box is not None:
         line += " box %d,%d %dx%d" % tuple(box)
@@ -1403,10 +1442,16 @@ def rule_line(block_name, rule):
     if visibility:
         line += " " + visibility
     values = rule.get("values") if isinstance(rule.get("values"), dict) else {}
-    pairs = ["%s %s" % (one_line(p), one_line(v, LIMIT)) for p, v in values.items()]
+    pairs = ["%s %s" % (page_words(p), page_words(v, LIMIT)) for p, v in values.items()]
+    if MARKED:
+        del pairs[SITE_ITEMS:]
     if pairs:
         line += (": " if visibility else " ") + "; ".join(pairs)
-    return line
+    return page_line(line)
+
+
+def failed_line(block_name, rule):
+    return page_line("FAILED %s %s matched nothing" % (one_line(block_name), page_words(rule.get("selector", ""))))
 
 
 def applied_block(report, group):
@@ -1417,7 +1462,7 @@ def applied_block(report, group):
     vw, vh = number(window.get("w")), number(window.get("h"))
     page_w, page_h = number(size.get("w")), number(size.get("h"))
     page_size = (page_w, page_h) if page_w is not None and page_h is not None else None
-    head = "APPLIED %s" % one_line(report.get("page", ""))
+    head = page_line("APPLIED %s" % page_words(report.get("page", "")))
     if None not in (vx, vy, vw, vh):
         head += " view %d,%d %dx%d" % (round(vx), round(vy), round(vw), round(vh))
     if page_size is not None:
@@ -1428,14 +1473,11 @@ def applied_block(report, group):
     # Only the keys this page had to answer for, in the job's order: a key the
     # page made up is never printed.
     for block_name in group["measure"]:
-        rules = blocks.get(block_name)
         reasons = set()
-        for rule in rules if isinstance(rules, list) else []:
-            if not isinstance(rule, dict):
-                continue
+        for rule in page_items(blocks.get(block_name)):
             out.append(rule_line(block_name, rule))
             if rule.get("matched") == 0:
-                out.append("FAILED %s %s matched nothing" % (one_line(block_name), one_line(rule.get("selector", ""))))
+                out.append(failed_line(block_name, rule))
             reasons |= reasons_of(rule, page_size)
         if reasons:
             shots.append("SHOT %s %s" % (one_line(block_name), ", ".join(r for r in REASON_ORDER if r in reasons)))
@@ -1451,12 +1493,10 @@ def listed(value):
 def measured_lines(block_name, rules):
     """A key's rule lines as the page measured them, each x0 followed by its FAILED line."""
     out = []
-    for rule in rules if isinstance(rules, list) else []:
-        if not isinstance(rule, dict):
-            continue
+    for rule in page_items(rules):
         out.append(rule_line(block_name, rule))
         if rule.get("matched") == 0:
-            out.append("FAILED %s %s matched nothing" % (one_line(block_name), one_line(rule.get("selector", ""))))
+            out.append(failed_line(block_name, rule))
     return out
 
 
@@ -1464,13 +1504,10 @@ def differs(block_name, tried_rules, page_rules):
     """DIFFERS lines for a key whose count, visibility or size on the user's page
     is not what the hidden copy measured when it was tried."""
     out = []
-    pairs = zip(tried_rules if isinstance(tried_rules, list) else [], page_rules if isinstance(page_rules, list) else [])
-    for tried, here in pairs:
-        if not isinstance(tried, dict) or not isinstance(here, dict):
-            continue
-        head = "DIFFERS %s %s" % (one_line(block_name), one_line(here.get("selector", "")))
+    for tried, here in zip(page_items(tried_rules), page_items(page_rules)):
+        head = page_line("DIFFERS %s %s" % (one_line(block_name), page_words(here.get("selector", ""))))
         if tried.get("matched") != here.get("matched"):
-            out.append("%s count: x%s tried, x%s on the page" % (head, one_line(tried.get("matched")), one_line(here.get("matched"))))
+            out.append("%s count: x%s tried, x%s on the page" % (head, matched_of(tried), matched_of(here)))
             continue
         seen_tried, seen_here = visibility_of(tried) or "not measured", visibility_of(here) or "not measured"
         if seen_tried != seen_here:
@@ -1488,6 +1525,7 @@ PYEOF
 # tiers are data here, not in the page: the page measures, this decides which
 # facts call for a screenshot, and which differ from the trial.
 read -r -d '' REPORT_PY <<'PYEOF' || true
+MARKED = is_marked(sys.argv[1])
 lines = sys.stdin.read().split("\n", 2)
 job = json.loads(lines[0])
 try:
@@ -1603,11 +1641,11 @@ print(json.dumps(out))' 2>/dev/null)" || probes="[]"
     printf '%s' "$probes" | bash "$SCRIPT_DIR/annotate-resolve.sh" resolve --root "$ROOT" --session "$SESSION" ${targets[@]+"${targets[@]}"} >/dev/null 2>&1 || true
   fi
   out="$(printf '%s\n%s\n%s' "$job" "$answer" "$compare" | python3 -c "$REPORT_LIB_PY
-$REPORT_PY")"
+$REPORT_PY" "$dir")"
   [ -z "$out" ] || printf '%s\n' "$out"
   # The user's page differs from the trial: the hidden copy is looked at once more.
   case "$out" in
-    DIFFERS\ *|*$'\n'DIFFERS\ *)
+    DIFFERS\ *|*$'\n'DIFFERS\ *|"EXTERNAL DIFFERS "*|*$'\n'"EXTERNAL DIFFERS "*)
       printf '%s' "$compare" | look_py shot "$dir" "$port" ;;
   esac
 }
@@ -1649,6 +1687,7 @@ NOT_INSTALLED = "playwright-cli is not installed"
 NO_BROWSER = "playwright-cli has no browser to use"
 DID_NOT_OPEN = "the hidden browser did not open"
 NO_SHEET = "the hidden copy could not load the change"
+ELSEWHERE = "the hidden copy shows a different page"
 KEPT = (".gitignore", "cli.json")
 CROP_PAD = 40
 # A crop runs as Playwright code, because an element name after screenshot means
@@ -1906,7 +1945,7 @@ class Look:
             return target.get("page"), DID_NOT_OPEN
         page = moved.get("page")
         if target.get("page") and page != target.get("page"):
-            return page, "the hidden copy shows a different page (%s)" % one_line(page)
+            return page, "%s (%s)" % (ELSEWHERE, page_words(page))
         return page, NO_SHEET if moved.get("error") else None
 
     def shot(self, mode, selector):
@@ -1927,7 +1966,8 @@ class Look:
 
 
 def look_line(path, reason):
-    return "LOOK %s" % path if path else "LOOK none - %s" % reason
+    line = "LOOK %s" % path if path else "LOOK none - %s" % reason
+    return page_line(line) if not path and reason.startswith(ELSEWHERE) else line
 
 
 def step_shot(look, mode, selector):
@@ -1973,7 +2013,7 @@ def step_try(look, job, mode, selector):
             path, reason = look.shot(mode, selector)
     if measured is not None:
         keep_measured(look.dir, job.get("gen"), measured)
-    return ["TRIED %s" % one_line(page) if page else "TRIED"] + out + [look_line(path, reason)]
+    return [page_line("TRIED %s" % page_words(page)) if page else "TRIED"] + out + [look_line(path, reason)]
 
 
 def keep_measured(session_dir, gen, measured):
@@ -1994,7 +2034,9 @@ def keep_measured(session_dir, gen, measured):
 
 
 def main(argv):
+    global MARKED
     action, session_dir, port = argv[:3]
+    MARKED = is_marked(session_dir)
     mode = argv[3] if len(argv) > 3 and argv[3] else "wide"
     selector = argv[4] if len(argv) > 4 else ""
     look = Look(session_dir, port)
@@ -2714,7 +2756,9 @@ if error == "missing":
     fail("letter %s is missing" % reply.get("letter"))
 if error:
     fail(LINES.get(error, "the dial page did not answer"))
-print(json.dumps(reply.get("answer")))
+# The other answers hold only letters and yes or no.
+MARKED = op in ("measure", "read") and is_marked(session_dir)
+print(page_line(json.dumps(reply.get("answer"))))
 PYEOF
 
 # cmd_dial - one question to the user's dial page, over the listener
@@ -2728,6 +2772,7 @@ cmd_dial() {
   port="$(read_file "$dir/port")"
   is_number "$port" || die "session $SESSION has no port"
   python3 -c "$LOCAL_OPENER_PY
+$REPORT_LIB_PY
 $DIAL_PY" "$dir" "$port" "$DIAL_OP" "$DIAL_SELECTOR" "$PROPS" "$DIAL_LETTER"
 }
 
@@ -2767,17 +2812,19 @@ PYEOF
   printf '%s' "$question" | http_post_body "$port" /style >/dev/null || die "listener for $SESSION is not answering"
   id="$(printf '%s' "$question" | json_field id)"
   answer="$(http_call GET "$port" "/applied?id=$id&wait=5" 8 2>/dev/null)" || die "listener for $SESSION is not answering"
-  printf '%s' "$answer" | python3 -c '
-import json, sys
+  printf '%s' "$answer" | python3 -c "$REPORT_LIB_PY"'
+MARKED = is_marked(sys.argv[1])
 REASONS = {"not open": "the page it came from is not open", "did not answer": "the page it came from did not answer"}
 groups = json.load(sys.stdin).get("groups") or [{}]
 group = groups[0] if isinstance(groups[0], dict) else {}
 report = group.get("report")
 if isinstance(report, dict):
-    print(json.dumps(report.get("style")))
+    # null, for a selector that matches nothing, holds no words of the page.
+    line = json.dumps(report.get("style"))
+    print(line if report.get("style") is None else page_line(line))
 else:
     print("NO RECEIPT style %s" % REASONS.get(group.get("reason"), REASONS["did not answer"]))
-'
+' "$dir"
 }
 
 # Reaps session dirs whose owning session process is dead. A dir with no
