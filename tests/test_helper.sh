@@ -38,6 +38,9 @@ if [ -z "${CRAFT_TEST_HOME:-}" ]; then
 fi
 export HOME="$CRAFT_TEST_HOME"
 unset CRAFT_PROJECT_ROOT
+# A git hook hands these to what it runs, and git -C does not override them: a
+# test's commits would land in the real repository.
+unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR GIT_PREFIX
 
 # --- Strict YAML readers ---
 # A flat YAML file read by a real parser (PyYAML, else ruby's Psych) and printed as

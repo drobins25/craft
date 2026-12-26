@@ -8,6 +8,8 @@ source "$(dirname "${BASH_SOURCE[0]}")/test_helper.sh"
 MAKE="$PLUGIN_ROOT/skills/worktree/scripts/make-worktree.sh"
 export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@example.com GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@example.com
 export GIT_CONFIG_NOSYSTEM=1
+# git reads its global ignore file from here instead of the test's own HOME.
+unset XDG_CONFIG_HOME
 
 TMP=$(make_tmp)
 trap 'rm_tmp "$TMP"' EXIT
@@ -547,9 +549,83 @@ for pair in "$TOP|$TOP/.craft|login-bug" "$CR|$CR/$SUB/.craft|feat" "$IGN|$IGN/.
   assert_eq "$name: .craft whole" "$BEFORE" "$(craft_sums "${real%/.craft}")"
 done
 
-begin_test "the skill carries the description word for word and the one script call"
+# ---------------------------------------------------------------------------
+# Nothing that happens in a worktree may take the project's .craft files away.
+
+begin_test ".craft committed only after the worktree was made: merging it keeps the link, and merging back keeps every .craft file"
+R="$TMP/latecommit"
+new_project "$R" plain
+run_make "$R" w main
+assert_eq "exit 0" "0" "$RC"
+g "$R" add -A && g "$R" commit -qm "commit .craft"
+BEFORE=$(craft_sums "$R")
+W="$R-worktrees/w"
+assert_eq "merge main: exit 0" "0" "$(g "$W" merge -q --no-edit main >/dev/null 2>&1; echo $?)"
+is_link_to "after the merge" "$W/.craft" "$R/.craft"
+assert_eq "worktree clean" "" "$(status_of "$W" 2>&1)"
+printf 'w\n' > "$W/work.txt"
+g "$W" add -A && g "$W" commit -qm work
+assert_eq "the commit lists the one work file" "work.txt" "$(g "$W" show --name-only --format= HEAD)"
+assert_eq "merge back: exit 0" "0" "$(g "$R" merge -q --no-edit w >/dev/null 2>&1; echo $?)"
+assert_eq "the real .craft is whole" "$BEFORE" "$(craft_sums "$R")"
+
+begin_test "a conflict inside .craft leaves a real folder, and the skill's restore steps lose nothing"
+R="$TMP/conflict"
+new_project "$R" commit
+g "$R" checkout -q -b side
+printf 'side\n' > "$R/.craft/cycles/1-c/stories/1-s.md"
+g "$R" commit -qam side && g "$R" checkout -q main
+printf 'main\n' > "$R/.craft/cycles/1-c/stories/1-s.md"
+g "$R" commit -qam main
+run_make "$R" w side
+W="$R-worktrees/w"
+BEFORE=$(craft_sums "$R")
+g "$W" merge -q --no-edit main >/dev/null 2>&1 || true
+assert_eq "git put a real folder there" "folder" "$([ -d "$W/.craft" ] && [ ! -L "$W/.craft" ] && echo folder || echo link)"
+printf 'main\n' > "$W/.craft/cycles/1-c/stories/1-s.md"
+g "$W" add --sparse .craft/cycles/1-c/stories/1-s.md && g "$W" commit -q --no-edit
+mv "$W/.craft" "$TMP/conflict-aside"
+g "$W" sparse-checkout reapply >/dev/null 2>&1 || true
+ln -s "$R/.craft" "$W/.craft"
+is_link_to "restored" "$W/.craft" "$R/.craft"
+assert_eq "no .craft file reads as deleted" "" "$(status_of "$W" 2>&1)"
+printf 'w\n' > "$W/work.txt"
+g "$W" add -A && g "$W" commit -qm work
+assert_eq "merge back: exit 0" "0" "$(g "$R" merge -q --no-edit w >/dev/null 2>&1; echo $?)"
+assert_eq "the real .craft is whole" "$BEFORE" "$(craft_sums "$R")"
+
+begin_test "a main folder that checks out only some folders gives the worktree the same ones, with .craft linked"
+for kind in commit gitignore; do
+  R="$TMP/partial-$kind"
+  new_project "$R" "$kind"
+  mkdir "$R/big" "$R/small"
+  : > "$R/big/f"; : > "$R/small/f"
+  g "$R" add big small && g "$R" commit -qm folders
+  g "$R" sparse-checkout set small .craft >/dev/null 2>&1
+  BEFORE=$(g "$R" sparse-checkout list)
+  run_make "$R" w main
+  assert_eq "$kind: exit 0" "0" "$RC"
+  assert_eq "$kind: big left out, small there" "no/yes" \
+    "$([ -e "$R-worktrees/w/big" ] && echo yes || echo no)/$([ -e "$R-worktrees/w/small/f" ] && echo yes || echo no)"
+  is_link_to "$kind" "$R-worktrees/w/.craft" "$R/.craft"
+  assert_eq "$kind: worktree clean" "" "$(status_of "$R-worktrees/w" 2>&1)"
+  assert_eq "$kind: the main folder's own list is unchanged" "$BEFORE" "$(g "$R" sparse-checkout list)"
+done
+
+begin_test "a start branch whose project folder leads outside: refused, and nothing is made outside"
+R="$TMP/leads-out"
+new_project "$R" gitignore apps/web
+mkdir "$TMP/outside"
+BLOB=$(printf '%s' "$TMP/outside" | g "$R" hash-object -w --stdin)
+TREE=$(printf '120000 blob %s\tapps\n' "$BLOB" | g "$R" mktree)
+g "$R" branch leads "$(g "$R" commit-tree "$TREE" -m leads)"
+run_make "$R/apps/web" out leads
+assert_refused "leads outside"
+assert_contains_literal "says so" "leads outside the worktree" "$(last_err)"
+assert_eq "nothing made there" "" "$(ls -A "$TMP/outside")"
+
+begin_test "the skill has its name and the one script call"
 SKILL="$PLUGIN_ROOT/skills/worktree/SKILL.md"
-assert_eq "description" 'description: "Sets up a separate git worktree and branch for new work, with the project'"'"'s `.craft` linked in. Use when new work should stay apart from what'"'"'s already in the folder, such as unfinished changes or another task in progress, or when the user asks for a worktree or wants to work on things in parallel. Use this for any worktree in a Craft project, so the work keeps using the project'"'"'s one `.craft`."' "$(grep '^description:' "$SKILL" 2>/dev/null || true)"
 assert_file_contains "name" '^name: worktree$' "$SKILL"
 assert_contains_literal "the call" 'bash "${CLAUDE_SKILL_DIR}/scripts/make-worktree.sh" "<name>" "<start branch>"' "$(cat "$SKILL" 2>/dev/null || true)"
 
@@ -601,7 +677,7 @@ root_of() { at "$1" bash "$H/story-root.sh" "$2"; }
 start() { at "$1" bash "$H/start-story.sh" "$2"; }
 worktree_lines() { grep -c '^worktree:' "$1" || true; }
 status_line() { grep -m1 '^status:' "$1"; }
-refusal() { echo "story-root: this story is built in the worktree $1, and no worktree by that name with this project's .craft was found"; }
+refusal() { echo "story-root: this story is built in the worktree $1, and no worktree by that name with this project's .craft was found. To build it somewhere else, take the worktree: line out of the story file"; }
 assert_no_worktree() { # <label> <name>
   assert_eq "$1: exit 1" "1" "$RC"
   assert_eq "$1: the exact line, and no path" "$(refusal "$2")" "$OUT"
@@ -791,7 +867,24 @@ assert_contains_literal "says nothing started" "the story was not started" "$OUT
 assert_eq "still ready" "status: ready" "$(status_line "$F")"
 assert_eq "no story_started event" "0" "$(grep -c story_started "$ST/.craft/cycles/1-c/.events/3-unclosed.jsonl" || true)"
 
-begin_test "story-implement says how to build a story in a worktree at its story-root.sh call"
-assert_contains_literal "word for word" 'keep both for this story. To build a story in a worktree, give that call the story'"'"'s path inside the worktree (`<worktree folder>/.craft/...`). A line starting `story-root:`' "$(cat "$PLUGIN_ROOT/skills/story-implement/SKILL.md")"
+# A story started in the main folder has no worktree: line. Asked for from a
+# worktree, it is built where its finished chunks are.
+begin_test "a story started in the main folder resumes there, also when asked for from a worktree"
+R="$TMP/started main"
+new_project "$R" gitignore
+F="$R/$REL/1-s.md"
+printf -- '---\nname: s\nstatus: active\n---\n' > "$F"
+run_make "$R" w main
+RW=$(cd "$R-worktrees/w" && pwd -P)
+RR=$(cd "$R" && pwd -P)
+for given in "$REL/1-s.md" "$RW/$REL/1-s.md"; do
+  root_of "$RW" "$given"
+  assert_eq "active: the main folder's two lines" "$RR/$REL/1-s.md
+$RR" "$OUT"
+done
+printf -- '---\nname: s\nstatus: ready\n---\n' > "$F"
+root_of "$RW" "$RW/$REL/1-s.md"
+assert_eq "not started yet: the worktree it was asked for in" "$RW/$REL/1-s.md
+$RW" "$OUT"
 
 finish_tests

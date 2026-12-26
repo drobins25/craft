@@ -7,10 +7,14 @@
 # "make-worktree: " line, after taking back the branch and the worktree this call
 # made. The script itself removes nothing but its own link and empty folders: git
 # takes back the worktree git made, and a folder or branch that is still there
-# after that is left, with that last line naming it. One git setting a committed
-# .craft needs (extensions.worktreeConfig) stays in the repository either way.
+# after that is left, with that last line naming it. One git setting the worktree
+# needs (extensions.worktreeConfig) stays in the repository either way.
 
 set -u
+
+# Git Bash on Windows copies where other systems link. This makes ln link or fail,
+# so a copy of the project's .craft is never made. Nothing else reads it.
+export MSYS="${MSYS:+$MSYS }winsymlinks:nativestrict"
 
 # Only the three result lines reach stdout; everything git or a hook says does not.
 exec 3>&1 1>&2 </dev/null
@@ -121,13 +125,6 @@ START_COMMIT=$(git -C "$PROJECT" rev-parse --verify --quiet "refs/heads/$START^{
   || die "git already has a worktree named '$NAME' (git worktree list shows them, git worktree prune forgets deleted ones)"
 
 CRAFT_PATH="${PREFIX}.craft"
-IN_START=$(git -C "$TOP" ls-tree -r --name-only "$START_COMMIT" -- "$CRAFT_PATH/") \
-  || die "git could not read '$(shown "$START")'"
-IN_INDEX=""
-if [ "$(git -C "$MAIN" rev-parse --is-inside-work-tree)" = "true" ]; then
-  IN_INDEX=$(git -C "$MAIN" ls-files -- ":(literal)$CRAFT_PATH/") \
-    || die "git could not read the main folder's index"
-fi
 
 # Creating the branch is the claim on the name: of two runs, only one gets it.
 git -C "$MAIN" branch --no-track "$NAME" "$START_COMMIT" \
@@ -151,17 +148,25 @@ GIT_DIR_NEW=$(git -C "$DEST" rev-parse --absolute-git-dir) || die "git could not
 # A backslash before each character git reads as a pattern.
 pattern_text() { printf '%s' "$1" | sed 's/[[\*?]/\\&/g'; }
 
-# A committed .craft is left out of the worktree, so the link can take its place.
-if [ -n "$IN_START$IN_INDEX" ]; then
-  mkdir -p "$GIT_DIR_NEW/info" || die "the worktree's git folder cannot be written"
-  # init can fail harmlessly when the repository has no files at its top.
-  git -C "$DEST" sparse-checkout init --no-cone
-  git -C "$DEST" sparse-checkout set '/*' "!/$(pattern_text "$CRAFT_PATH")/" \
-    || die "git could not leave .craft out of the worktree (sparse-checkout failed)"
-  # Without this git brings the files back once something is at their path.
-  git -C "$DEST" config --worktree sparse.expectFilesOutsideOfPatterns true \
-    || die "git could not leave .craft out of the worktree (the setting was refused)"
+# Git is told to leave .craft out of every worktree, so the link can take its
+# place. That holds for a project that does not commit its .craft too: once some
+# branch does, merging it would swap the link for a real folder, and putting the
+# link back by hand makes the next commit delete the project's .craft files.
+mkdir -p "$GIT_DIR_NEW/info" || die "the worktree's git folder cannot be written"
+# A main folder that checks out only some folders hands its list to the worktree.
+KEEP='/*'
+if [ "$(git -C "$DEST" config --type=bool core.sparseCheckout)" = "true" ] \
+  && [ -s "$GIT_DIR_NEW/info/sparse-checkout" ]; then
+  KEEP=$(cat "$GIT_DIR_NEW/info/sparse-checkout") || die "the worktree's git folder cannot be read"
 fi
+# init can fail harmlessly when the repository has no files at its top.
+git -C "$DEST" sparse-checkout init --no-cone
+printf '%s\n' "$KEEP" "!/$(pattern_text "$CRAFT_PATH")/" \
+  | git -C "$DEST" sparse-checkout set --no-cone --stdin \
+  || die "git could not leave .craft out of the worktree (sparse-checkout failed)"
+# Without this git brings the files back once something is at their path.
+git -C "$DEST" config --worktree sparse.expectFilesOutsideOfPatterns true \
+  || die "git could not leave .craft out of the worktree (the setting was refused)"
 
 # Judged by what is on disk: a post-checkout hook that fails makes git exit 1
 # with every file in place.
@@ -230,20 +235,24 @@ already_excluded "${#WANTED[@]}" || add_exclude "${WANTED[@]}" \
 
 LINK_HOME="$DEST/$PREFIX"
 LINK_HOME="${LINK_HOME%/}"
-mkdir -p "$LINK_HOME" || die "the project's folder could not be made in the worktree"
 # A folder on the way there can be a link in the start branch, leading outside.
-FOLDER=$(cd "$LINK_HOME" && pwd -P) || die "the project's folder could not be opened in the worktree"
+# The deepest one already there is asked, so nothing is made outside.
+NEAR="$LINK_HOME"
+while [ ! -e "$NEAR" ] && [ ! -L "$NEAR" ]; do NEAR="${NEAR%/*}"; done
+FOLDER=$(cd "$NEAR" && pwd -P) || die "the project's folder could not be opened in the worktree"
 case "$FOLDER/" in
   "$(cd "$DEST" && pwd -P)"/*) ;;
   *) die "the project's folder in '$(shown "$START")' leads outside the worktree" ;;
 esac
+mkdir -p "$LINK_HOME" || die "the project's folder could not be made in the worktree"
+FOLDER=$(cd "$LINK_HOME" && pwd -P) || die "the project's folder could not be opened in the worktree"
 # ln would put the link inside a .craft folder that is already there.
 [ ! -e "$FOLDER/.craft" ] && [ ! -L "$FOLDER/.craft" ] \
   || die "git put a .craft of its own in the worktree, so the real one cannot be linked"
 # Named only from here on, so the cleanup takes away this call's link and no other.
 LINK="$FOLDER/.craft"
 ln -s "$REAL_CRAFT" "$LINK" && [ "$(readlink "$LINK")" = "$REAL_CRAFT" ] \
-  || die ".craft could not be linked into the worktree"
+  || die ".craft could not be linked into the worktree (on Windows, links need Developer Mode turned on)"
 stop_here
 
 DONE=1

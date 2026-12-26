@@ -186,7 +186,7 @@ if [ -n "$PROJECT_ROOT" ] && [ -L "${PROJECT_ROOT}.craft" ]; then
     echo "Error: git could not say whether the project is in a worktree; the story was not started"
     exit 1
   fi
-  [[ "$_common" == /* ]] || _common="${PROJECT_ROOT}$_common"
+  case "$_common" in /* | [A-Za-z]:/*) ;; *) _common="${PROJECT_ROOT}$_common" ;; esac
   # Only a linked worktree's git folder sits in <common git dir>/worktrees.
   if [ "${_gitdir%/*}" -ef "$_common/worktrees" ]; then
     # shellcheck source=story-field.sh
