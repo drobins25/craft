@@ -14,7 +14,7 @@ SESSION=essentials-session
 TMP=$(make_tmp)
 trap 'rm_tmp "$TMP"' EXIT
 # Windows can name one folder two ways (RUNNER~1); the long one is used throughout.
-if command -v cygpath >/dev/null; then TMP=$(cygpath -ul "$TMP"); fi
+if command -v cygpath >/dev/null; then TMP=$(cygpath -u "$(cygpath -wl "$TMP")"); fi
 
 P="$TMP/proj"
 W="$P-worktrees/w"
