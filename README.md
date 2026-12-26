@@ -58,7 +58,7 @@ Four highlights from a much larger plugin - [all commands](#commands).
 
 Your code stays read-only until you approve the work. Claude never edits behind your back.
 
-> Only projects you've initialized with craft are gated. Craft's own files and anything outside the project are never blocked.
+> Only projects you've initialized with craft are gated. Craft's own files and anything outside the project are never blocked. A worktree that shares the project's `.craft` is part of the project.
 
 ### <picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/drobins25/craft/assets/readme/icon-doc-dark.svg"><img src="https://raw.githubusercontent.com/drobins25/craft/assets/readme/icon-doc-light.svg" width="28" height="28" align="absmiddle" alt=""></picture> Decision Memory
 
