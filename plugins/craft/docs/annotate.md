@@ -169,7 +169,7 @@ Your page runs at craft's address instead of its own, and a few things follow fr
 
 - **An outside site shows you logged out.** A site's sign-in stays at the site's own address and doesn't come through craft's.
 - **A sign-in that sends you back to the app's own address leaves the sheet behind.** When that happens, go back to craft's address. When your app keeps the sign-in in a cookie you're signed in there too; an app that keeps it in page storage asks for one sign-in at craft's address.
-- **A remote API that allows only the app's own address refuses the page** until craft's address is added to that API's list of allowed addresses. An API on another local port answers as usual, live updates included, unless the call comes from a web worker.
+- **A remote API that allows only the app's own address refuses the page** until craft's address is added to that API's list of allowed addresses. An API on another local port answers as usual, live updates included, unless the call comes from a web worker. If your app keeps live streams open, use one or two tabs at craft's address: a browser allows six connections to one address, and craft's sheet uses one per tab.
 - **Leaving for another site leaves the sheet.** Come back to craft's address and it's there again.
 - **Your app's service worker doesn't handle top-level page loads.** Every page you open comes from the app itself, so a page the worker makes, or keeps for offline use, doesn't show at craft's address, and anything the worker adds to page requests, such as a sign-in, is missing. The worker still handles everything else.
 
