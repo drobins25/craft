@@ -822,6 +822,10 @@ def case_nothing():
     check("begin --page with nothing answering prints RUN, then exits 1 with the same line",
           rc == 1 and out.startswith("RUN ") and "OPEN" not in out and err.endswith("annotate-run: nothing answers at http://localhost:%d\n" % port), "%s %r %r" % (rc, out, err))
 
+    rc, lines, err, _ = open_door(p, "myapp://callback#access_token=SECRET", "--no-show")
+    check("an address that is no page is named without what follows its #",
+          rc == 1 and err.strip() == "annotate-run: not a page address: myapp://callback", "%s %s %r" % (rc, lines, err))
+
 
 def case_token():
     app = App()
@@ -859,6 +863,11 @@ def case_token():
     check("no file of the session folder holds the ? part", "token=abc" not in text and "?token" not in text,
           [l for l in text.splitlines() if "token" in l][:3])
     check("no printed line holds the ? part", all("token" not in chunk for chunk in printed), printed)
+    p.run("begin", "--subject", site + "/cb#access_token=SECRET and " + site + "/#/team in app.css#fonts")
+    with open(os.path.join(p.dir, "run.json")) as fh:
+        subject = json.load(fh)["subject"]
+    check("begin drops a # part that holds a value, and keeps a route and a plain name",
+          subject == site + "/cb and " + site + "/#/team in app.css#fonts", subject)
 
 
 def case_tabs():

@@ -7,7 +7,7 @@
 #   browser-run.sh open  --url ADDRESS [--fresh] [--root DIR]
 #       BROWSER <name>
 #       SHOTS <folder the run's pictures go in>
-#       PAGE <address it landed on, nothing after a ?>
+#       PAGE <address it landed on, nothing after a ?, and of a # part only a route>
 #       NOTICE <line>                                        (only when the saved browser was not used)
 #     or only NONE - <reason>, with no browser and no folder left.
 #     --fresh skips the saved profile.
@@ -304,10 +304,12 @@ sweep() {
   done
 }
 
-# Nothing after a ?, no name and password, nothing a terminal would act on.
+# Nothing after a ?, no name and password, nothing a terminal would act on. A #
+# part stays only when it is a route (#/ or #!/), up to its first & or =: a
+# sign-in can hand its token back there.
 shown_address() {
   printf '%s' "$1" | LC_ALL=C tr -d '\000-\037\177' \
-    | sed -e 's/?.*//' -e 's#^\([A-Za-z][A-Za-z0-9+.-]*://\)[^/\#]*@#\1#'
+    | sed -e 's/?.*//' -e 's|#[^/!].*||' -e 's|\(#[^&=]*\)[&=].*|\1|' -e 's#^\([A-Za-z][A-Za-z0-9+.-]*://\)[^/\#]*@#\1#'
 }
 
 site_of() {

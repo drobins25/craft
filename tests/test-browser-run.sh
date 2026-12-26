@@ -372,6 +372,25 @@ assert_not_contains "the token is nowhere in the output" "abc123\|secretpw\|zzz"
 assert_eq "the browser still gets the whole address" "http://user:secretpw@localhost:3000/cb?code=abc123#access=zzz" "$(open_value 0 'r["args"][-1]')"
 assert_eq "no copy of the tool's output is left behind" "" "$(grep -rl abc123 "$B" 2>/dev/null)"
 
+begin_test "PAGE keeps a # route and never what a sign-in put after the #, from open and from hide"
+new_case fragment
+while read -r address shown; do
+  br open --fresh --url "$address"
+  assert_eq "$address" "$shown" "$(field PAGE)"
+  br close --name "$(field BROWSER)"
+done <<'ROWS'
+http://localhost:3000/cb#access_token=SECRET&state=1 http://localhost:3000/cb
+http://localhost:3000/cb#access_token=SECRET#/home http://localhost:3000/cb
+http://localhost:3000/#/settings/team http://localhost:3000/#/settings/team
+http://localhost:3000/#!/settings http://localhost:3000/#!/settings
+http://localhost:3000/#/cb#access_token=SECRET http://localhost:3000/#/cb
+http://localhost:3000/#/cb&access_token=SECRET http://localhost:3000/#/cb
+http://localhost:3000/#/access_token=SECRET http://localhost:3000/#/access_token
+ROWS
+DISPLAY=:0 CLAUDE_CODE_REMOTE="" br signin --url "http://localhost:3000/cb#access_token=SECRET"
+br hide --name "$(field BROWSER)"
+assert_eq "hide prints it the same way" "http://localhost:3000/cb" "$(field PAGE)"
+
 begin_test "a project path with a space, a quote and an accent still gets its pictures in SHOTS"
 new_case weird
 P="$CASE/my \"proj\" é \$x"; mkdir -p "$P/.craft"

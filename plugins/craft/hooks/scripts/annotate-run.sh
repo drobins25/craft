@@ -867,7 +867,7 @@ try:
         site = annotate_proxy.Site("%s://%s" % (scheme, parts.netloc)).origin
         shown = parts.path or "/"
 except ValueError:
-    fail("not a page address: %s" % page.split("?", 1)[0])
+    fail("not a page address: %s" % page.split("?", 1)[0].split("#", 1)[0])
 rest = shown + ("?" + parts.query if parts.query else "") + ("#" + parts.fragment if parts.fragment else "")
 
 try:
@@ -1072,13 +1072,16 @@ del sys.path[0]
 dir_path, start, subject, resumes, resume_dir = sys.argv[1:6]
 
 
-def without_query(word):
-    """An address loses what follows its ?, which can carry a sign-in secret."""
+def without_secret(word):
+    """An address loses what follows its ?, and a # part that holds a value:
+    a sign-in can hand its secret back in either."""
     head, mark, _ = word.partition("?")
-    return head if mark and re.search(r"[/:.]", head) else word
+    word = head if mark and re.search(r"[/:.]", head) else word
+    head, _, part = word.partition("#")
+    return head if "=" in part and re.search(r"[/:.]", head) else word
 
 
-subject = re.sub(r"\S+", lambda found: without_query(found.group(0)), subject)
+subject = re.sub(r"\S+", lambda found: without_secret(found.group(0)), subject)
 run = {
     "start_seq": int(start),
     "subject": subject,
