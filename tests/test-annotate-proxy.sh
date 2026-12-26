@@ -1103,6 +1103,10 @@ def case_file():
     check("the same file is served to a page that loads it", status == 200 and body == WORKER_JS, status)
     status, _, body = request(door.port, base + "/index-in/", DOC)
     check("a folder whose index.html links to a page inside is served", status == 200 and body == EXPECTED["/page/basic"], "%d %r" % (status, body[:100]))
+    os.symlink(os.path.join(site_dir, "sub", "page.html"), os.path.join(site_dir, "latest"))
+    status, h, body = request(door.port, base + "/latest", DOC)
+    check("a link with no .html name of its own opens as the page it links to", status == 200 and body == EXPECTED["/page/basic"]
+          and hdr(h, "Content-Type") == "text/html; charset=utf-8", "%d %s %r" % (status, hdr(h, "Content-Type"), body[:60]))
     for path, why in [("/index-bare/", "a file with no .html name"), ("/index-bare/index.html", "a file with no .html name, asked for by name"),
                       ("/index-txt/", "a .txt file")]:
         status, h, body = request(door.port, base + path, DOC)
