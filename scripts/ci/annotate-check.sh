@@ -314,6 +314,8 @@ JSEOF
 # allows nothing. With "api <origin>" it is instead an API on a port of its own
 # that answers only that origin's calls.
 read -r -d '' SERVER_PY <<'PYEOF' || true
+import base64
+import hashlib
 import http.server
 import json
 import sys
@@ -336,8 +338,37 @@ class Api(http.server.BaseHTTPRequestHandler):
     def log_message(self, *args):
         pass
 
+    beacons = []
+
+    def do_POST(self):
+        body = self.rfile.read(int(self.headers["Content-Length"])).decode()
+        if self.headers.get("Origin") == sys.argv[3]:
+            self.beacons.append(body)
+        self.send_response(204)
+        self.end_headers()
+
     def do_GET(self):
-        body = json.dumps({"api": "hello", "origin": self.headers.get("Origin")}).encode()
+        if self.path in ("/live", "/socket") and self.headers.get("Origin") != sys.argv[3]:
+            self.send_error(403)
+            return
+        if self.path == "/live":
+            self.send_response(200)
+            self.send_header("Access-Control-Allow-Origin", sys.argv[3])
+            self.send_header("Content-Type", "text/event-stream")
+            self.end_headers()
+            self.wfile.write(b"data: live\n\n")
+            return
+        if self.path == "/socket":
+            key = self.headers["Sec-WebSocket-Key"] + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
+            self.send_response(101)
+            self.send_header("Upgrade", "websocket")
+            self.send_header("Connection", "Upgrade")
+            self.send_header("Sec-WebSocket-Accept", base64.b64encode(hashlib.sha1(key.encode()).digest()).decode())
+            self.end_headers()
+            self.wfile.write(b"\x81\x06socket")
+            self.rfile.read(1)
+            return
+        body = json.dumps({"api": "hello", "origin": self.headers.get("Origin"), "beacons": self.beacons}).encode()
         self.send_response(200)
         if self.headers.get("Origin") == sys.argv[3]:
             self.send_header("Access-Control-Allow-Origin", sys.argv[3])

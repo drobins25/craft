@@ -746,6 +746,15 @@ try {
   await step(22, "an API on another local port that allows only the app's own address answered the door page", async () => {
     if (!(await atDoor('/index.html', 'window.__renders > 0'))) return { ok: false, detail: 'the sheet never came up' };
     const answer = await evaluate(`fetch('http://localhost:${apiPort}/api/hello').then(r => r.json()).catch(e => ({ error: String(e) }))`);
+    // Live updates from that API, on the page and in a frame of the same door, which carries no sheet.
+    const live = `(w => Promise.all([
+      new Promise(done => { const s = new w.EventSource('http://localhost:${apiPort}/live'); s.onmessage = m => { s.close(); done(m.data); }; s.onerror = () => { s.close(); done('error'); }; }),
+      new Promise(done => { const s = new w.WebSocket('ws://localhost:${apiPort}/socket'); s.onmessage = m => { s.close(); done(m.data); }; s.onerror = () => done('error'); })]).then(r => r.join()))`;
+    const onPage = await evaluate(live + '(window)');
+    const inFrame = await evaluate(`new Promise(done => { const f = document.createElement('iframe'); f.src = '/based.html';
+      f.onload = () => ${live}(f.contentWindow).then(r => { f.remove(); done(r); }); document.body.appendChild(f); })`);
+    await evaluate(`navigator.sendBeacon('http://localhost:${apiPort}/beacon', 'beacon')`);
+    const beacon = await waitFor(`fetch('http://localhost:${apiPort}/api/hello').then(r => r.json()).then(r => r.beacons.includes('beacon'))`, 3000) >= 0;
     // The page's own calls and links aimed at the app's real address come to the door instead: the
     // fixture app sends no allow-origin header, so only a same-address call can read it.
     const own = await evaluate(`fetch(${JSON.stringify(site + '/app.css')}).then(r => r.status).catch(e => String(e))`);
@@ -757,8 +766,8 @@ try {
     const followed = await waitFor(`location.origin === ${JSON.stringify(door)} && location.pathname === '/policy.html'`, 5000);
     const landed = await evaluate('location.href').catch(() => '?');
     await atDoor('/index.html', 'window.__renders > 0');
-    return { ok: answer && answer.api === 'hello' && answer.origin === site && own === 200 && xhr === 200 && followed >= 0,
-      detail: `API ${JSON.stringify(answer)}; fetch to the site ${own}; XMLHttpRequest to the site ${xhr}; the link landed at ${landed}` };
+    return { ok: answer && answer.api === 'hello' && answer.origin === site && onPage === 'live,socket' && inFrame === 'live,socket' && beacon && own === 200 && xhr === 200 && followed >= 0,
+      detail: `API ${JSON.stringify(answer)}; live updates on the page ${onPage}, in a frame ${inFrame}; beacon arrived ${beacon}; fetch to the site ${own}; XMLHttpRequest to the site ${xhr}; the link landed at ${landed}` };
   });
 
   // 39. an app whose service worker opens it from a saved copy, and saves everything else. Six loads,

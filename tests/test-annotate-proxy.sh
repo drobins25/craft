@@ -288,6 +288,8 @@ class AppHandler(BaseHTTPRequestHandler):
             self.reply(302, b"", "text/plain", [("Location", where)])
         elif bare == "/moved-to":
             self.reply(307, b"", "text/plain", [("Location", path.partition("?")[2])])
+        elif bare == "/gone":
+            self.close_connection = True
         elif bare == "/created":
             self.reply(201, b"{}", "application/json", [("Location", "/items/5")])
         elif bare == "/setcookie":
@@ -442,6 +444,14 @@ def request(port, path, headers=None, method="GET", body=None, host=None, timeou
     data = resp.read()
     conn.close()
     return resp.status, resp.getheaders(), data
+
+
+def answer(port, path, headers=None, method="GET", body=None):
+    """The status of the answer, or "hung up" when the door closes without one."""
+    try:
+        return request(port, path, headers, method, body)[0]
+    except (http.client.RemoteDisconnected, ConnectionResetError):
+        return "hung up"
 
 
 def hdr(headers, name):
@@ -910,6 +920,25 @@ def case_via():
     status, h, _ = request(door.port, via + "/created", {"Origin": d})
     check("a 201's Location, which the page reads, is left alone",
           status == 201 and hdr(h, "Location") == "/items/5", hdr(h, "Location"))
+    s = socket.create_connection(("127.0.0.1", door.port), timeout=3)
+    s.sendall(("GET %s/ws HTTP/1.1\r\nHost: localhost:%d\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nOrigin: %s\r\n\r\n"
+               % (via, door.port, d)).encode())
+    head = read_head(s)
+    seen = {k.lower(): v for k, v in api.last("/ws")["headers"]} if api.last("/ws") else {}
+    s.sendall(b"hello")
+    check("a WebSocket reaches the API through via with the site's Origin",
+          head.startswith(b"HTTP/1.1 101") and s.recv(10) == b"hello"
+          and seen.get("origin") == "http://localhost:%d" % app.port and seen.get("host") == "localhost:%d" % api.port,
+          "%r %s" % (head[:60], seen))
+    s.close()
+    down = "/__craft__/via/%s/http/localhost:%d/items" % (CODE, free_port())
+    for method, body in (("GET", None), ("POST", b"{}")):
+        got = answer(door.port, down, {"Origin": d}, method, body)
+        check("a %s to an API that is down hangs up, as it does without the door" % method, got == "hung up", got)
+    got = answer(door.port, via + "/gone", {"Origin": d})
+    check("a GET the API took and never answered hangs up", got == "hung up", got)
+    got = answer(door.port, via + "/gone", {"Origin": d}, "POST", b"{}")
+    check("a POST the API took and never answered gets 502, so the browser does not send it again", got == 502, got)
     before = len(api.seen)
     refusals = [
         ("/__craft__/via/%s/http/localhost:%d/api" % ("f" * 32, api.port), {"Origin": d}, "a wrong code"),
@@ -1070,6 +1099,8 @@ def case_down():
     check("the 502 page carries the exact sentence", sentence in body, body[:300])
     status, _, body = request(door.port, "/api/data", {"Sec-Fetch-Dest": "empty"})
     check("a fetch to an app that is down gives 502 with the sentence", status == 502 and sentence in body, body[:300])
+    got = answer(door.port, "/events", {"Sec-Fetch-Dest": "empty", "Accept": "text/event-stream"})
+    check("an event stream from an app that is down hangs up, so the browser tries again", got == "hung up", got)
     app = App(port=port)
     status, _, body = request(door.port, "/echo")
     check("once the app is up the same door works", status == 200 and b'"/echo"' in body, "%d %r" % (status, body[:100]))

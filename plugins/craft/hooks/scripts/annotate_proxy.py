@@ -834,7 +834,15 @@ class DoorHandler(BaseHTTPRequestHandler):
                 % html.escape(sentence, quote=False))
         self._plain(status, text, "text/html; charset=utf-8", close=True)
 
-    def _unreachable(self):
+    def _unreachable(self, via, sent):
+        """The app is down: a page saying so. A forwarded API, or any event
+        stream, is hung up on instead, as it is without the door, so an
+        EventSource tries again. A browser may also repeat any other request it
+        is hung up on, so one that was sent and can change something is answered."""
+        repeatable = not sent or self.command in ("GET", "HEAD")
+        if repeatable and (via or "text/event-stream" in (self.headers.get("Accept") or "").lower()):
+            self.close_connection = True
+            return
         self._page(502, "Craft can't reach %s. Start the app, then reload this page." % self.server.site.origin)
 
     def _refuse(self):
@@ -980,8 +988,7 @@ class DoorHandler(BaseHTTPRequestHandler):
         try:
             sock = open_upstream(scheme, host, port, local, self.server.socket_timeout)
         except (OSError, Refused, ValueError):
-            self.close_connection = True
-            self._unreachable()
+            self._unreachable(via, sent=False)
             return
         try:
             sock.sendall(self._request_head(host_header, path, via, page or worker, upgrade, body_framing))
@@ -1064,10 +1071,10 @@ class DoorHandler(BaseHTTPRequestHandler):
         try:
             status, reason, headers = read_response_head(up)
         except Refused:
-            self._unreachable()
+            self._unreachable(via, sent=True)
             return
         if status == 101:
-            self._unreachable()
+            self._unreachable(via, sent=True)
             return
         no_body = self.command == "HEAD" or status in NO_BODY_STATUSES
         framing = framing_of(headers, no_body)

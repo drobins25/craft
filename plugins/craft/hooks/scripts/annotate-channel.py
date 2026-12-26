@@ -507,21 +507,25 @@ ANSWER_WAIT_SECONDS = 5.0
 # Put at the top of every page a door serves. It stamps where the sheet talks
 # (the page's own address, under the reserved base), where the page really is
 # from, and the door's code; sends the page's own calls aimed at the app's real
-# address to the door, and calls to other local ports through via; and loads
-# the overlay once the document is parsed, because React compares the page
-# with what it rendered. In a frame whose parent already carries the sheet it
-# does nothing. Every address it builds starts from location.origin, never a
-# bare path, so a page's <base> cannot send it elsewhere.
+# address to the door, and calls to other local ports through via, live updates
+# (EventSource, WebSocket) and beacons too; and loads the overlay once the
+# document is parsed, because React compares the page with what it rendered. In
+# a frame whose parent already carries the sheet it only sends the calls. Every
+# address it builds starts from location.origin, never a bare path, so a page's
+# <base> cannot send it elsewhere.
 SNIPPET_SOURCE = """(function () {
   var me = document.currentScript;
   if (me && me.parentNode) me.parentNode.removeChild(me);
-  try { if (window.parent !== window && window.parent.__craftAnnotateBase) return; } catch (e) { /* a parent on another origin carries no sheet of ours */ }
-  window.__craftAnnotateBase = '/__craft__';
-  var base = window.__craftAnnotateBase;
-  window.__craftAnnotateSite = @SITE@;
-  window.__craftAnnotateCode = @CODE@;
-  @RUN@var site = window.__craftAnnotateSite;
-  var code = window.__craftAnnotateCode;
+  var framed = false;
+  try { framed = window.parent !== window && !!window.parent.__craftAnnotateBase; } catch (e) { /* a parent on another origin carries no sheet of ours */ }
+  if (!framed) {
+    window.__craftAnnotateBase = '/__craft__';
+    window.__craftAnnotateSite = @SITE@;
+    window.__craftAnnotateCode = @CODE@;
+    @RUN@}
+  var base = '/__craft__';
+  var site = @SITE@;
+  var code = @CODE@;
   var door = location.origin;
   var onDisk = site.indexOf('file:') === 0;
   var local = @LOCAL@;
@@ -537,7 +541,13 @@ SNIPPET_SOURCE = """(function () {
     var port = a.port || (a.protocol === 'https:' ? '443' : '80');
     return door + base + '/via/' + code + '/' + a.protocol.slice(0, -1) + '/' + a.hostname + ':' + port + a.pathname + a.search;
   };
-  var aimed = function (u) { return toDoor(u) || viaDoor(u); };
+  var aimed = function (u) {
+    var a = parse(u);
+    if (!a) return null;
+    var asHttp = a.href.replace(/^ws/, 'http');
+    var to = toDoor(asHttp) || viaDoor(asHttp);
+    return to && asHttp !== a.href ? to.replace(/^http/, 'ws') : to;
+  };
   var realFetch = window.fetch;
   if (realFetch) {
     window.fetch = function (input, init) {
@@ -560,6 +570,15 @@ SNIPPET_SOURCE = """(function () {
       return realOpen.apply(this, args);
     };
   }
+  ['EventSource', 'WebSocket'].forEach(function (name) {
+    if (!window[name]) return;
+    window[name] = new Proxy(window[name], { construct: function (real, args, made) {
+      if (args.length) args[0] = aimed(String(args[0])) || args[0];
+      return Reflect.construct(real, args, made);
+    } });
+  });
+  var realBeacon = navigator.sendBeacon;
+  if (realBeacon) navigator.sendBeacon = function (u, data) { return realBeacon.call(navigator, aimed(String(u)) || u, data); };
   var follow = function (e) {
     var a = e.target && e.target.closest ? e.target.closest('a[href]') : null;
     if (!a) return;
@@ -574,6 +593,7 @@ SNIPPET_SOURCE = """(function () {
     if (by && by.hasAttribute && by.hasAttribute('formaction')) { var b = toDoor(by.formAction); if (b) by.formAction = b; }
     if (f && typeof f.action === 'string') { var to = toDoor(f.action); if (to) f.action = to; }
   }, true);
+  if (framed) return;
   var load = function () {
     if (window.__craftAnnotateInstalled) return;
     var el = document.createElement('script');
