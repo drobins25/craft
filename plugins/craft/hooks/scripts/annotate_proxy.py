@@ -680,12 +680,16 @@ def open_upstream(scheme, host, port, local, timeout, upgrade=False):
     before the request's path and sign_in is a header line of its own. Both are
     empty for every other request."""
     proxy, sign_in = None, ""
-    if not local and not proxy_bypass_environment(host):
+    if not local and not proxy_bypass_environment("%s:%d" % (host, port)):
         proxies = getproxies_environment()
         # A browser tries the https proxy first for a WebSocket, ws: included.
         proxy = proxies.get("https") or proxies.get("http") if upgrade else proxies.get(scheme)
     if proxy:
         p = urlsplit(proxy if "://" in proxy else "http://" + proxy)
+        if p.username and p.scheme != "http":
+            # The door speaks no TLS or SOCKS to a proxy, and a sign-in meant for
+            # one must not go out in the clear.
+            raise Refused()
         sock = socket.create_connection((p.hostname, p.port or 80), timeout)
         name = "[%s]" % host if ":" in host else host
         target = "%s:%d" % (name, port)
@@ -695,9 +699,7 @@ def open_upstream(scheme, host, port, local, timeout, upgrade=False):
         if scheme == "http" and not upgrade:
             return sock, "http://" + (name if port == 80 else target), sign_in
         sock.sendall(("CONNECT %s HTTP/1.1\r\nHost: %s\r\n%s\r\n" % (target, target, sign_in)).encode("latin-1"))
-        reader = Upstream(sock, None)
-        status, _, _ = read_response_head(reader)
-        if status != 200 or reader.buf:
+        if answer_head(sock, "")[0] != 200:
             sock.close()
             raise Refused()
     else:
@@ -741,8 +743,9 @@ def other_name(url, target):
 
 def answer_head(sock, base):
     """read_response_head for an asking that must give up, by the socket's
-    timeout: Upstream waits without limit."""
-    with sock.makefile("rb") as answer:
+    timeout: Upstream waits without limit. Unbuffered, so nothing after the head
+    is taken: a tunnel's first bytes are still there for whoever reads next."""
+    with sock.makefile("rb", 0) as answer:
         return read_response_head(SimpleNamespace(readline=lambda: answer.readline(MAX_LINE)), base)
 
 

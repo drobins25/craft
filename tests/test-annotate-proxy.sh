@@ -1385,12 +1385,42 @@ def case_https_proxy():
         door.stop()
     asked = len(plain.seen)
     del connects[:]
-    excepted = DoorProc("http://" + target, env=dict(env, NO_PROXY=OUTSIDE))
-    if need_door(excepted, "the door starts for a site NO_PROXY names"):
-        status, _, body = request(excepted.port, "/echo")
-        check("a site NO_PROXY names is asked directly",
-              status == 200 and json.loads(body)["path"] == "/echo" and connects == [] and len(plain.seen) == asked, "%d %r" % (status, body[:120]))
-        excepted.stop()
+    for named in (OUTSIDE, target):
+        excepted = DoorProc("http://" + target, env=dict(env, NO_PROXY=named))
+        if need_door(excepted, "the door starts for a site NO_PROXY names"):
+            status, _, body = request(excepted.port, "/echo")
+            check("a site NO_PROXY names is asked directly, %s its port" % ("with" if ":" in named else "without"),
+                  status == 200 and json.loads(body)["path"] == "/echo" and connects == [] and len(plain.seen) == asked, "%d %r" % (status, body[:120]))
+            excepted.stop()
+    silent = socket.socket()
+    silent.bind(("127.0.0.1", 0))
+    silent.listen(8)
+    door = DoorProc("https://" + target, env={"HTTPS_PROXY": "http://127.0.0.1:%d" % silent.getsockname()[1]})
+    if need_door(door, "the door starts behind a proxy that never answers"):
+        try:
+            status, _, _ = request(door.port, "/echo", timeout=4)
+        except OSError as e:
+            status = repr(e)
+        check("a proxy that takes a CONNECT and never answers is given up on", status == 502, status)
+        door.stop()
+    silent.close()
+    for scheme in ("http", "https"):
+        # A sign-in for a proxy asked for over TLS: it may not go out in the clear.
+        tls_env = {name: value.replace("http://", "https://") for name, value in env.items()}
+        door = DoorProc("%s://%s" % (scheme, target), env=tls_env)
+        if need_door(door, "the door starts behind an https proxy"):
+            status, _, _ = request(door.port, "/echo")
+            check("a proxy with an https address and a sign-in is sent nothing for an %s site" % scheme,
+                  status == 502 and connects == [] and len(plain.seen) == asked, [status, connects, len(plain.seen) - asked])
+            door.stop()
+        asked = len(plain.seen)
+        del connects[:]
+    door = DoorProc("http://" + target, env={"HTTP_PROXY": "https://127.0.0.1:%d" % plain.port})
+    if need_door(door, "the door starts behind an https proxy with no sign-in"):
+        status, _, _ = request(door.port, "/echo")
+        check("one with no sign-in is asked as before, in case it speaks plain http", status == 200 and len(plain.seen) == asked + 1, status)
+        door.stop()
+    asked = len(plain.seen)
     secure = DoorProc("https://" + target, env=env)
     if need_door(secure, "the door starts for an outside https site"):
         request(secure.port, "/echo")
