@@ -30,6 +30,10 @@ cleanup() {
 }
 trap cleanup EXIT
 
+# signin needs a screen, which a CI machine or a remote session does not say it has.
+export DISPLAY=:0
+unset CLAUDE_CODE_REMOTE
+
 # The conversation these calls come from: this test run, which is alive.
 export CLAUDE_PID=$$
 export CLAUDE_CODE_SESSION_ID=craft-test-session
@@ -248,7 +252,10 @@ OUT="$(cd "$P/frontend" && PATH="$FAKE_BIN:$PATH" bash "$SCRIPT" open --root "$P
 NAME="$(field BROWSER)"
 assert_eq "SHOTS in the project" "$P/.craft/.session/craft-test-session/browser/$NAME" "$(field SHOTS)"
 br signin --name "$NAME" --url http://localhost:3000
+assert_eq "signin opened its window" "BROWSER $NAME
+SIGN-IN OPEN" "$OUT"
 br hide --name "$NAME"
+assert_eq "hide put it back" "PAGE http://localhost:3000" "$OUT"
 br stop --name "$NAME"
 br close --name "$NAME"
 assert_eq "one folder for every call" "$P/frontend" "$(calls | python3 -c 'import json,sys; print("\n".join(sorted({json.loads(x)["cwd"] for x in sys.stdin})))')"
