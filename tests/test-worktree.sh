@@ -926,4 +926,25 @@ root_of "$RW" "$RW/$REL/1-s.md"
 assert_eq "the line taken out: the main folder" "$RR/$REL/1-s.md
 $RR" "$OUT"
 
+begin_test "a .gitignore that brings .craft back: refused when git would commit the link, made when the line covers the folder only"
+R="$TMP/brought back"
+new_project "$R" commit
+printf '.*\n!.gitignore\n!/.craft\n' > "$R/.gitignore"
+g "$R" add -A && g "$R" commit -qm ignore
+BEFORE=$(craft_sums "$R")
+run_make "$R" back main
+assert_refused "the link would show"
+assert_contains "it says what to change" "'!.craft/'" "$(last_err)"
+assert_eq "no folder is left" "no" "$([ -e "$R-worktrees/back" ] && echo yes || echo no)"
+assert_eq "no branch is left" "main " "$(branches "$R")"
+assert_eq "the real .craft is whole" "$BEFORE" "$(craft_sums "$R")"
+printf '.*\n!.gitignore\n!/.craft/\n' > "$R/.gitignore"
+g "$R" commit -qam slash
+run_make "$R" back main
+assert_eq "with the slash: made" "0" "$RC"
+g "$R-worktrees/back" add -A
+assert_eq "with the slash: git add -A in the worktree stages nothing" "" "$(status_of "$R-worktrees/back")"
+echo two > "$R/.craft/new.md"
+assert_eq "with the slash: the main folder still shows new .craft files" "?? .craft/new.md" "$(status_of "$R")"
+
 finish_tests

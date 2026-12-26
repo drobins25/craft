@@ -253,6 +253,10 @@ FOLDER=$(cd "$LINK_HOME" && pwd -P) || die "the project's folder could not be op
 LINK="$FOLDER/.craft"
 ln -s "$REAL_CRAFT" "$LINK" && [ "$(readlink "$LINK")" = "$REAL_CRAFT" ] \
   || die ".craft could not be linked into the worktree (on Windows, links need Developer Mode turned on)"
+# A .gitignore line that brings .craft back, such as "!.craft", outranks the exclude
+# file. "git add -A" would then commit the link in place of the project's .craft files.
+SEEN=$(git -C "$FOLDER" ls-files --others --exclude-standard -- .craft) && [ -z "$SEEN" ] \
+  || die "git would commit the link to .craft, because a .gitignore in '$(shown "$START")' has a line that brings .craft back, such as '!.craft'. Ending that line with a slash, '!.craft/', keeps the folder in git and leaves the link out"
 stop_here
 
 DONE=1
