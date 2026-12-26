@@ -2,6 +2,10 @@
 
 Notable, user-facing changes per version. Internal changes (tests, refactors, contributor tooling) bump the version without an entry, so version numbers here may skip.
 
+## 3.2.0 - 2026-12-26
+
+- Added worktrees. Say "worktree" and new work gets its own folder and branch beside your project, with your stories and notes right there.
+
 ## 3.1.3 - 2026-12-23
 
 - Changed: when Craft needs a decision from you, it now asks one straight question you can just click. Ask something back and you get your answer, then the same question again.
