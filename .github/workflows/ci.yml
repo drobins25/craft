@@ -24,6 +24,11 @@
 # last: it needs installed software (the runner's Chrome), and it is the only
 # check anywhere that RUNS the dashboard page over file://.
 #
+# The worktree-windows job runs the worktree tests under Git Bash on a Windows
+# runner. It is non-blocking (continue-on-error): the worktree script had never
+# been run on Windows when this job was added, and Git Bash copies where other
+# systems make a link. This job is where that gets seen before a release.
+#
 # Job ids are also the check names branch protection is given - see
 # plugins/craft/docs/ci-branch-protection.md before editing any id here.
 
@@ -99,3 +104,14 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: bash tests/test-ci-browser-check.sh
+
+  worktree-windows:
+    runs-on: windows-latest
+    continue-on-error: true
+    timeout-minutes: 10
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash tests/test-worktree.sh
