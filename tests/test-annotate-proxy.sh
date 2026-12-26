@@ -1154,6 +1154,11 @@ def case_worker():
           body == line + WORKER_JS and hdr(h, "Content-Encoding") is None, body[:200])
     _, h, body = request(door.port, "/worker.js", {"Sec-Fetch-Dest": "script"})
     check("the same file loaded by a page is left alone", body == WORKER_JS and hdr(h, "ETag") == '"w1"', body[:200])
+    # Firefox marks an imported file `script`, and adds Service-Worker when it checks it again.
+    _, _, body = request(door.port, "/worker.js", {"Service-Worker": "script", "Sec-Fetch-Dest": "script"})
+    check("Firefox's later check of an imported file gets the bytes it got first", body == WORKER_JS, body[:200])
+    _, _, body = request(door.port, "/json", {"Service-Worker": "script", "Sec-Fetch-Dest": "empty"})
+    check("a page's own fetch that names Service-Worker is left alone", body == JSON_BODY, body[:200])
     door.stop()
     app.stop()
 

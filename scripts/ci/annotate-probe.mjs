@@ -772,7 +772,7 @@ try {
 
   // 39. an app whose service worker opens it from a saved copy, and saves everything else. Six loads,
   // because a browser that installs a new version of the worker does so a load or two later.
-  await step(39, 'a page whose service worker saves everything kept the sheet over six loads, showed each change, and still framed a page the worker builds', async () => {
+  await step(39, 'a page whose service worker saves everything kept the sheet over six loads, showed each change, still framed a page the worker builds, and got its answer for an API on another port', async () => {
     if (!(await atDoor('/worker/'))) return { ok: false, detail: 'the sheet never came up on the first load' };
     const inCharge = await waitFor('!!navigator.serviceWorker.controller', 8000);
     const kept = [true];
@@ -790,10 +790,36 @@ try {
     const frame = page => evaluate(`new Promise(done => { const f = document.createElement('iframe'); f.src = '${page}';
       f.onload = () => done(f.contentDocument.body.innerText.trim()); document.body.appendChild(f); })`);
     const framed = [await frame('built.html'), await frame('framed.html')];
+    const api = await evaluate(`fetch('http://localhost:${apiPort}/from-worker').then(r => r.text()).catch(e => String(e))`);
     const alone = await atDoor('/worker/framed.html');
     await atDoor('/index.html', 'window.__renders > 0');
-    return { ok: inCharge >= 0 && kept.every(Boolean) && shown.every(Boolean) && framed[0] === 'built by the worker' && framed[1] === 'framed page' && alone,
-      detail: `worker in charge ${inCharge >= 0}; sheet on each load ${JSON.stringify(kept)}; each change shown ${JSON.stringify(shown)}; frames read ${JSON.stringify(framed)}; the framed page opened by itself had the sheet ${alone}` };
+    return { ok: inCharge >= 0 && kept.every(Boolean) && shown.every(Boolean) && framed[0] === 'built by the worker' && framed[1] === 'framed page' && api === 'answered by the worker' && alone,
+      detail: `worker in charge ${inCharge >= 0}; sheet on each load ${JSON.stringify(kept)}; each change shown ${JSON.stringify(shown)}; frames read ${JSON.stringify(framed)}; the other port answered ${JSON.stringify(api)}; the framed page opened by itself had the sheet ${alone}` };
+  });
+
+  // 40. Firefox runs a module worker's imports before craft's line, and only the line's capture listener
+  // puts it ahead of theirs. Chrome orders a worker's listeners by when they were added, so the served
+  // script runs here against an element, where Chrome puts capture first as Firefox does in a worker.
+  await step(40, "craft's line in a worker script ran ahead of a page-load handler added before it", async () => {
+    const script = await new Promise((done, fail) => {
+      const req = httpRequest({ host: 'localhost', port: new URL(door).port, path: '/worker/sw.js', headers: { 'Service-Worker': 'script' } }, res => {
+        let text = '';
+        res.on('data', piece => { text += piece; });
+        res.on('end', () => done(text));
+      });
+      req.on('error', fail);
+      req.end();
+    });
+    const reached = await evaluate(`(() => { const worker = document.createElement('i'); const reached = [];
+      worker.addEventListener('fetch', e => reached.push(e.request.destination));
+      new Function('self', ${JSON.stringify(script)})(worker);
+      for (const destination of ['document', 'image']) {
+        const e = new Event('fetch');
+        e.request = { destination, url: location.href, method: 'POST' };
+        worker.dispatchEvent(e);
+      }
+      return reached; })()`);
+    return { ok: JSON.stringify(reached) === '["image"]', detail: `the handler added first was handed ${JSON.stringify(reached)}` };
   });
 
   // 23. a listener killed and restarted serves the same address, and unsent pins are still on the page

@@ -61,8 +61,10 @@
 #       and the annotate run's sheet never shows there
 #   38. strip then announce leaves the open baked tab with no sheet
 #   39. a door page whose service worker opens it from a saved copy and saves everything else keeps the
-#       sheet over six loads, shows each change, still frames a page the worker builds, and a page it
-#       framed has the sheet when opened by itself
+#       sheet over six loads, shows each change, still frames a page the worker builds and gets the
+#       worker's answer for an API on another port, and a page it framed has the sheet when opened by itself
+#   40. craft's line in a worker script runs ahead of a page-load handler added before it, where the
+#       browser puts capture listeners first (Firefox's module workers)
 #
 # scripts/ci/annotate-probe.mjs drives Chrome over its DevTools protocol with
 # node's built-in WebSocket (no packages), in real time.
@@ -152,7 +154,7 @@ echo "using node: $NODE ($NODE_VERSION)"
 TMP="$(mktemp -d)"
 SESSION_ID="annotate-check"
 # How many asserts the probe makes; the verdict below must report each of 1..ASSERT_COUNT.
-ASSERT_COUNT=39
+ASSERT_COUNT=40
 SESSION_DIR="$TMP/.craft/annotations/$SESSION_ID"
 # The external-page boundary pointer lives under the user's cache by default; keep this run's inside its root.
 export CRAFT_ANNOTATE_BOUNDARY_DIR="$TMP/boundary"
@@ -300,7 +302,8 @@ self.addEventListener('fetch', e => {
   if (e.request.destination === 'document') e.respondWith(caches.match('./'));
   else if (e.request.url.endsWith('/built.html')) {
     e.respondWith(new Response('<!doctype html><p>built by the worker</p>', { headers: { 'Content-Type': 'text/html' } }));
-  } else if (e.request.method === 'GET') e.respondWith(caches.open('saved').then(async c => {
+  } else if (e.request.url.endsWith('/from-worker')) e.respondWith(new Response('answered by the worker'));
+  else if (e.request.method === 'GET') e.respondWith(caches.open('saved').then(async c => {
     const held = await c.match(e.request);
     if (held) return held;
     const answer = await fetch(e.request);

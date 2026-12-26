@@ -998,11 +998,15 @@ class DoorHandler(BaseHTTPRequestHandler):
         return "text/html" in (self.headers.get("Accept") or "").lower()
 
     def _wants_worker(self):
-        """A service worker's own script, or a file a module worker imports. Older
-        WebKit names only the first header when it checks for a new version, and
-        an import carries only the second."""
-        return ((self.headers.get("Service-Worker") or "").strip().lower() == "script"
-                or (self.headers.get("Sec-Fetch-Dest") or "").strip().lower() == "serviceworker")
+        """A service worker's own script, or a file a module worker imports. Where
+        the browser says what a request is for, that decides: Service-Worker also
+        comes with Firefox's later check of an imported file, which must get the
+        bytes it got first, and can come with a page's own fetch. Older WebKit
+        leaves Sec-Fetch-Dest out when it checks for a new version."""
+        dest = self.headers.get("Sec-Fetch-Dest")
+        if dest is not None:
+            return dest.strip().lower() == "serviceworker"
+        return (self.headers.get("Service-Worker") or "").strip().lower() == "script"
 
     def _request_head(self, host_header, path, via, changed, upgrade, body_framing, sign_in):
         site = self.server.site
