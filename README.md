@@ -50,7 +50,7 @@ Then start a new Claude Code session and run `/craft` - [full install notes](#in
 
 ## Key Features
 
-Four highlights from a much larger plugin - [all commands](#commands).
+Five highlights from a much larger plugin - [all commands](#commands).
 
 ### <picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/drobins25/craft/assets/readme/icon-lock-dark.svg"><img src="https://raw.githubusercontent.com/drobins25/craft/assets/readme/icon-lock-light.svg" width="28" height="28" align="absmiddle" alt=""></picture> Write Gate
 
@@ -82,7 +82,21 @@ That's the taste engine - a style that grows with your product.
 
 Run `/craft:analyze qa` - no setup; what it finds lands in `/craft:bugs`.
 
-**It steals your best ideas back.** You say "that's it!" after working through a tweak, and craft remembers. It waits, then brings that same taste back on a completely different feature - elevated. Keep going, and you'll catch yourself asking, "how did I do this?"
+### <picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/drobins25/craft/assets/readme/icon-branch-dark.svg"><img src="https://raw.githubusercontent.com/drobins25/craft/assets/readme/icon-branch-light.svg" width="28" height="28" align="absmiddle" alt=""></picture> Build Features in Parallel
+
+<picture><source media="(max-width: 600px)" srcset="https://raw.githubusercontent.com/drobins25/craft/assets/readme/worktree-phone.svg"><img src="https://raw.githubusercontent.com/drobins25/craft/assets/readme/worktree-wide.svg" width="100%" alt="One Craft at the top holds your cycles, stories, mockups and decisions, with a line running down to each of three folders. Folder my-app, on branch main: your changes, untouched. Folder my-app-worktrees/dark-mode, on branch dark-mode: you said &quot;Dark mode, in a worktree&quot;, and 3 of 4 steps are built. Folder my-app-worktrees/checkout, on branch checkout: you said &quot;Checkout, in a worktree&quot;, and 1 of 4 steps is built."></picture>
+
+**Why wait your turn?**
+
+- **Say "craft worktree."** Dark mode takes off in its own folder and branch, and your half-done work stays put.
+- **Open a second session.** Start checkout while dark mode is still building.
+- **Nothing crosses wires.** Each session knows its own worktree and its own write gate.
+
+Works great with Claude Code Projects and threads.
+
+> Works in any git project with a `.craft` folder.
+
+**Craft steals your best ideas back.** You say "that's it!" after working through a tweak, and craft remembers. It waits, then brings that same taste back on a completely different feature - elevated. Keep going, and you'll catch yourself asking, "how did I do this?"
 
 ![Craft building its own repo page live - a terminal conversation on the left drives an adhoc tweak, while on the right the Craft Open Source interface assembles itself in response.](https://raw.githubusercontent.com/drobins25/craft/assets/craft-caught-in-the-act.gif)
 
