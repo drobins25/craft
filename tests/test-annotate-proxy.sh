@@ -1006,13 +1006,17 @@ def case_file():
         fh.write(b"body { color: red; }\n")
     with open(os.path.join(site_dir, "sw.js"), "wb") as fh:
         fh.write(WORKER_JS)
+    for name in ("page-v3", "home.txt"):
+        with open(os.path.join(site_dir, "sub", name), "wb") as fh:
+            fh.write(PAGES["/page/basic"])
     with open(os.path.join(site_dir, ".env"), "wb") as fh:
         fh.write(b"SECRET_IN_ENV=1\n")
     with open(os.path.join(root, "outside", "secret.txt"), "wb") as fh:
         fh.write(b"SECRET_OUTSIDE=1\n")
     os.symlink(os.path.join(root, "outside"), os.path.join(site_dir, "out"))
     for name, target in (("index-out", os.path.join(root, "outside", "secret.txt")), ("index-dot", os.path.join(site_dir, ".env")),
-                         ("index-in", os.path.join(site_dir, "sub", "page.html"))):
+                         ("index-in", os.path.join(site_dir, "sub", "page.html")),
+                         ("index-bare", os.path.join(site_dir, "sub", "page-v3")), ("index-txt", os.path.join(site_dir, "sub", "home.txt"))):
         os.makedirs(os.path.join(site_dir, name))
         os.symlink(target, os.path.join(site_dir, name, "index.html"))
     door = DoorProc("file://" + site_dir)
@@ -1029,6 +1033,11 @@ def case_file():
     check("the same file is served to a page that loads it", status == 200 and body == WORKER_JS, status)
     status, _, body = request(door.port, base + "/index-in/", DOC)
     check("a folder whose index.html links to a page inside is served", status == 200 and body == EXPECTED["/page/basic"], "%d %r" % (status, body[:100]))
+    for path, why in [("/index-bare/", "a file with no .html name"), ("/index-bare/index.html", "a file with no .html name, asked for by name"),
+                      ("/index-txt/", "a .txt file")]:
+        status, h, body = request(door.port, base + path, DOC)
+        check("an index.html that links to %s opens as a page" % why, status == 200 and body == EXPECTED["/page/basic"]
+              and hdr(h, "Content-Type") == "text/html; charset=utf-8", "%d %s %r" % (status, hdr(h, "Content-Type"), body[:60]))
     status, h, _ = request(door.port, base + "/index-in", DOC)
     check("a folder asked for without its slash is sent to it", status == 302 and hdr(h, "Location") == base + "/index-in/", "%d %s" % (status, hdr(h, "Location")))
     status, _, _ = request(door.port, base + "/css/", DOC)

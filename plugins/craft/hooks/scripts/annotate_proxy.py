@@ -1263,7 +1263,8 @@ class DoorHandler(BaseHTTPRequestHandler):
             return
         with handle:
             size = os.fstat(handle.fileno()).st_size
-            ctype = mimetypes.guess_type(real)[0] or "application/octet-stream"
+            # The name asked for says what a file is; a link's target may have any name.
+            ctype = mimetypes.guess_type(disk)[0] or mimetypes.guess_type(real)[0] or "application/octet-stream"
             rewrite = ctype == "text/html" and self._wants_page()
             self.send_response_only(200)
             self.send_header("Content-Type", ctype + ("; charset=utf-8" if ctype.startswith("text/") else ""))
