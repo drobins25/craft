@@ -158,26 +158,28 @@ def session_holds_gate(session_id, project_root, file_path, cwd):
     return False
 
 
-def _git_common_dir(folder):
-    """The git folder every worktree of `folder`'s repository shares, or None."""
+def _git_checkout(folder):
+    """(checkout, git folder) for `folder`: the top of its working tree, and the
+    git folder every worktree of its repository shares. None outside git."""
     try:
         result = subprocess.run(
-            ["git", "-C", folder, "rev-parse", "--git-common-dir"],
+            ["git", "-C", folder, "rev-parse", "--show-toplevel", "--git-common-dir"],
             capture_output=True, text=True, timeout=5
         )
         if result.returncode == 0:
-            return os.path.realpath(os.path.join(folder, result.stdout.strip()))
+            top, common = result.stdout.splitlines()
+            return os.path.realpath(top), os.path.realpath(os.path.join(folder, common))
     except Exception:
         pass
     return None
 
 
 def _shares_project_craft(path, project_root):
-    """True when `path` is in a folder of this repository whose .craft is this
-    project's own .craft through a link, as in a worktree Craft made. Folders
+    """True when `path` is in another worktree of this repository whose .craft is
+    this project's own .craft through a link, as in a worktree Craft made. Folders
     joined that way are one project under one write gate. A .craft linked from
-    another repository, or from a plain folder, joins nothing. Where no .craft is
-    a link, this is always False."""
+    another repository, from a plain folder or from a folder of the same checkout
+    joins nothing. Where no .craft is a link, this is always False."""
     own = os.path.join(project_root, ".craft")
     own_real = os.path.realpath(own)
     own_linked = os.path.islink(own)
@@ -189,8 +191,9 @@ def _shares_project_craft(path, project_root):
             and os.path.isdir(other)
             and os.path.realpath(other) == own_real
         ):
-            repo = _git_common_dir(project_root)
-            return repo is not None and repo == _git_common_dir(d)
+            here = _git_checkout(project_root)
+            there = _git_checkout(d) if here else None
+            return bool(there) and here[1] == there[1] and here[0] != there[0]
         parent = os.path.dirname(d)
         if parent == d:
             return False

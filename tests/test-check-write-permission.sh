@@ -310,6 +310,25 @@ for kind in "a plain folder" "another repository"; do
 done
 echo ""
 
+# Test 6f: two folders of one checkout sharing a .craft are not worktrees
+begin_test "Two folders of one checkout that share a .craft stay separate for the gate"
+
+TEST_DIR=$(make_tmp)
+TEST_DIR=$(cd "$TEST_DIR" && pwd -P)
+git init -q "$TEST_DIR"
+mkdir -p "$TEST_DIR/shared/.craft" "$TEST_DIR/app"
+printf 'project\n' > "$TEST_DIR/shared/.craft/project.md"
+ln -s "../shared/.craft" "$TEST_DIR/app/.craft"
+RESULT=$(run_hook_in "$TEST_DIR/app" "$(edit_json $SESSION_A "$TEST_DIR/shared/a.ts")")
+assert_not_contains "from the folder with the link: the other folder is allowed" "deny" "$RESULT"
+RESULT=$(run_hook_in "$TEST_DIR/shared" "$(edit_json $SESSION_A "$TEST_DIR/app/a.ts")")
+assert_not_contains "from the folder with the real .craft: the other folder is allowed" "deny" "$RESULT"
+RESULT=$(run_hook_in "$TEST_DIR/app" "$(edit_json $SESSION_A "$TEST_DIR/app/a.ts")")
+assert_contains "the project's own file is still denied" "deny" "$RESULT"
+rm -f "$TEST_DIR/app/.craft"
+rm_tmp "$TEST_DIR"
+echo ""
+
 # Test 7: Read tool — always allowed (not a write)
 begin_test "Read tool — always allowed"
 

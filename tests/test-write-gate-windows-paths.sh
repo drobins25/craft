@@ -63,8 +63,8 @@ gate.os = windows
 gate.open = lambda p, *a, **k: open(real(p), *a, **k)
 gate._git_repo_root = lambda: None if top == "-" else top
 # The project and its worktree are one repository; nothing else here is in git.
-gate._git_common_dir = lambda d: (
-    "C:\\Users\\me\\proj\\.git"
+gate._git_checkout = lambda d: (
+    (ntpath.normcase(ntpath.normpath(d)), "C:\\Users\\me\\proj\\.git")
     if ntpath.normcase(ntpath.normpath(d)) in (
         "c:\\users\\me\\proj", "c:\\users\\me\\proj-worktrees\\w")
     else None
