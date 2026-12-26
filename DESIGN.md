@@ -268,7 +268,7 @@ Triggered by `/craft:analyze` after a cycle ships. No restricted write scope - r
 All hooks defined in `hooks/hooks.json`. Scripts in `hooks/scripts/`.
 
 ### SessionStart
-- **`session-start.sh`** (once) - Summarizes the open cycles, sets status line, loads context, and runs the annotate sweep
+- **`session-start.sh`** (once) - Summarizes the open cycles, names the worktrees this session made (`make-worktree.sh` saves them in the session's folder), sets status line, loads context, and runs the annotate sweep
 
 ### SessionEnd
 - **`session-end.sh`** - Removes the ending session's gate file and its own `.craft/.session/<session id>/` folder, so a session that ends does not leave them behind. A crashed session's folder stays, gitignored and read by no other session, until that session is resumed and ends. A crashed session's file stays until that session is resumed and ends, or until another session takes over its story or workflow, which removes that line from it (and the file, when nothing else is on it). Does the least it can inside the hook's short time budget and always exits 0.

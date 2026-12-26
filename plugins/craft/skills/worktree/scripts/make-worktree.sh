@@ -260,4 +260,10 @@ SEEN=$(git -C "$FOLDER" ls-files --others --exclude-standard -- .craft) && [ -z 
 stop_here
 
 DONE=1
+# Kept in this session's own folder, so session-start.sh can name the worktree again
+# after a compaction. Nothing depends on it: the worktree is made either way.
+# shellcheck disable=SC1091
+source "$HOOKS_DIR/session-dir.sh"
+SESSION_DIR=$(session_dir_make "$PROJECT" "${CLAUDE_CODE_SESSION_ID:-}") \
+  && printf '%s %s\n' "$NAME" "$FOLDER" >> "$SESSION_DIR/worktrees"
 printf 'worktree: %s\nfolder: %s\nbranch: %s from %s\n' "$NAME" "$FOLDER" "$NAME" "$START" >&3

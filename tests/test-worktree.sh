@@ -947,4 +947,28 @@ assert_eq "with the slash: git add -A in the worktree stages nothing" "" "$(stat
 echo two > "$R/.craft/new.md"
 assert_eq "with the slash: the main folder still shows new .craft files" "?? .craft/new.md" "$(status_of "$R")"
 
+begin_test "the session that made a worktree is told about it again when it starts over, as after a compaction"
+R="$TMP/told again"
+new_project "$R" commit
+start_line() { # <folder> <session id>
+  ( cd "$1" && printf '{"session_id":"%s","source":"compact"}' "$2" \
+    | HOME="$TMP" CLAUDE_ENV_FILE= bash "$PLUGIN_ROOT/hooks/scripts/session-start.sh" 2>&1 | grep '^Craft: ' || true )
+}
+QUIET=$(start_line "$R" sess-a)
+CLAUDE_CODE_SESSION_ID=sess-a run_make "$R" one main
+CLAUDE_CODE_SESSION_ID=sess-a run_make "$R" two main
+RW=$(cd "$R-worktrees" && pwd -P)
+SAID="$(start_line "$R" sess-a)"
+assert_contains "both are named" "This session made the worktree one: $RW/one | This session made the worktree two: $RW/two" "$SAID"
+assert_contains "from inside a worktree too" "This session made the worktree one: $RW/one" "$(start_line "$RW/one" sess-a)"
+assert_eq "another session hears nothing of it" "$QUIET" "$(start_line "$R" sess-b)"
+assert_eq "git shows nothing new in the project" "" "$(status_of "$R")"
+rm "$RW/one/.craft"
+g "$R" worktree remove --force "$RW/one"
+SAID="$(start_line "$R" sess-a)"
+assert_not_contains "a worktree that is gone is not named" "worktree one" "$SAID"
+assert_contains "the other still is" "worktree two: $RW/two" "$SAID"
+CLAUDE_CODE_SESSION_ID= run_make "$R" three main
+assert_eq "with no session id the worktree is made all the same" "0" "$RC"
+
 finish_tests
