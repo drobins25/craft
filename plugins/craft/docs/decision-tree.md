@@ -809,7 +809,7 @@ flowchart LR
 | `adhoc` | /craft:adhoc | Adhoc fix or tweak without story ceremony |
 | `approve` | any (write gate) | Request scoped write permission from the user |
 | `browser` | /craft:browser | Launch persistent playwright-cli browser session |
-| `worktree` | new work beside unrelated changes, or the user's ask | Sets up a separate git worktree and branch with the project's `.craft` linked in |
+| `worktree` | new work that should stay apart from what's in the folder, parallel work, or the user's ask | Sets up a separate git worktree and branch with the project's `.craft` linked in |
 | `story-implement` | the user's ask | Builds stories in the background while the conversation stays free, and reports when each is done. |
 | `story-build` | Wright, launched by story-implement | The builder's own flow, hidden from the slash menu. Runs a story's chunks and Story Final. |
 

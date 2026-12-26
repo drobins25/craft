@@ -549,7 +549,7 @@ done
 
 begin_test "the skill carries the description word for word and the one script call"
 SKILL="$PLUGIN_ROOT/skills/worktree/SKILL.md"
-assert_eq "description" 'description: "Sets up a separate git worktree and branch for new work, with the project'"'"'s `.craft` linked in. Use when about to start work in a repository that already holds unrelated changes or commits, or when the user asks for a worktree. Make it a plain git worktree, because every session of the project saves into that one `.craft`."' "$(grep '^description:' "$SKILL" 2>/dev/null || true)"
+assert_eq "description" 'description: "Sets up a separate git worktree and branch for new work, with the project'"'"'s `.craft` linked in. Use when new work should stay apart from what'"'"'s already in the folder, such as unfinished changes or another task in progress, or when the user asks for a worktree or wants to work on things in parallel. Use this for any worktree in a Craft project, so the work keeps using the project'"'"'s one `.craft`."' "$(grep '^description:' "$SKILL" 2>/dev/null || true)"
 assert_file_contains "name" '^name: worktree$' "$SKILL"
 assert_contains_literal "the call" 'bash "${CLAUDE_SKILL_DIR}/scripts/make-worktree.sh" "<name>" "<start branch>"' "$(cat "$SKILL" 2>/dev/null || true)"
 
