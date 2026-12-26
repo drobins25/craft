@@ -77,11 +77,11 @@ done <<EOF
 $GROUP_LIST
 EOF
 
-# Test: exactly nine jobs, the five groups plus doc-drift, template-stamp, annotate-browser, browser
+# Test: exactly ten jobs, the five groups plus doc-drift, template-stamp, annotate-browser, browser, worktree-windows
 JOB_IDS=$(awk '/^jobs:$/{f=1;next} f && /^  [a-zA-Z0-9_-]+:$/{gsub(/^  |:$/,""); print}' "$WF")
-EXPECTED_JOBS=$(printf '%s\ndoc-drift\ntemplate-stamp\nannotate-browser\nbrowser\n' "$GROUP_LIST" | sort)
+EXPECTED_JOBS=$(printf '%s\ndoc-drift\ntemplate-stamp\nannotate-browser\nbrowser\nworktree-windows\n' "$GROUP_LIST" | sort)
 if [ "$(echo "$JOB_IDS" | sort)" = "$EXPECTED_JOBS" ]; then
-  pass "the workflow defines exactly the nine expected jobs"
+  pass "the workflow defines exactly the ten expected jobs"
 else
   fail "job list mismatch" "got: $(echo "$JOB_IDS" | tr '\n' ' ')"
 fi
@@ -148,11 +148,26 @@ else
   fail "browser job runs an annotate check or lost the live browser check tests"
 fi
 
-# Test: every job runs on ubuntu-latest
+# Test: worktree-windows is non-blocking and runs the worktree tests under Git Bash on Windows
+WW=$(job_block worktree-windows)
+if echo "$WW" | grep -qx '    runs-on: windows-latest' && echo "$WW" | grep -qx '    continue-on-error: true' \
+  && echo "$WW" | grep -qx '        shell: bash' && echo "$WW" | grep -q 'run: bash tests/test-worktree-essentials.sh$' \
+  && ! echo "$WW" | grep -q 'needs:'; then
+  pass "worktree-windows is non-blocking, has no needs, and runs the worktree tests in bash on windows-latest"
+else
+  fail "worktree-windows job is missing, blocking, has needs, or does not run the worktree tests in bash on windows-latest" "$WW"
+fi
+if echo "$WW" | grep -qx '    timeout-minutes: 10'; then
+  pass "worktree-windows sets timeout-minutes: 10"
+else
+  fail "worktree-windows does not set timeout-minutes: 10" "$WW"
+fi
+
+# Test: every other job runs on ubuntu-latest
 N_JOBS=$(echo "$JOB_IDS" | grep -c .)
 N_UBUNTU=$(grep -c '^    runs-on: ubuntu-latest$' "$WF")
-if [ "$N_JOBS" = "$N_UBUNTU" ]; then
-  pass "every job runs on ubuntu-latest ($N_JOBS jobs)"
+if [ "$((N_JOBS - 1))" = "$N_UBUNTU" ]; then
+  pass "every job but worktree-windows runs on ubuntu-latest ($N_UBUNTU of $N_JOBS jobs)"
 else
   fail "runs-on mismatch" "$N_JOBS jobs but $N_UBUNTU ubuntu-latest lines"
 fi
@@ -184,11 +199,13 @@ fi
 
 # --- Runbook / workflow agreement (added by the runbook chunk) -------------
 if [ -f "$RUNBOOK" ]; then
-  # The eight blocking job ids (everything except browser) must each be named
-  # as a required check in the runbook - derived from the workflow, not restated.
+  # The eight blocking job ids (everything except browser and worktree-windows)
+  # must each be named as a required check in the runbook - derived from the
+  # workflow, not restated.
   RB_OK=1
   while IFS= read -r j; do
     [ "$j" = "browser" ] && continue
+    [ "$j" = "worktree-windows" ] && continue
     grep -q "\`$j\`" "$RUNBOOK" || { RB_OK=0; echo "    runbook is missing required check: $j"; }
   done <<EOF
 $JOB_IDS
@@ -207,6 +224,11 @@ EOF
     pass "the runbook names browser as not required"
   else
     fail "runbook does not mark browser as not required"
+  fi
+  if grep -qi '`worktree-windows` is NOT required' "$RUNBOOK"; then
+    pass "the runbook names worktree-windows as not required"
+  else
+    fail "runbook does not mark worktree-windows as not required"
   fi
   # The read command must appear before any write (--method PATCH or PUT)
   READ_LINE=$(grep -n 'gh api repos/drobins25/craft/branches/main/protection$' "$RUNBOOK" | head -1 | cut -d: -f1)

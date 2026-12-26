@@ -24,6 +24,12 @@
 # last: it needs installed software (the runner's Chrome), and it is the only
 # check anywhere that RUNS the dashboard page over file://.
 #
+# The worktree-windows job proves the worktree essentials under Git Bash on a
+# Windows runner, where links can be made: the real .craft is linked and never
+# copied, one approval covers the project and its worktree, and neither a refused
+# run nor a removed worktree loses a .craft file. It is non-blocking
+# (continue-on-error): none of it had run on Windows when the job was added.
+#
 # Job ids are also the check names branch protection is given - see
 # plugins/craft/docs/ci-branch-protection.md before editing any id here.
 
@@ -99,3 +105,14 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: bash tests/test-ci-browser-check.sh
+
+  worktree-windows:
+    runs-on: windows-latest
+    continue-on-error: true
+    timeout-minutes: 10
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash tests/test-worktree-essentials.sh
