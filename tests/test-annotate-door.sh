@@ -527,7 +527,8 @@ class Web(App):
     """Outside sites by name, reached the way a company network reaches them, by
     a proxy that answers 407 to a request without its sign-in:
     through HTTP_PROXY, which is asked for whole addresses and never for a
-    tunnel. moves maps a host to where each of its pages redirects."""
+    tunnel. moves maps a host to where each of its pages redirects, or to a
+    dict of the pages that do."""
 
     def __init__(self, moves):
         super().__init__()
@@ -551,8 +552,11 @@ class WebHandler(AppHandler):
             AppHandler.do_GET(self)
             return
         raw = self.requestline.split(" ")[1]
+        if isinstance(to, dict) and raw not in to:
+            AppHandler.do_GET(self)
+            return
         self.server.seen.append({"path": raw, "host": self.headers.get("Host")})
-        self.reply(301, b"", "text/plain", [("Location", to + raw)])
+        self.reply(301, b"", "text/plain", [("Location", to[raw] if isinstance(to, dict) else to + raw)])
 
 
 class SignInHandler(AppHandler):
@@ -581,7 +585,8 @@ def check_other_name_rule():
 
 
 def case_other_name():
-    web = Web({"a.test": "http://www.a.test", "away.test": "http://sign-in.test"})
+    web = Web({"a.test": "http://www.a.test", "away.test": "http://sign-in.test",
+               "steps.test": {"/start": "/home", "/home": "http://www.steps.test/home", "/in": "/dash", "/loop": "/loop"}})
     proxy = {"HTTP_PROXY": "http://me:p%%40ss@127.0.0.1:%d" % web.port}
     p = Project("othername", extra_env=proxy)
     if p.port is None:
@@ -609,6 +614,15 @@ def case_other_name():
     check("a redirect to another domain is not followed",
           rc == 0 and [d["site"] for d in p.doors()] == ["http://away.test"], "%s %s %s" % (rc, lines, err))
     p.run("clear")
+    rc, lines, err, port = open_door(p, "http://steps.test/start", "--no-show")
+    check("a site that redirects within itself before its www name opens at a door for where it lands",
+          rc == 0 and [d["site"] for d in p.doors()] == ["http://www.steps.test"] and lines[0].endswith("/home"), "%s %s %s" % (rc, lines, p.doors()))
+    p.run("clear")
+    for path in ("/in", "/loop"):
+        rc, lines, err, port = open_door(p, "http://steps.test" + path, "--no-show")
+        check("a site that redirects only within itself opens at the page as typed: %s" % path,
+              rc == 0 and [d["site"] for d in p.doors()] == ["http://steps.test"] and lines[0].endswith(path), "%s %s %s" % (rc, lines, p.doors()))
+        p.run("clear")
     rc, lines, err, port = open_door(p, "http://пример.test/dash", "--no-show")
     check("a site with a non-Latin name opens, under the name a browser sends",
           rc == 0 and [d["site"] for d in p.doors()] == ["http://xn--e1afmkfd.test"], "%s %s %s" % (rc, lines, err))

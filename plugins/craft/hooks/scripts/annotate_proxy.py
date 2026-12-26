@@ -779,18 +779,22 @@ def redirect_of(url, timeout):
 
 def landing(url, timeout):
     """Where the page at url (http or https, without its ? part) is served: url
-    itself, or where its redirects to the site's other name end."""
+    itself, or where its redirects reach the site's other name. A redirect within
+    the site is looked past, and left to the browser when no other name follows."""
+    at = url
     for _ in range(MAX_OPEN_HOPS):
-        location = redirect_of(url.split("?", 1)[0], timeout)
+        location = redirect_of(at.split("?", 1)[0], timeout)
         if location is None:
             break
         try:
-            target = urljoin(url, location)
-            if not other_name(url, target):
+            target = urljoin(at, location)
+            if other_name(at, target):
+                url = target
+            elif origin_tuple(target) != origin_tuple(at):
                 break
         except ValueError:
             break
-        url = target
+        at = target
     return url
 
 
