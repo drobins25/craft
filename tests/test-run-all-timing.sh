@@ -48,11 +48,11 @@ assert_contains "TIMING line names the overridden limit" "exceeds 1s limit" "$RU
 assert_contains "RESULT line says FAIL" "RESULT: FAIL (" "$RUNNER_OUT"
 assert_contains "RESULT line names the time cause" "over the 1s limit" "$RUNNER_OUT"
 
-begin_test "a run under its limit passes, and the default limit is 240s"
+begin_test "a run under its limit passes, and the default limit is 400s"
 FAST="$(make_tree fast 'echo "3 passed, 0 failed"')"
 run_runner "$FAST" ""
 assert_eq "exit code is 0" "0" "$RUNNER_RC"
-assert_contains "TIMING line is OK against 240s" "(limit: 240s)" "$RUNNER_OUT"
+assert_contains "TIMING line is OK against 400s" "(limit: 400s)" "$RUNNER_OUT"
 assert_contains "RESULT line says all passed" "RESULT: ALL TESTS PASSED" "$RUNNER_OUT"
 
 begin_test "a failing test file still fails a run that is on time"

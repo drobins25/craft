@@ -1,6 +1,6 @@
 ---
 name: analyze
-description: "Post-cycle analysis — QA, UX, Creative, and Style audits using MCP browser tools."
+description: "Post-cycle analysis - QA, UX, Creative, Style and walkthrough audits of the running app."
 ---
 
 # Analyze
@@ -149,31 +149,35 @@ Ask first. Don't assume.
 
 ### Step 4: Run Analysis
 
-**Check MCP availability first.** Chrome-devtools MCP should be available — the Craft plugin bundles it automatically.
+**Open the browser first.** Read `${CLAUDE_PLUGIN_ROOT}/commands/references/browser-check.md` and follow it around the analyzers: it covers `playwright-cli`, the app's address, sign-in, stopping, the pictures and closing. When there is no web page to open (a command-line tool, a library), leave it out and run on code.
 
-If chrome-devtools MCP tools are not available:
+Each type gets a browser of its own: open it, run that analyzer, stop it, then go on to the next type, so each starts from a clean page. A run of several types signs in once, before the first one. Every run holds `close` until Step 7's question is answered, whatever questions come before it, so the pictures are still there to keep.
 
-> "Chrome DevTools MCP should be available through the Craft plugin, but I'm not seeing it.
->
-> Try restarting Claude Code (`exit` then `claude`) to reload the plugin's MCP servers.
->
-> Then run `/craft:analyze` again."
-
-**If MCP is available**, **INVOKE the appropriate analyzer agent using the Task tool**:
+**INVOKE the appropriate analyzer agent using the Task tool**:
 - QA analysis: `craft:qa-analyzer`
 - UX analysis: `craft:ux-analyzer`
 - Creative analysis: `craft:creative-analyzer`
 - Style analysis: `craft:style-analyzer`
 - Walkthrough: `craft:walkthrough-analyzer`
 
-Pass the confirmed scope and any relevant context to the agent. Include a `PLUGIN_ROOT: <resolved ${CLAUDE_PLUGIN_ROOT}>` line in every analyzer prompt - subagent shells cannot expand it, and the analyzers need it to run the annotate clear.
+Pass the confirmed scope and any relevant context to the agent. With a browser open, the brief also carries:
+
+```
+BROWSER: <name>
+SHOTS: <folder>
+URL: <app address>
+```
+
+**With no browser**, QA, UX, Creative, and Style still run on code: in place of those three lines, their brief carries `browser check skipped: <reason>`. The walkthrough is not launched: print that line for it instead. A report that opens `Code review only` or names something it could not check carries a skipped line too. Keep every skipped line for Step 7.
 
 **For walkthrough analysis**, assemble a structured brief before invoking the agent (the agent does NOT read story files - it only interacts with the browser):
 
-1. Read `project.md` for dev server command and port
+1. Read `project.md` for dev server command and port. `browser-check.md` restarts the app with it before opening the browser
 2. For each `type: ui` story in scope, extract: feature name, trigger, expected behavior
-3. Pass the brief with dev server command, URL, test plan, and story context
+3. Pass the brief with the `BROWSER:`, `SHOTS:` and `URL:` lines, the test plan, and the story context
 4. The agent returns its report as text
+
+A walkthrough with no findings is clean only when its report counts at least one interactive element tested. Otherwise print `browser check skipped: <reason>`, with the report's reason.
 
 **After the agent completes, YOU (the orchestrator) handle what it returned.** The analyzer agents have Write/Edit disabled - they return findings in their output text only.
 
@@ -188,7 +192,7 @@ Pass the confirmed scope and any relevant context to the agent. Include a `PLUGI
 
 **This is critical.** If you don't file or write findings to disk, they exist only in conversation context and will be lost on compaction.
 
-User can **stop at any time** - file or write all findings discovered so far before stopping.
+User can **stop at any time** - file or write all findings discovered so far, and close any browser this run opened, before stopping.
 
 **During analysis, Claude should:**
 - Narrate what it's checking
@@ -444,7 +448,16 @@ When QA or Walkthrough ran, open with the report-back lines from the filing refe
 >
 > **Backlog now has [X] total stories.**
 >
+> browser check skipped: <reason> (one line for each one kept; leave out when there is none)
+> [After a check that ran in a browser, in your own words: the `SHOTS` folders, and that their pictures are deleted when this work is done unless the user asks to keep them]
+>
 > What's next?"
+
+Text sent along with a question may never reach the user, so this question's own text also carries what they must not miss, ahead of "What's next?":
+- each `browser check skipped: <reason>` line, word for word
+- after a check that ran in a browser, in your own words, the `SHOTS` folders and that their pictures are deleted once they answer unless they ask to keep them
+
+Once the user answers, first close every browser this run opened (`browser-check.md`, step 7).
 
 Use **AskUserQuestion**:
 ```
@@ -476,7 +489,7 @@ Findings persist in `.craft/analysis/pending/`:
 │   ├── creative.yaml     ← Ideas with options
 │   └── style.yaml        ← Violations with fix options
 ├── screenshots/
-│   └── walkthrough/      ← Before/after screenshots from walkthrough
+│   └── <run>/            ← Pictures you asked to keep
 └── reports/              ← Completed analysis reports (optional)
 ```
 
@@ -498,43 +511,29 @@ Fast analysis with defaults:
 /craft:analyze pending      # Review pending UX, Creative, and Style findings
 ```
 
-## MCP Browser Access
+## Browser Access
 
-Analyzer agents access the browser via `chrome-devtools` MCP, declared in their frontmatter (`mcpServers: - chrome-devtools`). This gives them access to the actual chrome-devtools MCP tools:
+Analyzer agents drive the app with `playwright-cli` commands through Bash, on the browser this command opened for them (`-s=<BROWSER>`).
 
-**Navigation & Pages:**
-- `navigate_page` — Go to URLs, reload, back/forward
-- `list_pages` / `select_page` — Manage browser tabs
-- `new_page` / `close_page` — Open/close tabs
-
-**Interaction:**
-- `click` — Click elements by uid
-- `fill` / `fill_form` — Type into inputs, select options
-- `press_key` — Keyboard shortcuts
-- `hover` / `drag` — Mouse interactions
-
-**Inspection:**
-- `take_screenshot` — Capture evidence (page or element)
-- `take_snapshot` — A11y tree text snapshot (preferred over screenshots)
-- `evaluate_script` — Run JS in page context
-- `list_console_messages` / `get_console_message` — Console errors/warnings
-- `list_network_requests` / `get_network_request` — Network inspection
-
-**Performance:**
-- `performance_start_trace` / `performance_stop_trace` — Performance profiling
-- `performance_analyze_insight` — Analyze performance insights
+| Job | Commands |
+|-----|----------|
+| Navigation and tabs | `goto`, `tab-list`, `tab-select` |
+| Interaction | `click`, `fill`, `press`, `hover`, `drag`, `select`, `upload`, `dialog-accept` |
+| Inspection | `snapshot` (page outline), `screenshot`, `eval`, `console`, `requests` (older versions: `network`) |
+| Window size | `resize` |
+| Offline, slow network, slow CPU, dark mode | `run-code` |
 
 **Typical usage by type:**
 
-| Analysis | Primary Tools |
-|----------|---------------|
-| QA | navigate_page, click, fill, list_console_messages, take_screenshot |
-| UX | take_snapshot, navigate_page, click, take_screenshot |
-| Creative | take_screenshot, navigate_page, take_snapshot |
-| Style | take_snapshot, evaluate_script, take_screenshot |
-| Walkthrough | click, take_screenshot, evaluate_script, list_console_messages, resize_page |
+| Analysis | Primary Commands |
+|----------|------------------|
+| QA | goto, click, fill, console, screenshot |
+| UX | snapshot, goto, click, screenshot |
+| Creative | screenshot, goto, snapshot |
+| Style | snapshot, eval, screenshot |
+| Walkthrough | click, screenshot, eval, console, resize |
 
-All analyzers have the same MCP access — any can use any tool.
+All analyzers have the same access - any can use any command.
 
 ## Key Principles
 

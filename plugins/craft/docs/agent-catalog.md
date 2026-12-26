@@ -1,6 +1,6 @@
 # Agent Catalog
 
-> Reference for all 27 agents in the Craft plugin. Agents run in isolated context - they receive only what you pass in their prompt.
+> Reference for all 26 agents in the Craft plugin. Agents run in isolated context - they receive only what you pass in their prompt.
 
 *Last reviewed: 2026-06-08 - current as of plugin v1.89.x.*
 
@@ -27,7 +27,7 @@ These agents run inside the implementation pipeline. The orchestrator invokes th
 
 ## Analysis Agents
 
-Post-cycle agents that inspect the live app. Invoked by `/craft:analyze` and automatically at cycle completion for UI cycles. All analysis agents use `chrome-devtools` MCP except `playwright-browser`, which uses `playwright-cli`.
+Post-cycle agents that inspect the live app. Invoked by `/craft:analyze` and automatically at cycle completion for UI cycles. All analysis agents drive the app with `playwright-cli` through Bash, on a hidden browser the command opens for them.
 
 | Agent | Model | Purpose |
 |-------|-------|---------|
@@ -35,7 +35,7 @@ Post-cycle agents that inspect the live app. Invoked by `/craft:analyze` and aut
 | `ux-analyzer` | sonnet | Nielsen heuristics, accessibility, mental models. Evaluates the user experience against usability principles. |
 | `creative-analyzer` | sonnet | Delight moments, viral potential, "beautiful wrong" patterns. Evaluates emotional resonance. |
 | `style-analyzer` | sonnet | Design token compliance, pattern consistency, visual system integrity. |
-| `walkthrough-analyzer` | sonnet | Interactive first-time user simulation. Clicks everything, tests every state transition. Chrome DevTools MCP only - never reads source code. 45 tool-call budget with structured preflight checklist. Auto-triggers at cycle completion for UI cycles. |
+| `walkthrough-analyzer` | sonnet | Interactive first-time user simulation. Clicks everything, tests every state transition. Sees the app only through `playwright-cli` - never reads source code. 45 tool-call budget with structured preflight checklist. Auto-triggers at cycle completion for UI cycles. |
 
 **Walkthrough vs QA analyzer distinction:** `walkthrough-analyzer` acts as a naive user and never reads source code. `qa-analyzer` uses browser inspection but can correlate findings with code patterns. Use walkthrough for user-experience issues; use QA for functional correctness.
 
@@ -55,18 +55,6 @@ Agents that support code review, research, and verification workflows. Invoked b
 | `practitioner-reviewer` | sonnet | Challenges verified claims from practical experience. Catches "true in docs, wrong in practice." No web search - relies on practitioner knowledge. Used by `/craft:research-verify` practitioner mode. |
 
 **Maze review flow:** `maze-architect` (haiku, no intent) generates questions → `pr-reviewer-expert` (sonnet, full context) answers them. The architect's naivety is the feature, not a limitation.
-
----
-
-## Browser Automation Agent
-
-| Agent | Model | Purpose |
-|-------|-------|---------|
-| `playwright-browser` | sonnet | Owns a live browser session via `playwright-cli`. Navigates, clicks, fills forms, reads accessibility snapshots. Invoked by the `browser` skill (`/craft:browser`). ~4x cheaper than Chrome DevTools MCP in token cost (snapshots saved to disk as YAML, not streamed into context). 60 tool-call budget. |
-
-**Session name rule:** Names must be 12 characters or fewer, lowercase alphanumeric only. macOS has a 104-char Unix socket path limit. Long names silently overflow and spawn duplicate browsers instead of erroring.
-
-**playwright-browser vs walkthrough-analyzer:** `playwright-browser` is interactive - you steer it via SendMessage across turns. `walkthrough-analyzer` runs autonomously with a structured test plan. Use `playwright-browser` for exploration and targeted testing; use `walkthrough-analyzer` for systematic post-cycle review.
 
 ---
 

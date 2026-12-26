@@ -101,12 +101,14 @@ Use **Grep** with pattern `^type: ui`, path `$cycle_dir/stories/`, glob `*.md`, 
    - What should happen (from acceptance criteria - e.g., "recipe card appears with image and ingredients")
 4. **Story context**: Include each UI story's spark (1-2 sentences) so the agent understands what was built.
 
+**Open the browser:** Read `${CLAUDE_PLUGIN_ROOT}/commands/references/browser-check.md` and follow it around the walkthrough. It restarts the app with the start command, opens the URL, asks for any sign-in, and gives the brief its `BROWSER:` and `SHOTS:`. When the check can't run, don't launch the agent: print the `browser check skipped: <reason>` line in chat, remember it for Step 5, and proceed to Step 3.
+
 **Pass the brief to the walkthrough-analyzer agent via Task:**
 
 ```
 Brief:
-  PLUGIN_ROOT: [resolved ${CLAUDE_PLUGIN_ROOT} - the agent cannot expand it]
-  Dev server: [command to start, e.g., "npm run dev"]
+  BROWSER: [name]
+  SHOTS: [folder]
   URL: [e.g., "http://localhost:5173"]
 
   Test plan:
@@ -125,9 +127,13 @@ Brief:
 
 **After the walkthrough agent returns:**
 
-Read `${CLAUDE_PLUGIN_ROOT}/commands/references/analysis-bug-filing.md` and follow it inline, with `found_during` = `craft cycle-complete walkthrough: <title>`. `<title>` is the title in `$cycle_dir/cycle.yaml`, falling back to the cycle directory name when the title is missing.
+First stop its browser (`browser-check.md`, step 6).
 
-Print the reference's report-back line (or "Walkthrough clean." when nothing was found) and remember how many bugs were filed for Step 5. Filing never pauses the run. Proceed to Step 3.
+Then read `${CLAUDE_PLUGIN_ROOT}/commands/references/analysis-bug-filing.md` and follow it inline, with `found_during` = `craft cycle-complete walkthrough: <title>`. `<title>` is the title in `$cycle_dir/cycle.yaml`, falling back to the cycle directory name when the title is missing.
+
+Print the reference's report-back line. With no findings, print "Walkthrough clean." only when the report counts at least one interactive element tested; otherwise print `browser check skipped: <reason>`, with the report's reason, and close that browser now.
+
+Remember how many bugs were filed, any skipped line, and the `SHOTS` folder, for Step 5. Filing never pauses the run. Proceed to Step 3.
 
 ---
 
@@ -185,12 +191,20 @@ This updates:
 
 ### Step 5: Cycle Complete Summary
 
+
 > "**Cycle Complete: [Name]**
 >
 > **Stories:** [N] completed, [M] returned to backlog
 > **Duration:** [start] → [end]
 > Bugs filed: <N> (include this line only when the walkthrough filed any)
+> browser check skipped: <reason> (include this line only when Step 2b printed one)
+> [After a walkthrough that ran, in your own words: the `SHOTS` folder, and that its pictures are deleted when this work is done unless the user asks to keep them]
 > "
+
+Text sent along with a question may never reach the user, so this question's own text also carries what they must not miss, ahead of "Run a Craft review?":
+- the `browser check skipped: <reason>` line, word for word, when Step 2b printed one
+- after a walkthrough that ran, in your own words, the `SHOTS` folder and that its pictures are deleted once they answer unless they ask to keep them
+- `Bugs filed: <N>`, when any were
 
 Use **AskUserQuestion**:
 ```yaml
@@ -204,6 +218,8 @@ options:
   - label: "Not now"
     description: "Run /craft:review whenever you want one"
 ```
+
+Once the user answers, first close the walkthrough's browser if Step 2b opened one (`browser-check.md`, step 7).
 
 **Review the cycle** → invoke `craft:craft-review` using the Skill tool and ask it to review the cycle that just completed, by its title.
 **Review the full diff** → invoke `craft:craft-review` using the Skill tool with no arguments.

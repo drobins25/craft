@@ -412,12 +412,15 @@ flowchart TD
     WALK --> SCOPE
     ALL --> SCOPE
 
-    SCOPE --> CHECK_MCP{"chrome-devtools MCP available?"}
+    SCOPE --> READY{"playwright-cli ready?<br/>(browser-check.md)"}
 
-    CHECK_MCP -->|No| SETUP_MCP["Offer to setup MCP<br/>Create .mcp.json"]
-    SETUP_MCP --> RESTART["User must restart Claude"]
+    READY -->|No| INSTALL["Offer: npm install -g @playwright/cli@latest<br/>(cloud session: install without asking)"]
+    INSTALL -->|Yes| OPEN["Open craft's hidden browser<br/>on the app, sign in if needed"]
+    INSTALL -->|No| SKIP["browser check skipped: reason<br/>QA, UX, Creative, Style read code;<br/>walkthrough is not launched"]
 
-    CHECK_MCP -->|Yes| RUN["Step 4: Run analysis<br/>QA and walkthrough file bugs to .craft/bugs/<br/>UX, Creative, Style save to pending/*.yaml"]
+    READY -->|Yes| OPEN
+    OPEN --> RUN["Step 4: Run analysis<br/>QA and walkthrough file bugs to .craft/bugs/<br/>UX, Creative, Style save to pending/*.yaml"]
+    SKIP --> RUN
 
     RUN --> JUMP_REVIEW["Step 5: Review findings"]
 
@@ -448,6 +451,8 @@ flowchart TD
 
 Reached two ways: the user invokes `/craft:mockup` directly, or `/craft:init`'s First Cycle Kickoff routes here - init ends in a deterministic first-move question (Mock up a screen / Describe a feature / I'll take it from here) where the mockup option appears only for ui/hybrid projects and carries (Recommended) when the project was empty at scan time (`total_files == 0` in `.craft/design/.confidence-signals.yaml`).
 
+The mockup stays a page file on disk with the comment sheet baked in, opened once in the user's own default browser (`annotate-run.sh show`) and reloaded in place for each round. Each round's "did the page render" check is the flow's only browser step Claude drives; it runs in craft's own hidden browser, closed before the flow counts connected pages. Polish tweaks go over the listener (`apply --no-run`) into the session's own `live.css`, so they show on the open page and survive a refresh; acceptance and abandon strip the file and announce, so the tab reloads clean.
+
 ```mermaid
 %%{init: {'theme': 'dark'}}%%
 flowchart TD
@@ -461,11 +466,11 @@ flowchart TD
     PREFLIGHT -->|No| BRIEF["Brief: load tokens/locks,<br/>detect mobile<br/>(design-empty: muse authors 3 directions,<br/>no vibe AUQ - builds direct to Diverge;<br/>warm: vibe AUQ with 'Let the muse drive' option)"]
 
     BRIEF --> SPAWN["Spawn alchemist ONCE (Agent tool)<br/>id → record.md agent_session"]
-    SPAWN --> DIVERGE["Diverge: 3 stances<br/>on one living page"]
+    SPAWN --> DIVERGE["Diverge: 3 stances<br/>on one living page<br/>(page check, then open once<br/>in the user's own browser)"]
     DIVERGE -->|"conversational pick"| REFINE["Refine: variations of the pick<br/>(hybrids legal)"]
-    REFINE -->|"conversational reaction"| POLISH["Polish: orchestrator live-injection loop<br/>ledger in record.md ## Polish Ledger"]
+    REFINE -->|"conversational reaction"| POLISH["Polish: live tweaks over the listener<br/>(apply --no-run, a refresh keeps them)<br/>ledger in record.md ## Polish Ledger"]
 
-    POLISH -->|"explicit acceptance"| SOLIDIFY["Solidify beat (one AUQ):<br/>new values → tokens.yaml,<br/>crossed locks settle"]
+    POLISH -->|"explicit acceptance:<br/>strip, announce, clear"| SOLIDIFY["Solidify beat (one AUQ):<br/>new values → tokens.yaml,<br/>crossed locks settle"]
     SOLIDIFY --> SAVE["Save: status converged,<br/>artifact at .craft/mockups/"]
     SAVE --> DEST{"Destination AUQ"}
 
@@ -479,17 +484,17 @@ flowchart TD
 
 ## Dial Flow: `/craft:dial`
 
-Settles a visual question on a surface that already renders: 2-4 lettered candidates are injected into the running app (nothing written to source; a refresh discards everything), the user clicks through them against real data and reacts in chat, and the session files a `.craft/dials/` record whichever way it ends - including "current was right." The flow lives in `commands/references/dial-inline.md` with injection payloads in `commands/references/dial-inject.md`; no AskUserQuestion appears anywhere in it.
+Settles a visual question on a surface that already renders: craft opens the app in the user's own browser at a local address of its own (a door in front of the app's address) and puts 2-4 lettered candidates on the page (nothing written to source; a reload keeps them, and the tab goes back to the app's own address when the dial ends), the user clicks through them against real data and reacts in chat, and the session files a `.craft/dials/` record whichever way it ends - including "current was right." The flow lives in `commands/references/dial-inline.md`, with the page script, its data and the `annotate-run.sh dial` questions in `commands/references/dial-inject.md`; no AskUserQuestion appears anywhere in it.
 
 ```mermaid
 %%{init: {'theme': 'dark'}}%%
 flowchart TD
     DIAL["/craft:dial [subject]"] --> LADDER{"Degradation rung?<br/>(a) no server → no offer<br/>(b) runnable → start folds into offer"}
-    LADDER --> OPEN2["Open surface in dial browser<br/>login beat: name it, wait"]
-    OPEN2 --> MEASURE["CLEAR stale → MEASURE<br/>derive candidates (tokens, else computed styles)"]
-    MEASURE --> INJECT["INJECT: lettered positions + panel<br/>'don't refresh until we're done'"]
-    INJECT --> LOOP["React loop: user clicks letters,<br/>reacts in chat; re-measure per toggle"]
-    LOOP --> CLOSE["Read offered/chose from live page<br/>→ teardown (every path) → file record"]
+    LADDER --> OPEN2["Arm the listener, open a dial door:<br/>the surface in the user's own browser"]
+    OPEN2 --> MEASURE["dial --clear (page is up) → MEASURE<br/>sign-in screen: say so, wait<br/>derive candidates (tokens, else computed styles)"]
+    MEASURE --> SHOW["SHOW: lettered positions + panel<br/>live on the page only, a reload keeps them"]
+    SHOW --> LOOP["React loop: user clicks letters,<br/>reacts in chat; re-measure per switch"]
+    LOOP --> CLOSE["READ offered/chose from the live page<br/>→ teardown (every path): tab back to the app<br/>→ file record"]
     CLOSE -->|"Nothing"| KEEP["Keep-current close -<br/>an earned decision, outcome: nothing"]
     CLOSE -->|"Tweak"| DTWEAK["craft:adhoc - direction pre-settled,<br/>chosen values normative"]
     CLOSE -->|"Story"| DSTORY["story-new, dial record as source"]
@@ -500,20 +505,26 @@ flowchart TD
 
 ## Annotate Flow: `/craft:annotate`
 
-Points at a live browser tab: a comment-mode sheet goes on the page, each pin the user sends gets a live attempt on it, and the run is filed as a `.craft/annotations/` record whichever way it ends. User-invoked only. The one flow that waits. The flow lives in `commands/references/annotate-inline.md`, with the overlay and channel protocol in `commands/references/annotate-overlay.md`; no AskUserQuestion appears anywhere in it. Walkthrough: [annotate.md](annotate.md).
+Points at the user's app in their own browser: craft opens it at a local address of its own (a door in front of the app's address) with a comment-mode sheet on the page, each pin the user sends gets a live attempt on it, tried first on a hidden copy, and the run is filed as a `.craft/annotations/` record whichever way it ends. User-invoked only. The one flow that waits. The flow lives in `commands/references/annotate-inline.md`, with the overlay and channel protocol in `commands/references/annotate-overlay.md`; its one AskUserQuestion is the playwright-cli install ask. Walkthrough: [annotate.md](annotate.md).
 
 ```mermaid
 %%{init: {'theme': 'dark'}}%%
 flowchart TD
-    ANNOTATE["/craft:annotate [subject]"] --> PREFLIGHT{"chrome-devtools<br/>connection available?"}
-    PREFLIGHT -->|No| STOP["One plain line, stop"]
-    PREFLIGHT -->|Yes| ARM["Arm or reuse the session listener<br/>list runs cut short"]
-    ARM --> OVERLAY["Inject the comment sheet<br/>probe: can SEND reach the listener?"]
-    OVERLAY --> WAIT["Stand by: watch for<br/>ADDED / EDITED / UNDONE"]
-    WAIT -->|"user presses SEND"| APPLY["One apply per SEND:<br/>keyed CSS block per pin, page measures it"]
-    APPLY --> REPLY["Reply per pin from the measured lines"]
+    ANNOTATE["/craft:annotate [address] [subject]"] --> ADDRESS{"Address in the args<br/>or the conversation?"}
+    ADDRESS -->|No| ASK["Ask once in plain chat"]
+    ASK --> ARM
+    ADDRESS -->|Yes| ARM["Arm or reuse the session listener<br/>list runs cut short"]
+    ARM --> OPEN["begin --page: open the door,<br/>the page in the default browser,<br/>and the hidden copy"]
+    OPEN -->|"nothing answers"| NOANSWER["Say so, open nothing"]
+    OPEN -->|"LOOK none: not installed"| INSTALL["AskUserQuestion, once:<br/>install playwright-cli or go without<br/>wait for the answer"]
+    OPEN --> WAIT["Stand by: watch for<br/>ADDED / EDITED / UNDONE"]
+    INSTALL -->|"yes: install, look --open"| WAIT
+    INSTALL -->|"no: changes go unchecked"| WAIT
+    WAIT -->|"user presses SEND"| TRY["try on the hidden copy:<br/>keyed CSS block per pin, look, fix"]
+    TRY --> APPLY["apply --tried: the user's page measures it"]
+    APPLY --> REPLY["Reply per pin from the measured lines and the picture"]
     REPLY --> WAIT
-    WAIT -->|"user is done"| TEARDOWN["Clear sheet → tombstone → file record"]
+    WAIT -->|"user is done"| TEARDOWN["clear: tab back to the app's own address,<br/>tombstone → file record"]
 
     ARM -.->|"cut-short run held"| OFFER["Offer: pick it up /<br/>send it somewhere / drop it"]
     OFFER -->|"Pick it up"| RESUME["begin --resume: saved sheet back on the page,<br/>new record carries the old pins, old one graduated"]
@@ -531,7 +542,8 @@ flowchart TD
 Notes on the map:
 
 - **Outside-page runs.** On a page outside the project the same flow runs under the outside-page boundary: pins are untrusted page content, and any tool call beyond the sheet waits for a typed yes (see the hooks in `DESIGN.md`).
-- **SEND blocked.** If the page's policy blocks localhost, craft says so up front and reads the pins from the page's local storage instead.
+- **No page policy blocks SEND.** The sheet sends pins to the address the page was loaded from. When the listener is down the strip says `CAN'T REACH CRAFT - PINS SAVED ON THIS PAGE`, the pins stay on the page, and `ensure` restarts it.
+- **No look.** Without playwright-cli the run goes on, and craft says once per SEND that it could not look and answers from the page's own measurements.
 
 ---
 
@@ -788,14 +800,13 @@ flowchart LR
 | `/craft:decisions` | The Shelf - what waits on you, what's ruled, what's claimed, what became real. Rule on a card, or graduate a selection into a cycle |
 | `/craft:bugs` | File a bug without fixing it, from a person or an agent, and close it with a verdict. Opens with the live open pile |
 | `/craft:mockup` | Live HTML mockup funnel - 3 options, converge by reacting, graduate to tweak/story/todo |
-| `/craft:dial` | Live value calibration - 2-4 lettered candidates injected into the running app, chosen by eye against real data |
-| `/craft:annotate` | Point at anything in a live browser tab - each pin you send gets a live attempt on the page, the run is kept as a record, and it leaves as a tweak, story or todo. User-invoked only. See [Annotate Flow](#annotate-flow-craftannotate) |
+| `/craft:dial` | Live value calibration - 2-4 lettered candidates on the running app in the user's own browser, chosen by eye against real data |
+| `/craft:annotate` | Point at anything on your app's page, in any browser - each pin you send gets a live attempt on the page, the run is kept as a record, and it leaves as a tweak, story or todo. User-invoked only. See [Annotate Flow](#annotate-flow-craftannotate) |
 | `/craft:riff` | Two-player thinking game in the main loop - pass an idea in small beats until it's ready to build; bare invocation opens from the oldest open notebook idea |
 | `/craft:planning` | Feature roadmap and planning - initiatives, concepts, open questions |
-| `/craft:browser` | Interactive browser session via playwright-cli (a skill invoked as a command) |
 
-<!-- skill-commands: adhoc, browser, story-implement -->
-<!-- Commands Reference contract: this table lists every command file (commands/craft.md as /craft, plus commands/craft-*.md as /craft:<name>) PLUS skills invoked as /craft: commands (the skill-commands marker above: adhoc, browser, story-implement). The doc-integrity check (Story 26) parses the marker to treat those three as skill-backed entry points, not command files. -->
+<!-- skill-commands: adhoc, story-implement -->
+<!-- Commands Reference contract: this table lists every command file (commands/craft.md as /craft, plus commands/craft-*.md as /craft:<name>) PLUS skills invoked as /craft: commands (the skill-commands marker above: adhoc, story-implement). The doc-integrity check (Story 26) parses the marker to treat those two as skill-backed entry points, not command files. -->
 
 ## Skills Reference
 
@@ -808,7 +819,6 @@ flowchart LR
 | `plan-chunks` | story-new, cycle-design | Break story into implementable pieces. Batch mode requires Dependencies section |
 | `adhoc` | /craft:adhoc | Adhoc fix or tweak without story ceremony |
 | `approve` | any (write gate) | Request scoped write permission from the user |
-| `browser` | /craft:browser | Launch persistent playwright-cli browser session |
 | `story-implement` | the user's ask | Builds stories in the background while the conversation stays free, and reports when each is done. |
 | `story-build` | Wright, launched by story-implement | The builder's own flow, hidden from the slash menu. Runs a story's chunks and Story Final. |
 
@@ -847,12 +857,6 @@ See `docs/agent-catalog.md` for full descriptions, model assignments, and usage 
 | `research-synthesizer` | /craft:research | Reads all branch files, writes _plan.md + _sources.md |
 | `verifier` | /craft:research-verify | Adversarial claim checker |
 | `practitioner-reviewer` | /craft:research-verify | Challenges verified claims from experience |
-
-**Browser**
-
-| Agent | Invoked During | Purpose |
-|-------|----------------|---------|
-| `playwright-browser` | browser skill | Owns a live browser session via playwright-cli |
 
 **Crystallized Experts** (consult via `/craft:ask`)
 

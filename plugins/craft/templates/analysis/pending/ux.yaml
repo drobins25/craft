@@ -46,7 +46,6 @@ findings: []
 #
 #   # Evidence
 #   screenshot: screenshots/ux-001-checkout-no-loading.png
-#   lighthouse_score: null
 #   accessibility_issues: []
 #
 #   status: pending

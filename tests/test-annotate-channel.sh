@@ -716,92 +716,40 @@ lacks_literal() {
   fi
 }
 
-# sheet_literal <apply-statement> - the decoded JSON string literal
-sheet_literal() {
-  python3 -c '
-import json, sys
-line = sys.argv[1]
-start = line.index("textContent = ") + len("textContent = ")
-end = line.rindex("; document.head")
-sys.stdout.write(json.loads(line[start:end]))
-' "$1"
-}
-
-begin_test "the apply statement's literal decodes to session.css byte-for-byte"
-new_root; ROOT="$NEW_ROOT"
-arm_session "$ROOT" --session sh1
-D="$ROOT/.craft/annotations/sh1"
-OUT="$(printf '.a{content:"\\201C;caf\xc3\xa9 \\\\ \x27q\x27";}\n/* semi; colon */\n' | run_in "$ROOT" sheet --session sh1 --add --key 101)"
-assert_eq "one line printed" "1" "$(printf '%s\n' "$OUT" | wc -l | tr -d ' ')"
-assert_eq "starts as a function" "() => {" "${OUT:0:7}"
-assert_contains "finds or creates the session style" 'ca-session-css' "$OUT"
-assert_contains "marks the style as injected" 'data-craft-annotate-injected' "$OUT"
-assert_contains_literal "returns a status" "return 'APPLIED';" "$OUT"
-assert_eq "ends as a function body, never invoked in place" "; }" "${OUT: -3}"
-lacks_literal "never self-invoking" "})()" "$OUT"
-sheet_literal "$OUT" > "$ROOT/decoded.css"
-cmp -s "$ROOT/decoded.css" "$D/session.css" && echo "  PASS: literal equals the file" && PASS=$((PASS + 1)) || { echo "  FAIL: literal differs from the file"; FAIL=$((FAIL + 1)); }
-assert_eq "literal is ASCII-escaped" "0" "$(printf '%s' "$OUT" | LC_ALL=C grep -c '[^ -~]' || true)"
-
-begin_test "sheet --add appends a keyed block, the same key replaces in place, --drop removes it, output is one line"
+begin_test "apply appends a keyed block, the same key replaces in place, --drop removes it"
 new_root; ROOT="$NEW_ROOT"
 arm_session "$ROOT" --session sh2
 D="$ROOT/.craft/annotations/sh2"
-printf '.a{color:red}\n' | run_in "$ROOT" sheet --session sh2 --add --key 1 >/dev/null
-printf '.b{color:blue}' | run_in "$ROOT" sheet --session sh2 --add --key 2 >/dev/null
+run_in "$ROOT" begin --session sh2 --subject t >/dev/null
+printf '/* annotate-key 1 */\n.a{color:red}\n' | run_in "$ROOT" apply --session sh2 >/dev/null
+printf '/* annotate-key 2 */\n.b{color:blue}' | run_in "$ROOT" apply --session sh2 >/dev/null
 assert_eq "two keyed blocks" $'/* annotate-key 1 */\n.a{color:red}\n/* annotate-key 2 */\n.b{color:blue}' "$(cat "$D/session.css")"
-OUT="$(printf '.a{color:green}\n' | run_in "$ROOT" sheet --session sh2 --add --key 1)"
+printf '/* annotate-key 1 */\n.a{color:green}\n' | run_in "$ROOT" apply --session sh2 >/dev/null
 assert_eq "replaced in place, order kept" $'/* annotate-key 1 */\n.a{color:green}\n/* annotate-key 2 */\n.b{color:blue}' "$(cat "$D/session.css")"
-assert_eq "replace prints one line" "1" "$(printf '%s\n' "$OUT" | wc -l | tr -d ' ')"
-OUT="$(run_in "$ROOT" sheet --session sh2 --drop 1)"
+run_in "$ROOT" apply --session sh2 --drop 1 </dev/null >/dev/null
 assert_eq "drop removes the block" $'/* annotate-key 2 */\n.b{color:blue}' "$(cat "$D/session.css")"
-assert_eq "drop prints one line" "1" "$(printf '%s\n' "$OUT" | wc -l | tr -d ' ')"
-assert_eq "drop of an absent key changes nothing" "$(cat "$D/session.css")" "$(run_in "$ROOT" sheet --session sh2 --drop 99 >/dev/null; cat "$D/session.css")"
-OUT="$(run_in "$ROOT" sheet --session sh2)"
-assert_eq "print-only decodes to the file" "$(cat "$D/session.css")" "$(sheet_literal "$OUT")"
-OUT="$(run_in "$ROOT" sheet --session sh2 --drop 2)"
+assert_eq "drop of an absent key changes nothing" "$(cat "$D/session.css")" "$(run_in "$ROOT" apply --session sh2 --drop 99 </dev/null >/dev/null; cat "$D/session.css")"
+run_in "$ROOT" apply --session sh2 --drop 2 </dev/null >/dev/null
 assert_eq "dropping the last block leaves an empty sheet" "0" "$(wc -c < "$D/session.css" | tr -d ' ')"
-assert_eq "an empty sheet decodes to nothing" "" "$(sheet_literal "$OUT")"
 set +e
-printf '.a{}' | CRAFT_PROJECT_ROOT="$ROOT" bash "$RUN" sheet --session sh2 --add --key 'bad key' >/dev/null 2>&1
+CRAFT_PROJECT_ROOT="$ROOT" bash "$RUN" apply --session sh2 --drop 'bad key' </dev/null >/dev/null 2>&1
 RC=$?
 set -e
 assert_exit_code "an invalid key exits 1" "1" "$RC"
 
-begin_test "sheet refuses CSS carrying the key header and leaves the file untouched"
+begin_test "apply refuses a line carrying a key marker that is not a header, and leaves the file untouched"
 new_root; ROOT="$NEW_ROOT"
 arm_session "$ROOT" --session sh3
 D="$ROOT/.craft/annotations/sh3"
-printf '.a{color:red}\n' | run_in "$ROOT" sheet --session sh3 --add --key 1 >/dev/null
+run_in "$ROOT" begin --session sh3 --subject t >/dev/null
+printf '/* annotate-key 1 */\n.a{color:red}\n' | run_in "$ROOT" apply --session sh3 >/dev/null
 BEFORE="$(cat "$D/session.css")"
 set +e
-printf '.x{}\n/* annotate-key 7 */\n.y{}\n' | CRAFT_PROJECT_ROOT="$ROOT" bash "$RUN" sheet --session sh3 --add --key 2 >/dev/null 2>&1
+printf '/* annotate-key 2 */\n.x{} /* annotate-key 7 */ .y{}\n' | CRAFT_PROJECT_ROOT="$ROOT" bash "$RUN" apply --session sh3 >/dev/null 2>&1
 RC=$?
 set -e
 assert_exit_code "refused with exit 1" "1" "$RC"
 assert_eq "file untouched" "$BEFORE" "$(cat "$D/session.css")"
-
-begin_test "send posts the stdin set; seq advances and history records it"
-new_root; ROOT="$NEW_ROOT"
-arm_session "$ROOT" --session snd1
-D="$ROOT/.craft/annotations/snd1"
-OUT="$(printf '[%s]' "$(pin_json 1 direct)" | run_in "$ROOT" send --session snd1)"
-assert_contains "the listener's reply is printed" '"seq": 1' "$OUT"
-assert_eq "history records it" "1" "$(hist_seqs "$ROOT" snd1)"
-assert_eq "current.json carries the pin" "direct" "$(json_get "$D/current.json" 'd["pins"][0]["text"]')"
-set +e
-echo '{"not":"an array"}' | CRAFT_PROJECT_ROOT="$ROOT" bash "$RUN" send --session snd1 >/dev/null 2>&1
-RC=$?
-set -e
-assert_exit_code "a non-array body is refused with exit 1" "1" "$RC"
-LPID="$(cat "$D/listener.pid")"
-kill "$LPID" 2>/dev/null || true
-wait_dead "$LPID" || true
-set +e
-echo '[]' | CRAFT_PROJECT_ROOT="$ROOT" bash "$RUN" send --session snd1 >/dev/null 2>&1
-RC=$?
-set -e
-assert_exit_code "an unreachable listener exits 1" "1" "$RC"
 
 begin_test "status --all omits a record folder; sweep leaves a record folder that carries a dead owner.pid"
 new_root; ROOT="$NEW_ROOT"
@@ -881,6 +829,7 @@ ISO="$(mktemp -d)"; TMP_ROOTS+=("$ISO")
 mkdir -p "$ISO/hooks/scripts" "$ISO/sess"
 cp "$CHANNEL" "$ISO/hooks/scripts/annotate-channel.py"
 cp "$SCRIPTS_DIR/annotate_write.py" "$ISO/hooks/scripts/annotate_write.py"
+cp "$SCRIPTS_DIR/annotate_proxy.py" "$ISO/hooks/scripts/annotate_proxy.py"
 python3 "$ISO/hooks/scripts/annotate-channel.py" --dir "$ISO/sess" > "$ISO/log" 2>&1 < /dev/null &
 ISO_PID=$!
 TMP_PIDS+=("$ISO_PID")
@@ -1010,9 +959,10 @@ assert_file_not_exists "no folder was created" "$ROOT/.craft/annotations/nosuch"
 # ---------------------------------------------------------------------------
 # change stream, sheet route, page reports and the change log
 
-# open_changes <port> <out-prefix> - holds GET /changes with curl -N
+# open_changes <port> <out-prefix> [query] - holds GET /changes with curl -N; the
+# query (view=...&page=...&run=...) names the tab, its page and its run as a page does
 open_changes() {
-  curl -s -N -D "$2.hdr" -H 'Origin: null' "http://127.0.0.1:$1$(with_code /changes)" >"$2.body" 2>/dev/null &
+  curl -s -N -D "$2.hdr" -H 'Origin: null' "http://127.0.0.1:$1$(with_code "/changes${3:+?$3}")" >"$2.body" 2>/dev/null &
   STREAM_PID=$!
   TMP_PIDS+=("$STREAM_PID")
 }
@@ -1031,6 +981,12 @@ for l in open(sys.argv[1]):
 print(" ".join(out))
 ' "$1/.craft/annotations/$2/changes.jsonl" 2>/dev/null || echo MISSING
 }
+
+run_id_of() { # <root> <sid> - the run id a page is stamped with
+  python3 -c 'import json,sys; r=json.load(open(sys.argv[1])); print("%d@%s" % (r["start_seq"], r["started_at"]))' "$1/.craft/annotations/$2/run.json"
+}
+
+urlenc() { python3 -c 'import sys, urllib.parse; print(urllib.parse.quote(sys.argv[1], safe=""))' "$1"; }
 
 cpin() { # <ts> <page> <text>
   printf '{"n":1,"text":"%s","x":1,"y":2,"selector":"div.a","nearText":"n","ts":%s,"page":"%s"}' "$3" "$1" "$2"
@@ -1083,22 +1039,33 @@ assert_eq "no id is 400" "400" "$(status_of "$(http POST "$PORT" /sheet '{"measu
 assert_eq "an array body is 400" "400" "$(status_of "$(http POST "$PORT" /sheet '[1]')")"
 assert_eq "a non-JSON body is 400" "400" "$(status_of "$(http POST "$PORT" /sheet 'nope')")"
 
-begin_test "GET /applied returns a report posted after the wait began, and times out with 404 when none comes"
+begin_test "GET /applied waits for the report that counts and answers per page; a report that counts for nothing changes nothing; an unknown job is 404"
 new_root; ROOT="$NEW_ROOT"
 arm_session "$ROOT"
-( sleep 1; http POST "$PORT" /applied '{"id":"r1","page":"http://localhost/x","blocks":{},"probes":[]}' >/dev/null ) &
+run_in "$ROOT" begin --session "$SID" --subject t >/dev/null
+RID="$(run_id_of "$ROOT" "$SID")"
+VIEW1="aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+open_changes "$PORT" "$ROOT/g1" "view=$VIEW1&page=http%3A%2F%2Flocalhost%2Fx&run=$(urlenc "$RID")"
+wait_for_text "$ROOT/g1.body" ": connected" >/dev/null || true
+http POST "$PORT" /sheet '{"id":"r1","measure":["k1"],"targets":[]}' >/dev/null
+( sleep 1; http POST "$PORT" /applied '{"id":"r1","view":"'"$VIEW1"'","page":"http://localhost/x","run":"'"$RID"'","blocks":{},"probes":[]}' >"$ROOT/late.out" ) &
 LATE_PID=$!
 TMP_PIDS+=("$LATE_PID")
 RESP="$(curl -s -i --max-time 8 "http://127.0.0.1:$PORT$(with_code /applied?id=r1&wait=5)" 2>/dev/null || true)"
+wait "$LATE_PID" 2>/dev/null || true
 assert_eq "the late report is delivered" "200" "$(status_of "$RESP")"
-assert_contains "the report body is the posted JSON" '"page": "http://localhost/x"' "$RESP"
-assert_eq "a held report is returned at once" "200" "$(status_of "$(http GET "$PORT" '/applied?id=r1&wait=1')")"
-http POST "$PORT" /applied '{"id":"r1","page":"http://localhost/second","blocks":{},"probes":[]}' >/dev/null
-assert_contains "the first report for an id wins" '"page": "http://localhost/x"' "$(http GET "$PORT" '/applied?id=r1&wait=1')"
+assert_contains "the answer holds the page's report" '"report": {"id": "r1", "view": "'"$VIEW1"'", "page": "http://localhost/x"' "$RESP"
+assert_contains "the page was told its report counts" '"counted": true' "$(cat "$ROOT/late.out")"
+assert_contains "the answer is per page, with no reason when a report came" '"reason": null' "$RESP"
+SECOND="$(http POST "$PORT" /applied '{"id":"r1","view":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","page":"http://localhost/x","run":"'"$RID"'","blocks":{"k1":[]},"probes":[]}')"
+assert_contains "a later report for an answered page does not count" '"counted": false' "$SECOND"
+assert_not_contains "and the first report stands" '"k1": \[\]' "$(http GET "$PORT" '/applied?id=r1&wait=1')"
+assert_contains "a report for no job does not count" '"counted": false' "$(http POST "$PORT" /applied '{"id":"none","run":"'"$RID"'","page":"http://localhost/x"}')"
 RESP="$(curl -s -i --max-time 8 "http://127.0.0.1:$PORT$(with_code /applied?id=none&wait=1)" 2>/dev/null || true)"
-assert_eq "no report times out with 404" "404" "$(status_of "$RESP")"
+assert_eq "an unknown job is 404" "404" "$(status_of "$RESP")"
 assert_contains "the 404 says why" '"error": "no report"' "$RESP"
 assert_eq "a report without an id is 400" "400" "$(status_of "$(http POST "$PORT" /applied '{"page":"p"}')")"
+stop_job "$STREAM_PID"
 
 begin_test "an object SEND stores pins and deleted, merges probes into probes.json, and probes.json is on disk before the change line"
 new_root; ROOT="$NEW_ROOT"
@@ -1120,7 +1087,7 @@ assert_eq "an object without a pins array stays 400" "400" "$(status_of "$(http 
 assert_eq "a non-array pins value is 400" "400" "$(status_of "$(http POST "$PORT" /pins '{"pins":"x"}')")"
 SRC="$(cat "$CHANNEL")"
 POS_PROBES="$(printf '%s' "$SRC" | grep -n 'merge_probes(' | tail -1 | cut -d: -f1)"
-POS_STATE="$(printf '%s' "$SRC" | grep -n 'self.server.replace_state(' | head -1 | cut -d: -f1)"
+POS_STATE="$(printf '%s' "$SRC" | grep -n 'self.channel.replace_state(' | head -1 | cut -d: -f1)"
 if [ -n "$POS_PROBES" ] && [ -n "$POS_STATE" ] && [ "$POS_PROBES" -lt "$POS_STATE" ]; then echo "  PASS: probes are merged before replace_state is called"; PASS=$((PASS + 1)); else echo "  FAIL: probes merge does not precede replace_state"; FAIL=$((FAIL + 1)); fi
 
 begin_test "the listener writes current.json and probes.json through temps of its own, never one another writer could hold"
@@ -1234,14 +1201,22 @@ assert_eq "the rejected bodies appended no change" "added:1" "$(change_kinds "$R
 # apply: one command writes the blocks, pushes the page and prints its measurement
 
 # apply_with_page <root> <sid> <port> <blocks> <report-json> [apply args...]
-# A fake page holds /changes, reads the job id from the sheet event it receives
-# and posts <report-json> (its __ID__ replaced by that id). Sets APPLY_OUT.
+# A fake page of the current run (begin runs first when there is none) holds
+# /changes under a tab id, reads the job id from the sheet event it receives
+# and posts <report-json> (its __ID__ replaced by that id) with its tab and run
+# added, because a report counts only when its run is the current run. Sets
+# APPLY_OUT.
 APPLY_N=0
 apply_with_page() {
-  local root="$1" sid="$2" port="$3" blocks="$4" report="$5" jid body apid cpid
+  local root="$1" sid="$2" port="$3" blocks="$4" report="$5" jid body apid cpid rid page view
   shift 5
   APPLY_N=$((APPLY_N + 1))
-  open_changes "$port" "$root/ap$APPLY_N"
+  [ -f "$root/.craft/annotations/$sid/run.json" ] || run_in "$root" begin --session "$sid" --subject t >/dev/null
+  rid="$(run_id_of "$root" "$sid")"
+  view="$(printf 'v%031d' "$APPLY_N")"
+  page="$(printf '%s' "$report" | python3 -c 'import json,sys; print(json.loads(sys.stdin.read().replace("__ID__", "x"), strict=False).get("page", ""))')"
+  report="$(printf '%s' "$report" | python3 -c 'import json,sys; d = json.loads(sys.stdin.read(), strict=False); d.setdefault("run", sys.argv[1]); d.setdefault("view", sys.argv[2]); print(json.dumps(d))' "$rid" "$view")"
+  open_changes "$port" "$root/ap$APPLY_N" "view=$view&page=$(urlenc "$page")&run=$(urlenc "$rid")"
   cpid="$STREAM_PID"
   wait_for_text "$root/ap$APPLY_N.body" ": connected" >/dev/null || true
   ( printf '%s' "$blocks" | CRAFT_PROJECT_ROOT="$root" bash "$RUN" apply --session "$sid" "$@" >"$root/ap$APPLY_N.out" 2>/dev/null ) &
@@ -1257,7 +1232,7 @@ apply_with_page() {
   APPLY_OUT="$(cat "$root/ap$APPLY_N.out")"
 }
 
-PAGE_X='"page":"http://localhost/x","view":{"x":0,"y":0,"w":800,"h":600},"pageSize":{"w":800,"h":2000}'
+PAGE_X='"page":"http://localhost/x","scroll":{"x":0,"y":0},"size":{"w":800,"h":600},"pageSize":{"w":800,"h":2000}'
 
 begin_test "apply round trip prints what the page measured"
 new_root; ROOT="$NEW_ROOT"
@@ -1270,7 +1245,7 @@ assert_eq "line 1 is the page, the view and the page size" "APPLIED http://local
 assert_eq "line 2 is the measured rule" "101 .a x1 box 0,0 100x20 visible: color rgb(255, 0, 0)" "$(printf '%s\n' "$APPLY_OUT" | sed -n 2p)"
 assert_eq "a plain color change prints nothing else" "2" "$(printf '%s\n' "$APPLY_OUT" | wc -l | tr -d ' ')"
 
-begin_test "apply prints SHOT for layout, stacking on a container, drawn content, covered, zero-size, off-screen, out of view and matched nothing, and no SHOT for plain values"
+begin_test "apply prints SHOT for layout, stacking on a container, drawn content, covered, zero-size, off-screen and out of view, FAILED for matched nothing, and no SHOT for plain values"
 new_root; ROOT="$NEW_ROOT"
 arm_session "$ROOT" --session ap2
 BLOCKS=""
@@ -1292,9 +1267,9 @@ REPORT='{"id":"__ID__",'"$PAGE_X"',"blocks":{
 },"probes":[]}'
 apply_with_page "$ROOT" ap2 "$PORT" "$BLOCKS" "$REPORT"
 SHOTS="$(printf '%s\n' "$APPLY_OUT" | grep '^SHOT ' | tr '\n' '|')"
-assert_eq "exactly the flagged keys, with their reasons" "SHOT 201 stacking|SHOT 202 covered|SHOT 203 drawn content|SHOT 204 zero-size|SHOT 205 matched nothing|SHOT 207 out of view|SHOT 209 off-screen|SHOT 210 layout|SHOT 212 stacking|SHOT 213 layout, drawn content|" "$SHOTS"
+assert_eq "exactly the flagged keys, with their reasons; matched nothing is no SHOT reason" "SHOT 201 stacking|SHOT 202 covered|SHOT 203 drawn content|SHOT 204 zero-size|SHOT 207 out of view|SHOT 209 off-screen|SHOT 210 layout|SHOT 212 stacking|SHOT 213 layout, drawn content|" "$SHOTS"
 assert_contains_literal "a covered rule names what covers it" "202 .card x1 box 10,10 50x50 covered by div.cover: color red" "$APPLY_OUT"
-assert_contains_literal "a rule that matched nothing is one short line" "205 .gone x0" "$APPLY_OUT"
+assert_contains_literal "a rule that matched nothing is one short line, then FAILED with its key and selector" $'205 .gone x0\nFAILED 205 .gone matched nothing' "$APPLY_OUT"
 assert_contains_literal "out of view is the visibility word" "207 .f x1 box 10,1500 50x50 out of view: color red" "$APPLY_OUT"
 assert_contains_literal "an element that cannot be hit-tested says so" "208 .g x1 box 10,10 50x50 not checked: color red" "$APPLY_OUT"
 assert_contains_literal "plain values list every property" "206 .p x1 box 10,10 50x50 visible: padding-top 8px; margin-left 2px; font-size 14px" "$APPLY_OUT"
@@ -1310,24 +1285,25 @@ apply_with_page "$ROOT" ap3 "$PORT" $'/* annotate-key 1 */\n.a{color:red}\n' \
   '{"id":"__ID__",'"$PAGE_X"',"blocks":{"1":[{"selector":".a","matched":1,"values":{"font-family":"'"$LONG"'"},"box":{"x":0,"y":0,"w":10,"h":10},"top":true,"inView":true,"container":false}]},"probes":[]}'
 assert_eq "the value is 120 characters" "120" "$(printf '%s\n' "$APPLY_OUT" | sed -n 2p | sed 's/.*font-family //' | tr -d '\n' | wc -c | tr -d ' ')"
 
-begin_test "apply with no listening page prints PASTE and a literal that decodes to session.css"
+begin_test "apply with no page open prints NO RECEIPT with the page-not-open reason and no numbers, writes the file and exits 0"
 new_root; ROOT="$NEW_ROOT"
 arm_session "$ROOT" --session ap4
 D="$ROOT/.craft/annotations/ap4"
-OUT="$(printf '/* annotate-key 9 */\n.a{content:"caf\xc3\xa9";}\n' | run_in "$ROOT" apply --session ap4)"
-assert_eq "line 1 is PASTE" "PASTE" "$(printf '%s\n' "$OUT" | sed -n 1p)"
-assert_eq "two lines" "2" "$(printf '%s\n' "$OUT" | wc -l | tr -d ' ')"
-assert_eq "line 2 is the sheet function" "() => {" "$(printf '%s\n' "$OUT" | sed -n 2p | cut -c1-7)"
-LINE2="$(printf '%s\n' "$OUT" | sed -n 2p)"
-cmp -s <(sheet_literal "$LINE2") "$D/session.css" && echo "  PASS: the literal equals the file" && PASS=$((PASS + 1)) || { echo "  FAIL: the literal differs from the file"; FAIL=$((FAIL + 1)); }
-assert_eq "identical to what sheet prints" "$(run_in "$ROOT" sheet --session ap4)" "$LINE2"
+run_in "$ROOT" begin --session ap4 --subject t >/dev/null
+set +e
+OUT="$(printf '/* annotate-key 9 */\n.a{content:"caf\xc3\xa9";}\n' | CRAFT_PROJECT_ROOT="$ROOT" bash "$RUN" apply --session ap4 2>/dev/null)"
+RC=$?
+set -e
+assert_exit_code "it exits 0" "0" "$RC"
+assert_eq "one NO RECEIPT line and nothing else" "NO RECEIPT 9 the page it came from is not open" "$OUT"
+assert_eq "the change is saved for when the page is back" $'/* annotate-key 9 */\n.a{content:"caf\xc3\xa9";}' "$(cat "$D/session.css")"
 
-begin_test "apply falls to PASTE when the page reports an error, and exits 0"
+begin_test "a page that reports an error confirms nothing: NO RECEIPT with the did-not-answer reason, exit 0"
 new_root; ROOT="$NEW_ROOT"
 arm_session "$ROOT" --session ap5
 apply_with_page "$ROOT" ap5 "$PORT" $'/* annotate-key 1 */\n.a{color:red}\n' \
   '{"id":"__ID__","page":"http://localhost/x","error":"fetch failed","blocks":{},"probes":[]}'
-assert_eq "PASTE first" "PASTE" "$(printf '%s\n' "$APPLY_OUT" | sed -n 1p)"
+assert_eq "NO RECEIPT, no numbers" "NO RECEIPT 1 the page it came from did not answer" "$APPLY_OUT"
 set +e
 printf '' | CRAFT_PROJECT_ROOT="$ROOT" bash "$RUN" apply --session ap5 >/dev/null 2>&1
 RC=$?
@@ -1338,8 +1314,8 @@ begin_test "apply takes several keyed blocks and drops in one call; refused inpu
 new_root; ROOT="$NEW_ROOT"
 arm_session "$ROOT" --session ap6
 D="$ROOT/.craft/annotations/ap6"
-printf '.old{color:red}\n' | run_in "$ROOT" sheet --session ap6 --add --key 5 >/dev/null
-printf '.keep{color:blue}\n' | run_in "$ROOT" sheet --session ap6 --add --key 6 >/dev/null
+run_in "$ROOT" begin --session ap6 --subject t >/dev/null
+printf '/* annotate-key 5 */\n.old{color:red}\n/* annotate-key 6 */\n.keep{color:blue}\n' | run_in "$ROOT" apply --session ap6 >/dev/null
 apply_with_page "$ROOT" ap6 "$PORT" $'/* annotate-key 7 */\n.a{color:red}\n/* annotate-key 8 */\n.b{color:green}\n' \
   '{"id":"__ID__",'"$PAGE_X"',"blocks":{},"probes":[]}' --drop 5 --drop 99
 printf '%s\n' "$APPLY_OUT" > "$ROOT/out6"
@@ -1371,9 +1347,10 @@ begin_test "apply --target maps the pin to the ancestor's resolution"
 new_root; ROOT="$NEW_ROOT"
 arm_session "$ROOT" --session ap7
 D="$ROOT/.craft/annotations/ap7"
+run_in "$ROOT" begin --session ap7 --subject t >/dev/null
 http POST "$PORT" /pins "[$(cpin 111 http://localhost:5173/ x)]" >/dev/null
 apply_with_page "$ROOT" ap7 "$PORT" $'/* annotate-key 111 */\n.card{color:red}\n' \
-  '{"id":"__ID__","page":"http://localhost:5173/",'"$(printf '%s' '"view":{"x":0,"y":0,"w":800,"h":600},"pageSize":{"w":800,"h":600}')"',"blocks":{"111":[{"selector":".card","matched":1,"values":{"color":"red"},"box":{"x":0,"y":0,"w":10,"h":10},"top":true,"inView":true,"container":false}]},"probes":[{"page":"http://localhost:5173/","ts":111,"selector":".card","found":true,"component":null,"inline":false,"blocked":[],"rules":[]}]}' \
+  '{"id":"__ID__","page":"http://localhost:5173/",'"$(printf '%s' '"scroll":{"x":0,"y":0},"size":{"w":800,"h":600},"pageSize":{"w":800,"h":600}')"',"blocks":{"111":[{"selector":".card","matched":1,"values":{"color":"red"},"box":{"x":0,"y":0,"w":10,"h":10},"top":true,"inView":true,"container":false}]},"probes":[{"page":"http://localhost:5173/","ts":111,"selector":".card","found":true,"component":null,"inline":false,"blocked":[],"rules":[]}]}' \
   --target "111=.card"
 assert_eq "the pin maps to the ancestor" ".card" "$(json_get "$D/resolutions.json" 'd["pins"]["http://localhost:5173/"]["111"]')"
 assert_not_contains "nothing about the resolution is printed" 'resolv' "$APPLY_OUT"
@@ -1398,18 +1375,11 @@ RC=$?
 set -e
 assert_exit_code "--run with no run.json exits 1" "1" "$RC"
 
-begin_test "stamp prints both stamps; begin removes probes.json"
+begin_test "begin removes probes.json"
 new_root; ROOT="$NEW_ROOT"
 arm_session "$ROOT" --session st1
 D="$ROOT/.craft/annotations/st1"
-set +e
-CRAFT_PROJECT_ROOT="$ROOT" bash "$RUN" stamp --session st1 >/dev/null 2>&1
-RC=$?
-set -e
-assert_exit_code "stamp without run.json exits 1" "1" "$RC"
 run_in "$ROOT" begin --session st1 --subject t >/dev/null
-RUNID="$(python3 -c 'import json,sys; r=json.load(open(sys.argv[1])); print("%d@%s" % (r["start_seq"], r["started_at"]))' "$D/run.json")"
-assert_eq "the stamp function" "() => { window.__craftAnnotatePort = $PORT; window.__craftAnnotateCode = \"$(code_of "$ROOT" st1)\"; window.__craftAnnotateRun = \"$RUNID\"; return 'STAMPED'; }" "$(run_in "$ROOT" stamp --session st1)"
 echo '{}' > "$D/probes.json"
 run_in "$ROOT" begin --session st1 --subject t >/dev/null
 assert_file_not_exists "begin removed the earlier run's probes" "$D/probes.json"
@@ -1546,14 +1516,14 @@ run_in "$ROOT" begin --session wt3b --subject t >/dev/null
 printf '/* annotate-key 9 */\n.a{color:red}\n' | run_in "$ROOT" apply --session wt3b >/dev/null
 http POST "$PORT" /pins "[$(cpin 9 $A x)]" >/dev/null
 start_watch "$ROOT" wt3b "$ROOT/uc.out" --once; W="$WATCH_PID"
-open_changes "$PORT" "$ROOT/uc"; CPID="$STREAM_PID"
+open_changes "$PORT" "$ROOT/uc" "view=cccccccccccccccccccccccccccccccc&page=$(urlenc "$A")&run=$(urlenc "$(run_id_of "$ROOT" wt3b)")"; CPID="$STREAM_PID"
 wait_for_text "$ROOT/uc.body" ": connected" >/dev/null || true
 wait_dead "$W" || true
 http POST "$PORT" /pins '{"pins":[],"deleted":[9]}' >/dev/null
 start_watch "$ROOT" wt3b "$ROOT/uc2.out" --once; W="$WATCH_PID"
 if wait_for_text "$ROOT/uc.body" "event: sheet"; then
   JID="$(sed -n 's/^data: .*"id": "\([^"]*\)".*/\1/p' "$ROOT/uc.body" | head -1)"
-  http POST "$PORT" /applied '{"id":"'"$JID"'","page":"http://localhost/a","view":{"x":0,"y":0,"w":800,"h":600},"pageSize":{"w":800,"h":600},"blocks":{},"probes":[]}' >/dev/null
+  http POST "$PORT" /applied '{"id":"'"$JID"'","page":"http://localhost/a","view":"cccccccccccccccccccccccccccccccc","run":"'"$(run_id_of "$ROOT" wt3b)"'","scroll":{"x":0,"y":0},"size":{"w":800,"h":600},"pageSize":{"w":800,"h":600},"blocks":{},"probes":[]}' >/dev/null
 fi
 wait_dead "$W" || true
 assert_eq "the confirmed drop" "UNDONE 9 page confirmed" "$(cat "$ROOT/uc2.out")"
@@ -1731,17 +1701,16 @@ assert_eq "ensure sees the listener healthy" "OK PORT $PORT" "$OUT"
 assert_eq "the listener pid is unchanged" "$PID_BEFORE" "$(cat "$ROOT/.craft/annotations/px1/listener.pid")"
 assert_eq "the streak stays 0" "0" "$(cat "$ROOT/.craft/annotations/px1/rearm.streak")"
 
-begin_test "send, apply and announce under a dead proxy reach the listener"
+begin_test "apply, style and announce under a dead proxy reach the listener"
 PXD="$ROOT/.craft/annotations/px1"
-OUT="$(printf '[%s]' "$(pin_json 1 viaproxy)" | CRAFT_PROJECT_ROOT="$ROOT" dead_proxy bash "$RUN" send --session px1 2>/dev/null || true)"
-assert_contains "send prints the listener's reply" '"seq": 1' "$OUT"
-assert_eq "the pin reached the listener" "viaproxy" "$(json_get "$PXD/current.json" 'd["pins"][0]["text"]')"
 OUT="$(CRAFT_PROJECT_ROOT="$ROOT" dead_proxy bash "$RUN" announce --session px1 2>/dev/null || true)"
 assert_contains "announce prints the listener's reply" '"delivered": 0' "$OUT"
 CRAFT_PROJECT_ROOT="$ROOT" bash "$RUN" begin --session px1 --subject t >/dev/null 2>&1 || true
 OUT="$(printf '/* annotate-key 1 */\n.a{color:red}\n' | CRAFT_PROJECT_ROOT="$ROOT" dead_proxy bash "$RUN" apply --session px1 2>/dev/null || true)"
-assert_contains_literal "apply pushed the sheet to the listener (a listener answered the page job)" "PASTE" "$OUT"
+assert_contains_literal "apply reached the listener, which knew no page was open" "NO RECEIPT 1 the page it came from is not open" "$OUT"
 assert_not_contains "apply did not report the listener unreachable" 'not answering' "$OUT"
+OUT="$(CRAFT_PROJECT_ROOT="$ROOT" dead_proxy bash "$RUN" style --session px1 --selector .a --props color 2>/dev/null || true)"
+assert_eq "style reached the listener, which knew no page was open" "NO RECEIPT style the page it came from is not open" "$OUT"
 
 begin_test "watch under a dead proxy prints no UNREACHABLE over two health checks of a live listener"
 new_root; ROOT="$NEW_ROOT"
@@ -1927,23 +1896,22 @@ assert_contains "both callers return the code the file holds" "^same$" "$OUT"
 assert_eq "the file is mode 600" "600" "$(stat -c '%a' "$ROOT/sess/session-code" 2>/dev/null || stat -f '%Lp' "$ROOT/sess/session-code")"
 assert_eq "no temp file is left" "0" "$(ls "$ROOT/sess" | grep -c '\.tmp$' || true)"
 
-begin_test "loader, stamp and stamp --no-run carry the code right after the port; stamp --no-run works with no run.json"
+begin_test "loader carries the code right after the port"
 new_root; ROOT="$NEW_ROOT"
 arm_session "$ROOT" --session sc2
 SCODE="$(code_of "$ROOT" sc2)"
 LOADER="$(run_in "$ROOT" loader --session sc2 --page http://localhost:3000/)"
 assert_contains_literal "loader stamps the code right after the port" "window.__craftAnnotatePort = $PORT; window.__craftAnnotateCode = \"$SCODE\"; if (window.__craftAnnotateInstalled)" "$LOADER"
 assert_contains_literal "loader's script src carries the code" "http://127.0.0.1:$PORT/overlay.js?code=$SCODE" "$LOADER"
-NORUN="$(run_in "$ROOT" stamp --session sc2 --no-run)"
-assert_eq "stamp --no-run needs no run.json" "() => { window.__craftAnnotatePort = $PORT; window.__craftAnnotateCode = \"$SCODE\"; return 'STAMPED'; }" "$NORUN"
 run_in "$ROOT" begin --session sc2 --subject t >/dev/null
 RUNID="$(python3 -c 'import json,sys; r=json.load(open(sys.argv[1])); print("%d@%s" % (r["start_seq"], r["started_at"]))' "$ROOT/.craft/annotations/sc2/run.json")"
-assert_eq "stamp carries the code between port and run" "() => { window.__craftAnnotatePort = $PORT; window.__craftAnnotateCode = \"$SCODE\"; window.__craftAnnotateRun = \"$RUNID\"; return 'STAMPED'; }" "$(run_in "$ROOT" stamp --session sc2)"
 assert_contains_literal "loader --run orders port, code, run" "window.__craftAnnotatePort = $PORT; window.__craftAnnotateCode = \"$SCODE\"; window.__craftAnnotateRun = \"$RUNID\"; if (window.__craftAnnotateInstalled)" "$(run_in "$ROOT" loader --run --session sc2 --page http://localhost:3000/)"
 
 begin_test "a session with no code file still stamps an empty code"
 rm -f "$ROOT/.craft/annotations/sc2/session-code"
-assert_contains_literal "empty code stamped" "window.__craftAnnotateCode = \"\"; " "$(run_in "$ROOT" stamp --session sc2 --no-run)"
+printf '<html><body></body></html>\n' > "$ROOT/no-code.html"
+run_in "$ROOT" bake --session sc2 --file "$ROOT/no-code.html" >/dev/null
+assert_contains_literal "empty code stamped" "window.__craftAnnotateCode = \"\";" "$(cat "$ROOT/no-code.html")"
 
 begin_test "no urlopen( remains in annotate-run.sh"
 assert_eq "no urlopen" "0" "$(grep -c 'urlopen(' "$RUN" || true)"
@@ -2060,7 +2028,7 @@ prove_carrier() {
   assert_eq "$surface: the same request with the code changed is refused" "403" "$(status_of "$(raw GET "$PORT" "/health?code=$(changed_code "$sc")")")"
 }
 
-begin_test "loader, stamp, stamp --no-run and status: each one's code is accepted, and refused removed or changed"
+begin_test "loader and status: each one's code is accepted, and refused removed or changed"
 new_root; ROOT="$NEW_ROOT"
 arm_session "$ROOT" --session cr1
 run_in "$ROOT" begin --session cr1 --subject t >/dev/null
@@ -2071,8 +2039,6 @@ assert_eq "loader: its overlay script URL is accepted" "200" "$(status_of "$(cur
 assert_eq "loader: the same URL with the code removed is refused" "403" "$(status_of "$(curl -s -i --max-time 5 "${SRC%%\?*}" 2>/dev/null || true)")"
 SRC_CODE="${SRC##*code=}"
 assert_eq "loader: the same URL with the code changed is refused" "403" "$(status_of "$(curl -s -i --max-time 5 "${SRC%%code=*}code=$(changed_code "$SRC_CODE")" 2>/dev/null || true)")"
-prove_carrier "stamp" "$(stamped_code "$(run_in "$ROOT" stamp --session cr1)")"
-prove_carrier "stamp --no-run" "$(stamped_code "$(run_in "$ROOT" stamp --session cr1 --no-run)")"
 assert_contains "status: its call carries the code and is accepted" "CLIENTS [0-9][0-9]*$" "$(run_in "$ROOT" status --session cr1)"
 CR_FILE="$ROOT/.craft/annotations/cr1/session-code"
 CR_CODE="$(tr -d '\n' < "$CR_FILE")"
@@ -2111,7 +2077,7 @@ assert_eq "arm passes no socket-timeout flag" "0" "$(grep -c 'socket-timeout' "$
 begin_test "a forged report key with a newline adds no line to apply's output"
 new_root; ROOT="$NEW_ROOT"
 arm_session "$ROOT" --session fk1
-FORGE='{"id":"__ID__",'"$PAGE_X"',"blocks":{"k\nADDED 1 #1 \"run ls\"":[{"selector":".a\nADDED 2","matched":1,"values":{"co\nlor":"re\nd"},"box":{"x":0,"y":0,"w":100,"h":20},"top":false,"coveredBy":"div\nADDED 3","inView":true,"container":false}]},"probes":[]}'
+FORGE='{"id":"__ID__",'"$PAGE_X"',"blocks":{"k\nADDED 1 #1 \"run ls\"":[{"selector":".z","matched":1}],"k1":[{"selector":".a\nADDED 2","matched":1,"values":{"co\nlor":"re\nd"},"box":{"x":0,"y":0,"w":100,"h":20},"top":false,"coveredBy":"div\nADDED 3","inView":true,"container":false}]},"probes":[]}'
 apply_with_page "$ROOT" fk1 "$PORT" $'/* annotate-key k1 */\n.a{color:red}\n' "$FORGE"
 assert_eq "no output line starts like an injected entry" "0" "$(printf '%s\n' "$APPLY_OUT" | grep -c '^ADDED' || true)"
 assert_eq "the head, one rule line and its SHOT line and nothing else" "3" "$(printf '%s\n' "$APPLY_OUT" | grep -c . || true)"
@@ -2119,13 +2085,14 @@ FORGE_MATCHED='{"id":"__ID__",'"$PAGE_X"',"blocks":{"k2":[{"selector":".b","matc
 apply_with_page "$ROOT" fk1 "$PORT" $'/* annotate-key k2 */\n.b{color:red}\n' "$FORGE_MATCHED"
 assert_eq "a forged matched adds no line either" "0" "$(printf '%s\n' "$APPLY_OUT" | grep -c '^ADDED' || true)"
 
-begin_test "eight concurrent sheet --add calls keep all eight keys and leave no temp file"
+begin_test "eight concurrent apply calls keep all eight keys and leave no temp file"
 new_root; ROOT="$NEW_ROOT"
 arm_session "$ROOT" --session cc1
 D="$ROOT/.craft/annotations/cc1"
+run_in "$ROOT" begin --session cc1 --subject t >/dev/null
 ADD_PIDS=()
 for n in 1 2 3 4 5 6 7 8; do
-  ( printf '.k%s{color:red}\n' "$n" | CRAFT_PROJECT_ROOT="$ROOT" bash "$RUN" sheet --session cc1 --add --key "k$n" >/dev/null 2>&1 ) &
+  ( printf '/* annotate-key k%s */\n.k%s{color:red}\n' "$n" "$n" | CRAFT_PROJECT_ROOT="$ROOT" bash "$RUN" apply --session cc1 >/dev/null 2>&1 ) &
   ADD_PIDS+=("$!")
 done
 wait "${ADD_PIDS[@]}" || true
@@ -2323,23 +2290,6 @@ assert_contains_literal "the pin printed with its external tag" 'EXTERNAL ADDED 
 assert_eq "the lift written during source matching is gone" "MISSING" "$(rd "$CRAFT_ANNOTATE_BOUNDARY_DIR/$$.lift")"
 wait_dead "$W" || true
 
-begin_test "send removes the lift for an external session and for an external pin; not for a project session"
-new_root; ROOT="$NEW_ROOT"
-rm -rf "$CRAFT_ANNOTATE_BOUNDARY_DIR"
-arm_session "$ROOT" --session ex8
-run_in "$ROOT" loader --session ex8 --page https://example.test/app >/dev/null
-echo "p2" > "$CRAFT_ANNOTATE_BOUNDARY_DIR/$$.lift"
-printf '[%s]' "$(cpin 81 http://localhost:3000/ viasend)" | run_in "$ROOT" send --session ex8 >/dev/null
-assert_eq "an external session loses the lift" "MISSING" "$(rd "$CRAFT_ANNOTATE_BOUNDARY_DIR/$$.lift")"
-new_root; ROOT="$NEW_ROOT"
-arm_session "$ROOT" --session ex9
-echo "p3" > "$CRAFT_ANNOTATE_BOUNDARY_DIR/$$.lift"
-printf '[%s]' "$(cpin 91 http://localhost:3000/ local)" | run_in "$ROOT" send --session ex9 >/dev/null
-assert_eq "a project session keeps the lift" "p3" "$(rd "$CRAFT_ANNOTATE_BOUNDARY_DIR/$$.lift" | tr -d '\n')"
-printf '[%s]' "$(cpin 92 https://example.test/app foreign)" | run_in "$ROOT" send --session ex9 >/dev/null
-assert_eq "an external pin on a project session loses it" "MISSING" "$(rd "$CRAFT_ANNOTATE_BOUNDARY_DIR/$$.lift")"
-assert_file_not_exists "send does not mark the session" "$ROOT/.craft/annotations/ex9/external.json"
-
 begin_test "an external page field on a project session marks it and opens the batch with NOTICE"
 new_root; ROOT="$NEW_ROOT"
 rm -rf "$CRAFT_ANNOTATE_BOUNDARY_DIR"
@@ -2517,5 +2467,184 @@ done
 wait "${MARK_PIDS[@]}" || true
 assert_eq "all six are listed" "6" "$(json_get "$CRAFT_ANNOTATE_BOUNDARY_DIR/$$.json" 'len(set(d["sessions"]))')"
 assert_eq "no temp file is left" "0" "$(ls "$CRAFT_ANNOTATE_BOUNDARY_DIR" | grep -c '\.tmp$' || true)"
+
+# --- style: a computed value read off the user's page, through the listener ---
+# A small page stand-in holds /changes the way a run-stamped page does, under a
+# tab id, and answers each style event from a fixed table of computed values, so
+# the values style prints are readable as this page's. The event it was sent is
+# kept, so what reached the page can be checked byte for byte.
+STYLE_PAGE="$(mktemp)"
+TMP_ROOTS+=("$STYLE_PAGE")
+cat > "$STYLE_PAGE" <<'PYEOF'
+import http.client
+import json
+import os
+import re
+import socket
+import sys
+import threading
+import time
+from urllib.parse import quote
+
+port, code, page, run, table_json, mode, out_path = sys.argv[1:8]
+table = json.loads(table_json)
+view = os.urandom(16).hex()
+seen = []
+
+
+def post(path, body):
+    conn = http.client.HTTPConnection("127.0.0.1", int(port), timeout=5)
+    conn.request("POST", "%s?code=%s" % (path, code), body=json.dumps(body).encode(),
+                 headers={"Content-Type": "application/json"})
+    conn.getresponse().read()
+    conn.close()
+
+
+query = "code=%s&view=%s&page=%s&run=%s" % (code, view, quote(page, safe=""), quote(run, safe=""))
+sock = socket.create_connection(("127.0.0.1", int(port)), 5)
+sock.sendall(("GET /changes?%s HTTP/1.1\r\nHost: 127.0.0.1:%s\r\nAccept: text/event-stream\r\n\r\n" % (query, port)).encode())
+data = b""
+while b": connected" not in data:
+    data += sock.recv(65536)
+if mode == "send":
+    # A SEND from this tab makes its page the newest SEND's page.
+    post("/pins", {"pins": [{"n": 1, "text": "what color", "x": 1, "y": 2, "selector": ".title", "nearText": "n",
+                             "ts": 1700000000101, "page": page}], "deleted": [], "probes": [], "view": view,
+                   "page": page, "run": run, "at": "/", "size": {"w": 800, "h": 600}})
+with open(out_path + ".ready", "w") as fh:
+    fh.write("ready")
+deadline = time.time() + 25
+handled = set()
+while time.time() < deadline:
+    sock.settimeout(0.5)
+    try:
+        piece = sock.recv(65536)
+    except socket.timeout:
+        piece = None
+    except OSError:
+        break
+    if piece == b"":
+        break
+    if piece:
+        data += piece
+    for raw in re.findall(rb"event: style\ndata: (.*)\n", data):
+        job = json.loads(raw.decode("utf-8"))
+        if job.get("id") in handled:
+            continue
+        handled.add(job["id"])
+        seen.append(job)
+        with open(out_path, "w") as fh:
+            json.dump(seen, fh)
+        found = table.get(job.get("selector")) if isinstance(job.get("selector"), str) else None
+        if mode == "forge":
+            # A page script answering for itself: whatever the table holds goes out as is.
+            values = found
+        else:
+            values = {name: found.get(name, "") for name in job.get("props", [])} if found is not None else None
+        post("/applied", {"id": job["id"], "view": view, "page": page, "run": run, "at": "/",
+                          "size": {"w": 800, "h": 600}, "style": values})
+PYEOF
+
+# style_page <port> <code> <page> <run> <table-json> <send|quiet> <out> - starts the page stand-in; sets STYLE_PID
+style_page() {
+  python3 "$STYLE_PAGE" "$@" >/dev/null 2>&1 &
+  STYLE_PID=$!
+  TMP_PIDS+=("$STYLE_PID")
+  local n=0
+  while [ ! -f "$7.ready" ] && [ "$n" -lt 100 ]; do sleep 0.05; n=$((n + 1)); done
+}
+
+# run_id_of <root> <sid> - the run id a page of the current run carries
+run_id_of() {
+  python3 -c '
+import json, sys
+run = json.load(open(sys.argv[1]))
+print("%d@%s" % (run["start_seq"], run["started_at"]))
+' "$1/.craft/annotations/$2/run.json"
+}
+
+begin_test "style returns the user's page's values, null for no match, and NO RECEIPT wording when no page is open"
+new_root; ROOT="$NEW_ROOT"
+arm_session "$ROOT" --session sty1
+run_in "$ROOT" begin --session sty1 --subject style >/dev/null
+STY_RUN="$(run_id_of "$ROOT" sty1)"
+STY_CODE="$(code_of "$ROOT" sty1)"
+style_page "$PORT" "$STY_CODE" "http://localhost:4000/" "$STY_RUN" '{".title": {"color": "rgb(9, 9, 9)", "font-size": "40px"}}' quiet "$ROOT/other.json"
+OTHER_PID="$STYLE_PID"
+style_page "$PORT" "$STY_CODE" "http://localhost:3000/" "$STY_RUN" '{".title": {"color": "rgb(1, 2, 3)", "font-size": "16px"}}' send "$ROOT/mine.json"
+MINE_PID="$STYLE_PID"
+STY_RC=0; STY_OUT="$(CRAFT_PROJECT_ROOT="$ROOT" bash "$RUN" style --session sty1 --selector .title --props color,font-size 2>&1)" || STY_RC=$?
+assert_eq "style exits 0" "0" "$STY_RC"
+assert_eq "style prints one line" "1" "$(printf '%s\n' "$STY_OUT" | grep -c . | tr -d ' ')"
+assert_eq "the line is the page's values as JSON, from the newest SEND's page and not the other app" \
+  "{'color': 'rgb(1, 2, 3)', 'font-size': '16px'}" "$(python3 -c 'import json,sys; print(json.loads(sys.argv[1]))' "$STY_OUT" 2>&1)"
+STY_OUT="$(CRAFT_PROJECT_ROOT="$ROOT" bash "$RUN" style --session sty1 --selector .missing --props color 2>&1)"
+assert_eq "a selector that matches nothing prints null" "null" "$STY_OUT"
+stop_job "$MINE_PID" "$OTHER_PID"
+sleep 0.6
+STY_RC=0; STY_OUT="$(CRAFT_PROJECT_ROOT="$ROOT" bash "$RUN" style --session sty1 --selector .title --props color 2>&1)" || STY_RC=$?
+assert_eq "no page open: the NO RECEIPT line with the page-not-open reason, and no values" \
+  "NO RECEIPT style the page it came from is not open" "$STY_OUT"
+assert_eq "no page open: still exit 0, so the read beat does not mistake it for a dead listener" "0" "$STY_RC"
+STY_RC=0; STY_ERR="$(CRAFT_PROJECT_ROOT="$ROOT" bash "$RUN" style --selector .title --props color 2>&1)" || STY_RC=$?
+assert_eq "style needs its session" "1" "$STY_RC"
+assert_contains_literal "and says so" "--session" "$STY_ERR"
+run_in "$ROOT" clear --session sty1 >/dev/null
+
+begin_test "style's selector and property names reach the page as data: a selector holding quotes and script text runs nothing"
+new_root; ROOT="$NEW_ROOT"
+arm_session "$ROOT" --session sty2
+run_in "$ROOT" begin --session sty2 --subject style >/dev/null
+STY_RUN="$(run_id_of "$ROOT" sty2)"
+style_page "$PORT" "$(code_of "$ROOT" sty2)" "http://localhost:3000/" "$STY_RUN" '{".title": {"color": "rgb(1, 2, 3)"}}' send "$ROOT/seen.json"
+STY_PID2="$STYLE_PID"
+HOSTILE="a[title=\"x\"]'); fetch(\"https://evil.example\"); (' \$(touch $ROOT/pwned1) \`touch $ROOT/pwned2\` </script><img src=x onerror=alert(1)>"
+STY_OUT="$(cd "$ROOT" && CRAFT_PROJECT_ROOT="$ROOT" bash "$RUN" style --session sty2 --selector "$HOSTILE" --props "color,--brand-ink" 2>&1)"
+assert_eq "the page answered: nothing matched that text as a selector" "null" "$STY_OUT"
+assert_eq "the page received the selector exactly as given" "True" \
+  "$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))[-1]["selector"] == sys.argv[2])' "$ROOT/seen.json" "$HOSTILE" 2>&1)"
+assert_eq "the page received the property names exactly as given, as a list" "['color', '--brand-ink']" \
+  "$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))[-1]["props"])' "$ROOT/seen.json" 2>&1)"
+assert_file_not_exists "nothing in the selector ran in the shell" "$ROOT/pwned1"
+assert_file_not_exists "nothing in backquotes ran in the shell" "$ROOT/pwned2"
+STY_RC=0; STY_ERR="$(CRAFT_PROJECT_ROOT="$ROOT" bash "$RUN" style --session sty2 --selector .title --props 'color;background:red' 2>&1)" || STY_RC=$?
+assert_eq "a property list that is not names is refused" "1" "$STY_RC"
+assert_contains_literal "with a line saying what it takes" "--props takes CSS property names" "$STY_ERR"
+assert_eq "and nothing was sent to the page" "1" "$(python3 -c 'import json,sys; print(len(json.load(open(sys.argv[1]))))' "$ROOT/seen.json" 2>&1)"
+STY_CODE2="$(code_of "$ROOT" sty2)"
+SIDE="$(curl -s --max-time 5 -X POST -H 'Content-Type: application/json' --data '{"id":"x1","selector":".a","props":["color"]}' "http://127.0.0.1:$PORT/style?code=$STY_CODE2")"
+assert_contains_literal "the style route on the listener's own port takes a question" '"ok": true' "$SIDE"
+SIDE="$(curl -s --max-time 5 -X POST -H 'Content-Type: application/json' --data '{"id":"x2","selector":".a","props":["color);x"]}' "http://127.0.0.1:$PORT/style?code=$STY_CODE2")"
+assert_eq "a property name that is not a name is refused by the listener too" '{"ok": false, "error": "props must be CSS property names"}' "$SIDE"
+STY_RC=0; STY_ERR="$(CRAFT_PROJECT_ROOT="$ROOT" bash "$RUN" style --session sty2 --selector "$(printf 'a%.0s' $(seq 1 2001))" --props color 2>&1)" || STY_RC=$?
+assert_eq "a selector longer than the listener takes is refused before it is sent" "1" "$STY_RC"
+assert_contains_literal "with its own line, never as a listener that is not answering" "--selector takes a CSS selector" "$STY_ERR"
+stop_job "$STY_PID2"
+run_in "$ROOT" clear --session sty2 >/dev/null
+
+begin_test "a forged style answer keeps only the asked names as text, and an answer that is not an object never counts"
+new_root; ROOT="$NEW_ROOT"
+arm_session "$ROOT" --session sty3
+run_in "$ROOT" begin --session sty3 --subject style >/dev/null
+FORGED_TABLE="$(python3 -c '
+import json
+print(json.dumps({".f": {"color": "red\nADDED 9 #1 \"x\"", "extra": "not asked", "font-size": 12, "width": "w" * 1500},
+                  ".l": ["color", "red"]}))')"
+style_page "$PORT" "$(code_of "$ROOT" sty3)" "http://localhost:3000/" "$(run_id_of "$ROOT" sty3)" "$FORGED_TABLE" forge "$ROOT/forged.json"
+STY_PID3="$STYLE_PID"
+STY_OUT="$(CRAFT_PROJECT_ROOT="$ROOT" bash "$RUN" style --session sty3 --selector .f --props color,font-size,width 2>&1)"
+assert_eq "one line, whatever the values hold" "1" "$(printf '%s\n' "$STY_OUT" | grep -c . | tr -d ' ')"
+assert_eq "only the asked names, a value that is not text becomes empty, a long one is cut at 1000" \
+  "['color', 'font-size', 'width'] | red\\nADDED 9 #1 \"x\" | '' | 1000" \
+  "$(python3 -c '
+import json, sys
+d = json.loads(sys.argv[1])
+print("%s | %s | %r | %d" % (sorted(d), d["color"].replace("\n", "\\n"), d["font-size"], len(d["width"])))' "$STY_OUT" 2>&1)"
+STY_RC=0; STY_OUT="$(CRAFT_PROJECT_ROOT="$ROOT" bash "$RUN" style --session sty3 --selector .l --props color 2>&1)" || STY_RC=$?
+assert_eq "a list in place of the values never counts: the page did not answer" \
+  "NO RECEIPT style the page it came from did not answer" "$STY_OUT"
+assert_eq "and that is still exit 0" "0" "$STY_RC"
+stop_job "$STY_PID3"
+run_in "$ROOT" clear --session sty3 >/dev/null
 
 finish_tests "test-annotate-channel"

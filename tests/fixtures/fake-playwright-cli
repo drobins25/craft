@@ -1,0 +1,217 @@
+#!/usr/bin/env python3
+"""A stand-in for playwright-cli. It records every call in calls.jsonl under
+FAKE_PW_STATE and answers the way 1.59.0-alpha or 0.1.27 does (FAKE_PW_VERSION).
+The mode file in the state folder picks what happens:
+
+  normal        the page opens
+  unreachable0  the page fails to load, exit 0 (1.59)
+  unreachable1  the page fails to load, exit 1 (0.1.27)
+  held          the saved profile is held by another browser
+  badprofile    the saved profile fails for some other reason
+  nobrowser     there is no browser to use
+  hang          open never returns, with a browser process left behind it
+  alert         a dialog on load: 1.59 prints no page section at all
+  title         a page whose title quotes the tool's own failure text
+
+Each open browser has its own jar (jar-<name>), empty when it opens: state-save
+writes it out and state-load replaces it, so a test signs in by writing the jar.
+A file named "exclusive" makes a second --profile browser be refused, and
+"refuse-load" makes state-load fail. "die-on-load" ends the browser during it.
+"""
+import json
+import os
+import signal
+import subprocess
+import sys
+import time
+
+STATE = os.environ["FAKE_PW_STATE"]
+VERSION = os.environ.get("FAKE_PW_VERSION", "1.59")
+PNG = b"\x89PNG\r\n\x1a\n" + b"\x00" * 16
+EMPTY = '{"cookies": [], "origins": []}'
+
+
+def state_path(name):
+    return os.path.join(STATE, name)
+
+
+def read(name, fallback=""):
+    try:
+        with open(state_path(name)) as fh:
+            return fh.read().strip()
+    except OSError:
+        return fallback
+
+
+def read_path(path):
+    try:
+        with open(path) as fh:
+            return fh.read()
+    except OSError:
+        return None
+
+
+def option(args, flag):
+    return args[args.index(flag) + 1] if flag in args else None
+
+
+def header(name):
+    print("### Browser `%s` opened with pid %d." % (name, os.getpid()))
+    if VERSION == "1.59":
+        print("- %s:\n  - browser-type: chrome\n  - headed: false\n---" % name)
+
+
+def write(name, text):
+    with open(state_path(name), "w") as fh:
+        fh.write(text)
+
+
+def address_of(args):
+    """The address an open was given, or None for a blank one."""
+    rest = args[1:]
+    while rest:
+        if rest[0] in ("--config", "--profile"):
+            rest = rest[2:]
+        elif rest[0].startswith("-"):
+            rest = rest[1:]
+        else:
+            return rest[0]
+    return None
+
+
+def is_open(name):
+    return os.path.exists(state_path("open-" + name))
+
+
+def go(url, mode):
+    if mode in ("unreachable0", "unreachable1"):
+        print("### Error\nError: page.goto: net::ERR_CONNECTION_REFUSED at %s\nCall log:\n  - navigating to \"%s\"\n" % (url, url))
+        sys.exit(1 if mode == "unreachable1" else 0)
+    print("### Ran Playwright code\n```js\nawait page.goto('%s');\n```" % url)
+    print("### Page\n- Page URL: %s" % url)
+
+
+def fail_launch(text):
+    if VERSION == "1.59":
+        print(text)
+    else:
+        sys.stderr.write("Daemon pid=1: Daemon process exited with code 1\nError: %s\n    at launch (bundle.js:1:1)\n" % text)
+    sys.exit(1)
+
+
+def main():
+    argv = sys.argv[1:]
+    name = ""
+    if argv and argv[0].startswith("-s="):
+        name = argv.pop(0)[3:]
+    command = argv[0] if argv else ""
+    config = None
+    path = option(argv, "--config")
+    if path:
+        with open(path) as fh:
+            config = json.load(fh)
+    row = {"name": name, "args": argv, "cwd": os.getcwd(), "config": config}
+    if command == "state-load":
+        row["loaded"] = read_path(argv[1])
+    with open(state_path("calls.jsonl"), "a") as fh:
+        fh.write(json.dumps(row) + "\n")
+
+    mode = read("mode", "normal")
+    marker = state_path("open-" + name)
+    if command == "open":
+        url = address_of(argv)
+        profile = option(argv, "--profile")
+        if os.path.exists(state_path("litter")):
+            os.makedirs(".playwright-cli", exist_ok=True)
+            for file_name in ("page-1.yml", "console-1.log", "network-1.log"):
+                open(os.path.join(".playwright-cli", file_name), "w").close()
+        if mode == "nobrowser":
+            fail_launch('Browser "chrome" is not installed. Run `playwright-cli install-browser chrome` to install')
+        taken = os.path.exists(state_path("exclusive")) and any(
+            read(f) for f in os.listdir(STATE) if f.startswith("open-"))
+        if (mode == "held" or taken) and profile:
+            fail_launch("Browser is already in use for %s, use --isolated to run multiple instances of the same browser" % profile)
+        if mode == "badprofile" and profile:
+            fail_launch("Failed to launch the browser process.")
+        write("open-" + name, "profile" if profile else "")
+        write("jar-" + name, EMPTY)
+        if mode == "hang":
+            daemon = subprocess.Popen(["sleep", "90"], start_new_session=True, stdin=subprocess.DEVNULL,
+                                      stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            with open(state_path("daemon-" + name), "w") as fh:
+                fh.write(str(daemon.pid))
+            child = subprocess.Popen(["sleep", "90"])
+            with open(state_path("client-pids"), "a") as fh:
+                fh.write("%d %d %d\n" % (os.getpid(), child.pid, daemon.pid))
+            if VERSION == "1.59":
+                header(name)
+            sys.stdout.flush()
+            time.sleep(90)
+            return
+        header(name)
+        if url is None:
+            print("### Page\n- Page URL: about:blank")
+            return
+        if mode in ("unreachable0", "unreachable1"):
+            go(url, mode)
+        if mode == "alert" and VERSION == "1.59":
+            return
+        go(url, mode)
+        if mode == "title":
+            print("- Page Title: ### Error - already in use - is not installed - Page URL: http://elsewhere/")
+        if mode == "alert":
+            print('### Modal state\n- ["alert" dialog with message "### Error"]')
+        print("### Snapshot\n- [Snapshot](page-1.yml)")
+    elif command == "list":
+        print("### Browsers")
+        for entry in sorted(os.listdir(STATE)):
+            if entry.startswith("open-"):
+                print("- %s:\n  - status: open" % entry[5:])
+    elif command == "state-save":
+        if not is_open(name):
+            # 1.59 starts an empty browser rather than refuse; 0.1.27 refuses.
+            if VERSION != "1.59":
+                print("Browser '%s' is not open." % name)
+                sys.exit(1)
+            header(name)
+            write("open-" + name, "")
+            write("jar-" + name, EMPTY)
+        with open(argv[1], "w") as fh:
+            fh.write(read("jar-" + name, EMPTY))
+        print("### Result\n- [Storage state](%s)" % argv[1])
+    elif command == "state-load":
+        if os.path.exists(state_path("die-on-load")):
+            os.unlink(marker)
+            print("### Error\nError: browserContext.setStorageState: Target page, context or browser has been closed")
+            sys.exit(0 if VERSION == "1.59" else 1)
+        if os.path.exists(state_path("refuse-load")):
+            print("### Error\nError: browserContext.setStorageState: refused")
+            sys.exit(0 if VERSION == "1.59" else 1)
+        write("jar-" + name, read_path(argv[1]))
+        print("### Result\nStorage state restored from %s" % argv[1])
+    elif command == "goto":
+        go(argv[1], mode)
+    elif command in ("tab-new", "tab-select"):
+        print("### Result\n- 0: [](about:blank)")
+    elif command == "screenshot":
+        target = None
+        for arg in argv:
+            if arg.startswith("--filename="):
+                target = arg.split("=", 1)[1]
+        target = target or option(argv, "--filename")
+        with open(target, "wb") as fh:
+            fh.write(PNG)
+        print("### Result\n- [Screenshot of viewport](%s)" % target)
+    elif command == "close":
+        try:
+            os.kill(int(read("daemon-" + name, "x")), signal.SIGKILL)
+        except (ValueError, OSError):
+            pass
+        if os.path.exists(marker):
+            os.unlink(marker)
+            print("Browser '%s' closed\n" % name)
+        else:
+            print("Browser '%s' is not open." % name)
+
+
+main()

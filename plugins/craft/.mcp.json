@@ -1,9 +1,0 @@
-{
-  "mcpServers": {
-    "chrome-devtools": {
-      "command": "node",
-      "args": ["${CLAUDE_PLUGIN_ROOT}/hooks/scripts/devtools-launch.cjs"],
-      "env": {}
-    }
-  }
-}

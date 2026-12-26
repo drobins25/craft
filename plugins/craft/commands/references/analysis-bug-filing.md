@@ -10,7 +10,7 @@ The orchestrator files, from the report the analyzer returned. An analyzer never
 
 - **QA:** A `Needs Verification` finding files nothing. The analyzer could not trace it, so it has no observed Actual, and a bug record's Actual is only what was observed. It is named in the report back instead. Every other QA finding files by the bug reference's rules.
 - **Walkthrough:** `blocks-ship` and `looks-wrong` findings file as bugs. `feels-off` and `nitpick` findings are taste, not defects, so they go to the UX queue (see UX queue entry below) and never to the bug pile.
-- **A report that says the run could not proceed** (the browser tool was unavailable, the dev server was down) files nothing. Say so in one line and stop.
+- **A report that says the run could not proceed** (no browser, the app did not start, a sign-in in the way) files nothing. Say `browser check skipped: <reason>` and stop.
 
 ## found_during
 
@@ -52,7 +52,7 @@ The script prints the record's absolute path as its last line. It exits 2 and wr
 
 ## The body
 
-The body follows the template in `${CLAUDE_PLUGIN_ROOT}/commands/references/bugs-record.md`. Expected, Actual, and Reproduce come from the finding's expected, actual, and steps. Consequences is the impact in the reader's terms; the analyzer's priority, confidence, and walkthrough grade stay in its report. `## Blocks my next step` starts `no - found by <qa | walkthrough> analysis; nobody was mid-task on it.` Console errors and network failures go verbatim in `## Evidence`. Screenshot paths go in `## References`. `## Done when` is written by the orchestrator from Expected and the steps, as the check that proves it fixed. The analyzer's suggested cause goes in `## Notes`, labelled a hypothesis.
+The body follows the template in `${CLAUDE_PLUGIN_ROOT}/commands/references/bugs-record.md`. Expected, Actual, and Reproduce come from the finding's expected, actual, and steps. Consequences is the impact in the reader's terms; the analyzer's priority, confidence, and walkthrough grade stay in its report. `## Blocks my next step` starts `no - found by <qa | walkthrough> analysis; nobody was mid-task on it.` Console errors and network failures go verbatim in `## Evidence`. A check's pictures are deleted with its run, so say in words what a picture showed instead of naming its file; only when the user keeps the pictures does the kept folder's path go in `## References`. `## Done when` is written by the orchestrator from Expected and the steps, as the check that proves it fixed. The analyzer's suggested cause goes in `## Notes`, labelled a hypothesis.
 
 ## Worked example
 
@@ -99,7 +99,7 @@ Steps 1-3 with one item in the cart send a POST to /api/orders and open the conf
 
 ## References
 
-- Screenshot: .craft/analysis/screenshots/qa-checkout-001.png
+- Cart screen after step 3: the Place Order button is highlighted and the cart is unchanged, with no confirmation page and no message.
 
 ## Notes
 
@@ -121,7 +121,7 @@ Entry keys:
 - `severity` - the walkthrough's grade
 - `problem` - the actual, then the steps
 - `recommendation` - `description:` holds the expected
-- `screenshot`
+- `screenshot` - what the picture showed, in words
 - `status: pending`
 - `discovered` - the timestamp
 

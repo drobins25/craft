@@ -168,8 +168,6 @@ assert_not_contains "qa-analyzer has no Stories to Create" 'Stories to Create' "
 assert_not_contains "qa-analyzer has no Story Candidates" 'Story Candidates' "$QA_TEXT"
 assert_contains_literal "walkthrough-analyzer says filed as bugs" 'are filed as bugs' "$WT_TEXT"
 assert_not_contains "walkthrough-analyzer has no Stories to Create" 'Stories to Create' "$WT_TEXT"
-assert_contains_literal "qa-analyzer keeps chrome-devtools" 'chrome-devtools' "$QA_TEXT"
-assert_contains_literal "walkthrough-analyzer keeps chrome-devtools" 'chrome-devtools' "$WT_TEXT"
 
 begin_test "walkthrough-analyzer drops Complexity and Quick Fixes"
 assert_not_contains "no Complexity classification" 'Complexity' "$WT_TEXT"

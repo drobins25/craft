@@ -4,6 +4,23 @@ This is the FIX flavor: something is broken, there is a symptom, and you can see
 
 The fix file you create in `.craft/fixes/` is permanent record. A month from now, these files across all projects reveal patterns - what keeps breaking, which story types produce bugs, where the pipeline has gaps. Write them with that future reader in mind.
 
+## The browser
+
+A visual problem is looked at in craft's own hidden browser, which `browser-run.sh` opens and closes and `playwright-cli` drives. A subagent's brief says whether there is one: `BROWSER: ready`, or `BROWSER: none - <reason>`, and with `none` it opens nothing. The caller has already dealt with installing and signing in. Run without a brief, do steps 1 to 4 of `${CLAUDE_PLUGIN_ROOT}/commands/references/browser-check.md` first.
+
+```bash
+bash "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/browser-run.sh" open --url '<app address>' --root "${CRAFT_PROJECT_ROOT:-.}"
+playwright-cli goto "<address>" -s=<BROWSER>
+playwright-cli snapshot --filename="<SHOTS>/page.yml" -s=<BROWSER>
+playwright-cli click e5 -s=<BROWSER>
+playwright-cli screenshot --filename="<SHOTS>/after.png" -s=<BROWSER>
+playwright-cli eval '() => document.title' -s=<BROWSER>
+playwright-cli console -s=<BROWSER>
+bash "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/browser-run.sh" close --name <BROWSER>
+```
+
+`open` prints `BROWSER <name>`, `SHOTS <folder>`, `PAGE <address>` and sometimes `NOTICE <line>`, which the user is told. Run the `playwright-cli` commands from the folder you ran `open` in, because the tool finds a browser by folder. Write the command first and the browser last, and give every `--filename` an absolute path inside `SHOTS`. Read a picture or an outline with Read. A `### Error` line means the command failed. The address is the app's own; when nothing answers there, start the app as step 2 of `browser-check.md` says. Close the run you opened before you report or stop, whichever way the fix ends.
+
 ## Step 1: Create the Fix File
 
 Create `.craft/fixes/` if it doesn't exist (`mkdir -p "${CRAFT_PROJECT_ROOT:-.}/.craft/fixes"`), then write the fix file to `.craft/fixes/[descriptive-name].md`, the same name its `name:` line carries, with this structure:
@@ -75,7 +92,7 @@ claim | evidence | holds
 
 Before writing the Root Cause section, actually look at the problem. Read the relevant code, then read around it: the callers of the code you will change, the shared code it relies on, the code that reads what your change writes or returns (a file's content, a record, a printed line), and any sibling feature in this project that solves the same problem (say so if none exists). Search from the project root, because a reader can live in any folder. The lines you were pointed at show where the symptom appeared, which is not always where the cause lives, and a fix proposed from them alone often changes once the callers and readers are read.
 
-In Investigation, give each one as file:line and what it does with the value you are changing; callers and readers that use it the same way can share one line. A search hit that shows only a name has not told you that. If it's a visual issue, use the browser (screenshot, inspect elements) - if the shell already took a classification screenshot, that IS your symptom evidence; don't re-take it. If it's a build issue, read the error output.
+In Investigation, give each one as file:line and what it does with the value you are changing; callers and readers that use it the same way can share one line. A search hit that shows only a name has not told you that. If it's a visual issue, look at it in the browser (screenshot, inspect elements) - if the shell already took a classification screenshot, that IS your symptom evidence; don't re-take it. If it's a build issue, read the error output.
 
 ## Step 3: Confidence Check
 
@@ -108,7 +125,8 @@ Update the fix file: set `status: applied`, update `files_changed` and `lines_ch
 
 This is not "run the build and see if it passes." You must verify the **original symptom** is resolved.
 
-- **Visual fixes** (alignment, style, typography, broken-interaction): You must use Chrome DevTools MCP to navigate to the affected page, take a screenshot, and visually confirm the fix. "Tests pass" is not validation for UI issues - the whole point is what the user sees. Before the screenshot, clear any leftover craft:dial injection (via `evaluate_script`: remove `craft-dial-style`, `craft-dial-panel`, every `[data-craft-dial-injected]` node, and delete `documentElement.dataset.craftDial`, see `commands/references/dial-inject.md`). Then clear leftover annotate changes: run `bash "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/annotate-run.sh" review-clear` - a printed `() => { ... }` line goes to `evaluate_script` verbatim, `OPEN <id> <subject>` lines mean leave the page as found and name each open run, and a failing command means skip and say so (see `commands/references/annotate-overlay.md`, "Clearing leftovers before a review"). Record the outcome in the fix's Validation. After the first browser call, run `node "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/devtools-launch.cjs" notice`; a printed line is said to the user verbatim, nothing printed means nothing said.
+- **Visual fixes** (alignment, style, typography, broken-interaction): open the affected page in the browser, take a screenshot, Read it, and confirm the symptom is gone. "Tests pass" is not validation for UI issues - the whole point is what the user sees. Write in Validation what the picture showed, because the picture is deleted when the run closes.
+  When the page could not be seen, the fix stays `status: applied`, Validation (and a report's Checked) reads `browser check skipped: <reason>`, and it is never called validated. The reason is what follows `none - ` in the brief or `NONE - ` from the script, or `the app did not start`, `playwright-cli was not allowed to run` (a command was refused) or `the page needs a sign-in`. At a sign-in page go no further with the browser: the caller signs in and sends the check back.
 - **Build/type/lint errors**: Run the specific check that was failing and confirm it passes.
 - **Infrastructure** (chain breaks, state issues): Trace the flow and confirm the safety net exists.
 - **A fix that adds a test or a structural check**: Before applying the edit (or against a copy without it), run the new check and confirm it fails on exactly the bug and nothing else. After the edit, run it again and confirm it passes. Record both runs in the Validation section - a check never run against the broken version has not proven anything. This never asks a fix to add a check it would not otherwise have.

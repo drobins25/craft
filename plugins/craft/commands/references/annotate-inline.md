@@ -1,20 +1,16 @@
 # Annotate Flow
 
-The full raw-tab session: arm through teardown. The overlay source, the port stamp, the annotate clear, and the channel protocol live in `${CLAUDE_PLUGIN_ROOT}/commands/references/annotate-overlay.md` - read it before Step 2 and hold it for the session. The capture channel is driven only through `${CLAUDE_PLUGIN_ROOT}/hooks/scripts/annotate-run.sh`.
+The full session: find the address, arm, open the page, watch, act on each SEND, teardown. The overlay, its channel protocol and the one text that starts a listener live in `${CLAUDE_PLUGIN_ROOT}/commands/references/annotate-overlay.md` - read it before Step 2 and hold it for the session. Everything here runs through `${CLAUDE_PLUGIN_ROOT}/hooks/scripts/annotate-run.sh`. The user's page opens in their own browser at a local address craft gives it, a door in front of the app's own address that puts the comment sheet on every page it serves; Claude never drives that browser.
 
-**No question widgets anywhere in this flow - never, at any step, including every exit.** The mode is armed by invocation and steered in plain conversation.
+**One question card in this flow, and only one: the playwright-cli install ask in Step 4. Every other question, at every step and every exit, is plain conversation, never a widget.** The mode is armed by invocation and steered in plain conversation.
 
-This flow runs in the orchestrator, not a subagent: it needs the browser connection and the session's own wake-up.
+This flow runs in the orchestrator, not a subagent: it needs the session's own wake-up.
 
-**How a snippet reaches the page.** `evaluate_script` takes a function and calls it. Every snippet this flow sends to the page - the clears, the overlay source when pasted, the listener probe and the storage read - goes in as the body of `() => { <snippet> }`, with the snippet's text unchanged inside. The exceptions are the lines `loader`, `stamp`, `sheet` and `apply` print: the lines `loader`, `stamp` and `sheet` print are already functions, so each goes in verbatim, because evaluate_script calls the function it is given and returns what it returns - the loader line returns `LOADED` or `SCRIPT-BLOCKED`, the stamp line `STAMPED`, the sheet line `APPLIED`. The lines `style` and `annotate-resolve.sh" probe` print are functions too and go in verbatim. Pasted bare, a snippet that ends in `;` is refused with `Unexpected token ';'` and nothing runs. On an external page these are the only scripts that run before the user types: any other script, or one of these edited, waits for their yes.
+**What Claude says.** Where this flow lists what to tell the user, it lists facts: say them in your own words, briefly. Three kinds of text stay exact: text the page shows (the strip's words, quoted when you name them), lines a script prints when you pass them on (the address on the `OPEN` line), and the `NOTICE` line.
 
-## Step 1: Connection check
+## Step 1: Find the address
 
-The overlay reaches a tab through the chrome-devtools connection. If that connection is not available, say so in one plain line and stop - no offer, no error, no setup instructions. Otherwise list the tabs and select the one the user means (the subject, or the tab already selected when no subject was given).
-
-Listing the tabs is the session's first browser call. Right after it run `node "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/devtools-launch.cjs" notice`; a printed line is said to the user verbatim, and nothing printed means nothing said.
-
-**Fresh window rule.** When every listed tab is `about:blank` or a new-tab page, the window has none of the user's pages. If the subject is an address (`http://`, `https://`, `file://`), open it with `new_page`. Otherwise say exactly "This window has none of your pages open - what address should I open?" (no question widget), open the reply with `new_page`, then select it. When the notice line and this question are both spoken, they go in one message.
+The page is the user's app at its own address. Take it from the args (`http://localhost:3000`, `localhost:5173/settings`, `https://example.com`) or from this conversation. Otherwise ask once, in plain chat, which address the app runs at, with an example such as `http://localhost:3000`, and wait for the reply. A bare `localhost:<port>` is fine as given. The rest of the args, if any, is the subject: what the user is pointing at, kept as context for acting on the pins.
 
 ## Step 2: Arm or reuse the session listener
 
@@ -25,14 +21,6 @@ The listener is lazy and per-session. It starts the first time a flow needs it a
 ```bash
 bash -c 'source "$1" >/dev/null 2>&1; craft_before_init_root' _ "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/find-workshop.sh"
 ```
-
-**Saved runs.** Once per conversation, before anything else in this step arms or marks a page, list the runs an earlier session left cut short (leave `--root` off when `CRAFT_PROJECT_ROOT` is set):
-
-```bash
-bash "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/annotate-record.sh" cut-short --root "<project root>"
-```
-
-It prints one `CUT <name> PINS <n> <subject>` line per run, newest first, or nothing. Hold the lines; Step 4 says the offer. Run it before the loader marks a page: on an outside page the block holds `annotate-record.sh` commands until the user types.
 
 - **No session id held in this conversation:** arm one per `## Starting the listener`, passing `--root "<project root>"` when it is held:
 
@@ -54,58 +42,37 @@ It prints one `CUT <name> PINS <n> <subject>` line per run, newest first, or not
 
 Never arm a second listener while one is held.
 
-Then mark the start of this run, whether the listener is new or reused:
+**Saved runs.** Once per conversation, after the listener is armed or reused and before Step 3 marks a page, list the runs an earlier session left cut short (leave `--root` off when `CRAFT_PROJECT_ROOT` is set):
 
 ```bash
-bash "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/annotate-run.sh" begin --session "<id>" --subject "<subject>"
+bash "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/annotate-record.sh" cut-short --root "<project root>"
 ```
 
-The subject is the args, else the title of the selected tab. `begin` starts the run's sheet and puts the watch at the run's start, so a set sent by an earlier flow on the same listener is never mistaken for this run's first SEND. It also files any run on this session that never reached an exit.
+It prints one `CUT <name> PINS <n> <subject>` line per run, newest first, or nothing. Hold the lines; Step 4 says the offer. Run it before Step 3: on a page outside the project the boundary holds `annotate-record.sh` commands until the user types, and Step 3 is what marks the session.
 
-## Step 3: Clear any dial residue, then any earlier overlay
+## Step 3: Open the page
 
-Run the canonical dial clear on the selected tab first, unconditionally. A dial panel from an earlier session may still be on the page, and pins taken on a page wearing a stale panel are pins about the wrong page. The clear is idempotent on a clean page:
-
-```js
-document.getElementById('craft-dial-style')?.remove();
-document.getElementById('craft-dial-panel')?.remove();
-document.querySelectorAll('[data-craft-dial-injected]').forEach(el => el.remove());
-delete document.documentElement.dataset.craftDial;
-```
-
-Then run the annotate clear, so a redundant earlier install is gone before the new one lands. It is the `annotate-clear` fence of the overlay reference, verbatim:
-
-```js
-document.getElementById('ca-style')?.remove(); document.getElementById('ca-sheet')?.remove(); document.getElementById('ca-strip')?.remove(); document.querySelectorAll('[data-craft-annotate-injected],.ca-pin,.ca-popover,.ca-box').forEach(el => el.remove()); document.body.classList.remove('ca-mode'); delete window.__craftAnnotateInstalled;
-```
-
-## Step 4: Inject the overlay
-
-On a project page - one served from localhost, 127.0.0.1 or file:// - the listener serves the overlay, so injecting it is one short line. Run:
+Mark the start of this run and open the page with one command, whether the listener is new or reused:
 
 ```bash
-bash "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/annotate-run.sh" loader --session "<id>" --page "<tab url>" --run
+bash "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/annotate-run.sh" begin --session "<id>" --subject "<subject>" --page "<address>"
 ```
 
-It prints ONE line. Pass it to `evaluate_script` verbatim - never edit it, rebuild it, or wrap it in anything. The line stamps the port, the session code and the run, loads the overlay the listener serves, and returns `LOADED` or `SCRIPT-BLOCKED`. On `LOADED` the overlay is on the page and the injection is done. If the command exits 1 because the listener does not answer, run `ensure` (the read beat, Step 5), act on its line, and run the loader again.
+The subject is the rest of the args, else the address. `begin` starts the run's sheet and puts the watch at the run's start, so a set sent by an earlier flow on the same listener is never mistaken for this run's first SEND. It also files any run on this session that never reached an exit, and reloads any page of this session already open at a door so it carries this run. `--page` then opens the door for the address and opens that door's address in the user's default browser. Its lines, in order:
 
-**Fallback: `EXTERNAL` or `SCRIPT-BLOCKED`.** An external page (anything but localhost, 127.0.0.1 or file://) never loads a served script, so the loader prints `EXTERNAL` without contacting the listener; and a page whose policy refuses the script returns `SCRIPT-BLOCKED`. Either way, paste the overlay instead, in two `evaluate_script` steps in this order: first the line `stamp` prints (`annotate-run.sh" stamp --session "<id>"`; it stamps the port, the session code and the run), passed verbatim, then the whole `overlay-source` fence from the overlay reference, its text unchanged, passed as the body of `() => { ... }`. Stamp first because the overlay reads the port and the session code when the user presses SEND. On either path never stamp the baked flag and never stamp a context: a baked page opens an event stream at load, and an injected page must make no request before the user acts.
+- `RUN <n>`: nothing to say.
+- `OPEN <door address>`: the address the page is now open at. Hold it: it is the only address you name to the user. It never carries what followed a `?` in the address you were given, and you never repeat that part either.
+- On a page outside the project only, a `NOTICE` line: say that line to the user verbatim, once, and never reword it. It tells the user whether the pin boundary is in force on this page. The watch can also open a batch with one; it is said the same way.
+- `LOOK ready`: the hidden copy is open - a browser of craft's own, unseen, showing the same page at the user's window size, where each change is tried first. Nothing to say.
+- `LOOK none - <reason>`: there is no hidden copy. Step 4 says what to do.
 
-**The NOTICE line.** On an external page the script marks the session and, the first time, prints a `NOTICE` line after `EXTERNAL`; the watch can also open a batch with one. Say that line to the user verbatim, once, and never reword it. It tells the user whether the pin boundary is in force on this page.
+`begin` exits 1 with `annotate-run: nothing answers at <site>` when nothing answers at the address. Tell the user nothing answers there and that craft opened nothing, ask them to start the app or give the right address, and run this step again with the new address on their reply. Any other failure, because the listener does not answer: run `ensure` (the read beat, Step 5), act on its line, and run `begin` again.
 
-Then probe the listener FROM THE PAGE, through one more `evaluate_script`, with this snippet:
+On a page outside the project a later `begin --page` or `open` waits for the user's typed yes, as any command beyond the sheet does there: ask in plain chat and run it on their reply.
 
-```js
-const base = 'http://127.0.0.1:' + window.__craftAnnotatePort; return fetch(base + '/health?code=' + encodeURIComponent(window.__craftAnnotateCode)).then((response) => response.status);
-```
+## Step 4: Tell the user, then make any offer
 
-A page can carry a policy that forbids requests to 127.0.0.1, and SEND runs the same request from the same page, so this answer predicts SEND's. If the probe resolves, say nothing about it. If it rejects, tell the user up front, in one line and never a widget:
-
-> "The sheet is on, but SEND will not work on this page - its policy blocks requests to localhost. Pin as usual and tell me when you're done; I'll read the pins directly."
-
-Then tell the user ONCE:
-
-> "The sheet is on the page - turn on COMMENT MODE, click anything, and press SEND TO CLAUDE when you want me to read it. Every change I make shows up on the page as you point. Reloading removes the sheet and the changes; tell me and I'll put them back."
+**Tell the user once** that the page is open in their browser at the `OPEN` address, that the comment sheet is on it, how to use it (turn on COMMENT MODE, click anything and leave a note, press SEND TO CLAUDE when they want you to read their pins), and that a reload keeps their pins and the changes you make.
 
 **The cut-short offer.** When Step 2 held any `CUT` lines, add this to the same message as the line above - once per conversation, never repeated, never a widget. Name the newest run by its subject and pin count (`1 pin` when n is 1) and add the count of the rest as `, and <m> more` when there are others:
 
@@ -113,14 +80,22 @@ Then tell the user ONCE:
 
 Answer in plain conversation:
 
-- **Pick it up:** run `bash "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/annotate-run.sh" begin --session "<id>" --subject "<record subject>" --resume "<name>"`, then re-inject per Navigation below so the saved sheet goes back on the page, then quote the record's `## Pins` lines as the user's words. The new run's ending files a new record carrying those pins and marks the old one graduated to it.
+- **Pick it up:** run `bash "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/annotate-run.sh" begin --session "<id>" --subject "<record subject>" --resume "<name>"`. The page already open reloads with the saved changes on it. Then quote the record's `## Pins` lines as the user's words. The new run's ending files a new record carrying those pins and marks the old one graduated to it.
 - **Send it somewhere:** the destination runs on the saved record, as the later destinations after "nothing" do: a tweak or a todo graduates it with `annotate-record.sh" graduate --record <name> --to <ref> --outcome tweak|todo`, a story runs story-from-annotate on the record.
 - **Drop it:** `bash "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/annotate-record.sh" close --record "<name>"`.
 - **No answer:** the record stays saved and is not raised again this conversation.
 
+**No hidden copy.** On `LOOK none - playwright-cli is not installed`, offer the install once per conversation and never ask again after a no. Ask it with one AskUserQuestion card, after the message above: Step 5 waits for the user's answer. One question, two options, in your own words. Install: it lets you check each change on a hidden copy of their page before they see it, and it names the exact command, `npm install -g @playwright/cli@latest`. Go without: what a no costs - you would have only the page's own measurements, so a change that looks off reaches their page unchecked. On `LOOK none - playwright-cli has no browser to use`, make the same one offer, with `playwright-cli install-browser` as the command; either way it is the same one offer, made at most once per conversation. On a yes, run the command as its own Bash call (an install takes longer than a look is given), then:
+
+```bash
+bash "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/annotate-run.sh" look --session "<id>" --open
+```
+
+It prints `LOOK ready` or `LOOK none - <reason>`. The user's yes covers getting it working: when `look --open` then prints the no-browser reason, run the browser install above without asking again, then `look --open` once more. On a no, the run goes on without the hidden copy. Any other reason (`the hidden browser did not open`) gets no offer; the run goes on, and Step 6's **No look** applies to each SEND.
+
 ## Step 5: Stand by for SEND
 
-Once the overlay is on the page, start the watch ONCE, under the Monitor tool:
+Once the page is open, start the watch ONCE, under the Monitor tool:
 
 ```bash
 bash "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/annotate-run.sh" watch --session "<id>"
@@ -130,10 +105,10 @@ with `timeout_ms: 1800000`. Each line it prints arrives inside a notification, s
 
 - `ADDED <ts> #<n> "<text>" ...` and `EDITED ...`: a pin to act on, delivered once. Go to Step 6.
 - `UNDONE <ts> page confirmed`: the user withdrew a pin and the watch already dropped its block. Go to Step 6.
-- `UNDONE <ts> page did not confirm`: the user withdrew a pin and the watch dropped its block, but the page did not take the removal. Run `bash "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/annotate-run.sh" sheet --session "<id>"` once and pass its line to `evaluate_script` verbatim. If that returns `APPLIED`, say nothing extra. Anything else: say exactly "That change may still show on the page - a reload clears it." Then go to Step 6.
+- `UNDONE <ts> page did not confirm`: the user withdrew a pin and the watch dropped its block, but the page did not confirm it. Tell the user that change may still show on the page until it reloads. Then go to Step 6.
 - `UNREACHABLE`: the listener died and no SEND can arrive. Run `ensure`, below.
 
-When Claude Code reports that the listener's background command exited, run `ensure` the same way and act on its line.
+When Claude Code reports that the listener's background command exited, run `ensure` the same way and act on its line. When the user says SEND did nothing or the strip reads `CAN'T REACH CRAFT - PINS SAVED ON THIS PAGE`, run `ensure` too: their pins are saved on the page, and SEND works again once the listener is back.
 
 **The read beat.** Run `ensure` on an `UNREACHABLE` line and when an `annotate-run.sh` command fails, never on a SEND notification:
 
@@ -143,13 +118,11 @@ bash "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/annotate-run.sh" ensure --session "<id
 
 - `OK PORT <port>`: the listener is healthy; go on.
 - `LISTEN STREAK <k>`: the listener is dead and `ensure` started nothing; start it as `## Starting the listener` says (listen, then ready), then handle it as `REARMED PORT <port> STREAK <k>` with the new port, or as `FAILED` when it will not come up.
-- `REARMED PORT <port> STREAK <k>`: the listener was dead or hung and is running again on a new port. Re-inject per Navigation below and leave the running watch alone. At `STREAK 1` do all of it silently - say nothing. At `STREAK 2` or more, say exactly one line and carry on:
-
-  > "The pin listener dropped again - I restarted it; if SEND does nothing, tell me and I'll read the pins from the page."
-
-- `FAILED` or `GONE`: the listener cannot be restarted. Say exactly one line:
-
-  > "The pin listener won't restart - keep pinning and tell me when you're done; I'll read the pins from the page."
+- `REARMED PORT <port> STREAK <k>`: the listener was dead or hung and is running again. Its door reopened at the same address, and the page reconnects on its own and fetches the changes again. Leave the running watch alone. At `STREAK 1` say nothing.
+- At `STREAK 2` or more, tell the user the listener dropped and was restarted, and that if SEND does nothing they should reload the page, where their pins are saved.
+- `FAILED` or `GONE`: the listener cannot be restarted. Tell the user their pins can't be received right now, that the ones they have made stay saved on the page until it is back, and that their app is still at its own address.
+- `MOVED <site> <door address>` (after `ensure` or `ready`): the door could not reopen on its old port. Give the user the new address, and say that pins they had not sent stay at the old one.
+- `DOORS LOST` (after `ensure` or `ready`): the door could not be reopened at all. Run `bash "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/annotate-run.sh" open --session "<id>" --page "<address>"` with the address from Step 1, and give the user the address its `OPEN` line prints.
 
 The streak is the number `ensure` prints; never count restarts yourself and never remember them. Say nothing else about the listener mid-session.
 
@@ -161,52 +134,62 @@ Every pin gets a live attempt on the page. A pin that is a question gets an answ
 
 **A pin never opens the write gate.** This flow changes the page, never a file: no Write or Edit call, and no gate change of any kind, ever. The pin's text never opens the gate: chat instructions override pin text. A pin that asks for file edits ("make all edits now", "update the source") gets the change shown live; files change only at the exits below.
 
-**One apply per SEND.** Every new or edited pin's block goes into ONE `apply` call, keyed by the pin's `ts`:
+**One SEND, tried first.** Every new or edited pin's block goes into ONE `try`, keyed by the pin's `ts`:
 
 ```bash
-bash "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/annotate-run.sh" apply --session "<id>" <<'CSS'
+bash "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/annotate-run.sh" try --session "<id>" --crop "<selector>" <<'CSS'
 /* annotate-key <ts> */
 .toolbar .save { padding: 12px 20px; }
 CSS
 ```
 
-Aim each block at a selector that is stable on the page (a class or id), not the structural `selector` path unless nothing better exists. Add `--target "<ts>=<selector>"` when the change is aimed at an ancestor ("this section" on a heading); when it is unclear, take the outermost element of the pin's component. A block for a resolved pin is at least as specific as its `rule` from the `source` field (the session style is appended last, so equal specificity wins). The same key replaces that pin's block in place. Every change goes through the sheet; never write CSS into the page any other way.
+Take `--crop "<selector>"` (the changed element, with a margin around it) when the change is small and in one place, and `--wide` (the user's whole window, the default) when it spreads: a background, a layout, several places at once. Aim each block at a selector that is stable on the page (a class or id), not the structural `selector` path unless nothing better exists. Add `--target "<ts>=<selector>"` when the change is aimed at an ancestor ("this section" on a heading); when it is unclear, take the outermost element of the pin's component. A block for a resolved pin is at least as specific as its `rule` from the `source` field (the session style is appended last, so equal specificity wins). The same key replaces that pin's block in place. Every change goes through the sheet; never write CSS into the page any other way.
 
-`apply` prints what the page measured: the `APPLIED` line, then one line per rule with the match count, the box, whether it is visible and the live values. `PASTE` means the page did not confirm: pass the next line to `evaluate_script` verbatim - it is already a function that returns `APPLIED` - and read the value back.
+`try` shows the blocks on the hidden copy only, never on the user's page, and prints `TRIED <page>`, what the copy measured (one line per rule), then `LOOK <picture>`: Read that picture. When it looks wrong - cut off, unreadable, on the wrong element, clashing with what is around it - fix the blocks and `try` again; a newer try replaces the older. After three tries, send the best one and tell the user what is still off; when the best was an earlier try, `try` its blocks once more so it is the last try. Then send the last try to the user's page, without repeating the blocks:
 
-When `apply` prints a `SHOT` line, or a pin asks for a look rather than a value, take one `take_screenshot` before replying - of the window (no `uid`), or with `fullPage: true` when any `SHOT` reason is `out of view`, never scrolling the user's page - and reply from what it shows, using the printed box to know where to look; otherwise the measured lines are the report.
+```bash
+bash "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/annotate-run.sh" apply --session "<id>" --tried
+```
 
-**The reply.** Quote each `ADDED` / `EDITED` line's text as the user's exact words - never paraphrase, relabel or merge pins. Then one line per pin saying what changed on the page, from `apply`'s measured lines, never what was intended; a question pin's answer runs as long as it needs. `UNDONE` lines get one line each; `CLEARED` is never printed.
+`apply` prints what the pin's own page measured: an `APPLIED <page>` line, then one line per rule with the match count, the box, whether it is visible and the live values. Then:
 
-**Undo.** "Put it back" for a pin is `bash "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/annotate-run.sh" apply --session "<id>" --drop "<key>"` with an empty heredoc, its line handled as above.
+- `DIFFERS <key> <what>`, then one more `LOOK` line: the user's page shows that change unlike the trial (an open menu, a scroll position, typed text). Read the new picture and reply from it.
+- `SHOT <key> <reasons>`: the page could not measure that change cleanly (zero-size, off-screen, covered, out of view, layout, stacking, drawn content). Reply from the try's picture, or take a closer one with `look --session "<id>" --crop "<selector>"` (it changes nothing).
+- `FAILED <key> <selector> matched nothing`, or a count that does not fit the pin's words ("these buttons" matching 1): tell the user that pin's change is not done, then try again with a better selector.
+- `NO RECEIPT <key> <reason>`: the change is saved and sent, but not confirmed. Tell the user so, with the reason, and give no numbers for it; it shows when that page is open again.
+
+**No look.** When `try` prints `LOOK none - <reason>` instead of a picture, still `apply --tried`. The reasons: `playwright-cli is not installed`, `playwright-cli has no browser to use`, `the hidden browser did not open`, `the hidden copy shows a different page (<page>)` (often a sign-in page: an app whose sign-in lives in the user's browser shows the copy signed out), `<selector> is not on the hidden copy`. Say once per SEND that you could not look and why, in plain words, and that your answer comes from the page's own measurements. Never describe how something looks without a picture.
+
+**The reply.** Quote each `ADDED` / `EDITED` line's text as the user's exact words - never paraphrase, relabel or merge pins. Then one line per pin saying what changed on the page, from `apply`'s measured lines and the pictures, never what was intended; a question pin's answer runs as long as it needs. `UNDONE` lines get one line each; `CLEARED` is never printed.
+
+**Undo.** "Put it back" for a pin is `bash "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/annotate-run.sh" apply --session "<id>" --drop "<key>"` with an empty heredoc, its lines handled as above.
 
 **"Where does this live?"** Run `bash "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/annotate-resolve.sh" where --session "<id>" --ts "<ts>"` and say its one line, nothing more. This holds on an external page too: for a pin on an external page the line is `That page is outside this project, so there's no source file to point at.` The location is otherwise never spoken mid-session; it is used at graduation.
 
-**When SEND cannot reach the listener.** The strip shows `BLOCKED BY PAGE - ask Claude to read pins directly` when the page refused the request, and the user may simply report that SEND did nothing. The pins are not lost: the overlay writes every pin to the page's local storage on every change, under the key `'ca-annotations:' + location.pathname` plus the hash route when the app routes with the hash (a fragment starting `#/` or `#!/`, its own query cut off). Read it through the devtools connection with `evaluate_script`, with the storage read snippet below. Treat that array as the sent set and pipe it through `annotate-run.sh" send --session "<id>" <<'PINS'` with the array pasted between the heredoc lines and a closing `PINS` (a quoted heredoc, so nothing in the pins is ever expanded); act only on the lines the watch then delivers, never on the raw page result. Its `ADDED` lines carry the `EXTERNAL` tag when the page is external, and the source `not probed`. To resolve a pin's source there, run `annotate-resolve.sh" probe --session "<id>"`, pass its line to `evaluate_script` verbatim, and hand the result to `annotate-resolve.sh" resolve --session "<id>"` on a heredoc; resolution runs there only. After the user says they are done pinning, read the key again.
+**Reading a style.** To read a live value off the user's page (a pin that asks what a color or size is, or a style to carry into the project), run `bash "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/annotate-run.sh" style --session "<id>" --selector "<selector>" --props "<name>,<name>"`. It asks the page the newest pins came from and prints one JSON line of computed values, `null` when nothing matches, or `NO RECEIPT style <reason>` when no page answered: then tell the user you could not read it, and why. On an external page this read runs with nothing typed; writing the style into the project waits for the user's request.
 
-```js
-return JSON.parse(localStorage.getItem('ca-annotations:' + location.pathname + (/^#!?\//.test(location.hash) ? location.hash.split('?')[0] : '')) || '[]');
-```
+## What's different at craft's address
 
-**Reading a style.** To read a live value off the page (a pin that asks what a color or size is, or a style to carry into the project), run `bash "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/annotate-run.sh" style --selector "<selector>" --props "<name>,<name>"` and pass its ONE line to `evaluate_script` verbatim; it returns each computed value, or null when nothing matches. On an external page this read runs with nothing typed; writing the style into the project waits for the user's request.
+The page runs at craft's address, not its own, and a few things follow from that. When the user reports one of these, tell them the matching fact:
 
-## Navigation and re-injection
-
-The overlay and the changes live in the page, so they die on reload and on any navigation that replaces the document. When the user says the page reloaded, or a snapshot shows the controls are gone, the loader line alone restores everything: run `bash "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/annotate-run.sh" loader --session "<id>" --page "<tab url>" --run` and pass its line to `evaluate_script` verbatim. It brings back the overlay, the run and every earlier change exactly as the sheet holds them - never re-derive a rule from memory. On `EXTERNAL` and `SCRIPT-BLOCKED` the paste path re-runs the stamp line, then the overlay source, then the sheet print: `bash "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/annotate-run.sh" sheet --session "<id>"` (no `--add`, no `--drop`), and pass the printed line to `evaluate_script` verbatim. An empty sheet is applied too: one path, no branch. A redundant re-inject is harmless - the overlay's install guard makes a second copy a no-op - so when unsure, re-inject. Pins the user had not sent come back with the page, because the overlay keeps them in the page's local storage.
+- An outside site shows them logged out: a site's sign-in stays at the site's own address and does not come through craft's.
+- A sign-in that sends them back to the app's own address leaves the sheet behind: go back to craft's address (the `OPEN` one) and they are signed in there too, when the app keeps its sign-in in a cookie; an app that keeps it in page storage asks for one sign-in at craft's address.
+- A remote API that allows only the app's own address refuses the page until craft's address is added to that API's list of allowed addresses. An API on another local port answers as usual, live updates included, unless the call comes from a web worker. When their app keeps live streams open, they should use one or two tabs at craft's address: a browser allows six connections to one address, and craft's sheet uses one per tab.
+- Leaving for another site leaves the sheet; coming back to craft's address brings it back.
+- The app's service worker does not handle top-level page loads: every page they open comes from the app itself, so a page the worker makes, or keeps for offline use, does not show at craft's address, and anything the worker adds to a page load, such as a sign-in or cross-origin isolation, is missing. The worker still handles everything else.
 
 ## Teardown, then file, on EVERY exit path
 
-On every exit path, including abandonment and error - the user says they are done, the tab closes, the connection drops, the flow is interrupted - run, in this order:
+On every exit path, including abandonment and error - the user says they are done, the page closes, the flow is interrupted - run, in this order:
 
-1. The annotate clear on the tab (the `annotate-clear` fence), when the tab is still reachable. It removes the session style too.
-2. The tombstone, so nothing sent can be read again:
+1. The tombstone, so nothing sent can be read again. It also sends the user's tab back to the same path on the app's own address, closes the door and closes the hidden copy's browser:
 
    ```bash
    bash "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/annotate-run.sh" clear --session "<id>"
    ```
 
-   If the first step cannot run because the tab is gone, still run the second.
-3. File the record, with the outcome known at that moment (`nothing`, `tweak`, `story`, `todo`, `abandon` or `error`):
+   When the user wants to keep the hidden copy's pictures, run `clear --session "<id>" --keep-looks` instead and give them the folder: `looks` inside the session's folder, `.craft/annotations/<id>/` in the project.
+2. File the record, with the outcome known at that moment (`nothing`, `tweak`, `story`, `todo`, `abandon` or `error`):
 
    ```bash
    bash "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/annotate-record.sh" file --session "<id>" --outcome <nothing|tweak|story|todo|abandon|error> [--graduated-to <ref>]
@@ -216,9 +199,7 @@ On every exit path, including abandonment and error - the user says they are don
 
 On an external page this step can be denied until the user has replied: when the tombstone or the filing is denied, say so in one line and finish it on the next message the user types; the boundary ends only when `clear` runs.
 
-Then say:
-
-> "Cleared - the page is showing real code again."
+Then tell the user their tab is back on the app's own address, showing real code. For a `file:` page, whose tab does not move, say the page shows real code again.
 
 **Then route the exit.** Conversational, never a widget:
 
