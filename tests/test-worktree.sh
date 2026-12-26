@@ -677,7 +677,7 @@ root_of() { at "$1" bash "$H/story-root.sh" "$2"; }
 start() { at "$1" bash "$H/start-story.sh" "$2"; }
 worktree_lines() { grep -c '^worktree:' "$1" || true; }
 status_line() { grep -m1 '^status:' "$1"; }
-refusal() { echo "story-root: this story is built in the worktree $1, and no worktree by that name with this project's .craft was found. To build it somewhere else, take the worktree: line out of the story file"; }
+refusal() { echo "story-root: this story is built in the worktree $1, and no worktree by that name with this project's .craft was found. To build it in another worktree, put that worktree's name on the worktree: line in the story file. To build it in the main folder, take that line out"; }
 assert_no_worktree() { # <label> <name>
   assert_eq "$1: exit 1" "1" "$RC"
   assert_eq "$1: the exact line, and no path" "$(refusal "$2")" "$OUT"
@@ -886,5 +886,44 @@ printf -- '---\nname: s\nstatus: ready\n---\n' > "$F"
 root_of "$RW" "$RW/$REL/1-s.md"
 assert_eq "not started yet: the worktree it was asked for in" "$RW/$REL/1-s.md
 $RW" "$OUT"
+
+# The project's own .craft is a link to a folder outside the repository.
+mv "$R/.craft" "$TMP/started store"
+ln -s "$TMP/started store" "$R/.craft"
+printf '.craft\n' >> "$R/.gitignore"
+rm "$RW/.craft"
+ln -s "$TMP/started store" "$RW/.craft"
+printf -- '---\nname: s\nstatus: active\n---\n' > "$F"
+root_of "$RW" "$RW/$REL/1-s.md"
+assert_eq "active, the .craft kept elsewhere: the main folder's two lines" "$RR/$REL/1-s.md
+$RR" "$OUT"
+
+# Two folders of one checkout sharing a .craft: the story stays in the folder it was asked for in.
+mkdir -p "$RW/shared" "$RW/app"
+cp -R "$TMP/started store" "$RW/shared/.craft"
+ln -s "../shared/.craft" "$RW/app/.craft"
+root_of "$RW/app" "$RW/app/$REL/1-s.md"
+assert_eq "active, .craft shared inside one checkout: the folder it was asked for in" "$RW/app/$REL/1-s.md
+$RW/app" "$OUT"
+
+# What the refusal tells the user to do works.
+begin_test "a story whose worktree is gone is built where its worktree: line says next"
+R="$TMP/gone wt"
+new_project "$R" gitignore
+F="$R/$REL/1-s.md"
+run_make "$R" new main
+RW=$(cd "$R-worktrees/new" && pwd -P)
+RR=$(cd "$R" && pwd -P)
+printf -- '---\nname: s\nstatus: active\nworktree: gone\n---\n' > "$F"
+root_of "$RW" "$RW/$REL/1-s.md"
+assert_eq "the worktree is gone: refused" "$(refusal gone)" "$OUT"
+printf -- '---\nname: s\nstatus: active\nworktree: new\n---\n' > "$F"
+root_of "$RW" "$RW/$REL/1-s.md"
+assert_eq "another worktree's name on the line: that worktree" "$RW/$REL/1-s.md
+$RW" "$OUT"
+printf -- '---\nname: s\nstatus: active\n---\n' > "$F"
+root_of "$RW" "$RW/$REL/1-s.md"
+assert_eq "the line taken out: the main folder" "$RR/$REL/1-s.md
+$RR" "$OUT"
 
 finish_tests

@@ -70,11 +70,22 @@ common_dir() { # <folder>
 
 if [ "$open" = closed ] && [ -z "$named" ] && [ -n "$active" ] && [ -L "$project/.craft" ] \
    && gitdir=$(git -C "$project" rev-parse --absolute-git-dir 2>/dev/null) \
-   && common=$(common_dir "$project") && [ "${gitdir%/*}" -ef "$common/worktrees" ] \
-   && real=$(cd "$project/.craft" && pwd -P) && [ "${real##*/}" = .craft ] \
-   && real="${real%/.craft}" && theirs=$(common_dir "$real") && [ "$theirs" -ef "$common" ]; then
-  f="$real/${f#"$project"/}"
-  project="$real"
+   && common=$(common_dir "$project") && [ "${gitdir%/*}" -ef "$common/worktrees" ]; then
+  # The main folder is git's first entry. In a repository kept as a bare folder
+  # with only worktrees beside it, it is the one that holds the real .craft.
+  prefix=$(git -C "$project" rev-parse --show-prefix 2>/dev/null)
+  main=$(git -C "$project" worktree list --porcelain 2>/dev/null | sed -n '1s/^worktree //p')
+  main="$main/$prefix"
+  real=$(cd "$project/.craft" 2>/dev/null && pwd -P)
+  for home in "${main%/}" "${real%/.craft}"; do
+    [ "$home/.craft" -ef "$project/.craft" ] && theirs=$(common_dir "$home") && [ "$theirs" -ef "$common" ] \
+      && home=$(cd "$home" && pwd -P) || continue
+    # A folder of this same checkout is not where the story was started.
+    [ "$(git -C "$home" rev-parse --show-toplevel 2>/dev/null)" != "$(git -C "$project" rev-parse --show-toplevel 2>/dev/null)" ] || continue
+    f="$home/${f#"$project"/}"
+    project="$home"
+    break
+  done
 fi
 
 if [ "$open" != closed ] || [ -z "$named" ]; then
@@ -85,7 +96,7 @@ fi
 # Never falls back to the folder the story was found in: the build would land in
 # whatever work that folder holds.
 refuse() {
-  printf "story-root: this story is built in the worktree %s, and no worktree by that name with this project's .craft was found. To build it somewhere else, take the worktree: line out of the story file\n" "${name//[[:cntrl:]]/?}"
+  printf "story-root: this story is built in the worktree %s, and no worktree by that name with this project's .craft was found. To build it in another worktree, put that worktree's name on the worktree: line in the story file. To build it in the main folder, take that line out\n" "${name//[[:cntrl:]]/?}"
   exit 1
 }
 
