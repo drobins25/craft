@@ -406,6 +406,7 @@ NAME="$(field BROWSER)"; SHOTS="$(field SHOTS)"
 assert_eq "SHOTS in that project" "$P/.craft/.session/craft-test-session/browser/$NAME" "$SHOTS"
 assert_eq "outputDir reads back as the same path" "$SHOTS" "$(open_value 0 'r["config"]["outputDir"]')"
 (cd "$P" && PATH="$FAKE_BIN:$PATH" playwright-cli screenshot --filename="$SHOTS/a.png" -s="$NAME" >/dev/null)
+assert_eq "the picture was asked of that browser" "1" "$(calls_of screenshot "$NAME")"
 br close --keep --name "$NAME"
 assert_eq "kept in that project" "KEPT $P/.craft/analysis/screenshots/$NAME" "$OUT"
 assert_file_exists "the picture moved with it" "$P/.craft/analysis/screenshots/$NAME/a.png"

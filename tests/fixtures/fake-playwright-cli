@@ -102,8 +102,9 @@ def fail_launch(text):
 def main():
     argv = sys.argv[1:]
     name = ""
-    if argv and argv[0].startswith("-s="):
-        name = argv.pop(0)[3:]
+    for arg in [a for a in argv if a.startswith("-s=")]:
+        argv.remove(arg)
+        name = arg[3:]
     command = argv[0] if argv else ""
     config = None
     path = option(argv, "--config")
