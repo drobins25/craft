@@ -36,10 +36,10 @@ reports its result on every PR but never blocks a merge. If it proves
 solid over time, promoting it is a one-line
 addition to the `checks` array below - a later decision, on purpose.
 
-`worktree-windows` is NOT required either. It runs the worktree tests under
-Git Bash on a Windows runner. The worktree script had never been run on
-Windows when the job was added, so it reports its result on every PR but
-never blocks a merge.
+`worktree-windows` is NOT required either. It proves the worktree
+essentials (`tests/test-worktree-essentials.sh`) under Git Bash on a Windows
+runner. None of it had run on Windows when the job was added, so it reports
+its result on every PR but never blocks a merge.
 
 ## Step 1 - read what is there (do this first, save the output)
 

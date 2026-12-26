@@ -151,7 +151,7 @@ fi
 # Test: worktree-windows is non-blocking and runs the worktree tests under Git Bash on Windows
 WW=$(job_block worktree-windows)
 if echo "$WW" | grep -qx '    runs-on: windows-latest' && echo "$WW" | grep -qx '    continue-on-error: true' \
-  && echo "$WW" | grep -qx '        shell: bash' && echo "$WW" | grep -q 'run: bash tests/test-worktree.sh$' \
+  && echo "$WW" | grep -qx '        shell: bash' && echo "$WW" | grep -q 'run: bash tests/test-worktree-essentials.sh$' \
   && ! echo "$WW" | grep -q 'needs:'; then
   pass "worktree-windows is non-blocking, has no needs, and runs the worktree tests in bash on windows-latest"
 else
