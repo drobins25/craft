@@ -1647,6 +1647,7 @@ LOOK_NAME = re.compile(r"^ca[0-9a-f]{8}$")
 NOT_INSTALLED = "playwright-cli is not installed"
 NO_BROWSER = "playwright-cli has no browser to use"
 DID_NOT_OPEN = "the hidden browser did not open"
+NO_SHEET = "the hidden copy could not load the change"
 KEPT = (".gitignore", "cli.json")
 CROP_PAD = 40
 # A crop runs as Playwright code, because an element name after screenshot means
@@ -1905,7 +1906,7 @@ class Look:
         page = moved.get("page")
         if target.get("page") and page != target.get("page"):
             return page, "the hidden copy shows a different page (%s)" % one_line(page)
-        return page, None
+        return page, NO_SHEET if moved.get("error") else None
 
     def shot(self, mode, selector):
         """(picture path, None) or (None, reason)."""

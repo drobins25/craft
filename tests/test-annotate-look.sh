@@ -38,7 +38,7 @@ FAKE_PW_STATE. open starts a daemon that plays the page a real browser would
 show: it follows the look route, holds the change stream, answers go, sheet and
 reload events. An open with no address starts nothing until goto. state-load logs
 what it was given, and fails when a file named refuse-load is there. The mode file in the state folder picks a failure: nobrowser,
-noconnect or login."""
+noconnect, login or nosheet (the copy arrives without its sheet)."""
 import http.client
 import json
 import os
@@ -212,9 +212,10 @@ class Page:
         time.sleep(0.05)
         scroll = go.get("scroll") or {"x": 0, "y": 0}
         write(self.name + ".arrivals", json.dumps({"to": self.to, "scroll": scroll}) + "\n", append=True)
-        self.post("/__craft__/look/here?code=" + self.code,
-                  {"go": go["id"], "view": self.view, "page": self.page, "at": self.to, "size": self.size(),
-                   "scroll": scroll})
+        here = {"go": go["id"], "view": self.view, "page": self.page, "at": self.to, "size": self.size(), "scroll": scroll}
+        if mode() == "nosheet":
+            here["error"] = "sheet fetch failed"
+        self.post("/__craft__/look/here?code=" + self.code, here)
 
     def answer(self, job):
         status, sheet = self.get("/__craft__/session.css?look=1&code=" + self.code)
@@ -358,6 +359,7 @@ NAME = re.compile(r"^ca[0-9a-f]{8}$")
 NOT_INSTALLED = "LOOK none - playwright-cli is not installed"
 NO_BROWSER = "LOOK none - playwright-cli has no browser to use"
 DID_NOT_OPEN = "LOOK none - the hidden browser did not open"
+NO_SHEET = "LOOK none - the hidden copy could not load the change"
 NOT_OPEN = "the page it came from is not open"
 RESULTS = []
 CLEANUP = []
@@ -447,7 +449,10 @@ class AppHandler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         self.server.cookies.append(self.headers.get("Cookie") or "")
-        body = (b"<!doctype html><html><head><title>app</title><style>.a{color:rgb(1,2,3)}</style></head>"
+        # An app whose own fetch wrapper fails calls it does not know.
+        wrapper = (b"<script>const real = window.fetch; window.fetch = (u, o) => String(u).includes('/session.css')"
+                   b" ? Promise.reject(new Error('blocked')) : real(u, o);</script>" if self.path == "/blocks" else b"")
+        body = (b"<!doctype html><html><head><title>app</title>" + wrapper + b"<style>.a{color:rgb(1,2,3)}</style></head>"
                 b"<body><h1 class=a>Hello</h1><p>page</p></body></html>")
         self.send_response(200)
         self.send_header("Content-Type", "text/html")
@@ -854,6 +859,12 @@ def case_real():
           out + err)
     with open(os.path.join(p.dir, "session.css")) as fh:
         check("and the sheet holds the tried block", "rgb(200, 0, 0)" in fh.read())
+    blocked = p.tab("/blocks", site=site, width=900, height=700)
+    blocked.send([2])
+    rc, out, err = p.run("try", stdin=block(2, ".a { color: rgb(0, 200, 0); }"))
+    check("on a page that blocks the sheet, try gives no picture", lines_of(out) == ["TRIED %s/blocks" % site, NO_SHEET], out + err)
+    rc, out, err = p.run("look")
+    check("and neither does look", lines_of(out) == [NO_SHEET], out + err)
     rc, out, err = p.run("clear")
 
     def gone():
@@ -1041,6 +1052,30 @@ def case_login():
           rc == 0 and look_lines(out) == ["LOOK none - the hidden copy shows a different page (%s/login)" % site], out + err)
 
 
+def case_no_sheet():
+    set_mode("normal")
+    app, p, site, rc, out, err = ready_project("nosheet")
+    if not started(p, out):
+        return
+    user = p.tab("/", site=site)
+    user.send([1])
+    set_mode("nosheet")
+    try:
+        rc, out, err = p.run("try", stdin=block(1))
+        check("a try whose sheet never reached the copy prints no picture and says why",
+              rc == 0 and lines_of(out) == ["TRIED %s/" % site, NO_SHEET], out + err)
+        rc, out, err = p.run("look")
+        check("look says the same", rc == 0 and lines_of(out) == [NO_SHEET], out + err)
+        check("no picture was taken", not [n for n in os.listdir(os.path.join(p.dir, "looks")) if n.endswith(".png")])
+    finally:
+        set_mode("normal")
+    rc, out, err = p.run("apply", "--tried")
+    check("the change still goes to the user's page", rc == 0 and lines_of(out)[:1] == ["APPLIED %s/ view 0,0 800x600 page 800x900" % site], out + err)
+    set_fake(p.look_name() + ".measure", json.dumps({"rule": {"matched": 0}}))
+    rc, out, err = p.run("try", stdin=block(1, ".nothing { color: red; }"))
+    check("a change that matches nothing keeps its picture", picture(lines_of(out)[-1]), out + err)
+
+
 def case_differs():
     set_mode("normal")
     app, p, site, rc, out, err = ready_project("differs")
@@ -1170,6 +1205,7 @@ run_case tried_exact "apply --tried sends exactly the last try; a pin withdrawn 
 run_case two_tries "a second SEND's try started while the first is still running: the later one is what apply --tried sends"
 run_case copy_matches "the copy matches the user's window size, scroll and \`?\` address, and that address is in no command line or file"
 run_case login "a signed-out copy that landed on /login says which page it shows"
+run_case no_sheet "a copy that could not load the change gives no picture, for try and for look"
 run_case differs "a covered element on the user's page that was visible in the trial prints DIFFERS and a second LOOK"
 run_case folder "after a look the folder holds pictures only; after clear it is gone"
 run_case stop_sweep "a listener told to stop closes the browser; a killed one is closed by the next sweep"

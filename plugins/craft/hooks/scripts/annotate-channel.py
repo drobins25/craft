@@ -1164,7 +1164,7 @@ class Channel(ThreadingHTTPServer):
             return None
         go = {"id": os.urandom(8).hex(), "door": target["door"], "to": target["to"],
               "scroll": target["scroll"] or {"x": 0, "y": 0}, "page": target["page"], "size": target["size"],
-              "arrived": None}
+              "arrived": None, "error": None}
         with self.look_arrived:
             self.gos[go["id"]] = go
             while len(self.gos) > MAX_HELD_GOS:
@@ -1182,7 +1182,8 @@ class Channel(ThreadingHTTPServer):
 
     def send_go(self, go_id, seconds):
         """Sends the hidden copy to a planned move and waits for it to say where it
-        arrived. {arrived, page}: arrived False when it never said so in time."""
+        arrived. {arrived, page, error}: arrived False when it never said so in
+        time; error when it is there without the sheet."""
         with self.look_arrived:
             go = self.gos.get(go_id)
         if go is None or not self.look_connected():
@@ -1192,9 +1193,10 @@ class Channel(ThreadingHTTPServer):
         self.look_streams.broadcast(LOOK_EVENT + json.dumps(data).encode("utf-8") + b"\n\n")
         with self.look_arrived:
             self.look_arrived.wait_for(lambda: go["arrived"] is not None, timeout=seconds)
-            return {"arrived": go["arrived"] is not None, "page": go["arrived"], "target": go["page"]}
+            return {"arrived": go["arrived"] is not None, "page": go["arrived"], "target": go["page"],
+                    "error": go["error"]}
 
-    def note_arrival(self, go_id, view, page):
+    def note_arrival(self, go_id, view, page, error=None):
         """The hidden copy says it arrived for a move; True when it was that move's."""
         if not self.is_look(view) or not claim(page):
             return False
@@ -1202,7 +1204,7 @@ class Channel(ThreadingHTTPServer):
             go = self.gos.get(go_id)
             if go is None:
                 return False
-            go["arrived"] = page
+            go["arrived"], go["error"] = page, claim(error)
             self.look_arrived.notify_all()
         return True
 
@@ -2225,7 +2227,7 @@ class Routes:
             if self.channel.is_look(view):
                 self.channel.note_tab(view, page, None, here)
             go_id = here.get("go") if isinstance(here.get("go"), str) else ""
-            self._send(200, {"ok": True, "counted": self.channel.note_arrival(go_id, view, page)})
+            self._send(200, {"ok": True, "counted": self.channel.note_arrival(go_id, view, page, here.get("error"))})
         elif path == "/look/go" and own_port:
             params = parse_qs(query)
             try:

@@ -401,8 +401,8 @@ assert_contains_literal "the install command is exact" "$INSTALL" "$FLOW_TEXT"
 assert_contains_literal "the browser install command is exact" 'playwright-cli install-browser' "$FLOW_TEXT"
 assert_contains_literal "after an install the hidden browser opens" 'look --session "<id>" --open' "$FLOW_TEXT"
 # Every LOOK none reason the look code can print, read from the script itself.
-REASONS="$(printf '%s\n' "$RUN_SH_TEXT" | grep -E '^(NOT_INSTALLED|NO_BROWSER|DID_NOT_OPEN) = "' | sed 's/^[A-Z_]* = "\(.*\)"$/\1/' || true)"
-assert_eq "the script holds the three fixed LOOK none reasons" "3" "$(printf '%s\n' "$REASONS" | grep -c . | tr -d ' ')"
+REASONS="$(printf '%s\n' "$RUN_SH_TEXT" | grep -E '^(NOT_INSTALLED|NO_BROWSER|DID_NOT_OPEN|NO_SHEET) = "' | sed 's/^[A-Z_]* = "\(.*\)"$/\1/' || true)"
+assert_eq "the script holds the four fixed LOOK none reasons" "4" "$(printf '%s\n' "$REASONS" | grep -c . | tr -d ' ')"
 while IFS= read -r reason; do
   [ -n "$reason" ] || continue
   assert_contains_literal "the flow names LOOK none - $reason" "$reason" "$FLOW_TEXT"

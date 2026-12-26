@@ -37,7 +37,7 @@ The page under review stays the hero. There is no tint, dim, or shadow over the 
 - **Undo is explicit.** Deleting a pin that was sent in this run puts its timestamp on an undo list kept in local storage, posted with the next SEND so its change is withdrawn. Clearing pins empties the list and adds nothing, so a clear can never read as "undo everything". The readout names pending undos until the next SEND.
 - **Stale sent pins drop.** A page stamped with a run id discards stored pins that were sent in another run, or in none; unsent pins always stay. A page without the stamp drops nothing.
 - **Tabs.** A browser allows 6 connections per address and the app needs some, so a door holds at most 4 streams per browser. A fifth ends the oldest, whose strip then reads `PAUSED - TOO MANY TABS OPEN, RELOAD TO USE THIS ONE`.
-- **The hidden copy.** Craft keeps a browser of its own (playwright-cli, headless, at the user's window size) on the same door, and each change goes onto it before the user's page gets it. That tab is marked by the door's look route, which only craft's own browser can open, in its `sessionStorage`, so it stays marked over every reload and move. A marked page draws no strip, sheet or pins, sends no pins and clears nothing; the listener never counts its report as a receipt, nor its stream as a page of the user's. It asks for the sheet with `look=1` and gets the last try laid over it, which no other page asks for. When the command that looks at it sends `event: go` (the address with its `?` part, the scroll and an id, over its stream only), it moves there through the look route of that door unless it is already on that address, takes the scroll, fetches the sheet again, waits for fades, then posts `/look/here` with where it arrived. Scrolling to the user's scroll is the one scroll the overlay makes, and only there: the user's own view is never moved.
+- **The hidden copy.** Craft keeps a browser of its own (playwright-cli, headless, at the user's window size) on the same door, and each change goes onto it before the user's page gets it. That tab is marked by the door's look route, which only craft's own browser can open, in its `sessionStorage`, so it stays marked over every reload and move. A marked page draws no strip, sheet or pins, sends no pins and clears nothing; the listener never counts its report as a receipt, nor its stream as a page of the user's. It asks for the sheet with `look=1` and gets the last try laid over it, which no other page asks for. When the command that looks at it sends `event: go` (the address with its `?` part, the scroll and an id, over its stream only), it moves there through the look route of that door unless it is already on that address, takes the scroll, fetches the sheet again, waits for fades, then posts `/look/here` with where it arrived, and an `error` when the sheet did not load: then no picture is taken, because it would lack the change. Scrolling to the user's scroll is the one scroll the overlay makes, and only there: the user's own view is never moved.
 - **Back to the app.** When the run ends, a door page is sent to the same path on the app's own address. A browser will not follow a link to a `file:` page, so a page from a file removes the sheet and the changes in place instead.
 - **Total teardown.** Every document-level handler, the page-change observer and the stream stop themselves the moment the strip is no longer attached, so a clear followed by a re-install never leaves a ghost handler creating pins.
 - **Self-styled strip.** The host page's reset is hostile by default. The strip pins `position: fixed` at `z-index: 2147483000` and sets its own font, size, line height, colour, background, and box sizing.
@@ -980,20 +980,20 @@ The whole block is one self-invoking expression: served or baked, it runs as is.
 
   // The hidden copy is moved by the command that looks at it: to the address, scroll and sheet of the
   // tab that sent the newest pins. Once there it says where it arrived, so the command can tell a copy
-  // that landed on another page (a sign-in screen) from one that is ready for its picture.
+  // that landed on another page (a sign-in screen) from one that is ready for its picture. A copy that
+  // could not load the sheet says so too: a picture of it would lack the change.
   const arrive = move => {
-    const done = () => {
+    const done = error => {
       window.scrollTo(move.scroll && move.scroll.x || 0, move.scroll && move.scroll.y || 0);
       requestAnimationFrame(() => requestAnimationFrame(() => {
         fetch(channelUrl('/look/here'), {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(Object.assign(tabFacts(), { go: move.id }))
+          body: JSON.stringify(Object.assign(tabFacts(), { go: move.id }, error ? { error: error } : {}))
         }).catch(() => {});
       }));
     };
-    const fresh = runId() ? fetchSheet().catch(() => {}) : Promise.resolve();
-    fresh.then(() => fadesDone()).then(done, done);
+    fetchSheet().then(() => null, () => 'sheet fetch failed').then(error => fadesDone().then(() => done(error)));
   };
   const onGo = ev => {
     let move = null;
@@ -1206,7 +1206,7 @@ The channel is a per-session listener on `127.0.0.1`. Pages reach it from any or
 | `POST /sheet` | tell the held `/changes` streams the sheet changed | `{id, measure, drops, targets}`: the report id, the block keys to measure, the keys dropped, the pins to probe | 200 with `{ok, delivered}` |
 | `POST /style` | ask the user's page for computed values: sent to the held `/changes` streams as `event: style`, answered by the page of the newest SEND in this run (while it is connected, the tab that sent it; with no SEND yet, any page of the run), never by the hidden copy | `{id, selector, props}`: the question id, the selector as text, and a list of CSS property names; anything else is answered 400 | 200 with `{ok, delivered, open}` |
 | `POST /applied` | the page's report for one sheet event: `{id, view, page, run, at, size, scroll, error?, pageSize, blocks, probes}`, where each block holds, per rule, `selector`, `matched`, `values`, `box`, `top`, `inView`, `coveredBy` and `container` | the report | 200 with `{ok, counted}`; `counted` is false when the report answers for no key, and then changes nothing |
-| `POST /look/here` | through a door only, from the hidden copy: where it arrived after `event: go` | `{go, view, page, at, size, scroll}`: the move's id, the tab id and the page it shows, held in memory only | 200 with `{ok, counted}`; `counted` is false for any tab but the hidden copy or an unknown move |
+| `POST /look/here` | through a door only, from the hidden copy: where it arrived after `event: go` | `{go, view, page, at, size, scroll, error?}`: the move's id, the tab id, the page it shows and whether the sheet failed to load, held in memory only | 200 with `{ok, counted}`; `counted` is false for any tab but the hidden copy or an unknown move |
 | `POST /applied` with `style` | the page's answer to a style question: `{id, view, page, run, at, size, style}`, where `style` is `{name: value}` for the first element the selector matched, or null when none did. The page hands the selector and the names only to `querySelector` and `getPropertyValue`, and answers null for a selector it cannot parse. The listener keeps only the asked names and text values | the answer | 200 with `{ok, counted}` |
 | `GET /applied` | the command that wrote the sheet waits here, up to `wait` seconds, for the report that counts for each page its keys came from | query `id`, `wait` seconds | `{ok, id, groups}`: per page its `measure`, `drops` and `targets` keys, the `report` that counted (without its `at`) or null, and `reason` (`not open` or `did not answer`) when null; 404 for a job the listener does not hold |
 
