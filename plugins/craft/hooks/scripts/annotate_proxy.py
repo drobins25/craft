@@ -1057,11 +1057,11 @@ class DoorHandler(BaseHTTPRequestHandler):
             self._unreachable(via, sent=False)
             return
         try:
-            sock.sendall(self._request_head(host_header, base + path, via, page or worker, upgrade, body_framing, sign_in))
+            self._send_request(sock, self._request_head(host_header, base + path, via, page or worker, upgrade,
+                                                        body_framing, sign_in), body_framing)
             if upgrade:
                 self._splice(sock)
                 return
-            self._send_body(sock, body_framing)
             self._relay_answer(sock, page, worker, via, "%s://%s%s" % (scheme, host_header, path), base)
         finally:
             try:
@@ -1069,18 +1069,34 @@ class DoorHandler(BaseHTTPRequestHandler):
             except OSError:
                 pass
 
-    def _send_body(self, sock, framing):
-        chunked = framing[0] == "chunked"
-        try:
+    def _send_request(self, sock, head, framing):
+        """Sends the app a request. An app may answer and close before it has
+        taken the whole body: the rest is read and dropped, because a browser
+        that is hung up on mid-upload may miss the answer and send it all again."""
+        def parts():
+            yield head
             for piece in body_pieces(lambda: self.rfile.readline(MAX_LINE),
                                      lambda n: self.rfile.read1(n), framing):
-                sock.sendall(b"%x\r\n%s\r\n" % (len(piece), piece) if chunked else piece)
+                yield b"%x\r\n%s\r\n" % (len(piece), piece) if framing[0] == "chunked" else piece
+            if framing[0] == "chunked":
+                yield b"0\r\n\r\n"
+        taking = True
+        # The app sets the pace: one that is busy for a while is waited for.
+        sock.settimeout(None)
+        try:
+            for part in parts():
+                try:
+                    if taking:
+                        sock.sendall(part)
+                except OSError:
+                    taking = False
         except (CutShort, socket.timeout):
             # The browser stopped mid-upload: the app sees it stop too.
             self.close_connection = True
             raise CutShort()
-        if chunked:
-            sock.sendall(b"0\r\n\r\n")
+        # Reading needs the limit back: over TLS a socket can look ready and hold
+        # nothing for the door yet, and a browser that leaves must be noticed.
+        sock.settimeout(self.server.socket_timeout)
 
     def _splice(self, sock):
         """Raw bytes both ways until either side closes."""

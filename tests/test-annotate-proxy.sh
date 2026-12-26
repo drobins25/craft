@@ -94,6 +94,7 @@ class App(ThreadingHTTPServer):
             self.socket = tls.wrap_socket(self.socket, server_side=True, do_handshake_on_connect=False)
         self.seen = []
         self.ws_eof = threading.Event()
+        self.left = threading.Event()
         # A short poll keeps stop() quick; the default waits up to half a second.
         self.thread = threading.Thread(target=self.serve_forever, args=(0.05,), daemon=True)
         self.thread.start()
@@ -173,7 +174,30 @@ class AppHandler(BaseHTTPRequestHandler):
             self.record(n)
             self.reply(200, json.dumps({"n": n, "sha": h.hexdigest()}).encode(), "application/json")
             return
+        if bare.startswith("/early/"):
+            # Closes with the upload unread, after an answer or with none.
+            self.record()
+            self.close_connection = True
+            if bare == "/early/413":
+                self.reply(413, b"too big", "text/plain")
+            return
+        if bare == "/unanswered":
+            # The first bytes of a TLS record: the socket looks ready and holds
+            # nothing to read. Then it waits for the other side to leave.
+            os.write(self.connection.fileno(), b"\x17\x03\x03")
+            self.close_connection = True
+            self.connection.settimeout(5)
+            try:
+                self.connection.recv(1)
+            except socket.timeout:
+                return
+            except OSError:
+                pass
+            self.server.left.set()
+            return
         length = int(self.headers.get("Content-Length") or 0)
+        if bare == "/busy":
+            time.sleep(1.5)
         if length:
             self.rfile.read(length)
         self.record(length)
@@ -743,6 +767,47 @@ def case_memory():
     check("the door process did not grow by 50 MB (grew %.1f MB)" % (grew / 1048576.0), grew < MB50, grew)
     door.stop()
     app.stop()
+
+
+def upload(port, path, size, chunked=False):
+    """The status a POST of size bytes gets, or None when it is hung up on. Reads
+    the answer only once everything is sent, as a browser does."""
+    s = socket.create_connection(("127.0.0.1", port), timeout=10)
+    framing = "Transfer-Encoding: chunked" if chunked else "Content-Length: %d" % size
+    try:
+        s.sendall(("POST %s HTTP/1.1\r\nHost: localhost:%d\r\n%s\r\n\r\n" % (path, port, framing)).encode())
+        for _ in range(size // 65536):
+            s.sendall(b"10000\r\n" + b"x" * 65536 + b"\r\n" if chunked else b"x" * 65536)
+        if chunked:
+            s.sendall(b"0\r\n\r\n")
+        head = read_head(s)
+    except OSError:
+        head = b""
+    s.close()
+    return int(head.split(b" ")[1]) if head else None
+
+
+def case_early_answer():
+    app, api = App(), App()
+    door = DoorProc("http://localhost:%d" % app.port)
+    if not need_door(door, "the door starts"):
+        return
+    size = 128 * 65536
+    for where, server, way in (("the app", app, ""), ("a second local API", api, "/__craft__/via/%s/http/localhost:%d" % (CODE, api.port))):
+        for chunked in (False, True):
+            how = "%s, %s body" % (where, "a chunked" if chunked else "a counted")
+            got = upload(door.port, way + "/early/413", size, chunked)
+            check("an upload refused before it is read gets the refusal: " + how, got == 413, got)
+            got = upload(door.port, way + "/early/none", size, chunked)
+            check("one dropped with no answer is answered, not hung up on: " + how, got == 502, got)
+        check("and %s is asked once for each" % where, len(server.seen) == 4, [x["path"] for x in server.seen])
+    got = upload(door.port, "/busy", size)
+    item = app.last("/busy")
+    check("an app busy for longer than the socket timeout still gets the whole upload",
+          got == 200 and item and item["body_len"] == size, [got, item and item["body_len"]])
+    door.stop()
+    app.stop()
+    api.stop()
 
 
 def case_quiet():
@@ -1366,6 +1431,11 @@ def case_https():
         _, _, body = request(door.port, "/echo")
         seen = json.loads(body or b"{}")
         check("the local https app sees its own Host", seen.get("host") == "localhost:%d" % app.port, seen)
+        s = socket.create_connection(("127.0.0.1", door.port))
+        s.sendall(b"GET /unanswered HTTP/1.1\r\nHost: localhost:%d\r\n\r\n" % door.port)
+        time.sleep(0.3)
+        s.close()
+        check("an https app that has not answered yet sees the browser leave", app.left.wait(3))
         door.stop()
     page_app = App()
     door = DoorProc("http://localhost:%d" % page_app.port)
@@ -1423,6 +1493,7 @@ run_case bytes "a fetched HTML fragment, JSON, an image and an empty page body c
 run_case compression "a gzip page is opened and gets the snippet; a page compressed as br shows the sentence naming br"
 run_case upgrade "an upgraded connection echoes bytes both ways and closes when either side does"
 run_case memory "a 50 MB upload and a 50 MB download pass through without the process growing by 50 MB"
+run_case early_answer "an upload the app answers or drops before reading it all is answered once, and a busy app is waited for"
 run_case quiet "a stream that is quiet for longer than the socket timeout is not cut"
 run_case host_origin "the app sees its own Host and Origin; a foreign Origin reaches it unchanged"
 run_case redirect "a redirect to the site's own address stays on the door; one to another site is left alone"
