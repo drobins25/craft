@@ -948,6 +948,10 @@ def case_file():
     with open(os.path.join(root, "outside", "secret.txt"), "wb") as fh:
         fh.write(b"SECRET_OUTSIDE=1\n")
     os.symlink(os.path.join(root, "outside"), os.path.join(site_dir, "out"))
+    for name, target in (("index-out", os.path.join(root, "outside", "secret.txt")), ("index-dot", os.path.join(site_dir, ".env")),
+                         ("index-in", os.path.join(site_dir, "sub", "page.html"))):
+        os.makedirs(os.path.join(site_dir, name))
+        os.symlink(target, os.path.join(site_dir, name, "index.html"))
     door = DoorProc("file://" + site_dir)
     if not need_door(door, "the door starts for a file site"):
         return
@@ -960,7 +964,15 @@ def case_file():
     check("a file page gets no service worker, as when it is opened from disk", status == 404, status)
     status, _, body = request(door.port, base + "/sw.js", {"Sec-Fetch-Dest": "script"})
     check("the same file is served to a page that loads it", status == 200 and body == WORKER_JS, status)
+    status, _, body = request(door.port, base + "/index-in/", DOC)
+    check("a folder whose index.html links to a page inside is served", status == 200 and body == EXPECTED["/page/basic"], "%d %r" % (status, body[:100]))
+    status, h, _ = request(door.port, base + "/index-in", DOC)
+    check("a folder asked for without its slash is sent to it", status == 302 and hdr(h, "Location") == base + "/index-in/", "%d %s" % (status, hdr(h, "Location")))
+    status, _, _ = request(door.port, base + "/css/", DOC)
+    check("a folder with no index.html is not found", status == 404, status)
     refused = [
+        (base + "/index-out/", "a folder whose index.html links out of the folder"),
+        (base + "/index-dot/", "a folder whose index.html links to a dot file"),
         (base + "/../outside/secret.txt", "a .. out of the folder"),
         (base + "/%2e%2e/outside/secret.txt", "an encoded .. out of the folder"),
         (base + "/out/secret.txt", "a link out of the folder"),

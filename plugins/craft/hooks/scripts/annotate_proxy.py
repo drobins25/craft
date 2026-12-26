@@ -1164,6 +1164,9 @@ class DoorHandler(BaseHTTPRequestHandler):
         if "\x00" in disk:
             self._plain(404, "not found")
             return
+        # A folder's address is answered with its index.html, so that is what the checks are for.
+        if path.endswith("/") and os.path.isdir(disk):
+            disk = posixpath.join(disk, "index.html")
         inside = site.folder.rstrip("/") + "/"
         if disk != site.folder and not disk.startswith(inside):
             self._plain(403, "forbidden")
@@ -1178,11 +1181,9 @@ class DoorHandler(BaseHTTPRequestHandler):
         if any(part.startswith(".") for part in below + real_below if part):
             self._plain(403, "forbidden")
             return
-        if os.path.isdir(real):
-            if not path.endswith("/"):
-                self._redirect(path + "/")
-                return
-            real = os.path.join(real, "index.html")
+        if os.path.isdir(real) and not path.endswith("/"):
+            self._redirect(path + "/")
+            return
         try:
             handle = open(real, "rb")
         except OSError:
