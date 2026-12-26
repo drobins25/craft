@@ -1,6 +1,6 @@
 ---
 name: worktree
-description: "Sets up a separate git worktree and branch for new work, with the project's `.craft` linked in. Use when about to start work in a repository that already holds unrelated changes or commits, or when the user asks for a worktree. Use instead of the EnterWorktree tool, which blocks saving through the `.craft` link."
+description: "Sets up a separate git worktree and branch for new work, with the project's `.craft` linked in. Use when about to start work in a repository that already holds unrelated changes or commits, or when the user asks for a worktree. Make it a plain git worktree, because every session of the project saves into that one `.craft`."
 ---
 
 - Claude names the worktree after the work. It doesn't ask.
@@ -21,5 +21,9 @@ description: "Sets up a separate git worktree and branch for new work, with the 
   ```
 
 - "Make sure the worktree has what's needed for the work it was created for."
+- "Before you start, check that this worktree is set up for the work you're about to do. If anything looks off, tell the user and ask."
 - The work and its commits happen in the worktree.
-- Once the branch is merged, Claude offers to remove the worktree and waits for a yes.
+- A merge that conflicts inside `.craft` can leave a real `.craft` folder in the worktree where the link was. When that happens, tell the user and offer to restore the link.
+- If the script stops and leaves a folder behind, say where it is and ask.
+- Never run a recursive delete on `.craft` or on the link to it, because the link leads to the one real `.craft` every session uses.
+- The worktree stays until the user removes it. Claude never removes one on its own.

@@ -295,6 +295,28 @@ assert_eq "no upstream remote" "" "$(g "$IGN" config --get branch.from-release.r
 assert_eq "no upstream merge" "" "$(g "$IGN" config --get branch.from-release.merge || true)"
 assert_contains_literal "says where it came from" "branch: from-release from origin/release" "$OUT"
 
+begin_test "a branch beats a tag of the same name, local or remote, and a tag or a commit still starts a worktree"
+R="$TMP/samename"
+new_project "$R" gitignore
+OLD=$(g "$R" rev-parse HEAD)
+g "$R" commit -q --allow-empty -m new
+NEW=$(g "$R" rev-parse HEAD)
+g "$R" branch rel
+g "$R" tag rel "$OLD"
+g "$R" update-ref refs/remotes/origin/release "$NEW"
+g "$R" tag origin/release "$OLD"
+g "$R" tag v1 "$OLD"
+starts_at() { # <name> <start> <commit>
+  run_make "$R" "$1" "$2"
+  assert_eq "from $2" "0 $3" "$RC $(g "$R" rev-parse --verify --quiet "refs/heads/$1" || true)"
+}
+starts_at local rel "$NEW"
+starts_at back 'rel~1' "$OLD"
+starts_at remote origin/release "$NEW"
+starts_at tag v1 "$OLD"
+starts_at said-tag tags/rel "$OLD"
+starts_at commit "$OLD" "$OLD"
+
 begin_test "a story file saved through the worktree is the same file in the main folder"
 printf 'saved\n' > "$IGN-worktrees/one/.craft/cycles/1-c/stories/4-w.md" 2>/dev/null || true
 assert_eq "read through the main folder" "saved" "$(cat "$IGN/.craft/cycles/1-c/stories/4-w.md" 2>/dev/null || true)"
@@ -422,6 +444,31 @@ assert_contains_literal "says git put its own there" "a .craft of its own" "$(la
 assert_eq "nothing left behind" "no/main /1" "$([ -e "$R-worktrees" ] && echo yes || echo no)/$(branches "$R")/$(entries "$R")"
 assert_eq "the real .craft is whole" "$BEFORE" "$(craft_sums "$R")"
 
+begin_test "a cancel right as git finishes a step leaves nothing behind, and the name works again"
+# The stand-in lets the real git finish the step, then cancels the script that called it.
+for step in "branch --no-track" "worktree add"; do
+  printf '#!/bin/bash\ncase " $* " in *" %s "*) "%s" "$@"; rc=$?; kill -TERM "$PPID"; exit "$rc" ;; esac\nexec "%s" "$@"\n' "$step" "$REAL_GIT" "$REAL_GIT" > "$TMP/stub/git"
+  PATH="$TMP/stub:$PATH" run_make "$IGN" cancelled main
+  assert_refused "cancel at $step"
+  assert_eq "cancel at $step: no folder, no branch" "no/" "$([ -e "$IGN-worktrees/cancelled" ] && echo yes || echo no)/$(g "$IGN" branch --list cancelled)"
+  assert_eq "cancel at $step: no entry left for git to trip on" "no" "$([ -e "$IGN/.git/worktrees/cancelled" ] && echo yes || echo no)"
+done
+run_make "$IGN" cancelled main
+assert_eq "the same name works afterwards" "0" "$RC"
+is_link_to "afterwards" "$IGN-worktrees/cancelled/.craft" "$IGN/.craft"
+
+begin_test "a folder the script cannot take back is left and named, and nothing in it is deleted"
+# git refuses both the sparse step and taking the worktree back, so the folder stays.
+printf '#!/bin/bash\ncase " $* " in *" sparse-checkout "*|*" worktree remove "*) echo "stub: refused" >&2; exit 1 ;; esac\nexec "%s" "$@"\n' "$REAL_GIT" > "$TMP/stub/git"
+R="$TMP/leftover"
+new_project "$R" commit
+BEFORE=$(craft_sums "$R")
+PATH="$TMP/stub:$PATH" run_make "$R" lo main
+assert_refused "left behind"
+assert_contains_literal "says a folder was left, and where" ". A folder was left at $R-worktrees/lo" "$(last_err)"
+assert_eq "the folder and what git put in it are still there" "yes" "$([ -e "$R-worktrees/lo/.git" ] && echo yes || echo no)"
+assert_eq "the real .craft is whole" "$BEFORE" "$(craft_sums "$R")"
+
 begin_test "a .craft that git itself puts in the worktree is never linked into"
 R="$TMP/linked-craft"
 new_project "$R" plain
@@ -501,7 +548,7 @@ done
 
 begin_test "the skill carries the description word for word and the one script call"
 SKILL="$PLUGIN_ROOT/skills/worktree/SKILL.md"
-assert_eq "description" 'description: "Sets up a separate git worktree and branch for new work, with the project'"'"'s `.craft` linked in. Use when about to start work in a repository that already holds unrelated changes or commits, or when the user asks for a worktree. Use instead of the EnterWorktree tool, which blocks saving through the `.craft` link."' "$(grep '^description:' "$SKILL" 2>/dev/null || true)"
+assert_eq "description" 'description: "Sets up a separate git worktree and branch for new work, with the project'"'"'s `.craft` linked in. Use when about to start work in a repository that already holds unrelated changes or commits, or when the user asks for a worktree. Make it a plain git worktree, because every session of the project saves into that one `.craft`."' "$(grep '^description:' "$SKILL" 2>/dev/null || true)"
 assert_file_contains "name" '^name: worktree$' "$SKILL"
 assert_contains_literal "the call" 'bash "${CLAUDE_SKILL_DIR}/scripts/make-worktree.sh" "<name>" "<start branch>"' "$(cat "$SKILL" 2>/dev/null || true)"
 
@@ -743,7 +790,7 @@ assert_contains_literal "says nothing started" "the story was not started" "$OUT
 assert_eq "still ready" "status: ready" "$(status_line "$F")"
 assert_eq "no story_started event" "0" "$(grep -c story_started "$ST/.craft/cycles/1-c/.events/3-unclosed.jsonl" || true)"
 
-begin_test "story-implement gives the two sentences at its story-root.sh call"
-assert_contains_literal "both, word for word" 'keep both for this story. To build a story in a worktree, give that call the story'"'"'s path inside the worktree (`<worktree folder>/.craft/...`). The cycle'"'"'s later stories built from this conversation go there too. A line starting `story-root:`' "$(cat "$PLUGIN_ROOT/skills/story-implement/SKILL.md")"
+begin_test "story-implement says how to build a story in a worktree at its story-root.sh call"
+assert_contains_literal "word for word" 'keep both for this story. To build a story in a worktree, give that call the story'"'"'s path inside the worktree (`<worktree folder>/.craft/...`). A line starting `story-root:`' "$(cat "$PLUGIN_ROOT/skills/story-implement/SKILL.md")"
 
 finish_tests

@@ -4,7 +4,11 @@
 #
 # Exit 0 prints three lines on stdout (worktree:, folder:, branch:) and git's own
 # output goes to stderr. Exit 1 prints nothing on stdout and ends stderr with a
-# "make-worktree: " line, after taking back whatever this call made.
+# "make-worktree: " line, after taking back the branch and the worktree this call
+# made. The script itself removes nothing but its own link and empty folders: git
+# takes back the worktree git made, and a folder that is still there after that is
+# left, with that last line saying where it is. One git setting a committed .craft
+# needs (extensions.worktreeConfig) stays in the repository either way.
 
 set -u
 
@@ -15,7 +19,7 @@ exec 3>&1 1>&2 </dev/null
 # split the line that says why.
 shown() { printf '%s' "${1//[[:cntrl:]]/?}"; }
 
-DONE="" WHY="" MAIN="" DEST="" NAME=""
+DONE="" WHY="" MAIN="" DEST="" NAME="" LINK=""
 MADE_BRANCH="" MADE_PARENT="" MADE_DEST="" MADE_WORKTREE=""
 
 die() {
@@ -23,14 +27,21 @@ die() {
   exit 1
 }
 
-# Takes back only what this call made, then says why as the last line.
+# Takes back only what this call made, then says why as the last line. Nothing
+# here can reach the real .craft: the link is taken away first and by itself,
+# git removes the worktree git made, and a folder is removed only when it is empty.
 finish() {
   [ -z "$DONE" ] || return 0
+  local left=""
+  if [ -n "$LINK" ] && [ -L "$LINK" ]; then
+    rm -f -- "$LINK"
+  fi
   if [ -n "$MADE_WORKTREE" ]; then
     git -C "$MAIN" worktree remove --force "$DEST"
   fi
-  if [ -n "$MADE_DEST" ] && [ -e "$DEST" ]; then
-    rm -rf -- "$DEST"
+  if [ -n "$MADE_DEST" ]; then
+    rmdir "$DEST" 2>/dev/null
+    [ ! -e "$DEST" ] || left=". A folder was left at $(shown "$DEST")"
   fi
   if [ -n "$MADE_BRANCH" ]; then
     git -C "$MAIN" branch -q -D "$NAME"
@@ -38,11 +49,15 @@ finish() {
   if [ -n "$MADE_PARENT" ]; then
     rmdir "${DEST%/*}" 2>/dev/null
   fi
-  printf 'make-worktree: %s\n' "${WHY:-stopped before the worktree was ready}" >&2
+  printf 'make-worktree: %s%s\n' "${WHY:-stopped before the worktree was ready}" "$left" >&2
   exit 1
 }
 trap finish EXIT
-trap 'exit 1' HUP INT TERM
+# A cancel is held until the step in hand is recorded, so the cleanup always
+# knows what this call made.
+STOP=""
+trap 'STOP=1' HUP INT TERM
+stop_here() { [ -z "$STOP" ] || exit 1; }
 
 [ "$#" -eq 2 ] && [ -n "$1" ] && [ -n "$2" ] || die "needs a name and a start branch"
 NAME="$1"
@@ -86,7 +101,10 @@ fi
 DEST="$MAIN-worktrees/$NAME"
 
 case "$START" in -*) die "'$(shown "$START")' is not a branch" ;; esac
-START_COMMIT=$(git -C "$PROJECT" rev-parse --verify --quiet "$START^{commit}") \
+# git reads a shared name as the tag, so the local and remote branch are asked first.
+START_COMMIT=$(git -C "$PROJECT" rev-parse --verify --quiet "refs/heads/$START^{commit}" \
+  || git -C "$PROJECT" rev-parse --verify --quiet "refs/remotes/$START^{commit}" \
+  || git -C "$PROJECT" rev-parse --verify --quiet "$START^{commit}") \
   || die "no branch or commit named '$(shown "$START")'"
 
 [ ! -e "$DEST" ] && [ ! -L "$DEST" ] || die "$(shown "$DEST") is already there"
@@ -107,15 +125,19 @@ fi
 git -C "$MAIN" branch --no-track "$NAME" "$START_COMMIT" \
   || die "the branch '$NAME' could not be created (is there one already?)"
 MADE_BRANCH=1
+stop_here
 if [ ! -d "${DEST%/*}" ]; then
   mkdir -p "${DEST%/*}" || die "$(shown "${DEST%/*}") could not be made"
   MADE_PARENT=1
 fi
+stop_here
 mkdir "$DEST" || die "$(shown "$DEST") could not be made"
 MADE_DEST=1
+stop_here
 git -C "$MAIN" worktree add -q --no-checkout "$DEST" "$NAME" \
   || die "git could not add the worktree"
 MADE_WORKTREE=1
+stop_here
 GIT_DIR_NEW=$(git -C "$DEST" rev-parse --absolute-git-dir) || die "git could not add the worktree"
 
 # A backslash before each character git reads as a pattern.
@@ -140,42 +162,63 @@ git -C "$DEST" diff-index --cached --quiet "$START_COMMIT" \
   && MISSING=$(git -C "$DEST" ls-files --deleted) && [ -z "$MISSING" ] \
   || die "git did not put the files of '$(shown "$START")' in the worktree"
 
-# Ignore the link through the exclude file every worktree shares. The lines name
-# this project's .craft only, so another project in the repository reads as it did.
+# Keep git from offering the link, through the exclude file every worktree shares.
+# The lines name this project's .craft only, so another project in the repository
+# reads as it did. Up to two lines are written:
+#   /<project>.craft    hides the link. A line ending in a slash covers a folder only.
+#   !/<project>.craft/  keeps a real .craft folder showing, so a project that commits
+#                       its .craft, now or later, still sees its new stories in git.
+# The "!" line would also un-hide a .craft that only this machine ignores, so it is
+# left out there.
 EXCLUDE="$COMMON/info/exclude"
-mkdir -p "$COMMON/info" || die "git's exclude file cannot be written"
+OWN="/$(pattern_text "$CRAFT_PATH")"
+
+# Says where the rule that ignores the real .craft is: "machine" for the global
+# ignore file or the exclude file, "project" for a .gitignore in the repository,
+# and nothing when no rule ignores it.
+craft_ignored_by() {
+  local source="" pattern=""
+  # -v names the file the rule is in, and -z gives that name unquoted.
+  { IFS= read -r -d '' source; IFS= read -r -d '' _; IFS= read -r -d '' pattern; } \
+    < <(printf '%s\0' "${REAL_CRAFT##*/}" \
+      | git -C "${REAL_CRAFT%/*}" check-ignore --no-index -v -z --stdin 2>/dev/null)
+  # No rule, or a rule that brings .craft back: nothing ignores it.
+  case "$pattern" in '' | '!'*) return 0 ;; esac
+  case "$source" in
+    # git names a global file by its full path, even one called .gitignore,
+    /* | [A-Za-z]:/*) echo machine ;;
+    # and a project's own from the repository's top. That file outranks the "!" line.
+    .gitignore | */.gitignore) echo project ;;
+    # What is left is the exclude file itself.
+    *) echo machine ;;
+  esac
+}
+
+# True when the exclude file already holds the lines wanted: the first one, and
+# for two, the "!" line somewhere after it. A Windows line ending is not counted.
+already_excluded() { # <how many lines are wanted>
+  # Read through the environment: awk -v would take the backslashes out.
+  own="$OWN" want="$1" awk '
+    { sub(/\r$/, "") }
+    $0 == ENVIRON["own"] { first = 1 }
+    first && $0 == "!" ENVIRON["own"] "/" { second = 1 }
+    END { exit !(ENVIRON["want"] == 1 ? first : second) }
+  ' "$EXCLUDE" 2>/dev/null
+}
+
+# Adds whole lines at the end, after a line break when the file's last line has none.
 add_exclude() { # <line>...
   if [ -s "$EXCLUDE" ] && [ -n "$(tail -c 1 "$EXCLUDE")" ]; then
     printf '\n' >> "$EXCLUDE" || return 1
   fi
   printf '%s\n' "$@" >> "$EXCLUDE"
 }
-OWN="/$(pattern_text "$CRAFT_PATH")"
-# The "!" line keeps a real .craft folder showing. It would also un-hide one that
-# only this machine ignores, so git is asked which file the rule is in (empty when
-# none ignores it). -z gives that name unquoted.
-SOURCE="" PATTERN=""
-{ IFS= read -r -d '' SOURCE; IFS= read -r -d '' _; IFS= read -r -d '' PATTERN; } \
-  < <(printf '%s\0' "${REAL_CRAFT##*/}" \
-    | git -C "${REAL_CRAFT%/*}" check-ignore --no-index -v -z --stdin 2>/dev/null)
+
 WANTED=("$OWN" "!$OWN/")
-case "$PATTERN" in
-  '' | '!'*) ;;
-  *)
-    # A project's .gitignore is named from the repository's top and outranks the
-    # "!" line. A global file has a full path, even one called .gitignore.
-    case "$SOURCE" in
-      /* | [A-Za-z]:/*) WANTED=("$OWN") ;;
-      .gitignore | */.gitignore) ;;
-      *) WANTED=("$OWN") ;;
-    esac
-    ;;
-esac
-# Read through the environment: awk -v would take the backslashes out.
-if ! own="$OWN" want="${#WANTED[@]}" awk '{ sub(/\r$/, "") } $0 == ENVIRON["own"] { a = 1 } a && $0 == "!" ENVIRON["own"] "/" { b = 1 } END { exit !(ENVIRON["want"] == 1 ? a : b) }' \
-  "$EXCLUDE" 2>/dev/null; then
-  add_exclude "${WANTED[@]}" || die "git's exclude file cannot be written"
-fi
+[ "$(craft_ignored_by)" != machine ] || WANTED=("$OWN")
+mkdir -p "$COMMON/info" || die "git's exclude file cannot be written"
+already_excluded "${#WANTED[@]}" || add_exclude "${WANTED[@]}" \
+  || die "git's exclude file cannot be written"
 
 LINK_HOME="$DEST/$PREFIX"
 LINK_HOME="${LINK_HOME%/}"
@@ -189,8 +232,11 @@ esac
 # ln would put the link inside a .craft folder that is already there.
 [ ! -e "$FOLDER/.craft" ] && [ ! -L "$FOLDER/.craft" ] \
   || die "git put a .craft of its own in the worktree, so the real one cannot be linked"
-ln -s "$REAL_CRAFT" "$FOLDER/.craft" && [ "$(readlink "$FOLDER/.craft")" = "$REAL_CRAFT" ] \
+# Named only from here on, so the cleanup takes away this call's link and no other.
+LINK="$FOLDER/.craft"
+ln -s "$REAL_CRAFT" "$LINK" && [ "$(readlink "$LINK")" = "$REAL_CRAFT" ] \
   || die ".craft could not be linked into the worktree"
+stop_here
 
 DONE=1
 printf 'worktree: %s\nfolder: %s\nbranch: %s from %s\n' "$NAME" "$FOLDER" "$NAME" "$START" >&3
