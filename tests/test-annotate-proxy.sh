@@ -36,6 +36,7 @@ import threading
 import time
 import zlib
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import urljoin
 
 SCRIPTS_DIR = os.environ["SCRIPTS_DIR"]
 WORK = os.environ["WORK"]
@@ -286,8 +287,9 @@ class AppHandler(BaseHTTPRequestHandler):
                 "/redirect-relative": "/landing",
             }[bare]
             self.reply(302, b"", "text/plain", [("Location", where)])
-        elif bare == "/moved-to":
-            self.reply(307, b"", "text/plain", [("Location", path.partition("?")[2])])
+        elif bare.endswith("/moved-to") or bare.startswith("/moved/"):
+            status = 307 if bare.endswith("/moved-to") else int(bare[len("/moved/"):])
+            self.reply(status, b"", "text/plain", [("Location", path.partition("?")[2])])
         elif bare == "/gone":
             self.close_connection = True
         elif bare == "/created":
@@ -904,9 +906,39 @@ def case_via():
     status, _, body = request(door.port, "/__craft__/via/%s/http/127.0.0.1:%d/ping" % (CODE, api.port))
     check("via with no Origin and a 127.0.0.1 target is allowed", status == 200 and b'"/ping"' in body, status)
     via = "/__craft__/via/%s/http/localhost:%d" % (CODE, api.port)
-    status, h, _ = request(door.port, via + "/redirect-relative", {"Origin": d})
-    check("an API's relative redirect stays on its via address",
-          status == 302 and hdr(h, "Location") == via + "/landing", hdr(h, "Location"))
+
+    def lands(asked):
+        """Where a browser that asked for this via address goes next."""
+        status, h, _ = request(door.port, asked, {"Origin": d})
+        return urljoin(d + asked, hdr(h, "Location")) if status in (301, 302, 303, 307, 308) else "no redirect: %d" % status
+    where = lands(via + "/redirect-relative")
+    check("an API's relative redirect stays on its via address", where == d + via + "/landing", where)
+    for asked, what in [
+        ("/moved-to?/landing", "a 307 to a path"),
+        ("/moved/301?/landing", "a 301 to a path"),
+        ("/moved/303?/landing", "a 303 to a path"),
+        ("/moved/308?/landing", "a 308 to a path"),
+        ("/moved-to?//localhost:%d/landing" % api.port, "a // address naming the API"),
+        ("/moved-to?/../landing", "a path that climbs above the root"),
+        ("/moved-to?../../landing", "a relative path that climbs above the root"),
+        ("/moved-to?http://localhost:%d/../../landing" % api.port, "a full address that climbs above the root"),
+        ("/moved-to?/%2e%2e/%2E./landing", "a path that climbs with %2e for a dot"),
+        ("/moved-to?/..\\..\\landing", "a path that climbs with backslashes"),
+    ]:
+        where = lands(via + asked)
+        check("an API's redirect stays on its via address: %s" % what, where == d + via + "/landing", where)
+    for asked, kept in [("/moved-to?d//e", "/d//e"), ("/a//b/moved-to?d", "/a//b/d")]:
+        where = lands(via + asked)
+        check("an API's redirect keeps its double slash: %s" % asked, where == d + via + kept, where)
+    for written in ("", "//", "http://[bad/", "//["):
+        try:
+            _, h, _ = request(door.port, via + "/moved-to?" + written, {"Origin": d})
+            got = hdr(h, "Location")
+        except (http.client.RemoteDisconnected, ConnectionResetError):
+            got = "hung up"
+        check("a Location the door cannot resolve is passed on as written: '%s'" % written, got == written, got)
+    where = lands(via + "/moved-to?//evil.example/x")
+    check("an API's // redirect to another host goes there", where == "http://evil.example/x", where)
     _, h, _ = request(door.port, via + "/redirect-self", {"Origin": d})
     where = hdr(h, "Location") or ""
     check("an API's redirect to its own full address stays on its via address", where == d + via + "/landing?next=1", where)
@@ -1261,6 +1293,17 @@ def case_https():
         seen = json.loads(body or b"{}")
         check("the local https app sees its own Host", seen.get("host") == "localhost:%d" % app.port, seen)
         door.stop()
+    page_app = App()
+    door = DoorProc("http://localhost:%d" % page_app.port)
+    if need_door(door, "the door starts for an http site with an https API"):
+        d = "http://localhost:%d" % door.port
+        via = "/__craft__/via/%s/https/localhost:%d" % (CODE, app.port)
+        for to, what in [("/landing", "a path"), ("//localhost:%d/landing" % app.port, "a // address")]:
+            _, h, _ = request(door.port, via + "/moved-to?" + to, {"Origin": d})
+            where = urljoin(d + via + "/moved-to", hdr(h, "Location") or "")
+            check("an https API's redirect stays on its via address: %s" % what, where == d + via + "/landing", where)
+        door.stop()
+    page_app.stop()
     before = len(app.seen)
     outside = DoorProc("https://%s:%d" % (OUTSIDE, app.port))
     if need_door(outside, "the door starts for an outside https site"):

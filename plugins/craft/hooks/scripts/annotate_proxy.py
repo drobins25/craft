@@ -58,7 +58,7 @@ import zlib
 from base64 import b64encode
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from types import SimpleNamespace
-from urllib.parse import quote, unquote, urljoin, urlsplit
+from urllib.parse import quote, unquote, urljoin, urlsplit, urlunsplit
 from urllib.request import getproxies_environment, proxy_bypass_environment
 
 RESERVED_PREFIX = "/__craft__/"
@@ -153,6 +153,38 @@ def after_netloc(url):
     parts = urlsplit(url)
     start = url.index("//") + 2 + len(parts.netloc)
     return url[start:]
+
+
+def browser_join(base, address):
+    """Where a browser at base goes for address. urljoin finds the host; the
+    path is a browser's: a backslash is a slash, %2e is a dot, a .. never climbs
+    above the root, and an empty segment is kept. An address that names no place
+    to go is returned as written: guessing one, or failing here, makes the
+    browser send its request again."""
+    slashed = re.sub(r"^[^?#]+", lambda m: m.group().replace("\\", "/"), address)
+    try:
+        joined, named = urlsplit(urljoin(base, slashed)), urlsplit(slashed)
+    except ValueError:
+        return address
+    no_host = not named.netloc and re.match(r"(https?:)?//", slashed, re.I)
+    if not address or no_host or joined.scheme not in DEFAULT_PORTS:
+        return address
+    path = named.path
+    if not named.netloc and not path.startswith("/"):
+        asked = urlsplit(base).path
+        path = asked[:asked.rindex("/") + 1] + path if path else asked
+    kept = []
+    segments = path.split("/")[1:]
+    for i, segment in enumerate(segments):
+        dots = re.sub("%2e", ".", segment, flags=re.I)
+        if dots not in (".", ".."):
+            kept.append(segment)
+            continue
+        if dots == "..":
+            del kept[-1:]
+        if i == len(segments) - 1:
+            kept.append("")
+    return urlunsplit(joined._replace(path="/" + "/".join(kept)))
 
 
 class Site:
@@ -996,7 +1028,7 @@ class DoorHandler(BaseHTTPRequestHandler):
                 self._splice(sock)
                 return
             self._send_body(sock, body_framing)
-            self._relay_answer(sock, page, worker, via, (scheme, host, port))
+            self._relay_answer(sock, page, worker, via, "%s://%s%s" % (scheme, host_header, path))
         finally:
             try:
                 sock.close()
@@ -1057,9 +1089,8 @@ class DoorHandler(BaseHTTPRequestHandler):
         site = self.server.site
         door = self._door_origin()
         if via and status in REDIRECT_STATUSES:
-            if value.startswith("/") and not value.startswith("//"):
-                return via + value
-            if origin_tuple(value, upstream[0]) == upstream:
+            value = browser_join(upstream, value)
+            if origin_tuple(value) == origin_tuple(upstream):
                 return door + via + after_netloc(value)
         if origin_tuple(value, site.scheme) == site.tuple:
             return (door if not value.startswith("//") else door[len("http:"):]) + after_netloc(value)
