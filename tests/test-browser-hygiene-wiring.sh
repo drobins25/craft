@@ -237,6 +237,30 @@ TOOLS="$(cd "$REPO" && git ls-files -co --exclude-standard | while IFS= read -r 
 [ -z "$TOOLS" ] && pass "no shipped file names a DevTools tool" \
   || fail "no shipped file names a DevTools tool" "no line" "$(printf '%s' "$TOOLS" | cut -c1-90)"
 
+echo ""
+echo "-- Section 7: a check covers this folder's app and stops no other --"
+# These read the instructions. They do not show that Claude follows them.
+
+CHECK=commands/references/browser-check.md
+REASONS="$(awk '/^## 1\. /{exit} 1' "$REPO/$CHECK")"
+ADDRESS="$(awk '/^## 2\. /{f=1;next} /^## /{f=0} f' "$REPO/$CHECK")"
+for lit in 'lsof -a -p <pid> -d cwd -Fn' 'git rev-parse --show-toplevel' "Never stop another folder's app" 'never stop it either'; do
+  printf '%s\n' "$ADDRESS" | grep -qF -- "$lit" && pass "step 2 keeps: $lit" || fail "step 2 keeps: $lit" "$lit" "absent"
+done
+for reason in "another folder's app is on this app's port" "could not tell which folder the running app came from"; do
+  printf '%s\n' "$REASONS" | grep -qF -- "$reason" && printf '%s\n' "$ADDRESS" | grep -qF -- "$reason" \
+    && pass "listed and used in step 2: $reason" || fail "listed and used in step 2: $reason" "in both places" "absent from one"
+done
+for f in commands/craft-analyze.md commands/craft-cycle-complete.md "$SHELL_SKILL" "$TWEAK" "$FIX" "$HANDOFF" "$CHAIN" "$FINAL" "$TASTE"; do
+  has "$f" 'commands/references/browser-check.md' "$f reaches the browser check steps"
+done
+has "$FINAL" 'settle the address as step 2 of' "a story build settles whose app it opens"
+has "$FINAL" 'give skipping the check as your pick' "a build that can't tell never picks yes"
+has "$FIX" 'the reason step 2 of `browser-check.md` gave' "a fix can give the reason step 2 gave"
+has "$TASTE" "needs this folder's app running" "the taste pass looks only at this folder's app"
+has "$HANDOFF" 'the one step 2 settled' "Smith gets the address that was settled"
+has commands/craft-cycle-complete.md '`SHOTS:` and `URL:`' "the cycle walkthrough gets the address that was settled"
+
 # --- append new sections above this line ---
 
 echo ""

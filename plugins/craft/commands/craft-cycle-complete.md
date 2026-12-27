@@ -101,7 +101,7 @@ Use **Grep** with pattern `^type: ui`, path `$cycle_dir/stories/`, glob `*.md`, 
    - What should happen (from acceptance criteria - e.g., "recipe card appears with image and ingredients")
 4. **Story context**: Include each UI story's spark (1-2 sentences) so the agent understands what was built.
 
-**Open the browser:** Read `${CLAUDE_PLUGIN_ROOT}/commands/references/browser-check.md` and follow it around the walkthrough. It restarts the app with the start command, opens the URL, asks for any sign-in, and gives the brief its `BROWSER:` and `SHOTS:`. When the check can't run, don't launch the agent: print the `browser check skipped: <reason>` line in chat, remember it for Step 5, and proceed to Step 3.
+**Open the browser:** Read `${CLAUDE_PLUGIN_ROOT}/commands/references/browser-check.md` and follow it around the walkthrough. It finds out whether an app already running is this folder's, restarts it only if so, starts the app when nothing is on the port, opens it, asks for any sign-in, and gives the brief its `BROWSER:`, `SHOTS:` and `URL:`. That `URL:` replaces the one you inferred above. When the check can't run, don't launch the agent: print the `browser check skipped: <reason>` line in chat, remember it for Step 5, and proceed to Step 3.
 
 **Pass the brief to the walkthrough-analyzer agent via Task:**
 

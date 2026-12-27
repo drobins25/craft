@@ -172,7 +172,7 @@ URL: <app address>
 
 **For walkthrough analysis**, assemble a structured brief before invoking the agent (the agent does NOT read story files - it only interacts with the browser):
 
-1. Read `project.md` for dev server command and port. `browser-check.md` restarts the app with it before opening the browser
+1. Read `project.md` for dev server command and port. `browser-check.md` starts or restarts the app with it when that is safe
 2. For each `type: ui` story in scope, extract: feature name, trigger, expected behavior
 3. Pass the brief with the `BROWSER:`, `SHOTS:` and `URL:` lines, the test plan, and the story context
 4. The agent returns its report as text

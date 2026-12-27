@@ -23,8 +23,8 @@ Then **INVOKE the smith agent using the Task tool** in the foreground with `suba
 - `PLUGIN_ROOT:` the resolved `${CLAUDE_PLUGIN_ROOT}`.
 - `EVIDENCE:` output kept at Step 2 as text, or the absolute path of a saved screenshot, because the launch prompt is text and an image that exists only in your conversation never reaches Smith. With neither, write `EVIDENCE: none, take your own`.
 - `EARLIER_FIXES:` the records and causes of fixes already done in this thread, when there are any.
-- `BROWSER:` for a visual fix only: `BROWSER: ready`, or `BROWSER: none - <reason>` when there is no browser (install declined, or a sign-in nobody will give).
-- `URL:` the app's address, when you know it.
+- `BROWSER:` for a visual fix only: `BROWSER: ready`, or `BROWSER: none - <reason>` when there is no browser (install declined, a sign-in nobody will give, or a check step 2 skips).
+- `URL:` the app's address: for a visual fix the one step 2 settled, otherwise when you know it. When that isn't the usual address, say so and why, and that a sign-in or an API may fail there for that reason alone. Keep a server you started for it running until Smith has returned and nothing is waiting to be sent back.
 - `REVIEW:` only when a review handed the fix over: the review record's name, the finding's number, and the earlier source story when the defect predates the reviewed change.
 - `BUG:` only when the request pointed at a bug record in `.craft/bugs/` (its file, its slug or its line in the open pile): that record's dated file name without `.md`, the end of the `FILE=` path `bash "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/bugs-list.sh" --status=open` prints for it, for the fix record's `bug:` line. A bug that only looks like this defect is not named.
 

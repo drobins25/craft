@@ -858,7 +858,7 @@ These can't be unit-tested - they need an agent reading the UI like a person. Th
 
 - **`ux-analyzer`** - loading states (skeletons, not spinners), error handling and recovery, empty states, keyboard navigation, and WCAG 2.1 AA accessibility. Evaluates against Nielsen's heuristics.
 - **`style-analyzer`** - design token compliance (colors, spacing, type scale), responsive consistency, and animation styling. Catches drift from `tokens.yaml` and `locked.md`.
-- **`walkthrough-analyzer`** - first-time-user simulation: clicks every element, checks console and network for errors, presses each keyboard binding, captures mobile/tablet/desktop screenshots, and verifies the live experience matches the design intent. It restarts your dev server first, stopping whatever is running on that port.
+- **`walkthrough-analyzer`** - first-time-user simulation: clicks every element, checks console and network for errors, presses each keyboard binding, captures mobile/tablet/desktop screenshots, and verifies the live experience matches the design intent. It restarts your dev server first, and never stops an app that runs from another folder.
 
 The end-of-story check confirms code health. The analyzers confirm the experience. Both run; neither replaces the other.
 
@@ -909,6 +909,8 @@ Checks run out of sight. Dial and annotate still show your page in your own brow
 **Pictures.** Screenshots go in the run's own folder, under `.craft/.session/` (git ignores it) or, in a folder with no `.craft/`, under `~/.cache/craft/browser/runs/`. They are deleted when the work is done unless you ask to keep them. Kept ones move to `.craft/analysis/screenshots/` or `~/.cache/craft/browser/kept/`.
 
 **When it can't run.** You read `browser check skipped: <reason>`. `Walkthrough clean.` appears only when the walkthrough really used your app, and QA, UX, style and creative say when they only read code.
+
+**Another app on the port.** When the app on your port runs from another folder, such as a second worktree, Craft leaves it running, checks yours on another port and tells you. Some sign-ins and APIs only work at the usual address, so the check may be skipped instead, with the reason. When Craft can't tell whose app it is, it asks.
 
 The walkthrough sees your app as a user does: the only files it can open are the pictures and page outlines a browser check saved. Craft closes only the browsers it opened.
 

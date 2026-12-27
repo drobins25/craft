@@ -38,7 +38,7 @@ The offer itself is ONE ignorable line, never an AskUserQuestion - notebook conv
 ## The scout
 
 On accept, find the spots that could inherit the loved taste. Default move: **screenshot the loved
-surface and the candidate surfaces and compare by eye** (needs a running app, and
+surface and the candidate surfaces and compare by eye** (needs this folder's app running, and
 `bash "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/browser-run.sh" ready` printing `READY`; never offer
 an install here). Open it with `bash "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/browser-run.sh" open --url '<app address>'`,
 move with `playwright-cli goto "<address>" -s=<BROWSER>`, save each picture with
@@ -54,8 +54,10 @@ decides. Divergence is a feature to spread, so:
 - NO `style-analyzer`, NO new agent, NO subagent - the scout is the orchestrator, vibe-driven, eyes
   and taste. The alchemist lives downstream, inside mockup.
 
-**Graceful degradation (no live app / no browser tooling):** when there is no running app, no browser
-(`ready` or `open` prints `NONE`), or the page asks for a sign-in, the scout DEGRADES - it points from component and structure by reading the code, and says so
+**Graceful degradation (no live app / no browser tooling):** unless step 2 of
+`${CLAUDE_PLUGIN_ROOT}/commands/references/browser-check.md` shows that this folder's app is running (use
+it only to tell that; here, ask nothing, start nothing and stop nothing), or when there is no browser
+(`ready` or `open` prints `NONE`) or the page asks for a sign-in, the scout DEGRADES - it points from component and structure by reading the code, and says so
 plainly:
 
 > "I can't see it live, so I'm pointing from the code - boot the app if you want a visual compare."

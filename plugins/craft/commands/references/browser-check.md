@@ -8,7 +8,7 @@ A check that cannot run never reads as clean. The user reads exactly this line, 
 browser check skipped: <reason>
 ```
 
-`<reason>` is what follows `NONE - ` from the script, or one of `the app did not start`, `the page needs a sign-in`, `playwright-cli was not allowed to run`.
+`<reason>` is what follows `NONE - ` from the script, or one of `the app did not start`, `the page needs a sign-in`, `playwright-cli was not allowed to run`, `another folder's app is on this app's port`, `could not tell which folder the running app came from`.
 
 ## 1. Ready
 
@@ -24,7 +24,13 @@ The offer is made once per conversation, and annotate's install offer is the sam
 
 Open the app's own address, never the address craft serves a page at for annotate. A `file:` page needs no server.
 
-A walkthrough restarts the app first, because a server left running may not hold the latest changes. Stop only the process listening on the app's port, listed by `lsof -ti tcp:<port> -sTCP:LISTEN`. Start the app in the background and wait, for a minute at most, until the address answers. If it never does, print the skipped line with `the app did not start`.
+Worktrees and other projects often share a port. When something is already on the app's port on this machine, find out which folder it runs from before you open or stop it: `lsof -ti tcp:<port> -sTCP:LISTEN` lists the processes and `lsof -a -p <pid> -d cwd -Fn` gives each one's folder. For a container, use the folder Docker says it was started from instead. "This folder" is the one that holds the code being checked, even when you are in another worktree.
+
+- **This folder's app:** every folder found has the same `git rev-parse --show-toplevel` as this one or, only when this folder isn't in git, is inside the project. Say nothing about it. A walkthrough restarts it first, because a server left running may not hold the latest changes: stop only those processes or, for a container, only that container.
+- **Another folder's app:** any folder found has a different top level or, without git, belongs to another project. Never stop another folder's app. Use this folder's on another port, where it already runs or started there with no edit to the project, and stop a server you started this way once nothing needs it. Tell the agent in its brief, and the user with the results, which address and why: a sign-in or an API tied to the usual address can fail there without being a bug. When the check can't be done on another port, print the skipped line with `another folder's app is on this app's port`.
+- **Can't tell:** anything else, such as a container Docker can't trace, a process running outside any project, or no process listed. Don't open it yet, and never stop it either. Ask the user, once per conversation, whether it is this folder's app; only their own answer counts. On a yes, check it as it is, with no restart; on a no, treat it as another folder's. When nobody can answer, print the skipped line with `could not tell which folder the running app came from`.
+
+When nothing is on the port, a walkthrough starts the app. Start an app in the background and wait, for a minute at most, until its address answers. If it never does, print the skipped line with `the app did not start`.
 
 ## 3. Open
 
