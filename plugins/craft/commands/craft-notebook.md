@@ -53,7 +53,7 @@ Return without taking any other action. **Do not** run any helper. **Do not** sh
 Run the list helper and read its structured output:
 
 ```bash
-bash ${CLAUDE_PLUGIN_ROOT}/hooks/scripts/notebook-list.sh
+bash "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/notebook-list.sh"
 ```
 
 The helper emits key=value records, one per entry, separated by blank lines, with fields `TYPE`, `N`, `FILE`, `DATE`, `SLUG`, `TAGS`, `PREVIEW`.
@@ -124,7 +124,7 @@ Take the user's free-text response as `CAPTURE_TEXT`. Continue to 2b. AC10 prohi
 Call the helper with the captured text:
 
 ```bash
-bash ${CLAUDE_PLUGIN_ROOT}/hooks/scripts/notebook-capture.sh {TYPE} "{CAPTURE_TEXT}"
+bash "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/notebook-capture.sh" {TYPE} "{CAPTURE_TEXT}"
 ```
 
 The helper prints the written file path. Hold this as `CAPTURED_FILE`.
@@ -164,7 +164,7 @@ Take the response as `ELABORATION_TEXT`. Re-run the capture with the elaboration
 
 ```bash
 rm "{CAPTURED_FILE}"
-bash ${CLAUDE_PLUGIN_ROOT}/hooks/scripts/notebook-capture.sh {TYPE} "{CAPTURE_TEXT}" --body-paragraph2="{ELABORATION_TEXT}"
+bash "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/notebook-capture.sh" {TYPE} "{CAPTURE_TEXT}" --body-paragraph2="{ELABORATION_TEXT}"
 ```
 
 The new path may differ (same date and base text → same slug, but if the user took >1 day to respond a new date prefix could differ). Print `Captured {TYPE}: {NEW_SLUG}` and return.
@@ -225,7 +225,7 @@ This is the OFFER (sent earlier in the conversation by Claude). The user's accep
 Run:
 
 ```bash
-bash ${CLAUDE_PLUGIN_ROOT}/hooks/scripts/notebook-capture.sh {TYPE} "{PARAGRAPH_1}" \
+bash "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/notebook-capture.sh" {TYPE} "{PARAGRAPH_1}" \
   --body-paragraph2="{PARAGRAPH_2}" \
   --tags="{tag1},{tag2},{tag3}" \
   --source="session {today-date}"
@@ -250,7 +250,7 @@ Notes are durable, project/team-local facts whose value is future **recall** - n
 When the user accepts a note offer (or types `/craft:notebook note "..."`), construct the body the same two-paragraph way as Step 4, then call the helper with `note` and a `--facet`:
 
 ```bash
-bash ${CLAUDE_PLUGIN_ROOT}/hooks/scripts/notebook-capture.sh note "{DISTILLED_FACT}" \
+bash "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/notebook-capture.sh" note "{DISTILLED_FACT}" \
   --facet={facet} \
   --body-paragraph2="{PROVENANCE}" \
   --tags="{tag1},{tag2}" \
@@ -347,11 +347,11 @@ The user can ignore the line. On accept ("yes," "do it," "go ahead"):
 3. On story-new success, branch by the entry's `type`:
    - `type: idea`:
      ```bash
-     bash ${CLAUDE_PLUGIN_ROOT}/hooks/scripts/notebook-graduate-mark.sh "{idea-file}" "{new-story-slug}"
+     bash "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/notebook-graduate-mark.sh" "{idea-file}" "{new-story-slug}"
      ```
    - `type: todo`:
      ```bash
-     bash ${CLAUDE_PLUGIN_ROOT}/hooks/scripts/notebook-done.sh "{todo-file}" "{new-story-slug}"
+     bash "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/notebook-done.sh" "{todo-file}" "{new-story-slug}"
      ```
 4. Print, by type:
    - Idea: `Graduated '{idea-slug}' → story '{story-slug}'.`
@@ -407,7 +407,7 @@ options:
 On **Yes**, run:
 
 ```bash
-bash ${CLAUDE_PLUGIN_ROOT}/hooks/scripts/notebook-done.sh "{todo-file}"
+bash "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/notebook-done.sh" "{todo-file}"
 ```
 
 Print: `Marked done: '{todo-slug}'.`

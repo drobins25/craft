@@ -20,38 +20,40 @@ lacks_text() { # <desc> <file> <text>
 }
 count_text() { grep -cF -- "$2" "$1" || true; }
 # Calls, not mentions: a call is write-gate.sh followed by a verb. A sentence that only names the script is neither.
-gate_calls() { grep -oE 'write-gate\.sh (open|close|claim)([^a-z]|$)' "$1" | wc -l | tr -d ' '; }
-full_path_gate_calls() { grep -oE '\$\{CLAUDE_PLUGIN_ROOT\}/hooks/scripts/write-gate\.sh (open|close|claim)([^a-z]|$)' "$1" | wc -l | tr -d ' '; }
+gate_calls() { grep -oE 'write-gate\.sh"? (open|close|claim)([^a-z]|$)' "$1" | wc -l | tr -d ' '; }
+full_path_gate_calls() { grep -oE '"\$\{CLAUDE_PLUGIN_ROOT\}/hooks/scripts/write-gate\.sh" (open|close|claim)([^a-z]|$)' "$1" | wc -l | tr -d ' '; }
 
 echo "=== test-write-gate-wiring.sh ==="
 echo ""
 
 begin_test "adhoc opens and closes through write-gate.sh"
 ADHOC="$REPO/skills/adhoc/SKILL.md"
-has_text "adhoc opens the gate" "$ADHOC" 'write-gate.sh open adhoc'
-has_text "adhoc closes the gate" "$ADHOC" 'write-gate.sh close adhoc'
+has_text "adhoc opens the gate" "$ADHOC" 'write-gate.sh" open adhoc'
+has_text "adhoc closes the gate" "$ADHOC" 'write-gate.sh" close adhoc'
 echo ""
 
 begin_test "the record's path goes on the gate from the tweak and fix hand-off flows"
-has_text "tweak Step 1 puts the record on the gate" "$REPO/skills/adhoc/references/tweak.md" 'write-gate.sh open adhoc "<record path>"'
-TWEAK_OPENS=$(count_text "$REPO/skills/adhoc/references/tweak.md" 'write-gate.sh open adhoc "')
+has_text "tweak Step 1 puts the record on the gate" "$REPO/skills/adhoc/references/tweak.md" 'write-gate.sh" open adhoc "<record path>"'
+TWEAK_OPENS=$(count_text "$REPO/skills/adhoc/references/tweak.md" 'write-gate.sh" open adhoc "')
 assert_eq "tweak.md opens with the record path at Step 1 and at each attempt" "2" "$TWEAK_OPENS"
-has_text "fix hand-off puts the record on the gate" "$REPO/skills/adhoc/references/fix-handoff.md" 'write-gate.sh open adhoc "'
-HANDOFF_OPENS=$(count_text "$REPO/skills/adhoc/references/fix-handoff.md" 'write-gate.sh open adhoc "')
+has_text "fix hand-off puts the record on the gate" "$REPO/skills/adhoc/references/fix-handoff.md" 'write-gate.sh" open adhoc "'
+HANDOFF_OPENS=$(count_text "$REPO/skills/adhoc/references/fix-handoff.md" 'write-gate.sh" open adhoc "')
 assert_eq "fix-handoff.md opens with the record path at H-1, H-2 and H-2a" "3" "$HANDOFF_OPENS"
 echo ""
 
 begin_test "approve opens, closes and checks through write-gate.sh"
 APPROVE="$REPO/skills/approve/SKILL.md"
-has_text "approve opens" "$APPROVE" 'write-gate.sh open approve'
-has_text "approve closes" "$APPROVE" 'write-gate.sh close approve'
-has_text "approve checks for a held gate" "$APPROVE" 'write-gate.sh holder'
+has_text "approve opens" "$APPROVE" 'write-gate.sh" open approve'
+has_text "approve closes" "$APPROVE" 'write-gate.sh" close approve'
+has_text "approve checks for a held gate" "$APPROVE" 'write-gate.sh" holder'
 echo ""
 
 begin_test "smith never runs the gate script"
 SMITH="$REPO/agents/smith.md"
 lacks_text "smith calls no open" "$SMITH" 'write-gate.sh open'
 lacks_text "smith calls no close" "$SMITH" 'write-gate.sh close'
+lacks_text "smith calls no quoted open" "$SMITH" 'write-gate.sh" open'
+lacks_text "smith calls no quoted close" "$SMITH" 'write-gate.sh" close'
 has_text "smith is told to leave it alone" "$SMITH" 'you never run `write-gate.sh`'
 echo ""
 
@@ -85,16 +87,16 @@ RESUME_LINE=$(grep -nF '**Resume** an active story' "$IMPL" | head -1 | cut -d: 
 RESUME_HOLD=$(grep -nF "a. Run Hold This Session's Gate (below) before anything else" "$IMPL" | head -1 | cut -d: -f1)
 if [ -n "$RESUME_LINE" ] && [ -n "$RESUME_HOLD" ] && [ -n "$HOLD_LINE" ] && [ "$RESUME_HOLD" -eq $((RESUME_LINE + 1)) ] && [ "$HOLD_LINE" -gt "$RESUME_HOLD" ]; then echo "  PASS: Resume runs Hold This Session's Gate as its first step"; PASS=$((PASS + 1)); else echo "  FAIL: Resume does not run Hold This Session's Gate first"; FAIL=$((FAIL + 1)); fi
 assert_eq "no claim picks a story up" "0" "$(grep -cF -- '--pick-up' "$IMPL" || true)"
-CLAIM_LINE=$(grep -nF 'write-gate.sh claim story' "$IMPL" | head -1 | cut -d: -f1)
+CLAIM_LINE=$(grep -nF 'write-gate.sh" claim story' "$IMPL" | head -1 | cut -d: -f1)
 FIRST_IMPLEMENTER=$(grep -nF 'subagent_type: "craft:implementer"' "$IMPL" | head -1 | cut -d: -f1)
 if [ -n "$CLAIM_LINE" ] && [ -n "$FIRST_IMPLEMENTER" ] && [ "$CLAIM_LINE" -lt "$FIRST_IMPLEMENTER" ]; then echo "  PASS: claim story sits above the first implementer launch"; PASS=$((PASS + 1)); else echo "  FAIL: claim story is not above the first implementer launch"; FAIL=$((FAIL + 1)); fi
 # A held story is never taken over by the builder: only the user's yes to the takeover ask does that, in story-implement.
-assert_eq "the builder opens no story's gate" "0" "$(grep -cF 'write-gate.sh open story' "$IMPL")"
+assert_eq "the builder opens no story's gate" "0" "$(grep -cE 'write-gate\.sh"? open story' "$IMPL")"
 assert_eq "the builder carries no --take-over" "0" "$(grep -cF -- '--take-over' "$IMPL")"
 assert_eq "the builder judges no other terminal" "0" "$(grep -cF -- '--alive' "$IMPL" || true)"
 EACH_LINE=$(grep -n '^## Each chunk' "$IMPL" | head -1 | cut -d: -f1)
 # Each chunk's own claim: the first one after the section starts.
-CLAIM_LINE=$(grep -nF 'write-gate.sh claim story' "$IMPL" | cut -d: -f1 | awk -v s="$EACH_LINE" '$1 > s {print; exit}')
+CLAIM_LINE=$(grep -nF 'write-gate.sh" claim story' "$IMPL" | cut -d: -f1 | awk -v s="$EACH_LINE" '$1 > s {print; exit}')
 GATE_READ=$(grep -nF "read its line as Hold This Session's Gate says before launching anything" "$IMPL" | head -1 | cut -d: -f1)
 LAUNCH_AFTER=$(grep -nF "**Launch the implementer** in the message after the gate's line is read" "$IMPL" | head -1 | cut -d: -f1)
 IMPLEMENTER_TASK=$(grep -nF 'subagent_type: "craft:implementer"' "$IMPL" | cut -d: -f1 | awk -v s="$EACH_LINE" '$1 > s {print; exit}')
@@ -105,8 +107,8 @@ begin_test "workflow-run holds this session's gate in Step 1g and the run-all re
 WFRUN="$REPO/commands/craft-workflow-run.md"
 G1G=$(grep -nF '## Step 1g: Continue Active Session' "$WFRUN" | head -1 | cut -d: -f1)
 STEP2=$(grep -nF '## Step 2: Show the Stage List' "$WFRUN" | head -1 | cut -d: -f1)
-CLAIM_WF=$(grep -nF 'write-gate.sh claim workflow "<session folder>"' "$WFRUN" | cut -d: -f1)
-OPEN_WF=$(grep -nF 'write-gate.sh open workflow "<session folder>"' "$WFRUN" | cut -d: -f1)
+CLAIM_WF=$(grep -nF 'write-gate.sh" claim workflow "<session folder>"' "$WFRUN" | cut -d: -f1)
+OPEN_WF=$(grep -nF 'write-gate.sh" open workflow "<session folder>"' "$WFRUN" | cut -d: -f1)
 if [ -n "$CLAIM_WF" ] && [ "$CLAIM_WF" -gt "$G1G" ] && [ "$CLAIM_WF" -lt "$STEP2" ]; then echo "  PASS: claim workflow sits in Step 1g"; PASS=$((PASS + 1)); else echo "  FAIL: claim workflow not in Step 1g"; FAIL=$((FAIL + 1)); fi
 if [ -n "$OPEN_WF" ] && [ "$OPEN_WF" -gt "$G1G" ] && [ "$OPEN_WF" -lt "$STEP2" ]; then echo "  PASS: open workflow (takeover) sits in Step 1g"; PASS=$((PASS + 1)); else echo "  FAIL: open workflow not in Step 1g"; FAIL=$((FAIL + 1)); fi
 assert_eq "the file has exactly the claim and the takeover call" "2" "$(gate_calls "$WFRUN")"
@@ -128,8 +130,8 @@ every_line_has_flag() {
   if [ "$total" -ge 1 ] && [ "$total" = "$with" ]; then echo "  PASS: $1"; PASS=$((PASS + 1))
   else echo "  FAIL: $1"; echo "    $with of $total lines with '$3' in $2 carry --take-over"; FAIL=$((FAIL + 1)); fi
 }
-every_line_has_flag "story-implement's Take it over here line" "$REPO/skills/story-implement/SKILL.md" 'write-gate.sh open story'
-every_line_has_flag "workflow-run's Take it over line" "$WFRUN" 'write-gate.sh open workflow "<session folder>"'
+every_line_has_flag "story-implement's Take it over here line" "$REPO/skills/story-implement/SKILL.md" 'write-gate.sh" open story'
+every_line_has_flag "workflow-run's Take it over line" "$WFRUN" 'write-gate.sh" open workflow "<session folder>"'
 every_line_has_flag "workflow-run's unanswered-question line" "$WFRUN" 'run the same `open workflow'
 echo ""
 
@@ -146,8 +148,8 @@ flow_lint() { # <label> <file> <name> <write-step heading> <next-step heading> <
   local label="$1" file="$2" name="$3" write_h="$4" next_h="$5" before_open="$6" before_close="$7"
   local wh nh op cl bo bc between
   wh=$(line_of "$file" "$write_h"); nh=$(line_of "$file" "$next_h" "$wh")
-  op=$(line_of "$file" "write-gate.sh open $name" "$wh")
-  cl=$(line_of "$file" "write-gate.sh close $name" "$wh")
+  op=$(line_of "$file" "write-gate.sh\" open $name" "$wh")
+  cl=$(line_of "$file" "write-gate.sh\" close $name" "$wh")
   if [ -n "$op" ] && [ "$op" -gt "$wh" ] && [ "$op" -lt "$nh" ]; then echo "  PASS: $label opens inside its write step"; PASS=$((PASS + 1)); else echo "  FAIL: $label open not inside '$write_h'"; FAIL=$((FAIL + 1)); fi
   if [ -n "$before_open" ]; then
     bo=$(line_of "$file" "$before_open" "$wh")
@@ -159,7 +161,7 @@ flow_lint() { # <label> <file> <name> <write-step heading> <next-step heading> <
   assert_eq "$label asks nothing between open and close" "" "$between"
   has_text "$label open names the failure path" "$file" "If the open exits non-zero, stop this write step and show the gate script's message."
 }
-GATE='${CLAUDE_PLUGIN_ROOT}/hooks/scripts/write-gate.sh'
+GATE='"${CLAUDE_PLUGIN_ROOT}/hooks/scripts/write-gate.sh"'
 flow_lint "reflect" "$REPO/commands/craft-reflect.md" reflect "### Step 3: Write to Harness" "### Step 4: Mark as Written" "#### 3a." "### Step 4: Mark as Written"
 flow_lint "rule-pass" "$REPO/commands/references/rule-pass.md" rule-pass "## Step 4: Write Approved Rules" "## Step 5: Receipt" "" "Rule pass receipt:"
 flow_lint "research" "$REPO/commands/craft-research.md" research "#### 6.3: Write the Agent File" "#### 6.4: Present Result" "Write to \`.claude/agents/" "> **Expert crystallized"
@@ -186,8 +188,8 @@ PAIRS=$(awk '
       a=f-1; while (a>0 && lines[a] ~ /^[[:space:]]*$/) a--
       c=i+1; while (c<=NR && lines[c] !~ /^```/) c++
       b=c+1; while (b<=NR && lines[b] ~ /^[[:space:]]*$/) b++
-      o = (index(lines[a], "write-gate.sh open become") > 0) ? "open" : "no-open"
-      k = (index(lines[b], "write-gate.sh close become") > 0) ? "close" : "no-close"
+      o = (index(lines[a], "write-gate.sh\" open become") > 0) ? "open" : "no-open"
+      k = (index(lines[b], "write-gate.sh\" close become") > 0) ? "close" : "no-close"
       print o "," k
     }
   }' "$BECOME")
@@ -196,15 +198,15 @@ open,close" "$PAIRS"
 # Every other open (the save edit): a close before the next heading.
 UNCLOSED=$(awk '
   /^#/ { if (pending) bad++; pending=0 }
-  { if (index($0,"write-gate.sh open become")) { lines_open=1 }
-    if (index($0,"write-gate.sh close become")) { pending=0 } }
-  { n=gsub(/write-gate\.sh open become/,"&"); m=gsub(/write-gate\.sh close become/,"&")
+  { if (index($0,"write-gate.sh\" open become")) { lines_open=1 }
+    if (index($0,"write-gate.sh\" close become")) { pending=0 } }
+  { n=gsub(/write-gate\.sh" open become/,"&"); m=gsub(/write-gate\.sh" close become/,"&")
     if (n>m) pending=1 }
   END { if (pending) bad++; print bad+0 }' "$BECOME")
 assert_eq "no open is left unclosed at a heading or the end of the file" "0" "$UNCLOSED"
 SAVE_EDIT=$(grep -n 'Edit or Write' "$BECOME" | head -1)
-case "$SAVE_EDIT" in *"write-gate.sh open become"*"write-gate.sh close become"*) echo "  PASS: the save edit opens and closes on its own line"; PASS=$((PASS + 1));; *) echo "  FAIL: the save edit has no open then close"; FAIL=$((FAIL + 1));; esac
-assert_eq "become has three opens (two crystallizer calls and the save edit)" "3" "$(grep -o 'write-gate.sh open become' "$BECOME" | wc -l | tr -d ' ')"
+case "$SAVE_EDIT" in *'write-gate.sh" open become'*'write-gate.sh" close become'*) echo "  PASS: the save edit opens and closes on its own line"; PASS=$((PASS + 1));; *) echo "  FAIL: the save edit has no open then close"; FAIL=$((FAIL + 1));; esac
+assert_eq "become has three opens (two crystallizer calls and the save edit)" "3" "$(grep -o 'write-gate.sh" open become' "$BECOME" | wc -l | tr -d ' ')"
 assert_eq "become never calls the gate bare" "$(gate_calls "$BECOME")" "$(full_path_gate_calls "$BECOME")"
 echo ""
 

@@ -22,13 +22,13 @@ assert_file_contains "frontmatter names dashboard" '^name: dashboard$' "$CMD_FIL
 echo ""
 
 begin_test "the command names both seams"
-assert_file_contains "references dashboard-page.sh --check" 'dashboard-page\.sh --check' "$CMD_FILE"
+assert_file_contains "references dashboard-page.sh --check" 'dashboard-page\.sh" --check' "$CMD_FILE"
 assert_file_contains "references dashboard-run.sh" 'dashboard-run\.sh' "$CMD_FILE"
 echo ""
 
 begin_test "the flow order is check, then rebuild, then open"
-CHECK_LINE=$(grep -n 'dashboard-page\.sh --check' "$CMD_FILE" | head -1 | cut -d: -f1)
-REBUILD_LINE=$(grep -n 'dashboard-run\.sh --root' "$CMD_FILE" | head -1 | cut -d: -f1)
+CHECK_LINE=$(grep -n 'dashboard-page\.sh" --check' "$CMD_FILE" | head -1 | cut -d: -f1)
+REBUILD_LINE=$(grep -n 'dashboard-run\.sh" --root' "$CMD_FILE" | head -1 | cut -d: -f1)
 OPEN_LINE=$(grep -n 'open "\$PAGE"' "$CMD_FILE" | head -1 | cut -d: -f1)
 if [ -n "$CHECK_LINE" ] && [ -n "$REBUILD_LINE" ] && [ -n "$OPEN_LINE" ] \
   && [ "$CHECK_LINE" -lt "$REBUILD_LINE" ] && [ "$REBUILD_LINE" -lt "$OPEN_LINE" ]; then
@@ -81,8 +81,8 @@ assert_file_contains "backup path named in the behind branch" '\.craft/dashboard
 echo ""
 
 begin_test "the mining step sits between the rebuild and the open"
-MINE_LINE=$(grep -n 'insights-check\.sh --check' "$CMD_FILE" | head -1 | cut -d: -f1)
-REBUILD_LINE=$(grep -n 'dashboard-run\.sh --root' "$CMD_FILE" | head -1 | cut -d: -f1)
+MINE_LINE=$(grep -n 'insights-check\.sh" --check' "$CMD_FILE" | head -1 | cut -d: -f1)
+REBUILD_LINE=$(grep -n 'dashboard-run\.sh" --root' "$CMD_FILE" | head -1 | cut -d: -f1)
 OPEN_LINE=$(grep -n 'open "\$PAGE"' "$CMD_FILE" | head -1 | cut -d: -f1)
 if [ -n "$MINE_LINE" ] && [ -n "$REBUILD_LINE" ] && [ -n "$OPEN_LINE" ] \
   && [ "$REBUILD_LINE" -lt "$MINE_LINE" ] && [ "$MINE_LINE" -lt "$OPEN_LINE" ]; then

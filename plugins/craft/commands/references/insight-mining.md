@@ -83,7 +83,7 @@ The witness line is attribution, machine voice: it never carries the joke, never
 
 **Fewer than 3 mirror-backed cards survived mining? Stop here** - write no sidecar and do not run `--stamp`. This is the early return; "When there is too little material" below explains why.
 
-1. Run `bash ${CLAUDE_PLUGIN_ROOT}/scripts/dashboard/insights-check.sh --check --root "$PROJECT"` if you have not already this run - its `GRAPH_SHA` is the sha you write, and `SIDECAR` is the path you write to.
+1. Run `bash "${CLAUDE_PLUGIN_ROOT}/scripts/dashboard/insights-check.sh" --check --root "$PROJECT"` if you have not already this run - its `GRAPH_SHA` is the sha you write, and `SIDECAR` is the path you write to.
 2. Read the existing sidecar's `cards` and `history` if the file exists. The new `history` is the previous generation's card bodies prepended to the old history, capped at 8, most recent first. **The new set must not repeat a body in `history`** - that is what the field exists for.
 3. Write the sidecar as ONE line, assigning the global exactly like the builder's own output:
 
@@ -95,7 +95,7 @@ window.CRAFT_INSIGHTS = {"version":1,"generated_at":"<ISO8601 now>","graph_sha":
 4. Stamp the receipt so the next run's verdict is correct:
 
 ```
-bash ${CLAUDE_PLUGIN_ROOT}/scripts/dashboard/insights-check.sh --stamp --root "$PROJECT"
+bash "${CLAUDE_PLUGIN_ROOT}/scripts/dashboard/insights-check.sh" --stamp --root "$PROJECT"
 ```
 
 The file is per-machine (`.craft/graph/` is gitignored `*`) and never committed.

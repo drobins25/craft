@@ -59,7 +59,7 @@ This is a legacy game. It remembers how you play.
 Run:
 
 ```bash
-bash ${CLAUDE_PLUGIN_ROOT}/hooks/scripts/notebook-list.sh ideas
+bash "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/notebook-list.sh" ideas
 ```
 
 Take the FIRST emitted record block, Read the file at its `FILE` field, and open with one pass about that idea connected to what has changed since it was captured. Empty output is a branch, not an error - ask what's on your partner's mind, no error message, no init push. Riff reads idea files, never writes them, and the seeding fires ONLY on bare invocation - when your partner brings a subject, play that one.

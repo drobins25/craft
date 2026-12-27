@@ -20,7 +20,7 @@ Set `PROJECT` to `${CRAFT_PROJECT_ROOT:-.}`.
 
 Run:
 ```
-bash ${CLAUDE_PLUGIN_ROOT}/scripts/dashboard/dashboard-page.sh --check --root "$PROJECT"
+bash "${CLAUDE_PLUGIN_ROOT}/scripts/dashboard/dashboard-page.sh" --check --root "$PROJECT"
 ```
 
 Read `STATE` and `COPY` from its output. Branch:
@@ -29,7 +29,7 @@ Read `STATE` and `COPY` from its output. Branch:
 
 **`STATE=missing`** - this is a first run, nothing to ask. Pull silently:
 ```
-bash ${CLAUDE_PLUGIN_ROOT}/scripts/dashboard/dashboard-page.sh --pull --root "$PROJECT"
+bash "${CLAUDE_PLUGIN_ROOT}/scripts/dashboard/dashboard-page.sh" --pull --root "$PROJECT"
 ```
 No question, no extra line about it. Remember that this was the first run - Step 2 prints the reveal instead of the routine receipt. Continue to Step 2.
 
@@ -41,7 +41,7 @@ No question, no extra line about it. Remember that this was the first run - Step
 
 Options are "Pull the update" and "Keep my current page" (declining is always allowed). If the user accepts, run:
 ```
-bash ${CLAUDE_PLUGIN_ROOT}/scripts/dashboard/dashboard-page.sh --pull --root "$PROJECT"
+bash "${CLAUDE_PLUGIN_ROOT}/scripts/dashboard/dashboard-page.sh" --pull --root "$PROJECT"
 ```
 Either way, continue to Step 2.
 
@@ -51,7 +51,7 @@ Either way, continue to Step 2.
 
 Run once, regardless of the branch above:
 ```
-bash ${CLAUDE_PLUGIN_ROOT}/scripts/dashboard/dashboard-run.sh --root "$PROJECT"
+bash "${CLAUDE_PLUGIN_ROOT}/scripts/dashboard/dashboard-run.sh" --root "$PROJECT"
 ```
 
 This prints one JSON line on stdout. Read it directly - do not re-derive counts elsewhere:
@@ -74,7 +74,7 @@ Never print the raw `reason` code - it is a machine value, not a sentence.
 
 Run:
 ```
-bash ${CLAUDE_PLUGIN_ROOT}/scripts/dashboard/insights-check.sh --check --root "$PROJECT"
+bash "${CLAUDE_PLUGIN_ROOT}/scripts/dashboard/insights-check.sh" --check --root "$PROJECT"
 ```
 
 Read `VERDICT` from its output:

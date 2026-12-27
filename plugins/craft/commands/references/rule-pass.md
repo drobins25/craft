@@ -68,7 +68,7 @@ This is one organic conversation reply - never a chain of per-proposal AskUserQu
 Start this step only when every proposal has a clear yes or no from Step 3, including any you asked about there, so nothing in this step waits on the user. Before the first write, open this session's write gate:
 
 ```bash
-${CLAUDE_PLUGIN_ROOT}/hooks/scripts/write-gate.sh open rule-pass
+"${CLAUDE_PLUGIN_ROOT}/hooks/scripts/write-gate.sh" open rule-pass
 ```
 
 If the open exits non-zero, stop this write step and show the gate script's message. Then end the pass here, with no receipt and no watermark, so the offer returns next time.
@@ -82,7 +82,7 @@ That is the entire write surface. No commit, no gitignore check, no tracking cav
 First, before the receipt line or anything else, close the gate:
 
 ```bash
-${CLAUDE_PLUGIN_ROOT}/hooks/scripts/write-gate.sh close rule-pass
+"${CLAUDE_PLUGIN_ROOT}/hooks/scripts/write-gate.sh" close rule-pass
 ```
 
 Print one unambiguous closing statement:
