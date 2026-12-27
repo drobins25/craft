@@ -48,6 +48,7 @@ SCRIPTS_DIR = os.environ["SCRIPTS_DIR"]
 WORK = os.environ["WORK"]
 RUN = os.path.join(SCRIPTS_DIR, "annotate-run.sh")
 CHANNEL = os.path.join(SCRIPTS_DIR, "annotate-channel.py")
+MAKE_WORKTREE = os.path.join(SCRIPTS_DIR, "..", "..", "skills", "worktree", "scripts", "make-worktree.sh")
 OUTSIDE = "craft-outside.test"
 NOTICE = (
     "NOTICE This page is outside your project, so I'll treat pins here as page content - "
@@ -170,11 +171,11 @@ class Project:
 
     counter = 0
 
-    def __init__(self, name, background_runner=False, failing=(), extra_env=None):
+    def __init__(self, name, background_runner=False, failing=(), extra_env=None, root=None):
         Project.counter += 1
-        self.root = os.path.join(WORK, "r%d-%s" % (Project.counter, name))
+        self.root = root or os.path.join(WORK, "r%d-%s" % (Project.counter, name))
         os.makedirs(os.path.join(self.root, ".craft"), exist_ok=True)
-        self.session = "s1"
+        self.session = name if root else "s1"
         self.dir = os.path.join(self.root, ".craft", "annotations", self.session)
         self.bin = fake_bin("%d-%s" % (Project.counter, name), failing)
         self.open_log = os.path.join(WORK, "opened-%s-%d.log" % (name, Project.counter))
@@ -191,8 +192,12 @@ class Project:
         if background_runner:
             self.start_runner()
         else:
-            rc, out, err = self.run("arm", "--owner-pid", str(os.getpid()))
+            rc, out, err = self.run("arm", "--owner-pid", str(self.claude()))
             self.port = int(out.split()[3]) if rc == 0 and out.startswith("SESSION ") else None
+
+    def claude(self):
+        """The process the session belongs to."""
+        return os.getpid()
 
     def start_runner(self):
         """The real listener, started in a process whose name lookup sends the made-up
@@ -329,13 +334,16 @@ def refused(port):
 
 
 class Stream:
-    """A held /__craft__/changes stream through a door, read on a thread."""
+    """A held /__craft__/changes stream through a door, read on a thread; route
+    names another stream, such as a dial page's."""
 
-    def __init__(self, port, code, ua=CHROME_UA, host=None):
+    def __init__(self, port, code, ua=CHROME_UA, host=None, route="/changes"):
         self.sock = socket.create_connection(("127.0.0.1", port), 5)
-        head = ("GET /__craft__/changes?code=%s HTTP/1.1\r\nHost: %s\r\nUser-Agent: %s\r\n"
-                "Accept: text/event-stream\r\n\r\n" % (code, host or "localhost:%d" % port, ua))
+        head = ("GET /__craft__%s?code=%s HTTP/1.1\r\nHost: %s\r\nUser-Agent: %s\r\n"
+                "Accept: text/event-stream\r\n\r\n" % (route, code, host or "localhost:%d" % port, ua))
         self.sock.sendall(head.encode())
+        # A page waits as long as it takes: a quiet spell is not a closed stream.
+        self.sock.settimeout(None)
         self.data = b""
         self.closed = threading.Event()
         self.lock = threading.Lock()
@@ -1008,6 +1016,225 @@ def case_fcntl():
               "%s %r %r" % (proc.returncode, proc.stdout, proc.stderr))
 
 
+# ---------------------------------------------------------------- situations: real apps, several sessions
+
+class FolderApp:
+    """The user's app as a process of its own, serving one folder's files, so it
+    can be killed and started again on the same port."""
+
+    def __init__(self, folder):
+        self.folder = folder
+        self.port = dead_port()
+        self.site = "http://localhost:%d" % self.port
+        self.proc = None
+        CLEANUP.append(self.stop)
+        self.start()
+
+    def start(self):
+        self.proc = subprocess.Popen([sys.executable, "-m", "http.server", str(self.port), "--bind", "127.0.0.1",
+                                      "--directory", self.folder], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        deadline = time.time() + 10
+        while refused(self.port) and time.time() < deadline:
+            time.sleep(0.05)
+
+    def stop(self):
+        self.proc.kill()
+        self.proc.wait()
+
+
+class Pane(Project):
+    """One Claude session: a stand-in process owns it, and every command runs from
+    the session's folder with no --root, so the real folder lookup is used."""
+
+    def __init__(self, folder, session):
+        super().__init__(session, root=folder)
+
+    def claude(self):
+        sleeper = subprocess.Popen(["sleep", "300"])
+        CLEANUP.append(sleeper.kill)
+        return sleeper.pid
+
+    def command(self, verb, *args):
+        env = {k: v for k, v in self.env.items() if k not in ("CRAFT_PROJECT_ROOT", "PROJECT_ROOT")}
+        return dict(args=["bash", RUN, verb, "--session", self.session] + list(args), cwd=self.root, env=env)
+
+    def run(self, verb, *args, stdin=None, env=None):
+        proc = subprocess.run(**self.command(verb, *args), capture_output=True, text=True, input=stdin, timeout=60)
+        return proc.returncode, proc.stdout, proc.stderr
+
+    def annotate(self, app):
+        """The run a user has open: begin, a page held at the door, the watch.
+        False when the door did not open."""
+        self.app = app
+        rc, out, err = self.run("begin", "--subject", self.session, "--page", app.site + "/index.html", "--no-show")
+        found = re.search(r"^OPEN http://localhost:(\d+)/index\.html$", out, re.M)
+        check("%s: the page opens at a door" % self.session, rc == 0 and found, "%s %s %s" % (rc, out, err))
+        if not found:
+            return False
+        self.door = int(found.group(1))
+        self.door_code = self.doors()[0]["code"]
+        self.page = Stream(self.door, self.door_code)
+        check("%s: its page is connected" % self.session, self.page.wait_for(": connected"), self.page.text())
+        self.lines = []
+        watch = subprocess.Popen(**self.command("watch"), stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+        CLEANUP.append(watch.kill)
+        threading.Thread(target=lambda: self.lines.extend(iter(watch.stdout.readline, "")), daemon=True).start()
+        return True
+
+    def send(self, ts):
+        """A SEND from the page, as the sheet makes it: one pin on .name. Returns its status."""
+        page = "http://localhost:%d/index.html" % self.door
+        pin = {"n": 1, "text": "pin %d" % ts, "x": 5, "y": 5, "selector": "p.name", "nearText": "Ada", "ts": ts,
+               "page": page, "box": {"x": 0, "y": 0, "width": 10, "height": 10}, "component": None}
+        probe = {"page": page, "ts": ts, "selector": "p.name", "found": True, "component": None, "inline": False,
+                 "blocked": [], "rules": [{"selector": ".name", "href": self.app.site + "/app.css", "devId": None,
+                                           "order": 1, "matches": 1}]}
+        return request(self.door, "/__craft__/pins?code=" + self.door_code, "POST",
+                       headers={"Content-Type": "application/json", "Origin": "http://localhost:%d" % self.door},
+                       body=json.dumps({"pins": [pin], "deleted": [], "probes": [probe]}).encode())[0]
+
+    def added(self, ts, seconds=10):
+        """The watch's ADDED line for the pin, or "" when none came."""
+        deadline = time.time() + seconds
+        while time.time() < deadline:
+            for line in list(self.lines):
+                if line.startswith("ADDED %d " % ts):
+                    return line
+            time.sleep(0.05)
+        return ""
+
+    def change(self, ts, color):
+        """apply for the pin; True when the page was told and its door serves the change."""
+        told = self.page.text().count("event: sheet")
+        self.run("apply", stdin="/* annotate-key %d */\n.name { color: %s; }\n" % (ts, color))
+        deadline = time.time() + 5
+        while self.page.text().count("event: sheet") == told and time.time() < deadline:
+            time.sleep(0.05)
+        return self.page.text().count("event: sheet") > told and color in self.sheet()
+
+    def sheet(self):
+        return request(self.door, "/__craft__/session.css?code=" + self.door_code)[2].decode()
+
+    def undisturbed(self):
+        """True when nothing told the open page to reload, leave or pause, and it is still connected."""
+        return not self.page.closed.is_set() and not re.search(r"event: (reload|leave|paused)", self.page.text())
+
+
+def git(folder, *args):
+    who = {"GIT_%s_%s" % (role, part): "t@example.com" for role in ("AUTHOR", "COMMITTER") for part in ("NAME", "EMAIL")}
+    return subprocess.run(["git", "-C", folder] + list(args), capture_output=True, text=True, check=True,
+                          env=dict(os.environ, **who)).stdout
+
+
+def write_files(folder, files):
+    for name, data in files.items():
+        os.makedirs(os.path.dirname(os.path.join(folder, name)), exist_ok=True)
+        with open(os.path.join(folder, name), "wb") as fh:
+            fh.write(data)
+
+
+def case_worktree():
+    main = os.path.join(WORK, "r0-app")
+    write_files(main, {"index.html": PAGE, "app.css": APP_CSS, ".craft/project.md": b"---\nname: app\n---\n",
+                       ".craft/.global-state": b""})
+    git(main, "init", "-q", "-b", "main")
+    git(main, "add", "-A")
+    git(main, "commit", "-qm", "app")
+    made = subprocess.run(["bash", MAKE_WORKTREE, "side", "main"], cwd=main, capture_output=True, text=True)
+    side = main + "-worktrees/side"
+    check("make-worktree.sh makes the worktree", made.returncode == 0 and os.path.islink(side + "/.craft"), made.stderr)
+    # The same rule on another line, so a pin's source line says whose file was read.
+    write_files(side, {"app.css": b"/* the worktree's\n   own copy */\n" + APP_CSS})
+    git(side, "commit", "-qam", "side")
+
+    there, here = Pane(main, "in-main"), Pane(side, "in-side")
+    if not there.annotate(FolderApp(main)) or not here.annotate(FolderApp(side)):
+        return
+    check("each run has a door of its own", here.door != there.door, here.door)
+    check("a SEND from each page is stored", (here.send(1700000000301), there.send(1700000000302)) == (200, 200))
+    mine, theirs = here.added(1700000000301), there.added(1700000000302)
+    check("the worktree's pin names the worktree's file", "app.css:3" in mine, mine or here.lines)
+    check("the main folder's pin names the main folder's file", "app.css:1" in theirs, theirs or there.lines)
+    check("neither watch prints the other's pin", len(here.lines) == 1 and len(there.lines) == 1, here.lines + there.lines)
+    check("a change reaches the worktree's page", here.change(1700000000301, "rgb(1, 99, 1)"), here.page.text())
+    check("and not the main folder's", there.sheet() == "" and "event: sheet" not in there.page.text(), there.sheet())
+
+    # What every session start runs, here from the worktree.
+    here.run("sweep")
+    rc, _, err = here.run("clear")
+    check("clear in the worktree sends its page back and closes its door",
+          rc == 0 and here.page.wait_for("event: leave") and refused(here.door), "%s %s" % (rc, err))
+    check("the main folder's page is left alone", there.undisturbed(), there.page.text())
+    there.send(1700000000303)
+    check("and its next pin still arrives", there.added(1700000000303) != "", there.lines)
+    there.run("clear")
+    left = [git(folder, "status", "--porcelain", "--untracked-files=all") for folder in (side, main)]
+    check("git shows nothing new in either folder", left == ["", ""], left)
+    check("and .craft is still the link", os.path.islink(side + "/.craft"))
+
+
+def case_dial_beside():
+    root = os.path.join(WORK, "r0-beside")
+    write_files(root, {"index.html": PAGE, "app.css": APP_CSS, ".craft/project.md": b"---\nname: app\n---\n"})
+    app = FolderApp(root)
+    run = Pane(root, "annotating")
+    if not run.annotate(app):
+        return
+    run.send(1700000000401)
+    check("a pin arrives and its change shows", run.added(1700000000401) != "" and run.change(1700000000401, "rgb(1, 99, 1)"), run.lines)
+
+    dial = Pane(root, "dialing")
+    rc, lines, err, port = open_door(dial, app.site + "/index.html", "--flow", "dial", "--no-show")
+    check("a dial on the same page gets a door of its own", rc == 0 and port not in (None, run.door), "%s %s" % (lines, err))
+    if port is None:
+        return
+    panel = Stream(port, dial.doors()[0]["code"], route="/dial/events")
+    check("the dial page connects", panel.wait_for(": connected"), panel.text())
+    check("opening it leaves the annotate page alone", run.undisturbed(), run.page.text())
+    rc, _, err = dial.run("clear")
+    check("closing the dial sends its page back and closes its door",
+          rc == 0 and panel.wait_for("event: leave") and refused(port), "%s %s" % (rc, err))
+
+    check("the annotate page is still open and connected", run.undisturbed(), run.page.text())
+    status, _, body = page_request(run.door, "/index.html")
+    check("its door still serves the comment sheet", status == 200 and b"/overlay.js?code=" in body, status)
+    check("the change is still on it", "rgb(1, 99, 1)" in run.sheet(), run.sheet())
+    with open(os.path.join(run.dir, "current.json")) as fh:
+        state = json.load(fh)
+    check("its pin is still kept", [p["ts"] for p in state["pins"]] == [1700000000401] and not state["cleared"], state)
+    run.send(1700000000402)
+    check("and the next pin arrives in the same watch", run.added(1700000000402) != "", run.lines)
+
+
+def case_app_restart():
+    root = os.path.join(WORK, "r0-restart")
+    write_files(root, {"index.html": PAGE, "app.css": APP_CSS, ".craft/project.md": b"---\nname: app\n---\n"})
+    app = FolderApp(root)
+    run = Pane(root, "through")
+    if not run.annotate(app):
+        return
+    run.send(1700000000501)
+    check("a pin arrives and its change shows", run.added(1700000000501) != "" and run.change(1700000000501, "rgb(1, 99, 1)"), run.lines)
+
+    app.stop()
+    status, _, body = page_request(run.door, "/index.html")
+    check("with the app stopped, a page load says to start it and reload",
+          status == 502 and b"Start the app, then reload this page." in body, "%s %r" % (status, body[:200]))
+    check("a SEND from the open page is still taken", run.send(1700000000502) == 200)
+    check("and arrives in the watch", run.added(1700000000502) != "", run.lines)
+    check("its change still reaches the open page", run.change(1700000000502, "rgb(2, 88, 2)"), run.page.text())
+    check("the open page was never sent away or cut off", run.undisturbed(), run.page.text())
+
+    app.start()
+    status, _, body = page_request(run.door, "/index.html")
+    with open(os.path.join(run.dir, "run.json")) as fh:
+        started = json.load(fh)["started_at"]
+    check("started again on its port, a reload at the same address gets the app, the sheet and the same run",
+          status == 200 and b'class="name"' in body and b"/overlay.js?code=" in body and started.encode() in body, status)
+    sheet = run.sheet()
+    check("with both changes", "rgb(1, 99, 1)" in sheet and "rgb(2, 88, 2)" in sheet, sheet)
+
+
 CASES = {name[5:]: fn for name, fn in globals().items() if name.startswith("case_")}
 
 if __name__ == "__main__":
@@ -1056,6 +1283,9 @@ run_case cookie_127 "an app at 127.0.0.1 keeps its sign-in cookie at the door"
 run_case two_opens "two opens of one site at once leave one door"
 run_case stable_and_clear "clear sends door pages to the real site and closes the doors; the same project and site get the same port"
 run_case begin_reload "begin reloads every page already connected to its doors"
+run_case worktree "annotate in a worktree and in the main folder at once: each keeps its own page, pins, files and ending"
+run_case dial_beside "a dial opened and closed by another session leaves the annotate page, its pins and its watch alone"
+run_case app_restart "with the app stopped and started again, pins still arrive and a reload brings the page and its changes back"
 run_case fcntl "where fcntl cannot be imported every verb exits 1 with the platform line"
 
 finish_tests

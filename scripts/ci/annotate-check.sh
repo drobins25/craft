@@ -158,6 +158,7 @@ ASSERT_COUNT=40
 SESSION_DIR="$TMP/.craft/annotations/$SESSION_ID"
 # The external-page boundary pointer lives under the user's cache by default; keep this run's inside its root.
 export CRAFT_ANNOTATE_BOUNDARY_DIR="$TMP/boundary"
+export CRAFT_BROWSER_HOME="$TMP/browser"
 SERVER_PID=""
 API_PID=""
 
