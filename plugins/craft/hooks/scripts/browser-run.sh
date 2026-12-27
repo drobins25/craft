@@ -27,18 +27,28 @@
 # ~/.cache/craft/browser (CRAFT_BROWSER_HOME moves it): folder, from (the folder
 # every call for the run is made from), owner_pid, started, keep (where --keep
 # puts the pictures), cli_dir (1 when that folder already had a .playwright-cli
-# folder), saved (1 while it holds the saved profile), fresh and url (the first
-# signin address). The record sits outside the project because the session's own
-# folder goes when the session ends, while its browser may still be running.
+# folder), saved (1 while it holds the saved profile), fresh, url (the first
+# signin address) and loaded (the process of the browser that was given the saved
+# sign-ins, empty when there were none to give). The record sits outside the
+# project because the session's own folder goes when the session ends, while its
+# browser may still be running.
 # Craft closes only the names it recorded.
 #
 # Sign-ins: the saved profile keeps what a site stores on disk but loses cookies
 # with no end date, so they are written to signed-in.json (mode 0600) whenever a
 # saved-profile browser stops, closes or switches, and loaded back before the
-# next one opens its page. Loading replaces every cookie, so it is skipped after
-# a browser that ended without saving: the file named unsaved marks that one.
-# While the profile is open it names the browser that has it, and a run that finds
-# it held copies the sign-ins from there into a separate browser that saves nothing.
+# next one opens its page. Loading replaces every cookie, so after a browser that
+# ended without saving (the file named unsaved marks that one) it is skipped while
+# the profile still has what was loaded. A browser that dies in its first seconds
+# leaves a profile without it, and some versions then start another browser on
+# that. So one cookie of craft's own goes in last with the sign-ins, for a site
+# that cannot exist: gone from the profile means load again, and gone from a
+# browser that is not the one craft opened means never save it over the file.
+# What that gives up: after every cookie in the saved browser was wiped, a new
+# sign-in is lost if that browser then ends without saving.
+# While the profile is open the file unsaved names the browser that has it, and a
+# run that finds it held copies the sign-ins from there into a separate browser that
+# saves nothing.
 #
 # Runs on macOS, Linux and Git Bash, so no flock, ps or timeout.
 
@@ -64,6 +74,7 @@ case "$HOME_B" in /*|[A-Za-z]:*) ;; *) HOME_B="$PWD/$HOME_B" ;; esac
 LIVE="$HOME_B/live"
 SIGNED="$HOME_B/signed-in.json"
 UNSAVED="$HOME_B/unsaved"
+MARK="loaded.craft.invalid"
 
 OUT=""
 PW_PID=""
@@ -153,10 +164,11 @@ running() {
 # 0 written, 3 valid with nothing in it, 4 not a storage state at all; anything
 # else means it could not be copied this time. The saved profile
 # gets cookies only: its stored items are already on disk, and loading an
-# origin's items empties that origin's IndexedDB.
+# origin's items empties that origin's IndexedDB. craft's own cookie is added to
+# that copy, last, and left out of every other one.
 state_copy() {
-  python3 - "$1" "$2" "$3" <<'PY' 2>/dev/null
-import json, sys
+  python3 - "$1" "$2" "$MARK" "$3" <<'PY' 2>/dev/null
+import json, sys, time
 try:
     with open(sys.argv[1], encoding="utf-8") as handle:
         data = json.load(handle)
@@ -166,16 +178,24 @@ try:
         raise ValueError
 except (ValueError, KeyError, TypeError, AttributeError):
     sys.exit(4)
-if sys.argv[3] == "cookies":
+mark, for_profile = sys.argv[3], sys.argv[4] == "cookies"
+if for_profile:
     origins = []
-if not cookies and not origins:
-    sys.exit(3)
+cookies = [c for c in cookies if not (isinstance(c, dict) and c.get("domain") == mark)]
+nothing = not cookies and not origins
+if for_profile and not nothing:
+    # With an end date, or a window closed by hand would lose it and keep the rest.
+    cookies.append({"name": "craft", "value": "1", "domain": mark, "path": "/", "httpOnly": False,
+                    "secure": False, "sameSite": "Lax", "expires": int(time.time()) + 31536000})
 with open(sys.argv[2], "w", encoding="utf-8") as handle:
     json.dump({"cookies": cookies, "origins": origins}, handle)
+if nothing:
+    sys.exit(3)
 PY
 }
 
-# snapshot_state <name> <from> <file> - what that browser is signed in to
+# snapshot_state <name> <from> <file> - what that browser is signed in to. Sets
+# MARKED, 1 when it has the cookie that went in with the saved sign-ins.
 snapshot_state() {
   running "$1" "$2" || return 1
   pw "$2" "$CLOSE_SECONDS" "-s=$1" state-save "$(tool_path "$3")" || return 1
@@ -187,7 +207,9 @@ snapshot_state() {
   grep -q '^### Error' "$OUT" && return 1
   chmod 600 "$3" 2>/dev/null
   [ -s "$3" ] || return 1
-  state_copy "$3" /dev/null all
+  MARKED=0
+  ! grep -qF "\"$MARK\"" "$3" || MARKED=1
+  state_copy "$3" "$3" all
   case $? in 0|3) return 0 ;; esac
   return 1
 }
@@ -197,12 +219,27 @@ forget_unsaved() { # <name>
   return 0
 }
 
-# save_sign_ins <name> <from> <saved> - replaces the file only with a good one
+# sees_processes - a command that cannot see its own conversation (Git Bash, a
+# sandbox with its own process list) cannot tell which other process is alive.
+sees_processes() {
+  case "$(uname -s 2>/dev/null)" in MINGW*|MSYS*|CYGWIN*) return 1 ;; esac
+  [ -z "${CLAUDE_PID:-}" ] || kill -0 "$CLAUDE_PID" 2>/dev/null
+}
+
+# still_whole - whether the browser just asked still has what it was given, or is
+# the very one it was given to: cookies can be cleared during a run. Where that
+# cannot be seen it counts as the one.
+still_whole() {
+  [ -z "$R_LOADED" ] || [ "$MARKED" = 1 ] || kill -0 "$R_LOADED" 2>/dev/null || ! sees_processes
+}
+
+# save_sign_ins <name> <from> <saved> - replaces the file only with a good one,
+# for the run read_record read last
 save_sign_ins() {
   local tmp
   [ "$3" = 1 ] || return 0
   make_out && tmp="$(new_temp)" || return 0
-  if snapshot_state "$1" "$2" "$tmp" && mv -f "$tmp" "$SIGNED" 2>/dev/null; then
+  if snapshot_state "$1" "$2" "$tmp" && still_whole && mv -f "$tmp" "$SIGNED" 2>/dev/null; then
     forget_unsaved "$1"
   fi
   rm -f "$tmp"
@@ -219,10 +256,11 @@ holder_state() {
 }
 
 # read_record <name> - sets R_FOLDER, R_FROM, R_OWNER, R_STARTED, R_KEEP,
-# R_CLI_DIR, R_SAVED, R_FRESH and R_URL. Returns 1 for a record that is missing, unreadable or half written.
+# R_CLI_DIR, R_SAVED, R_FRESH, R_URL and R_LOADED. Returns 1 for a record that is
+# missing, unreadable or half written.
 read_record() {
   local file="$LIVE/$1" line
-  R_FOLDER="" R_FROM="" R_OWNER="" R_STARTED="" R_KEEP="" R_CLI_DIR=1 R_SAVED=0 R_FRESH=0 R_URL=""
+  R_FOLDER="" R_FROM="" R_OWNER="" R_STARTED="" R_KEEP="" R_CLI_DIR=1 R_SAVED=0 R_FRESH=0 R_URL="" R_LOADED=""
   [ -f "$file" ] && [ -r "$file" ] || return 1
   [ -z "$(tail -c 1 "$file" 2>/dev/null)" ] || return 1
   while IFS= read -r line; do
@@ -236,6 +274,7 @@ read_record() {
       saved=*) R_SAVED="${line#saved=}" ;;
       fresh=*) R_FRESH="${line#fresh=}" ;;
       url=*) R_URL="${line#url=}" ;;
+      loaded=*) R_LOADED="${line#loaded=}" ;;
     esac
   done < "$file"
   [ -n "$R_FOLDER" ] && [ -n "$R_FROM" ] || return 1
@@ -245,8 +284,8 @@ read_record() {
 
 # write_record <name> - the R_ values, written whole
 write_record() {
-  (umask 077 && printf 'folder=%s\nfrom=%s\nowner_pid=%s\nstarted=%s\nkeep=%s\ncli_dir=%s\nsaved=%s\nfresh=%s\nurl=%s\n' \
-    "$R_FOLDER" "$R_FROM" "$R_OWNER" "$R_STARTED" "$R_KEEP" "$R_CLI_DIR" "$R_SAVED" "$R_FRESH" "$R_URL" \
+  (umask 077 && printf 'folder=%s\nfrom=%s\nowner_pid=%s\nstarted=%s\nkeep=%s\ncli_dir=%s\nsaved=%s\nfresh=%s\nurl=%s\nloaded=%s\n' \
+    "$R_FOLDER" "$R_FROM" "$R_OWNER" "$R_STARTED" "$R_KEEP" "$R_CLI_DIR" "$R_SAVED" "$R_FRESH" "$R_URL" "$R_LOADED" \
     > "$LIVE/.$1.tmp" && mv -f "$LIVE/.$1.tmp" "$LIVE/$1") 2>/dev/null
 }
 
@@ -279,13 +318,11 @@ forget() { # <name> <folder>: the pictures and the record
 }
 
 # Closes every recorded browser whose conversation is gone, or that is over 12
-# hours old. A command that cannot see its own conversation (Git Bash, a sandbox
-# with its own process list) cannot judge anyone else's, so there only age counts.
+# hours old. Where processes cannot be seen, only age counts.
 sweep() {
   local file name now blind=0 gone
   now="$(date +%s)"
-  case "$(uname -s 2>/dev/null)" in MINGW*|MSYS*|CYGWIN*) blind=1 ;; esac
-  if [ -n "${CLAUDE_PID:-}" ] && ! kill -0 "$CLAUDE_PID" 2>/dev/null; then blind=1; fi
+  sees_processes || blind=1
   for file in "$LIVE"/*; do
     name="${file##*/}"
     valid_name "$name" && read_record "$name" || continue
@@ -340,7 +377,7 @@ find_project() {
 # status: a page that failed to load exits 0 on one version and 1 on another, and
 # leaves the browser running on both.
 attempt() {
-  local saved="$1" load="${2:-}" deadline=$((SECONDS + OPEN_SECONDS)) heading left
+  local saved="$1" load="${2:-}" blank="${2:-}" deadline=$((SECONDS + OPEN_SECONDS)) heading left kept
   local args=(open --config "$CONFIG")
   REFUSED=0
   [ "$HEADED" = 0 ] || args+=(--headed)
@@ -364,6 +401,17 @@ attempt() {
     fi
     return
   fi
+  if [ "$saved" = 1 ] && [ -n "$load" ]; then
+    LOADED="$(sed -n 's/^### Browser .* opened with pid \([0-9]*\).*/\1/p' "$OUT" | head -1)"
+    if [ "$PRIOR" = 1 ]; then
+      if ! { kept="$(new_temp)" && snapshot_state "$NAME" "$FROM" "$kept"; }; then
+        RESULT=other
+        return
+      fi
+      # Still there: the profile is newer than the file. Gone: the file is all there is.
+      if [ "$MARKED" = 1 ]; then load=""; else PRIOR=0; rm -f "$UNSAVED"; fi
+    fi
+  fi
   if [ -n "$load" ]; then
     left=$((deadline - SECONDS))
     [ "$left" -gt 0 ] || left=1
@@ -380,6 +428,8 @@ attempt() {
       fi
       REFUSED=1
     fi
+  fi
+  if [ -n "$blank" ]; then
     left=$((deadline - SECONDS))
     [ "$left" -gt 0 ] || left=1
     pw "$FROM" "$left" "-s=$NAME" goto "$ADDRESS"
@@ -398,18 +448,19 @@ attempt() {
 
 # launch <try the saved profile: 0|1> [sign-ins for a browser without it] -
 # opens $NAME, falling back to a browser without the saved profile when that one
-# fails. Sets RESULT, SAVED, NOTICE and PRIOR (1 when the last saved-profile
-# browser ended without saving, so the file is older than the profile).
+# fails. Sets RESULT, SAVED, LOADED, NOTICE and PRIOR (1 when the last saved-profile
+# browser ended without saving, unless its profile turns out to have lost what was
+# loaded: then the file is older than the profile).
 launch() {
   local try="$1" carry="${2:-}" load="" own=""
-  SAVED=0 NOTICE="" PRIOR=0 RESULT="" REFUSED=0
+  SAVED=0 LOADED="" NOTICE="" PRIOR=0 RESULT="" REFUSED=0
   if [ "$try" = 1 ] && ! { mkdir -p "$HOME_B/profile" 2>/dev/null && chmod 700 "$HOME_B/profile" 2>/dev/null; }; then
     NOTICE="$NOTICE_BROKEN"
     try=0
   fi
   if [ "$try" = 1 ]; then
     [ ! -e "$UNSAVED" ] || PRIOR=1
-    if [ "$PRIOR" = 0 ] && [ -f "$SIGNED" ] && [ -r "$SIGNED" ]; then
+    if [ -f "$SIGNED" ] && [ -r "$SIGNED" ]; then
       load="$(new_temp)" && state_copy "$SIGNED" "$load" cookies
       case $? in
         0) ;;
@@ -565,7 +616,7 @@ start_run() {
 
   # The record comes before the browser, so nothing ever runs unrecorded.
   R_FOLDER="$FOLDER" R_FROM="$FROM" R_OWNER="${CLAUDE_PID:-}" R_STARTED="$(date +%s)"
-  R_KEEP="$keep" R_CLI_DIR="$CLI_DIR" R_SAVED=0 R_FRESH="$fresh" R_URL=""
+  R_KEEP="$keep" R_CLI_DIR="$CLI_DIR" R_SAVED=0 R_FRESH="$fresh" R_URL="" R_LOADED=""
   write_record "$NAME" || { echo "NONE - $DID_NOT_OPEN"; exit 0; }
   trap interrupted INT TERM HUP
 
@@ -575,7 +626,7 @@ start_run() {
 
   # Looking for another run's sign-ins read other records over these values.
   R_FOLDER="$FOLDER" R_FROM="$FROM" R_OWNER="${CLAUDE_PID:-}" R_STARTED="$(date +%s)"
-  R_KEEP="$keep" R_CLI_DIR="$CLI_DIR" R_SAVED="$SAVED" R_FRESH="$fresh" R_URL=""
+  R_KEEP="$keep" R_CLI_DIR="$CLI_DIR" R_SAVED="$SAVED" R_FRESH="$fresh" R_URL="" R_LOADED="$LOADED"
   write_record "$NAME"
 }
 
@@ -615,7 +666,7 @@ reopen() {
   if write_config; then launch "$try" "$carry"; else RESULT=other; fi
 
   R_FOLDER="$FOLDER" R_FROM="$FROM" R_OWNER="$owner" R_STARTED="$started"
-  R_KEEP="$keep" R_CLI_DIR="$CLI_DIR" R_SAVED="${SAVED:-0}" R_FRESH="$fresh" R_URL="$first"
+  R_KEEP="$keep" R_CLI_DIR="$CLI_DIR" R_SAVED="${SAVED:-0}" R_FRESH="$fresh" R_URL="$first" R_LOADED="${LOADED:-}"
   [ "$RESULT" = ok ] && [ "$HEADED" = 1 ] && R_URL="$ADDRESS"
   write_record "$NAME"
   if [ "$RESULT" != ok ]; then

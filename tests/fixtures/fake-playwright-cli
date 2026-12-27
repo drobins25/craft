@@ -15,6 +15,10 @@ The mode file in the state folder picks what happens:
 
 Each open browser has its own jar (jar-<name>), empty when it opens: state-save
 writes it out and state-load replaces it, so a test signs in by writing the jar.
+profile-jar is what the saved profile has on disk, and what its next browser opens
+with: after a close, the cookies with an end date; after state-load, none yet. A
+test that lets a browser live long enough to write the rest copies its jar there.
+A file named "pid" is the process every open reports, for a browser still alive.
 A file named "exclusive" makes a second --profile browser be refused, and
 "refuse-load" makes state-load fail. "die-on-load" ends the browser during it,
 and "hang-on-load" makes it never return. "half-save" cuts state-save off partway.
@@ -57,7 +61,7 @@ def option(args, flag):
 
 
 def header(name):
-    print("### Browser `%s` opened with pid %d." % (name, os.getpid()))
+    print("### Browser `%s` opened with pid %d." % (name, int(read("pid", str(os.getpid())))))
     if VERSION == "1.59":
         print("- %s:\n  - browser-type: chrome\n  - headed: false\n---" % name)
 
@@ -136,7 +140,7 @@ def main():
         if mode == "badprofile" and profile:
             fail_launch("Failed to launch the browser process.")
         write("open-" + name, "profile" if profile else "")
-        write("jar-" + name, EMPTY)
+        write("jar-" + name, read("profile-jar", EMPTY) if profile else EMPTY)
         if mode == "hang":
             daemon = subprocess.Popen(["sleep", "90"], start_new_session=True, stdin=subprocess.DEVNULL,
                                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
@@ -193,6 +197,8 @@ def main():
             print("### Error\nError: browserContext.setStorageState: refused")
             sys.exit(0 if VERSION == "1.59" else 1)
         write("jar-" + name, read_path(argv[1]))
+        if read("open-" + name):
+            write("profile-jar", EMPTY)
         print("### Result\nStorage state restored from %s" % argv[1])
     elif command == "goto":
         go(argv[1], mode)
@@ -213,6 +219,9 @@ def main():
         except (ValueError, OSError):
             pass
         if os.path.exists(marker):
+            if read("open-" + name):
+                kept = [c for c in json.loads(read("jar-" + name, EMPTY))["cookies"] if c.get("expires", -1) > 0]
+                write("profile-jar", json.dumps({"cookies": kept, "origins": []}))
             os.unlink(marker)
             print("Browser '%s' closed\n" % name)
         else:

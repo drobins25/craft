@@ -57,11 +57,25 @@ field() { printf '%s\n' "$OUT" | sed -n "s/^$1 //p" | head -1; }
 file_mode() { python3 -c 'import os,sys; print(oct(os.stat(sys.argv[1]).st_mode & 0o777)[2:])' "$1"; }
 records() { ls "$B/live" 2>/dev/null | grep -E '^cb[0-9a-f]{8}$' || true; }
 
-# jar <cookie value> - a jar holding one cookie with no end date and one stored item
+# jar <cookie value> [more cookies] [end date] - a jar holding one cookie, with no
+# end date unless one is given, and one stored item
 jar() {
-  printf '{"cookies":[{"name":"sess","value":"%s","domain":"localhost","path":"/","expires":-1,"httpOnly":true,"secure":false,"sameSite":"Lax"}],"origins":[{"origin":"http://localhost:3000","localStorage":[{"name":"tok","value":"%s-stored"}]}]}' "$1" "$1"
+  printf '{"cookies":[{"name":"sess","value":"%s","domain":"localhost","path":"/","expires":%s,"httpOnly":true,"secure":false,"sameSite":"Lax"}%s],"origins":[{"origin":"http://localhost:3000","localStorage":[{"name":"tok","value":"%s-stored"}]}]}' "$1" "${3:--1}" "${2:-}" "$1"
 }
-sign_in_as() { jar "$2" > "$S/jar-$1"; }
+MARK=loaded.craft.invalid
+# sign_in_as <name> <value> [end date] - as in a real browser, craft's own cookie
+# stays where it was
+sign_in_as() {
+  local mark
+  mark="$(grep -o '{"name": "craft"[^}]*}' "$S/jar-$1")"
+  jar "$2" "${mark:+,$mark}" "${3:--1}" > "$S/jar-$1"
+}
+# killed <name> [early] - that browser died: with what it held on disk, or in its
+# first seconds, before any of it was
+killed() {
+  [ "${2:-}" = early ] || cp "$S/jar-$1" "$S/profile-jar"
+  rm "$S/open-$1"
+}
 # calls <python expression over rows> - a fact about the recorded calls
 calls() {
   python3 - "$S/calls.jsonl" "$1" <<'PY'
@@ -75,7 +89,7 @@ def of(command, name=None):
 def loads(name):
     return [json.loads(r["loaded"]) for r in of("state-load", name)]
 def values(name):
-    return [c["value"] for data in loads(name) for c in data["cookies"]]
+    return [c["value"] for data in loads(name) for c in data["cookies"] if c["name"] != "craft"]
 def order(name):
     return [r["args"][0] for r in rows if r["name"] == name]
 print(eval(sys.argv[2]))
@@ -365,7 +379,7 @@ for v in 1.59 0.1.27; do
   signed_run OLDER
   br open --url http://localhost:3000
   N="$(field BROWSER)"
-  rm "$S/open-$N"
+  killed "$N"
   br close --name "$N"
   assert_eq "$v: close works" "CLOSED" "$OUT"
   assert_eq "$v: nothing saved from a browser that is gone" "OLDER" "$(saved_values)"
@@ -383,13 +397,120 @@ begin_test "a run that failed to open after a killed browser still does not load
 new_case killed-failed
 signed_run OLDER
 br open --url http://localhost:3000
-rm "$S/open-$(field BROWSER)"
+killed "$(field BROWSER)"
 printf 'unreachable0\n' > "$S/mode"
 br open --url http://localhost:3000
 assert_contains "failed" '^NONE - nothing answers' "$OUT"
 rm "$S/mode"
 br open --url http://localhost:3000
 assert_eq "still not loaded" "[]" "$(calls "values('$(field BROWSER)')")"
+
+begin_test "a browser that dies in its first seconds costs no sign-ins, and the run after it saves again"
+for how in died restarted reopened; do
+  new_case "early-$how"
+  signed_run KEPT
+  if [ "$how" = reopened ]; then br signin --url http://localhost:3000; else br open --url http://localhost:3000; fi
+  N="$(field BROWSER)"
+  [ "$how" != reopened ] || br hide --name "$N"
+  # 0.1.27 leaves it closed. 1.59 starts another on the same profile at the next
+  # call, and the app gives that one a cookie of its own.
+  if [ "$how" = died ]; then export FAKE_PW_VERSION=0.1.27; killed "$N" early; else jar ANONYMOUS > "$S/jar-$N"; fi
+  br close --name "$N"
+  assert_eq "$how: the file is as it was" "KEPT" "$(saved_values)"
+  printf 'unreachable0\n' > "$S/mode"
+  br open --url http://localhost:3000
+  assert_contains "$how: the app is down in the next run" '^NONE - nothing answers' "$OUT"
+  rm "$S/mode"
+  br open --url http://localhost:3000
+  N="$(field BROWSER)"
+  assert_eq "$how: and the one after it is signed in" "['KEPT']" "$(calls "values('$N')")"
+  assert_eq "$how: with no message" "3" "$(printf '%s\n' "$OUT" | wc -l | tr -d ' ')"
+  sign_in_as "$N" NEXT
+  br close --name "$N"
+  assert_eq "$how: which saves again" "NEXT" "$(saved_values)"
+done
+
+begin_test "a profile that cannot be asked after a crash is left alone, and the older file is not loaded over it"
+new_case unasked
+signed_run OLDER
+br open --url http://localhost:3000
+killed "$(field BROWSER)"
+: > "$S/half-save"
+br open --url http://localhost:3000
+assert_eq "the user is told" "NOTICE Craft's saved browser would not open, so this one starts fresh - you may need to sign in there." "$(printf '%s\n' "$OUT" | grep '^NOTICE')"
+br close --name "$(field BROWSER)"
+rm "$S/half-save"
+assert_eq "nothing was loaded over the profile" "1" "$(calls 'len(of("state-load"))')"
+assert_file_exists "and the next run still asks it first" "$B/unsaved"
+
+begin_test "a sign-in window closed by hand keeps the sign-in that has an end date"
+new_case by-hand
+signed_run OLDER
+br signin --url http://localhost:3000
+N="$(field BROWSER)"
+sign_in_as "$N" NEWER 4000000000
+(cd "$P" && PATH="$FAKE_BIN:$PATH" playwright-cli -s="$N" close >/dev/null)
+br hide --name "$N"
+assert_eq "hidden on the page" "PAGE http://localhost:3000" "$OUT"
+assert_eq "the older file went in once, before the sign-in" "['OLDER']" "$(calls "values('$N')")"
+br close --name "$N"
+assert_eq "and the newer one is saved" "NEWER" "$(saved_values)"
+
+begin_test "a sign-in made after the cookies were cleared is saved"
+new_case cleared
+signed_run OLDER
+echo $$ > "$S/pid"
+br signin --url http://localhost:3000
+N="$(field BROWSER)"
+jar WINDOW > "$S/jar-$N"
+br hide --name "$N"
+assert_eq "in the window, through the switch" "WINDOW" "$(saved_values)"
+jar CHECK > "$S/jar-$N"
+br close --name "$N"
+assert_eq "and during the check" "CHECK" "$(saved_values)"
+br open --url http://localhost:3000
+assert_eq "the next run has it" "['CHECK']" "$(calls "values('$(field BROWSER)')")"
+
+begin_test "where other processes cannot be seen, a sign-in made after the cookies were cleared is saved too"
+mkdir -p "$WORK/winbin"
+printf '#!/bin/sh\necho MINGW64_NT-10.0\n' > "$WORK/winbin/uname"; chmod +x "$WORK/winbin/uname"
+for how in windows sandbox; do
+  new_case "unseen-$how"
+  # The stand-in's browsers report a process that is gone, as an unseen one looks.
+  if [ "$how" = windows ]; then SEEN_PATH="$WORK/winbin:$FAKE_BIN:$PATH" SEEN_PID=$$; else SEEN_PATH="$FAKE_BIN:$PATH" SEEN_PID=99999999; fi
+  unseen() { OUT="$(cd "$P" && CLAUDE_PID="$SEEN_PID" PATH="$SEEN_PATH" bash "$SCRIPT" "$@")"; }
+  signed_run OLDER
+  unseen open --url http://localhost:3000
+  N="$(field BROWSER)"
+  jar NEWER > "$S/jar-$N"
+  unseen close --name "$N"
+  assert_eq "$how: saved" "NEWER" "$(saved_values)"
+  unseen open --url http://localhost:3000
+  assert_eq "$how: the next run has it" "['NEWER']" "$(calls "values('$(field BROWSER)')")"
+done
+
+begin_test "craft's own cookie goes into the saved browser and nowhere else"
+new_case mark; : > "$S/exclusive"
+signed_run MINE
+br open --url http://localhost:3000
+N="$(field BROWSER)"
+assert_eq "loaded last, after the sign-ins" "['localhost', '$MARK']" "$(calls "[c['domain'] for c in loads('$N')[0]['cookies']]")"
+CLAUDE_PID=$PPID br open --url http://localhost:3000
+N2="$(field BROWSER)"
+assert_eq "not in another session's copy" "['localhost']" "$(calls "[c['domain'] for c in loads('$N2')[0]['cookies']]")"
+CLAUDE_PID=$PPID br close --name "$N2"
+# Signed out on the site: only craft's cookie is left.
+printf '{"cookies":[{"name":"craft","value":"1","domain":"%s","path":"/","expires":4000000000}],"origins":[]}' "$MARK" > "$S/jar-$N"
+CLAUDE_PID=$PPID br open --url http://localhost:3000
+assert_contains "signed out there: another session is told" '^NOTICE Another session' "$OUT"
+br close --name "$N"
+assert_eq "not in the file" "0" "$(grep -c "$MARK" "$SIGNED")"
+br open --url http://localhost:3000
+N="$(field BROWSER)"
+assert_eq "nothing to load after signing out" "[]" "$(calls "loads('$N')")"
+jar AGAIN > "$S/jar-$N"
+br close --name "$N"
+assert_eq "and the next sign-in is saved" "AGAIN" "$(saved_values)"
 
 begin_test "stop saves, and the close after it does not save again"
 new_case stopsave
@@ -495,25 +616,29 @@ assert_eq "a holder that died: told" "$NOTICE_HELD" "$(printf '%s\n' "$OUT" | gr
 assert_eq "and never asked, which could start it again" "$SAVES" "$(calls 'len(of("state-save"))')"
 
 begin_test "a browser still loading its sign-ins lends none, and the other conversation is told"
-new_case reopening; : > "$S/exclusive"
-signed_run KEPT
-br open --url http://localhost:3000
-N="$(field BROWSER)"
-: > "$S/hang-on-load"
-(cd "$P" && PATH="$FAKE_BIN:$PATH" exec bash "$SCRIPT" signin --name "$N" --url http://localhost:3000) >/dev/null 2>&1 &
-REOPEN=$!
-for _ in $(seq 100); do
-  [ "$(calls "len(of('state-load', '$N'))")" = 2 ] && break
-  sleep 0.1
+for how in open died; do
+  new_case "reopening-$how"; : > "$S/exclusive"
+  signed_run KEPT
+  br open --url http://localhost:3000
+  N="$(field BROWSER)"
+  # After an early death the reopened browser has the same name, and loads again.
+  [ "$how" = open ] || killed "$N" early
+  : > "$S/hang-on-load"
+  (cd "$P" && PATH="$FAKE_BIN:$PATH" exec bash "$SCRIPT" signin --name "$N" --url http://localhost:3000) >/dev/null 2>&1 &
+  REOPEN=$!
+  for _ in $(seq 100); do
+    [ "$(calls "len(of('state-load', '$N'))")" = 2 ] && break
+    sleep 0.1
+  done
+  assert_eq "$how: the first is loading in its window" "2" "$(calls "len(of('state-load', '$N'))")"
+  # What the profile has on disk: the cookies with an end date, and no others.
+  sign_in_as "$N" PART
+  CLAUDE_PID=$PPID br open --url http://localhost:3000
+  assert_eq "$how: the notice" "$NOTICE_HELD" "$(printf '%s\n' "$OUT" | grep '^NOTICE')"
+  assert_eq "$how: nothing carried" "[]" "$(calls "values('$(field BROWSER)')")"
+  kill "$REOPEN"; wait "$REOPEN" 2>/dev/null
+  assert_eq "$how: the file is as it was" "KEPT" "$(saved_values)"
 done
-assert_eq "the first is loading in its window" "2" "$(calls "len(of('state-load', '$N'))")"
-# What the profile has on disk: the cookies with an end date, and no others.
-sign_in_as "$N" PART
-CLAUDE_PID=$PPID br open --url http://localhost:3000
-assert_eq "the notice" "$NOTICE_HELD" "$(printf '%s\n' "$OUT" | grep '^NOTICE')"
-assert_eq "nothing carried" "[]" "$(calls "values('$(field BROWSER)')")"
-kill "$REOPEN"; wait "$REOPEN" 2>/dev/null
-assert_eq "the file is as it was" "KEPT" "$(saved_values)"
 
 begin_test "--fresh neither loads nor saves sign-ins"
 new_case fresh
