@@ -10,8 +10,8 @@
 #   annotate-run.sh clear   [--root R] --session ID   (closes the hidden browser, sends every door's pages back to the real site and closes the doors, empties live.css, then posts the tombstone; the looks folder goes)
 #   annotate-run.sh announce [--root R] --session ID
 #   annotate-run.sh sweep   [--root R]
-#   annotate-run.sh begin   [--root R] --session ID [--subject TEXT] [--resume RECORD] [--page ADDRESS]   (annotate only: marks the run's start seq; --resume seeds the sheet from a saved open record and names it in run.json; every page already held through a door reloads; --page then does what open does and opens the hidden copy: LOOK ready or LOOK none - <reason>)
-#   annotate-run.sh open    [--root R] --session ID --page ADDRESS [--flow annotate|dial] [--no-show]   (opens the door for the page's site and the page in the default browser; prints OPEN <door address>, then NOTICE for an outside site)
+#   annotate-run.sh begin   [--root R] --session ID [--subject TEXT] [--resume RECORD] [--page ADDRESS] [--code DIR]   (--code: the folder the app runs from, when it is not the project folder; pins are matched to its files; annotate only: marks the run's start seq; --resume seeds the sheet from a saved open record and names it in run.json; every page already held through a door reloads; --page then does what open does and opens the hidden copy: LOOK ready or LOOK none - <reason>)
+#   annotate-run.sh open    [--root R] --session ID --page ADDRESS [--flow annotate|dial] [--no-show] [--code DIR]   (opens the door for the page's site and the page in the default browser; prints OPEN <door address>, then NOTICE for an outside site)
 #   annotate-run.sh watch   [--root R] --session ID [--once] [--no-run]   (prints each new change from the saved position as one line; --once blocks until one batch prints, then exits; needs an annotate run unless --no-run, which mockup uses)
 #   annotate-run.sh apply   [--root R] --session ID [--drop KEY]... [--target TS=SELECTOR]... [--tried | --no-run]   (blocks on stdin, or with --tried the last try's; writes them, pushes the page, prints what the pin's own page measured, one APPLIED block per page, or NO RECEIPT <key> <reason>; DIFFERS <key> <what> and one more LOOK for a key that landed unlike its trial. --no-run, a mockup's tweak: writes live.css instead of session.css, and only a baked page answers)
 #   annotate-run.sh try     [--root R] --session ID [--crop SELECTOR | --wide | --full] [--target TS=SELECTOR]...   (annotate only: blocks on stdin, shown on the hidden copy alone; prints TRIED <page>, the measured lines, then LOOK <picture> or LOOK none - <reason>)
@@ -916,8 +916,17 @@ $BOUNDARY_PY
 $OPEN_PY" "$dir" "$port" "$PAGE" "$FLOW" "$((1 - NO_SHOW))"
 }
 
+# keep_code_folder <session-dir> - remembers --code: annotate-resolve.sh matches
+# this session's pins to that folder's files until the run or the dial ends.
+keep_code_folder() {
+  [ -z "$CODE" ] || write_session_files "$1/code-folder" "$CODE"
+}
+
 cmd_open() {
-  open_page "$(session_dir)"
+  local dir
+  dir="$(session_dir)"
+  keep_code_folder "$dir"
+  open_page "$dir"
 }
 
 # doors_note <port> - after a restart: MOVED <site> <door address> for each door
@@ -951,6 +960,8 @@ unmark_external(sys.argv[1])" "$dir"
   # real site with the user's pages. Its pictures go with it.
   look_py close "$dir" "" || true
   rm -f "$dir/tried.json" "$dir/dial.json"
+  # A run's record still needs the folder, and filing the run removes it.
+  [ -f "$dir/run.json" ] || rm -f "$dir/code-folder"
   rm -rf "$dir/looks"
   # A mockup's tweaks end with it, even when the listener is already gone. The
   # sheet is replaced whole under the lock apply --no-run takes.
@@ -1046,6 +1057,18 @@ PYEOF
   return 0
 }
 
+# record_code_folder <record.md> - the folder a saved run's app ran from, when
+# the record names one that still exists; otherwise prints nothing.
+record_code_folder() {
+  local folder
+  folder="$(awk '/^---$/{n++; if (n==2) exit; next} n==1 && /^code_folder: /{sub("^code_folder: ", ""); print; exit}' "$1")"
+  # annotate-record.sh writes a value YAML would misread as a JSON string.
+  case "$folder" in
+    '"'*) folder="$(python3 -c 'import json, sys; print(json.loads(sys.argv[1]))' "$folder" 2>/dev/null || true)" ;;
+  esac
+  [ ! -d "$folder" ] || printf '%s\n' "$folder"
+}
+
 cmd_begin() {
   local dir start resume_dir="" port
   dir="$(session_dir)"
@@ -1053,10 +1076,14 @@ cmd_begin() {
     resume_dir="$(resumable_record "$RESUME")" || die "no open record to resume: $RESUME"
     drop_empty_run "$dir"
   fi
+  # A picked-up run is on the same app, and filing the run before it forgets the folder.
+  [ -n "$CODE" ] || [ -z "$RESUME" ] || CODE="$(read_file "$dir/code-folder")"
+  [ -n "$CODE" ] || [ -z "$RESUME" ] || CODE="$(record_code_folder "$resume_dir/record.md")"
   file_orphan "$dir"
   start="$(last_seq_on_disk "$dir")"
   # An earlier run's probes must never resolve this run's pins, nor its try be sent.
-  rm -f "$dir/probes.json" "$dir/tried.json"
+  rm -f "$dir/probes.json" "$dir/tried.json" "$dir/code-folder"
+  keep_code_folder "$dir"
   python3 - "$dir" "$start" "$SUBJECT" "$RESUME" "$resume_dir" <<'PYEOF'
 import fcntl
 import json
@@ -2900,6 +2927,7 @@ NO_RUN=0
 WATCH_ONCE=0
 BACKGROUND=0
 PAGE=""
+CODE=""
 FILE=""
 SELECTOR=""
 PROPS=""
@@ -2944,6 +2972,7 @@ while [ $# -gt 0 ]; do
     --background) BACKGROUND=1; shift ;;
     --flow)      [ $# -ge 2 ] || die "--flow needs a value"; FLOW="$2"; shift 2 ;;
     --no-show)   NO_SHOW=1; shift ;;
+    --code)      [ $# -ge 2 ] || die "--code needs a value"; CODE="$(cd "$2" 2>/dev/null && pwd)" || die "no such folder: $2"; shift 2 ;;
     --tried)     APPLY_TRIED=1; shift ;;
     --crop)      [ $# -ge 2 ] || die "--crop needs a selector"; set_pick crop; LOOK_SELECTOR="$2"; shift 2 ;;
     --wide)      set_pick wide; shift ;;

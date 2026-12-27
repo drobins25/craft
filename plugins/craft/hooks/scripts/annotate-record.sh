@@ -183,6 +183,7 @@ except ValueError as error:
 
 start_seq = as_seq(run.get("start_seq"))
 subject = one_line(run.get("subject") or "")
+code_folder = read_text("code-folder").strip()
 
 def carried_pins():
     """The pins in the resumed record's Pin Data block, or none when it is missing or unreadable."""
@@ -372,6 +373,7 @@ lines = [
     "seq_to: %d" % seq_to,
     "pin_count: %d" % len(pins_out),
     "rule_count: %d" % rule_count,
+    *(["code_folder: %s" % (code_folder if scalar(code_folder) == code_folder else json.dumps(code_folder))] if code_folder else []),
     "---",
     "",
     "# %s" % (subject or "annotate"),
@@ -400,6 +402,8 @@ try:
     with open(os.path.join(folder, "record.md"), "w", encoding="utf-8", errors="ignore") as handle:
         handle.write("\n".join(lines))
     os.remove(os.path.join(live, "run.json"))
+    if code_folder:
+        os.remove(os.path.join(live, "code-folder"))
 except OSError as error:
     for leftover in ("record.md", "session.css"):
         try:

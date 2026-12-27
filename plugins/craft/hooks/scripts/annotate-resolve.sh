@@ -86,4 +86,8 @@ ROOT="$(annotate_root "$ROOT_ARG" "$SESSION")"
 SESSION_DIR="$ROOT/.craft/annotations/$SESSION"
 [ -d "$SESSION_DIR" ] || die "no session folder for $SESSION"
 
+# The folder the app runs from, when begin or open was given one that still exists.
+CODE="$(cat "$SESSION_DIR/code-folder" 2>/dev/null || true)"
+[ -z "$CODE" ] || [ ! -d "$CODE" ] || ROOT="$CODE"
+
 exec python3 "$SCRIPT_DIR/annotate-resolve.py" "$VERB" "$ROOT" "$SESSION_DIR" "$SCRIPT_DIR/annotate-run.sh" "$TS" ${TARGETS[@]+"${TARGETS[@]}"}

@@ -26,7 +26,7 @@ Read the full record: frontmatter, `## Pins` (the reading list), `## Pin Data` (
 
 ## Phase 2: Surface re-check (older records)
 
-If the record's `created` is more than a few days old, re-verify the surface still exists as annotated BEFORE any pre-fill: for each pin's component name, confirm the component still exists in source; for each selector's classes, confirm they still appear; for each pin with a `resolved` key, confirm each resolved file still exists and the rule text still appears in it. Drift is surfaced to the user first ("the pin names `SaveButton`, which no longer exists - it looks like `PrimaryButton` now") - they decide whether the record still stands or the story should absorb the drift. Never silently pre-fill a story against a surface that no longer matches.
+If the record's `created` is more than a few days old, re-verify the surface still exists as annotated BEFORE any pre-fill: for each pin's component name, confirm the component still exists in source; for each selector's classes, confirm they still appear; for each pin with a `resolved` key, confirm each resolved file still exists and the rule text still appears in it. Look in the record's `code_folder` when it has one and that folder still exists, else in the project root. Drift is surfaced to the user first ("the pin names `SaveButton`, which no longer exists - it looks like `PrimaryButton` now") - they decide whether the record still stands or the story should absorb the drift. Never silently pre-fill a story against a surface that no longer matches.
 
 A record filed in this session skips this phase.
 
@@ -62,7 +62,7 @@ Type is almost always `ui`: `type: ui`. Set `alignment: pending` - the alignment
   - [absolute path]/record.md (`## Pins`, `## Pin Data`)
   - [absolute path]/session.css (`annotate-key` blocks, one per pin)
   ```
-  Then a "**Pin source (resolved during the run):**" category with one entry per `annotate-key` block (a content stand-in's block included, so its requirement says where the element lives), matched to the pin whose `str(ts)` equals the key and read from that pin's `resolved` in `## Pin Data`. Paths are the project root plus the stored relative path, absolute:
+  Then a "**Pin source (resolved during the run):**" category with one entry per `annotate-key` block (a content stand-in's block included, so its requirement says where the element lives), matched to the pin whose `str(ts)` equals the key and read from that pin's `resolved` in `## Pin Data`. Paths are the record's `code_folder` when it has one and that folder still exists, else the project root, plus the stored relative path, absolute:
   ```markdown
   **Pin source (resolved during the run):**
   - `annotate-key 1728000000000`: [absolute path]/src/SaveButton.tsx (`SaveButton`, line 12); [absolute path]/src/styles/toolbar.css (`line 3`, `.toolbar .save`)

@@ -1062,11 +1062,11 @@ class Pane(Project):
         proc = subprocess.run(**self.command(verb, *args), capture_output=True, text=True, input=stdin, timeout=60)
         return proc.returncode, proc.stdout, proc.stderr
 
-    def annotate(self, app):
+    def annotate(self, app, *more):
         """The run a user has open: begin, a page held at the door, the watch.
         False when the door did not open."""
         self.app = app
-        rc, out, err = self.run("begin", "--subject", self.session, "--page", app.site + "/index.html", "--no-show")
+        rc, out, err = self.run("begin", "--subject", self.session, "--page", app.site + "/index.html", "--no-show", *more)
         found = re.search(r"^OPEN http://localhost:(\d+)/index\.html$", out, re.M)
         check("%s: the page opens at a door" % self.session, rc == 0 and found, "%s %s %s" % (rc, out, err))
         if not found:
@@ -1168,6 +1168,19 @@ def case_worktree():
     there.send(1700000000303)
     check("and its next pin still arrives", there.added(1700000000303) != "", there.lines)
     there.run("clear")
+
+    # The session that made the worktree stays in the main folder: it names the worktree once.
+    stayed = Pane(main, "stayed")
+    if not stayed.annotate(FolderApp(side), "--code", side):
+        return
+    stayed.send(1700000000304)
+    line = stayed.added(1700000000304)
+    check("a run told its app is the worktree's names the worktree's file", "app.css:3" in line, line or stayed.lines)
+    stayed.run("clear")
+    filed = subprocess.run(["bash", os.path.join(SCRIPTS_DIR, "annotate-record.sh"), "file", "--session", "stayed", "--outcome", "nothing"],
+                           cwd=main, env=stayed.command("x")["env"], capture_output=True, text=True).stdout.strip()
+    with open(filed) as fh:
+        check("and its record keeps the folder", "\ncode_folder: %s\n" % side in fh.read(), filed)
     left = [git(folder, "status", "--porcelain", "--untracked-files=all") for folder in (side, main)]
     check("git shows nothing new in either folder", left == ["", ""], left)
     check("and .craft is still the link", os.path.islink(side + "/.craft"))

@@ -58,6 +58,8 @@ Mark the start of this run and open the page with one command, whether the liste
 bash "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/annotate-run.sh" begin --session "<id>" --subject "<subject>" --page "<address>"
 ```
 
+When the app runs from a git worktree, add `--code "<the project's folder in that worktree>"`, because pins are otherwise matched to the main folder's files. Edits after the run go in that folder, so a tweak brief names it as the one to edit and commit in.
+
 The subject is the rest of the args, else the address. `begin` starts the run's sheet and puts the watch at the run's start, so a set sent by an earlier flow on the same listener is never mistaken for this run's first SEND. It also files any run on this session that never reached an exit, and reloads any page of this session already open at a door so it carries this run. `--page` then opens the door for the address and opens that door's address in the user's default browser. Its lines, in order:
 
 - `RUN <n>`: nothing to say.
