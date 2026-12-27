@@ -536,7 +536,7 @@ SNIPPET_SOURCE = """(function () {
   var door = location.origin;
   var onDisk = site.indexOf('file:') === 0;
   var local = @LOCAL@;
-  var parse = function (u, from) { try { return new URL(u, from || location.href); } catch (e) { return null; } };
+  var parse = function (u, from) { try { return new URL(u, from || document.baseURI); } catch (e) { return null; } };
   var toDoor = function (u, from) {
     var a = parse(u, from);
     return a && !onDisk && a.origin === site ? door + a.pathname + a.search + a.hash : null;

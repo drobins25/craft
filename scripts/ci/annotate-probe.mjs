@@ -765,14 +765,19 @@ try {
     const own = await evaluate(`fetch(${JSON.stringify(site + '/app.css')}).then(r => r.status).catch(e => String(e))`);
     const xhr = await evaluate(`new Promise(done => { const x = new XMLHttpRequest(); x.open('GET', ${JSON.stringify(site + '/app.css')});
       x.onload = () => done(x.status); x.onerror = () => done('error'); x.send(); })`);
+    // An app that writes its own full address as the page's <base>: its short addresses come to the door too.
+    const based = await evaluate(`(() => { const b = document.createElement('base'); b.href = ${JSON.stringify(site + '/')}; document.head.prepend(b);
+      const x = new XMLHttpRequest(); x.open('GET', 'app.css');
+      return Promise.all([fetch('app.css').then(r => r.status).catch(e => String(e)),
+        new Promise(done => { x.onload = () => done(x.status); x.onerror = () => done('error'); x.send(); })]).then(r => { b.remove(); return r.join(); }); })()`);
     await evaluate(`(() => { const a = document.createElement('a'); a.id = 'door-link'; a.textContent = 'policy'; a.href = ${JSON.stringify(site + '/policy.html')};
       a.style.cssText = 'position:fixed;left:10px;top:10px;z-index:2147483647;padding:10px;background:#fff'; document.body.appendChild(a); })()`);
     await clickEl('#door-link');
     const followed = await waitFor(`location.origin === ${JSON.stringify(door)} && location.pathname === '/policy.html'`, 5000);
     const landed = await evaluate('location.href').catch(() => '?');
     await atDoor('/index.html', 'window.__renders > 0');
-    return { ok: answer && answer.api === 'hello' && answer.origin === site && onPage === 'live,socket' && inFrame === 'live,socket' && beacon && own === 200 && xhr === 200 && followed >= 0,
-      detail: `API ${JSON.stringify(answer)}; live updates on the page ${onPage}, in a frame ${inFrame}; beacon arrived ${beacon}; fetch to the site ${own}; XMLHttpRequest to the site ${xhr}; the link landed at ${landed}` };
+    return { ok: answer && answer.api === 'hello' && answer.origin === site && onPage === 'live,socket' && inFrame === 'live,socket' && beacon && own === 200 && xhr === 200 && based === '200,200' && followed >= 0,
+      detail: `API ${JSON.stringify(answer)}; live updates on the page ${onPage}, in a frame ${inFrame}; beacon arrived ${beacon}; fetch to the site ${own}; XMLHttpRequest to the site ${xhr}; both under the app's own <base> ${based}; the link landed at ${landed}` };
   });
 
   // 39. an app whose service worker opens it from a saved copy, and saves everything else. Six loads,
