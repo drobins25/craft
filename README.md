@@ -24,7 +24,7 @@ Nothing touches your code until you like what you see.
 
 | [`/craft:annotate`](https://github.com/drobins25/craft/blob/main/plugins/craft/docs/annotate.md) | [`/craft:mockup`](#the-mockup-funnel) | [`/craft:dial`](#the-mockup-funnel) |
 |---|---|---|
-| Turn on COMMENT MODE on the tab you have open. Each pin lands as a live change while you watch. | Every round of options arrives with the comment sheet aboard. Pin what you'd change, and the next round reloads in place. | Say you want to point, and the comment sheet joins the A, B, C, D panel. Each pin knows which letter was on screen. |
+| Your app opens in your own browser with the comment sheet on. Each pin lands as a live change while you watch. | Every round of options arrives with the comment sheet aboard. Pin what you'd change, and the next round reloads in place. | Say you want to point, and the comment sheet joins the A, B, C, D panel. Each pin knows which letter was on screen. |
 
 Craft is a Claude Code plugin that asks you the product questions and works out the technical ones. Features get planned, built, and tested, with your codebase read-only until you approve the work. Point at a live page to change it. The calls you make - decisions, design tokens, the tweaks you loved - carry into every build after.
 
@@ -50,7 +50,7 @@ Then start a new Claude Code session and run `/craft` - [full install notes](#in
 
 ## Key Features
 
-Five highlights from a much larger plugin - [all commands](#commands).
+Six highlights from a much larger plugin - [all commands](#commands).
 
 ### <picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/drobins25/craft/assets/readme/icon-lock-dark.svg"><img src="https://raw.githubusercontent.com/drobins25/craft/assets/readme/icon-lock-light.svg" width="28" height="28" align="absmiddle" alt=""></picture> Write Gate
 
@@ -81,6 +81,22 @@ That's the taste engine - a style that grows with your product.
 <picture><source media="(max-width: 600px)" srcset="https://raw.githubusercontent.com/drobins25/craft/assets/readme/qa-phone.svg"><img src="https://raw.githubusercontent.com/drobins25/craft/assets/readme/qa-wide.svg" width="100%" alt="A craft bug record: The hero headline is hard to read where the particles glow brightest. Expected the headline to stay readable; where the particles cluster behind it, the white headline fades into the glow."></picture>
 
 Run `/craft:analyze qa` - no setup; what it finds lands in `/craft:bugs`.
+
+### <picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/drobins25/craft/assets/readme/icon-cursor-dark.svg"><img src="https://raw.githubusercontent.com/drobins25/craft/assets/readme/icon-cursor-light.svg" width="28" height="28" align="absmiddle" alt=""></picture> Claude Tries It Before You Do
+
+<picture><source media="(max-width: 600px)" srcset="https://raw.githubusercontent.com/drobins25/craft/assets/readme/browser-phone.svg"><img src="https://raw.githubusercontent.com/drobins25/craft/assets/readme/browser-wide.svg" width="100%" alt="Two things at once. Your screen: you say 'Now the receipt page' and Craft is building it: receipt layout and order total done, print button in progress, email a copy still to come. Hidden browser, signed in, open on an Orders page at localhost:3000/orders: a cursor clicks Ship for Maya and her order shows Shipped, then clicks Ship for Ines and nothing happens. A line runs back to your screen, where Craft says: Found a bug in Orders. Ship does nothing for Ines."></picture>
+
+**Stop being the first one to click it.**
+
+- **It uses your real app.** Claude clicks the buttons, fills the forms and tells you what broke.
+- **You never see it happen.** The browser is hidden, so nothing covers your work.
+- **Sign in once.** After that, every session's checks start signed in.
+
+Two worktrees running? Craft checks yours and leaves the other one alone.
+
+Every step, sign-in to pictures: [plugins/craft/docs/browser-checks.md](https://github.com/drobins25/craft/blob/main/plugins/craft/docs/browser-checks.md).
+
+> Runs on [`playwright-cli`](https://www.npmjs.com/package/@playwright/cli). Craft offers to install it when a check needs it, or do it yourself: `npm install -g @playwright/cli@latest`
 
 ### <picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/drobins25/craft/assets/readme/icon-branch-dark.svg"><img src="https://raw.githubusercontent.com/drobins25/craft/assets/readme/icon-branch-light.svg" width="28" height="28" align="absmiddle" alt=""></picture> Build Features in Parallel
 
@@ -178,7 +194,7 @@ And when the page is already in front of you, you don't describe anything. You p
 
 > `/craft:annotate`
 
-Craft puts a comment sheet on the tab you have open.
+Craft opens your page in your own browser, at an address it gives you, with a comment sheet on it. Safari, Chrome or any other browser works.
 
 **1. Turn on COMMENT MODE.**
 
@@ -198,7 +214,7 @@ Craft puts a comment sheet on the tab you have open.
 
 What makes it more than a comment box:
 
-- **Try ideas with nothing at stake.** Every pin is live on the page, and a reload wipes them all.
+- **Try ideas with nothing at stake.** Every pin is live on the page, and nothing in your code changes until you say so.
 - **It tells you what actually happened.** Craft measures the page after each pin and tells you what it now shows. When a later pin covers an earlier one, it says so: "This replaced two earlier changes."
 - **The run goes to code once, cleaned up.** When you're happy, the final look lands as one tweak or story. Layers you overrode are dropped, and text you added with CSS becomes real markup.
 - **One habit everywhere.** The same comment sheet rides inside every mockup round and the dial panel.
@@ -362,11 +378,7 @@ With it off, run the command above to update by hand.
 
 - `CRAFT_ANNOTATE_BOUNDARY_DIR` - moves annotate's marker files
 - `CRAFT_ANNOTATE_GATE_LOG` - logs each annotate check, with the start of your prompt, to a file you name
-- `CRAFT_DEVTOOLS_FAULT` - makes the browser launcher fail on purpose
-- `CRAFT_DEVTOOLS_MARKER` - names a session's browser marker file
-- `CRAFT_DEVTOOLS_PROFILE_DIR` - moves the browser profile
-- `CRAFT_DEVTOOLS_SERVER` - runs a test script as the browser server
-- `CRAFT_DEVTOOLS_STATE_DIR` - moves the browser launcher's marker files
+- `CRAFT_BROWSER_HOME` - moves craft's browser folder (`~/.cache/craft/browser`): the saved profile, sign-ins and the records of open browsers
 - `CRAFT_SELF_UPDATE_INTERVAL` - seconds between update checks
 - `CRAFT_SELF_UPDATE_SYNC` - runs self-update in the foreground
 
@@ -389,7 +401,7 @@ Both paths start with `/craft:init` - and it's much more than scaffolding. Where
 **Empty folder, brand-new project.** This is by far the funnest route in craft. Full setup walks you through:
 
 - **Your intent, in your words.** Two short questions about what you're building, then craft's muse distills them into the project's Emotional Core - the job, the killer moment, the share trigger. Every cycle you plan later reads it.
-- **Design pulled from inspiration.** Name the sites you admire and craft opens each one in a real browser and extracts what you point at - colors from one site, typography from another, spacing from a third - then assembles them into one design language with a name ("Linear's restraint meets Stripe's confidence"). Can't name one? Craft suggests live, verified reference sites from what you told it about your project - deliberately different directions, starting points to react against. You riff in plain words - "more warmth," "less corporate" - until it feels right. Lock it, and those tokens are enforced from then on.
+- **Design pulled from inspiration.** Name the sites you admire and craft opens each one in a hidden browser (or, without `playwright-cli`, fetches the page) and extracts what you point at - colors from one site, typography from another, spacing from a third - then assembles them into one design language with a name ("Linear's restraint meets Stripe's confidence"). Can't name one? Craft suggests live, verified reference sites from what you told it about your project - deliberately different directions, starting points to react against. You riff in plain words - "more warmth," "less corporate" - until it feels right. Lock it, and those tokens are enforced from then on.
 
 It ends with a real first move, not a blank prompt: **mock up a screen**, **describe a feature**, or take it from here. On a blank canvas craft recommends the mockup - three live options in your browser before a line of code, and the one that clicks becomes your first story.
 
@@ -623,7 +635,7 @@ Point it at the thing you want tested:
 
 Name the scope in your own words - a story, the current cycle, a few pages, the whole app - and craft confirms it before anything runs.
 
-- **It drives a real browser.** Navigating, clicking, filling forms, watching the console - in your running app, not a code guess. No app running? It reviews the code instead.
+- **It drives a real browser.** Navigating, clicking, filling forms, watching the console - in your running app, not a code guess, and out of sight. No app running, or no browser to run it in? It reviews the code instead and says so. See [Claude Tries It Before You Do](#-claude-tries-it-before-you-do).
 - **Confirmed and likely findings file as bugs.** Each one lands in `/craft:bugs`, checked against the open pile first: a repeat adds a sighting to the bug you already have, not a duplicate.
 - **What it couldn't verify stays out of the pile.** "Needs verification" findings are named in the report, not filed.
 
@@ -671,12 +683,11 @@ Not for new features or for choosing between creative directions; adding somethi
 | `plan-chunks` | Creative | Transform stories into implementation plans. Supports parallel batch mode with file-based dependency verification |
 | `adhoc` | Any | Adhoc fix or tweak without story ceremony. Classifies bug vs tweak: fixes gate on root-cause confidence, tweaks on visual fit - your reaction closes them |
 | `approve` | Any | Request scoped write permission from the user. Opens the write gate only after explicit AskUserQuestion approval |
-| `browser` | Any | Launch a persistent playwright-cli browser session. ~4x cheaper than Chrome DevTools MCP in token cost |
 | `worktree` | Any | New work gets its own folder and branch beside your project, with `.craft` right there. Say "worktree", and the folder you are in is left alone |
 
 ## Agents
 
-27 agents across six categories. See `plugins/craft/docs/agent-catalog.md` for full descriptions, model assignments, and when to use each.
+26 agents across five categories. See `plugins/craft/docs/agent-catalog.md` for full descriptions, model assignments, and when to use each.
 
 **Core Workflow** - run inside the implementation pipeline
 
@@ -709,12 +720,6 @@ Not for new features or for choosing between creative directions; adding somethi
 | `research-synthesizer` | Reads all research branch files, writes the ranked synthesis (_plan.md) and citation index (_sources.md) |
 | `verifier` | Adversarial claim checker - tries to disprove findings using primary sources |
 | `practitioner-reviewer` | Challenges verified claims from practical experience |
-
-**Browser**
-
-| Agent | Role |
-|-------|------|
-| `playwright-browser` | Owns a live browser session via playwright-cli. Interactive, steerable via SendMessage |
 
 **Crystallized Experts** - consult via `/craft:ask`
 
@@ -801,7 +806,8 @@ After initialization, your project will have:
 ├── bugs/                 # Open bug records (created by /craft:bugs)
 │   └── closed/           # Fixed or won't-fix bugs
 ├── analysis/             # Persistent analysis findings
-│   └── pending/          # Findings queues (survive sessions)
+│   ├── pending/          # Findings queues (survive sessions)
+│   └── screenshots/      # Browser check pictures you asked to keep (ignored by git)
 ├── inspiration/          # Reference library
 ├── design/
 │   ├── tokens.yaml       # Design tokens (enforced)
@@ -834,7 +840,7 @@ Craft uses 7 hook events to manage state, enforce permissions, and track progres
 
 - **SessionStart** - Load context, set status line
 - **SubagentStart** - When Wright starts, give its local memory folder (`.claude/agent-memory-local/craft-wright/`) its own ignore file, so git never commits Wright's notes
-- **PreToolUse** - Gate writes by the session's own write gate (`.craft/.gate/<session id>`; `.craft/`, `.claude/` and `dev_mode` pass), keep craft's planning references, like "Chunk 3" or `cycle.yaml`, out of your code comments wherever craft is installed (in a craft project, say "turn off the citation guard" to turn it off), run the push gate on Bash, and hold tool calls outside a short allowlist while an annotate session is on a page outside the project
+- **PreToolUse** - Gate writes by the session's own write gate (`.craft/.gate/<session id>`; `.craft/`, `.claude/` and `dev_mode` pass), keep craft's planning references, like "Chunk 3" or `cycle.yaml`, out of your code comments wherever craft is installed (in a craft project, say "turn off the citation guard" to turn it off), run the push gate on Bash, keep the walkthrough to craft's browser and its pictures, and hold tool calls outside a short allowlist while an annotate session is on a page outside the project
 - **PostToolUseFailure** - While a story is being built, log each tool failure, with its full error text, to the cycle's `.craft/` folder, so `/craft:reflect` can turn repeated mistakes into project rules. The log stays on your machine.
 - **UserPromptSubmit** - Give Claude craft's routing on each prompt: the routing index in a craft project, or, in a folder you haven't set up, a short note on what craft can already do there (mockups, dials, the notebook, the guide, research), and lift the annotate outside-page hold for one turn when you type a message
 - **Stop** - Warn at a stop while this session's write gate is open: for anything but a story, or for a story whose build has stopped
@@ -868,7 +874,7 @@ These can't be unit-tested - they need an agent reading the UI like a person. Th
 
 - **`ux-analyzer`** - loading states (skeletons, not spinners), error handling and recovery, empty states, keyboard navigation, and WCAG 2.1 AA accessibility. Evaluates against Nielsen's heuristics.
 - **`style-analyzer`** - design token compliance (colors, spacing, type scale), responsive consistency, and animation styling. Catches drift from `tokens.yaml` and `locked.md`.
-- **`walkthrough-analyzer`** - first-time-user simulation: clicks every element, checks console and network for errors, presses each keyboard binding, captures mobile/tablet/desktop screenshots, and verifies the live experience matches the design intent. It restarts your dev server first, stopping whatever is running on that port.
+- **`walkthrough-analyzer`** - first-time-user simulation: clicks every element, checks console and network for errors, presses each keyboard binding, captures mobile/tablet/desktop screenshots, and verifies the live experience matches the design intent. It restarts your dev server first, and never stops an app that runs from another folder.
 
 The end-of-story check confirms code health. The analyzers confirm the experience. Both run; neither replaces the other.
 
@@ -890,25 +896,6 @@ Generic words flatten the opinion. The Glossary at the bottom of this README mak
 ```
 
 30+ bash tests covering hook scripts, state management, and lifecycle operations.
-
-## MCP Integration
-
-Craft uses `chrome-devtools` MCP for the Analysis Phase, and for `/craft:mockup`, `/craft:dial` and `/craft:annotate`, which work on pages open in your browser:
-- Screenshot capture
-- Accessibility audits
-- Element inspection
-- Console log capture
-- Performance tracing
-
-The browser server is launched through a small craft launcher. One saved browser profile is shared across sessions, so your logins persist. When another session already has that profile open, a session gets its own fresh window and may need to sign in there. Usage statistics and CrUX lookups are off, and the server version is pinned and bumped deliberately. The launcher fetches it from npm with `npx`.
-
-The `browser` skill (`/craft:browser`) uses `playwright-cli` as an alternative to Chrome DevTools MCP. Playwright saves accessibility snapshots to disk as YAML files (~27k tokens per task) rather than streaming them into context (~114k tokens per task) - approximately 4x cheaper in token cost. It also supports persistent named sessions steerable via SendMessage. Both tools coexist; playwright-cli is purely additive.
-
-To use `/craft:browser`, install playwright-cli globally:
-
-```bash
-npm install -g @playwright/cli && playwright-cli install-browser
-```
 
 ## Glossary
 

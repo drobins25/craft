@@ -2,18 +2,16 @@
 # annotate-resolve.sh - Pin to source: where does the element a pin points at
 # live in this project?
 # Usage:
-#   annotate-resolve.sh probe   [--root R] --session ID [--target TS=SELECTOR]...
-#   annotate-resolve.sh resolve [--root R] --session ID [--target TS=SELECTOR]...   (the probe's result on stdin)
+#   annotate-resolve.sh resolve [--root R] --session ID [--target TS=SELECTOR]...   (the page's probe items on stdin)
 #   annotate-resolve.sh where   [--root R] --session ID --ts TS
 #
-# probe prints ONE line, a function for evaluate_script, that calls the
-# overlay's own walker (window.__craftAnnotateProbe) for each project-page pin
-# of the session's current.json: the rules the browser matched on the element
-# and the stylesheet each came from - or prints nothing when there is nothing
-# to ask the page. It writes nothing. A pin on an external page
-# (annotate-run.sh kind) is never probed.
+# The probe itself runs in the page: the overlay's own walker
+# (window.__craftAnnotateProbe) finds the rules the browser matched on a pin's
+# element and the stylesheet each came from, and the page sends that with SEND
+# and with its report after an apply. A pin on an external page (annotate-run.sh
+# kind) is never resolved.
 #
-# resolve reads the probe's return value on stdin, maps each rule to a project
+# resolve reads those probe items on stdin, maps each rule to a project
 # file and each component name to a definition, caches the result in
 # <session-dir>/resolutions.json, and prints {<ts>: resolution | null}.
 #
@@ -50,8 +48,8 @@ source "$SCRIPT_DIR/annotate-root.sh"
 
 VERB="${1:-}"
 case "$VERB" in
-  probe|resolve|where) shift ;;
-  *) die "usage: annotate-resolve.sh probe|resolve|where [options]" ;;
+  resolve|where) shift ;;
+  *) die "usage: annotate-resolve.sh resolve|where [options]" ;;
 esac
 
 ROOT_ARG=""
@@ -87,5 +85,9 @@ ROOT="$(annotate_root "$ROOT_ARG" "$SESSION")"
 [ -n "$ROOT" ] || die "no session folder for $SESSION"
 SESSION_DIR="$ROOT/.craft/annotations/$SESSION"
 [ -d "$SESSION_DIR" ] || die "no session folder for $SESSION"
+
+# The folder the app runs from, when begin or open was given one that still exists.
+CODE="$(cat "$SESSION_DIR/code-folder" 2>/dev/null || true)"
+[ -z "$CODE" ] || [ ! -d "$CODE" ] || ROOT="$CODE"
 
 exec python3 "$SCRIPT_DIR/annotate-resolve.py" "$VERB" "$ROOT" "$SESSION_DIR" "$SCRIPT_DIR/annotate-run.sh" "$TS" ${TARGETS[@]+"${TARGETS[@]}"}

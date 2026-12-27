@@ -354,27 +354,6 @@ def resolution_of(item):
 
 # ---- verbs -----------------------------------------------------------------
 
-def cmd_probe():
-    cache = load_cache()
-    override = overrides()
-    wanted = []
-    seen = set()
-    for one_pin in current_pins():
-        page = one_pin.get("page")
-        pin_ts = ts_text(one_pin.get("ts"))
-        selector = target_of(one_pin, override)
-        if pin_ts is None or selector is None or not is_project_page(page):
-            continue
-        if selector in (cache["targets"].get(page) or {}) or (page, pin_ts, selector) in seen:
-            continue
-        seen.add((page, pin_ts, selector))
-        wanted.append({"page": page, "ts": one_pin.get("ts"), "selector": selector,
-                       "component": one_pin.get("component") if isinstance(one_pin.get("component"), str) else None})
-    if wanted:
-        payload = json.dumps(wanted, ensure_ascii=True, separators=(",", ":"))
-        print("() => (typeof window.__craftAnnotateProbe === 'function' ? window.__craftAnnotateProbe(%s) : [])" % payload)
-
-
 def map_pin(cache, page, pin_ts, selector, override):
     """A mapping, once made, stays unless a --target override names that pin."""
     mapped = cache["pins"].setdefault(page, {})
@@ -477,4 +456,4 @@ def cmd_where():
     print("%s; %s" % (component_part(res), rule_part(res)))
 
 
-{"probe": cmd_probe, "resolve": cmd_resolve, "where": cmd_where}[verb]()
+{"resolve": cmd_resolve, "where": cmd_where}[verb]()

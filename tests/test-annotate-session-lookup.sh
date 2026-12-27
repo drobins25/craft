@@ -125,6 +125,95 @@ assert_contains "record file" "no run to file for session nope (run.json is miss
 assert_contains "record graduate" "no such record: nope" "$(in_dir "$B/sub" "$RECORD" graduate --record nope --to x)"
 assert_eq "no .craft appears" "no" "$([ -e "$B/.craft" ] || [ -e "$B/sub/.craft" ] && echo yes || echo no)"
 
+begin_test "the folder an app runs from is kept for its run or dial, and no longer"
+new_dir; C="$NEW_DIR"
+mkdir -p "$C/main/.craft" "$C/side"
+echo "name: x" > "$C/main/.craft/project.md"
+printf '.name { color: red; }\n' > "$C/main/app.css"
+printf '\n\n.name { color: red; }\n' > "$C/side/app.css"
+arm_at "$C/main" cf1 >/dev/null
+CF="$C/main/.craft/annotations/cf1"
+# source_line [session] - the line of the app's file a pin on .name is matched to
+source_line() {
+  printf '[{"page":"http://localhost:3000/","ts":7,"selector":"p","found":true,"component":null,"inline":false,"blocked":[],"rules":[{"selector":".name","href":"http://localhost:3000/app.css","devId":null,"order":1,"matches":1}]}]' \
+    | (cd "$C/main" && bash "$RESOLVE" resolve --root "$C/main" --session "${1:-cf1}") >/dev/null
+  in_dir "$C/main" "$RESOLVE" where --session "${1:-cf1}" --ts 7 | sed -n 's/.*app.css:\([0-9]*\)$/\1/p'
+}
+in_dir "$C/main" "$RUN" begin --session cf1 --subject one >/dev/null
+assert_eq "with no --code, the project folder's file" "1" "$(source_line)"
+in_dir "$C/main" "$RUN" begin --session cf1 --subject two --code ../side >/dev/null
+assert_eq "with --code, that folder's file, even past a --root" "3" "$(source_line)"
+mv "$C/side" "$C/gone"
+assert_eq "a folder that is gone falls back to the project folder" "1" "$(source_line)"
+mv "$C/gone" "$C/side"
+echo '/* annotate-key 7 */' > "$CF/session.css"
+OUT="$(in_dir "$C/main" "$RECORD" file --session cf1 --outcome error)"
+assert_contains "the record carries the folder" "^code_folder: $C/side\$" "$(cat "$OUT")"
+in_dir "$C/main" "$RUN" begin --session cf1 --subject three --code "$C/side" >/dev/null
+echo '/* annotate-key 7 */' > "$CF/session.css"
+in_dir "$C/main" "$RUN" begin --session cf1 --subject three --resume "$(basename "$(dirname "$OUT")")" >/dev/null
+assert_eq "a run picked up in the same session keeps it" "3" "$(source_line)"
+in_dir "$C/main" "$RUN" begin --session cf1 --subject four >/dev/null
+assert_eq "the next run starts without it" "1" "$(source_line)"
+rm -f "$CF/run.json"
+in_dir "$C/main" "$RUN" open --session cf1 --page http://localhost:1/ --flow dial --no-show --code "$C/side" >/dev/null
+assert_eq "a dial keeps it" "3" "$(source_line)"
+in_dir "$C/main" "$RUN" clear --session cf1 >/dev/null
+assert_eq "until it is cleared" "1" "$(source_line)"
+in_dir "$C/main" "$RUN" open --session cf1 --page http://localhost:1/ --flow dial --no-show --code "$C/side" >/dev/null
+in_dir "$C/main" "$RUN" begin --session cf1 --subject five >/dev/null
+assert_eq "a run after a dial that was never cleared starts without it" "1" "$(source_line)"
+
+# save_run <folder> - sets SAVED to the record of a cut-short run whose app ran from <folder>
+save_run() {
+  in_dir "$C/main" "$RUN" begin --session cf1 --subject saved --code "$1" >/dev/null
+  echo '/* annotate-key 7 */' > "$CF/session.css"
+  SAVED="$(in_dir "$C/main" "$RECORD" file --session cf1 --outcome error)"
+}
+# pick_up [--code <folder>] - a new session, cf2, opens its page with these
+# arguments, then picks SAVED up; prints what the pick-up printed
+pick_up() {
+  rm -rf "$C/main/.craft/annotations/cf2"
+  mkdir -p "$C/main/.craft/annotations/cf2"
+  in_dir "$C/main" "$RUN" begin --session cf2 --subject opened "$@" >/dev/null
+  in_dir "$C/main" "$RUN" begin --session cf2 --subject saved --resume "$(basename "$(dirname "$SAVED")")"
+}
+
+# A new session goes by the folder it opened its page with, never by the
+# record's: the app may have moved since the run was saved.
+save_run "$C/side"
+pick_up >/dev/null
+assert_eq "picked up in a new session opened without --code, the project folder's file" "1" "$(source_line cf2)"
+OUT="$(in_dir "$C/main" "$RECORD" file --session cf2 --outcome error)"
+assert_contains "its record takes over from the old one" "^graduated_to: $(basename "$(dirname "$OUT")")\$" "$(cat "$SAVED")"
+assert_eq "and names no folder" "" "$(grep '^code_folder:' "$OUT" || true)"
+assert_contains "the old record keeps its folder" "^code_folder: $C/side\$" "$(cat "$SAVED")"
+
+mkdir -p "$C/now"
+printf '\n\n\n\n.name { color: red; }\n' > "$C/now/app.css"
+save_run "$C/side"
+pick_up --code "$C/now" >/dev/null
+assert_eq "picked up in a new session opened with --code, that folder's file" "5" "$(source_line cf2)"
+OUT="$(in_dir "$C/main" "$RECORD" file --session cf2 --outcome error)"
+assert_contains "and its record names that folder" "^code_folder: $C/now\$" "$(cat "$OUT")"
+assert_contains "the old record still keeps its own" "^code_folder: $C/side\$" "$(cat "$SAVED")"
+
+# A plain value has its double spaces folded and YAML can misread it, so a name
+# at risk of either is written quoted.
+for ODD in "my side" "two  spaces" "side #2: new"; do
+  mkdir -p "$C/$ODD"
+  save_run "$C/$ODD"
+  case "$ODD" in "my side") LINE="code_folder: $C/$ODD" ;; *) LINE="code_folder: \"$C/$ODD\"" ;; esac
+  assert_eq "the record names an odd folder whole: $ODD" "$LINE" "$(grep '^code_folder:' "$SAVED" || true)"
+done
+
+save_run "$C/side"
+rm -rf "$C/side"
+assert_contains "picked up once its folder is gone, the run still begins" "^RUN " "$(pick_up)"
+assert_eq "with the project folder's file" "1" "$(source_line cf2)"
+assert_eq "and no folder kept" "no" "$([ -e "$C/main/.craft/annotations/cf2/code-folder" ] && echo yes || echo no)"
+assert_contains "a folder that does not exist is refused" "no such folder: nowhere" "$(in_dir "$C/main" "$RUN" begin --session cf1 --code nowhere)"
+
 begin_test "arm with no root on a bare folder still refuses"
 new_dir; E="$NEW_DIR"
 OUT="$(in_dir "$E" "$RUN" arm --session bare1 --owner-pid "$$")"
@@ -140,7 +229,7 @@ mkdir -p "$S/other/.craft/annotations/dup1"
 OUT="$( cd "$S/other" && env -u PROJECT_ROOT CRAFT_PROJECT_ROOT="$S" bash "$RUN" status --session dup1 2>&1 )" || true
 assert_contains "resolves to the set-up project's listener" "^SESSION dup1 PORT [0-9]" "$OUT"
 
-begin_test "sweep, status --all and review-clear never walk"
+begin_test "sweep and status --all never walk"
 new_dir; W="$NEW_DIR"
 mkdir -p "$W/a/b"
 arm_at "$W/a" wk1 >/dev/null
@@ -148,7 +237,6 @@ assert_contains "status --all has no root" "no craft project root" "$(in_dir "$W
 OUT="$(in_dir "$W/a/b" "$RUN" sweep)"
 assert_eq "sweep prints nothing" "" "$OUT"
 assert_eq "sweep left the session folder alone" "yes" "$([ -d "$W/a/.craft/annotations/wk1" ] && echo yes || echo no)"
-in_dir "$W/a/b" "$RUN" review-clear >/dev/null
-assert_eq "review-clear created nothing" "no" "$([ -e "$W/a/b/.craft" ] && echo yes || echo no)"
+assert_eq "neither created anything" "no" "$([ -e "$W/a/b/.craft" ] && echo yes || echo no)"
 
 finish_tests "test-annotate-session-lookup"

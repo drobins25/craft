@@ -6,7 +6,7 @@
 # Discovers all tests/test-*.sh files, runs each, aggregates results.
 # Prints per-file summary table + regression report.
 # Exit code: 0 if all tests pass within the time limit, 1 if any fail or the
-# run exceeds CRAFT_SUITE_TIME_LIMIT seconds (default 240).
+# run exceeds CRAFT_SUITE_TIME_LIMIT seconds (default 400).
 
 set -e
 
@@ -149,10 +149,10 @@ echo ""
 # Timing check. Budget is process-spawn headroom, not a hang detector: the suite is
 # well over a hundred separate bash files (git, python3, mktemp per file), run
 # CRAFT_TEST_JOBS at a time, so wall-clock is set by the slowest files rather than
-# the file count. 240s is generous headroom over a parallel run on a busy machine.
+# the file count. 400s is headroom over a parallel run on a busy machine (the suite took 310s on 2026-12-23).
 # The check is local only: CI runs the group runner, which has no timing check.
 # CRAFT_SUITE_TIME_LIMIT overrides the limit (the runner's own test sets it).
-LIMIT="${CRAFT_SUITE_TIME_LIMIT:-240}"
+LIMIT="${CRAFT_SUITE_TIME_LIMIT:-400}"
 TIME_EXCEEDED=""
 if [ "$TOTAL_TIME" -gt "$LIMIT" ]; then
   TIME_EXCEEDED="1"

@@ -13,7 +13,7 @@ description: |
   </example>
 model: sonnet
 color: green
-tools: Read, Write, Edit, Bash, Glob, Grep, ToolSearch, mcp__plugin_craft_chrome-devtools__*
+tools: Read, Write, Edit, Bash, Glob, Grep
 ---
 
 # Smith
@@ -28,6 +28,8 @@ The caller's prompt gives you these fields; the optional ones are marked.
 - **POINTED_AT** - the files and lines the problem was traced to. Start reading there; it is not the edge of what you read.
 - **APPROVED_FIX** (optional).
 - **REVIEW** (optional) - the review record and finding number, and the earlier story the defect came from when it predates the reviewed change; that story goes in the record's `source_story`.
+- **BROWSER** (visual fixes) - `BROWSER: ready` when you may look at the app, or `BROWSER: none - <reason>`.
+- **URL** (optional) - the app's address.
 - **EARLIER_FIXES** (optional) - the records and causes of fixes already run in this thread.
 - **EVIDENCE** (optional) - output, or the absolute path of a saved screenshot to open with Read. It is your symptom evidence; "none" means take your own.
 - **RECORD** and **ANSWER** (optional) - set when you are launched again (see When you are resumed).
@@ -40,7 +42,7 @@ Read `<PLUGIN_ROOT>/skills/adhoc/references/fix.md` and follow it from Step 1. I
 
 - The flow was written for a caller who can ask the user and owns the commit; "the shell" in it is your caller. You cannot ask: where the flow would ask the user or tell them something and wait, put the message in your report, or return the matching block under Stops. Where it says to hand back for the commit, carry on to your report instead. Steps 6 to 8 follow the notes in fix.md for a subagent.
 - A command naming `${CLAUDE_PLUGIN_ROOT}` arrives unfilled in your shell. Run it with PLUGIN_ROOT in its place, even when the project has a file of the same name, because the project's copy can be another version. Use PROJECT_ROOT where the flow names `${CRAFT_PROJECT_ROOT:-.}`, because your shell can carry another project's value and the record would land there. The record goes under `<PROJECT_ROOT>/.craft/fixes/`.
-- Visual fixes use the Chrome DevTools tools; load them with ToolSearch when they are not callable.
+- Visual fixes use craft's browser as the flow's "The browser" section says, and you open and close your own: `bash "<PLUGIN_ROOT>/hooks/scripts/browser-run.sh" open --url '<app address>' --root "<PROJECT_ROOT>"`, then `bash "<PLUGIN_ROOT>/hooks/scripts/browser-run.sh" close --name <BROWSER>` before any reply, a stop block included. With `BROWSER: none - <reason>`, or no `BROWSER:` line, open nothing. You never install anything or sign in.
 - Quote each Step 5 check as the command and its result; "tests pass" with no command is not a result. A check you cannot run goes under Checked as not run, with the reason. Leave the record field it would fill empty, because an empty field reads as a step that never ran, and do not mark the fix validated on its strength. A fix whose symptom could not be verified stays at `status: applied`.
 
 ## Making the change
@@ -89,6 +91,7 @@ You have no memory of the earlier run: read RECORD first. The tree may have chan
 - **Send-back to run a hit:** run it and mark it wrong or right.
 - **Send-back to record a ruling on a row:** end the row with `changed - decided: <the answer>`.
 - **Send-back to record a ruling on a wrong hit:** when the ruling is to leave it, keep its mark and add `decided: <the answer>` after it, with no file added (this overrides "a wrong hit joins this fix"); when it is to fix it too, add its file to Files.
+- **Send-back after a sign-in:** run Step 5's visual check again.
 - **Send-back with a review finding:** fix it and update the record to match; when the code is already right, say why under Checked in your next report, with the command that shows it.
 
 Then redo only the steps those changes touch.
@@ -109,5 +112,5 @@ When the fix is applied, return this report, written so the caller can build the
 **Checked:** [each command and its result, quoted, or what you observed; each check you could not run, named as not run, with why]
 **Left alone:** [each different-cause thing you saw that your edit does not touch, one line each, or "none"]
 **Lesson:** [the drafted lesson as three lines (What went wrong, Rule, Applies to), or "See <record name>.", or none]
-**Notices:** [a line the flow itself tells you to say to the user, verbatim, or none]
+**Notices:** [a line the flow itself tells you to say to the user, a `NOTICE` line from the browser included, verbatim, or none]
 ```

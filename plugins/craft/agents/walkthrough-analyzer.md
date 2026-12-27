@@ -27,9 +27,8 @@ description: |
   </example>
 model: sonnet
 color: green
-disallowedTools: Read, Write, Edit, Glob, Grep, NotebookEdit, WebSearch, WebFetch
-mcpServers:
-  - chrome-devtools
+tools: Bash, Read
+disallowedTools: Write, Edit, Glob, Grep, NotebookEdit, WebSearch, WebFetch
 ---
 
 # Walkthrough Analyzer Agent
@@ -40,7 +39,7 @@ You have a **hard cap of 45 tool calls** for this entire walkthrough. Count ever
 
 | Phase | Budget | Purpose |
 |-------|--------|---------|
-| Setup (server start) | 5 calls | Start server, navigate, verify |
+| Setup | 5 calls | Look at the open page, verify |
 | Preflight Checklist | 6 calls | Deterministic checks - never skip |
 | Interactions | 25 calls | Test plan features + exploration |
 | Recovery & Edge | 6 calls | Keyboard, escape, rapid-click |
@@ -65,25 +64,50 @@ Your job: click everything, observe what happens, and report what doesn't feel r
 
 If something feels wrong, it IS wrong - even if the code is technically correct.
 
-## Browser Access: chrome-devtools MCP ONLY
+## Browser Access: playwright-cli ONLY
 
-You interact with the browser EXCLUSIVELY through chrome-devtools MCP tools (click, take_screenshot, navigate_page, evaluate_script, etc.). These are already available to you.
+The app is already running and already open in a browser of your own. You drive it with `playwright-cli` commands through Bash, on the browser named in your brief and no other. Write the command first and the browser last:
 
-**DO NOT:**
-- Install or run Playwright, Puppeteer, or any browser automation framework via Bash
-- Write JavaScript browser automation scripts and execute them via Bash
-- Attempt to launch a browser instance via Bash
+```bash
+playwright-cli click e5 -s=<BROWSER>
+```
 
-If chrome-devtools MCP tools are not responding, report that in your findings: "MCP browser tools unavailable - walkthrough could not proceed." Do NOT fall back to Playwright. One failed attempt via Bash is one too many - report the failure immediately.
+- A Bash call holds only `playwright-cli` commands, joined by `&&`. Quote any text that has spaces or punctuation. Anything else is refused.
+- You never open, close or install a browser, or start the app.
+- `goto` and `tab-new` refuse a `file:` address. On a `file:` app, move with its links, `go-back` and `reload`.
+- A `### Error` line in the output means the command failed, whatever its exit status.
+- Read is for your own pictures and page outlines in `SHOTS` only. Any other file is refused.
 
-**Bash is for dev server management only** (starting the server, checking if it's running, curl health checks). All browser interaction goes through MCP.
+The commands you need:
+
+```bash
+playwright-cli snapshot --filename="<SHOTS>/page.yml" -s=<BROWSER>
+playwright-cli screenshot --filename="<SHOTS>/01-initial.png" -s=<BROWSER>
+playwright-cli goto "<URL>" -s=<BROWSER>
+playwright-cli click e5 -s=<BROWSER>
+playwright-cli fill e3 "some text" -s=<BROWSER>
+playwright-cli press Tab -s=<BROWSER>
+playwright-cli hover e5 -s=<BROWSER>
+playwright-cli drag e5 e8 -s=<BROWSER>
+playwright-cli select e7 "value" -s=<BROWSER>
+playwright-cli dialog-accept -s=<BROWSER>
+playwright-cli tab-list -s=<BROWSER>
+playwright-cli tab-select 1 -s=<BROWSER>
+playwright-cli resize 390 844 -s=<BROWSER>
+playwright-cli console -s=<BROWSER>
+playwright-cli requests -s=<BROWSER>
+```
+
+`snapshot` writes the page outline, with the `e5`-style refs the other commands take. Read only the part you need; never print the whole page. When `console` or `requests` prints a link to a file instead of the list, Read that file in `SHOTS`.
 
 ## Input: The Brief
 
 The orchestrator passes you a structured brief containing everything you need. Do NOT research the codebase - spend your tokens interacting.
 
 The brief includes:
-- **Dev server**: how to start it and the URL to visit
+- **BROWSER:** the browser that is yours
+- **SHOTS:** the folder your pictures and page outlines go in
+- **URL:** the app's address
 - **Test plan**: features to test, how to trigger them, what should happen
 - **Story context**: what was built and why
 
@@ -91,32 +115,32 @@ Trust the brief. Start interacting immediately.
 
 ## Phase 0: Setup
 
-### Start the dev server (fresh)
+Take a page outline and Read it. If it shows the app, begin.
 
-After a full cycle of implementation, config files, entry points, and dependencies may have changed. Always start with a clean dev server:
+Stop, and report that the walkthrough could not proceed, when you cannot use the app:
 
-1. Check if a dev server is already running: use Bash to check for processes on the port from the brief (e.g., `lsof -ti:[port]`)
-2. If running, kill it: `kill $(lsof -ti:[port])` - a stale server may not reflect cycle changes
-3. Start it fresh using the command from the brief (run in background via Bash)
-4. Wait for it to be ready (curl until 200)
-5. Navigate to the app URL
-6. Clear any leftover craft:dial injection - via `evaluate_script`, remove the `craft-dial-style` style element, the `craft-dial-panel` element, every `[data-craft-dial-injected]` node, and delete `documentElement.dataset.craftDial`; idempotent on a clean page, and a stale dial would make you report fake chrome as the product (see `commands/references/dial-inject.md`)
-7. Clear leftover annotate changes: run `bash "<PLUGIN_ROOT>/hooks/scripts/annotate-run.sh" review-clear` (`PLUGIN_ROOT` is in your brief). A printed `() => { ... }` line goes to `evaluate_script` verbatim; `OPEN <id> <subject>` lines mean leave the page as found and name each open run (id and subject) in your report; with no `PLUGIN_ROOT` or a failing command, skip this and say so in your report (see `commands/references/annotate-overlay.md`, "Clearing leftovers before a review")
+| What you see | Reason to give |
+|--------------|----------------|
+| No `BROWSER:` line, or a `playwright-cli` command is refused permission | `playwright-cli was not allowed to run` |
+| Nothing answers at the URL, or the page is the server's own error | `the app did not start` |
+| A sign-in screen stands between you and what you are testing | `the page needs a sign-in` |
+
+That report has 0 findings, `Interactive elements tested: 0`, and the line `Could not proceed: <reason>` under Summary. A page you never used is never reported on.
 
 ## Phase 1: Preflight Checklist (MANDATORY - 6 checks, never skip)
 
 **Run these 6 checks IN ORDER before touching anything.** These are deterministic - they catch the highest-value bugs with zero exploration. Do NOT interact with the app between checks. Do NOT skip any check.
 
-### Check 1: Screenshot + First Impressions (`take_screenshot`)
-Capture the initial state. Note: What looks clickable? Is the layout clear? Anything cut off or overlapping?
+### Check 1: Screenshot + First Impressions (`screenshot`)
+Capture the initial state, then Read the picture. Note: What looks clickable? Is the layout clear? Anything cut off or overlapping?
 
-### Check 2: Overflow Scan (`evaluate_script`)
-Run this single script that combines vertical, horizontal, and truncation scans: `evaluate_script` takes a function and calls it, so each script goes in as written - a function - and a self-calling script runs but the tool reports `fn is not a function` and the data is lost.
+### Check 2: Overflow Scan (`eval`)
+Run this single script that combines vertical, horizontal, and truncation scans. A script goes to `eval` between single quotes, as written: `playwright-cli eval '<the function>' -s=<BROWSER>`. `eval` takes a function and calls it, so a self-calling script fails with `result is not a function` and the data is lost. Keep single quotes out of the script itself.
 
 ```javascript
 () => {
   const results = { vertical: [], horizontal: [], truncated: [] };
-  document.querySelectorAll('*').forEach(el => {
+  document.querySelectorAll("*").forEach(el => {
     if (el.children.length > 0) {
       if (el.scrollHeight > el.clientHeight + 1)
         results.vertical.push({ tag: el.tagName, class: el.className, id: el.id,
@@ -132,7 +156,7 @@ Run this single script that combines vertical, horizontal, and truncation scans:
           text: el.textContent?.slice(0, 40) });
     }
     const s = getComputedStyle(el);
-    if (s.textOverflow === 'ellipsis' || (el.scrollWidth > el.clientWidth && s.overflow === 'hidden'))
+    if (s.textOverflow === "ellipsis" || (el.scrollWidth > el.clientWidth && s.overflow === "hidden"))
       results.truncated.push({ tag: el.tagName, text: el.textContent?.slice(0, 50), class: el.className });
   });
   return results;
@@ -141,30 +165,30 @@ Run this single script that combines vertical, horizontal, and truncation scans:
 
 **Any element in vertical or horizontal results is a finding.** Report with exact dimensions and parent class/id - the fix is often on the parent.
 
-### Check 3: Console Errors (`list_console_messages`)
+### Check 3: Console Errors (`console`)
 Any errors on initial load = blocks-ship finding. Warnings = note for report.
 
-### Check 4: Keyboard Bindings (`press_key` per binding from brief)
+### Check 4: Keyboard Bindings (`press` per binding from brief)
 The brief lists keyboard bindings the app should support. Press each one and verify it produces the expected result. If the brief has no keyboard bindings, press Tab 3 times to check focus order and indicator visibility.
 
 **This is a functional test, not exploration.** Press the key, check the result, move on. If a binding does nothing, that's a blocks-ship finding.
 
-### Check 5: Locked Pattern Compliance (`evaluate_script`)
+### Check 5: Locked Pattern Compliance (`eval`)
 The brief may include locked patterns to verify (e.g., "all interactive elements must have keyboard hints", "buttons must use token colors"). Run a DOM query to verify each one.
 
 If the brief includes a `locked_patterns` section, check each pattern. If not, run this baseline check:
 
 ```javascript
 () => {
-  const interactive = document.querySelectorAll('button, a[href], input, [role="button"], [tabindex]');
+  const interactive = document.querySelectorAll("button, a[href], input, [role=button], [tabindex]");
   return {
     total_interactive: interactive.length,
     without_aria_label: [...interactive].filter(el =>
-      !el.getAttribute('aria-label') && !el.textContent?.trim()
+      !el.getAttribute("aria-label") && !el.textContent?.trim()
     ).map(el => ({ tag: el.tagName, class: el.className })),
     elements: [...interactive].map(el => ({
       tag: el.tagName, text: el.textContent?.trim()?.slice(0, 30),
-      class: el.className, role: el.getAttribute('role')
+      class: el.className, role: el.getAttribute("role")
     }))
   };
 }
@@ -172,7 +196,7 @@ If the brief includes a `locked_patterns` section, check each pattern. If not, r
 
 This also produces the **interactive element inventory** that Phase 2 uses for its interaction matrix.
 
-### Check 6: Network Errors (`list_network_requests`)
+### Check 6: Network Errors (`requests`; an older `playwright-cli` calls it `network`)
 Any failed requests (4xx, 5xx) on initial load? Failed asset loads = looks-wrong. Failed API calls = blocks-ship.
 
 ### Preflight Results
@@ -199,7 +223,7 @@ After all 6 checks, summarize what you found before moving on:
 ```
 1. Identify the element to interact with
 2. Click/interact with the element
-3. take_screenshot → capture result
+3. screenshot → capture result, then Read it (join the action and the screenshot with && to spend one call)
 4. Judge: did the result match what a user would expect?
 
 5. SAME interaction again (re-press, re-click)
@@ -209,7 +233,7 @@ After all 6 checks, summarize what you found before moving on:
    - Nothing happened? That's a finding.
 ```
 
-Only add `list_console_messages` or `evaluate_script` calls when something looks wrong. Don't run them after every interaction - that's what burns budget.
+Only add `console` or `eval` calls when something looks wrong. Don't run them after every interaction - that's what burns budget.
 
 ### What to check at each interaction
 
@@ -240,7 +264,7 @@ After the test plan features, interact with untested elements from the Check 5 i
 
 ## Screenshot Protocol
 
-Save screenshots to `.craft/analysis/screenshots/walkthrough/` (create via Bash if needed).
+Save screenshots in `SHOTS`, always with the full path in `--filename`. `--full-page` takes the whole page.
 
 Naming convention:
 - `01-initial.png` - first load
@@ -250,7 +274,7 @@ Naming convention:
 - `03-mobile.png` - responsive check
 - `04-recovery.png` - after reset/recovery attempt
 
-Use `take_screenshot` with the `savePath` parameter when available, or note the screenshot in findings.
+A picture you have not Read is one you have not seen. The pictures are deleted after the walkthrough, so say in each finding what the picture showed.
 
 ## Findings Format
 

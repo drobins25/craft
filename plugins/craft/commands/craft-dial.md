@@ -1,6 +1,6 @@
 ---
 name: dial
-description: "Live value calibration - 2-4 lettered candidates injected into the running app; click through them against real data, nothing written to source."
+description: "Live value calibration - 2-4 lettered candidates put on the running app in your own browser; click through them against real data, nothing written to source."
 when_to_use: |
   Use when a visual question can only be settled on the real page: the surface
   already renders in a browser, there is a bounded set of candidates (2-4
@@ -15,7 +15,7 @@ argument-hint: "[what to dial]"
 
 # Dial
 
-Settle a visual question on a surface that already renders, by putting the candidates on the real page instead of describing them. Craft measures the live surface, injects 2-4 lettered positions plus a small control panel, and you click through A/B/C in your own browser - against real data, real neighbors, real viewport. Nothing is ever written to source; a refresh discards everything. Every session files a record, including the ones where the current value wins.
+Settle a visual question on a surface that already renders, by putting the candidates on the real page instead of describing them. Craft opens your app in your own browser at an address it gives you, measures the live surface, puts 2-4 lettered positions plus a small control panel on it, and you click through A/B/C - against real data, real neighbors, real viewport. Nothing is ever written to source by the dial itself; a reload keeps the candidates on the page, and when the dial ends your tab goes back to the app's own address. Every session files a record, including the ones where the current value wins.
 
 This shell owns only routing. The flow lives in one reference file.
 
