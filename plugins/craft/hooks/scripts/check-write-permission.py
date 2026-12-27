@@ -256,13 +256,13 @@ def main():
                 "hookSpecificOutput": {
                     "hookEventName": "PreToolUse",
                     "permissionDecision": "deny",
-                    "permissionDecisionReason": (
+                    "permissionDecisionReason": os.path.expandvars(
                         "BLOCKED: .craft/design/tokens.yaml already exists - it is a "
                         "merge target, never regenerated. For a keyed merge "
                         "(init extraction or inspiration Lock): run "
-                        "python3 ${CLAUDE_PLUGIN_ROOT}/hooks/scripts/merge-tokens.py "
+                        'python3 "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/merge-tokens.py" '
                         "merge .craft/design/tokens.yaml --template "
-                        "${CLAUDE_PLUGIN_ROOT}/templates/craft/design/tokens.yaml "
+                        '"${CLAUDE_PLUGIN_ROOT}/templates/craft/design/tokens.yaml" '
                         "with values on stdin as section.key=value|comment lines "
                         "(--precedence incoming for inspiration; --resolve only for "
                         "user-chosen conflict keys). For a single accepted-value "

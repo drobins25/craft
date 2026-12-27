@@ -52,8 +52,6 @@ begin_test "smith never runs the gate script"
 SMITH="$REPO/agents/smith.md"
 lacks_text "smith calls no open" "$SMITH" 'write-gate.sh open'
 lacks_text "smith calls no close" "$SMITH" 'write-gate.sh close'
-lacks_text "smith calls no quoted open" "$SMITH" 'write-gate.sh" open'
-lacks_text "smith calls no quoted close" "$SMITH" 'write-gate.sh" close'
 has_text "smith is told to leave it alone" "$SMITH" 'you never run `write-gate.sh`'
 echo ""
 

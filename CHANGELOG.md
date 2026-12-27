@@ -2,6 +2,11 @@
 
 Notable, user-facing changes per version. Internal changes (tests, refactors, contributor tooling) bump the version without an entry, so version numbers here may skip.
 
+## 3.3.1 - 2026-12-27
+
+- Fixed Craft's commands when it's installed in a folder with a space in its name, as the Claude desktop app on Mac does. They now run as written, instead of relying on Claude to correct them.
+- Fixed the command Craft gives Claude for updating the design tokens you already have. It now runs the first time.
+
 ## 3.3.0 - 2026-12-27
 
 Craft 3.3 brings annotate and dial to the browser you already use. Open your app in Safari, Chrome or anything else on your computer, point at what's wrong, and watch it change on the page.

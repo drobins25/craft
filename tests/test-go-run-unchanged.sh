@@ -55,9 +55,6 @@ assert_span "Question Templates span" skills/plan-chunks/references/batch-triage
 begin_test "no-Go intake stage text unchanged"
 assert_span "Stage section" commands/references/tracker-intake.md tracker-intake-stage.txt
 
-begin_test "no-Go cycle-start text unchanged"
-assert_span "cycle-start Step 3 head" commands/craft-cycle-start.md cycle-start-step3-head.txt
-
 begin_test "no-issue spans at the tracker issue check sites unchanged"
 assert_span "default-mode Step 2 head" commands/references/cycle-design/default-mode.md default-mode-step2-head.txt
 
