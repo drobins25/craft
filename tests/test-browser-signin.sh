@@ -431,7 +431,7 @@ for v in 1.59 0.1.27; do
   assert_eq "$v: the holder does" "MINE" "$(saved_values)"
 done
 
-begin_test "sign-ins that cannot be carried print the NOTICE, and another conversation's are not carried"
+begin_test "sign-ins that cannot be carried print the NOTICE"
 NOTICE_HELD="NOTICE Another session has craft's saved browser open, so this one starts fresh - you may need to sign in there."
 new_case cannot; : > "$S/exclusive"
 br open --url http://localhost:3000
@@ -440,12 +440,80 @@ sign_in_as "$(field BROWSER)" MINE
 br open --url http://localhost:3000
 assert_contains "a browser" '^BROWSER cb' "$OUT"
 assert_eq "the notice" "$NOTICE_HELD" "$(printf '%s\n' "$OUT" | grep '^NOTICE')"
-new_case theirs; : > "$S/exclusive"
+
+begin_test "a browser open in another conversation lends its sign-ins, and stays the only one that saves"
+NOTICE_NOT_KEPT="NOTICE Craft's saved browser isn't available right now, so a sign-in you make in this window won't be kept after this check."
+for v in 1.59 0.1.27; do
+  new_case "theirs-$v"; export FAKE_PW_VERSION="$v"; : > "$S/exclusive"
+  br open --url http://localhost:3000
+  N="$(field BROWSER)"; HOLDER_P="$P"
+  sign_in_as "$N" THEIRS
+  P="$CASE/other"; mkdir -p "$P/.craft"
+  CLAUDE_PID=$PPID br open --url http://localhost:3000
+  N2="$(field BROWSER)"
+  assert_eq "$v: three lines, no message" "3" "$(printf '%s\n' "$OUT" | wc -l | tr -d ' ')"
+  assert_eq "$v: carried" "['THEIRS']" "$(calls "values('$N2')")"
+  assert_eq "$v: asked for from the holder's own folder" "['$HOLDER_P']" \
+    "$(calls "sorted({r['cwd'] for r in rows if r['name'] == '$N' or r['args'] == ['list']})")"
+  CLAUDE_PID=$PPID br signin --name "$N2" --url http://localhost:3000
+  assert_eq "$v: the window says its sign-in is not kept" "BROWSER $N2
+SIGN-IN OPEN
+$NOTICE_NOT_KEPT" "$OUT"
+  sign_in_as "$N2" OTHER
+  CLAUDE_PID=$PPID br hide --name "$N2"
+  assert_eq "$v: hidden again, no message" "PAGE http://localhost:3000" "$OUT"
+  assert_eq "$v: with the sign-in made in the window" "['OTHER']" "$(calls "values('$N2')[-1:]")"
+  CLAUDE_PID=$PPID br stop --name "$N2"
+  CLAUDE_PID=$PPID br close --name "$N2"
+  CLAUDE_PID=$PPID br open --fresh --url http://localhost:3000
+  N3="$(field BROWSER)"
+  CLAUDE_PID=$PPID br signin --name "$N3" --url http://localhost:3000
+  assert_not_contains "$v: a --fresh window has no message" "NOTICE" "$OUT"
+  CLAUDE_PID=$PPID br hide --name "$N3"
+  assert_eq "$v: --fresh gets none of them" "[]" "$(calls "values('$N3')")"
+  CLAUDE_PID=$PPID br close --name "$N3"
+  assert_file_not_exists "$v: neither saved anything" "$SIGNED"
+  assert_eq "$v: the holder is still the one named" "$N" "$(cat "$B/unsaved")"
+  P="$HOLDER_P"
+  br close --name "$N"
+  assert_eq "$v: the holder saves its own" "THEIRS" "$(saved_values)"
+done
+
+begin_test "nothing to copy prints the NOTICE in another conversation, and stays silent in the same one"
+new_case nothing; : > "$S/exclusive"
 br open --url http://localhost:3000
-sign_in_as "$(field BROWSER)" THEIRS
-OUT="$(cd "$P" && CLAUDE_PID=$PPID PATH="$FAKE_BIN:$PATH" bash "$SCRIPT" open --url http://localhost:3000)"
+N="$(field BROWSER)"
+CLAUDE_PID=$PPID br open --url http://localhost:3000
+assert_eq "another conversation is told" "$NOTICE_HELD" "$(printf '%s\n' "$OUT" | grep '^NOTICE')"
+br open --url http://localhost:3000
+assert_not_contains "the same one is not" "NOTICE" "$OUT"
+# The browser died and something still holds the profile.
+SAVES="$(calls 'len(of("state-save"))')"
+rm "$S/open-$N"; printf 'held\n' > "$S/mode"
+CLAUDE_PID=$PPID br open --url http://localhost:3000
+assert_eq "a holder that died: told" "$NOTICE_HELD" "$(printf '%s\n' "$OUT" | grep '^NOTICE')"
+assert_eq "and never asked, which could start it again" "$SAVES" "$(calls 'len(of("state-save"))')"
+
+begin_test "a browser still loading its sign-ins lends none, and the other conversation is told"
+new_case reopening; : > "$S/exclusive"
+signed_run KEPT
+br open --url http://localhost:3000
+N="$(field BROWSER)"
+: > "$S/hang-on-load"
+(cd "$P" && PATH="$FAKE_BIN:$PATH" exec bash "$SCRIPT" signin --name "$N" --url http://localhost:3000) >/dev/null 2>&1 &
+REOPEN=$!
+for _ in $(seq 100); do
+  [ "$(calls "len(of('state-load', '$N'))")" = 2 ] && break
+  sleep 0.1
+done
+assert_eq "the first is loading in its window" "2" "$(calls "len(of('state-load', '$N'))")"
+# What the profile has on disk: the cookies with an end date, and no others.
+sign_in_as "$N" PART
+CLAUDE_PID=$PPID br open --url http://localhost:3000
 assert_eq "the notice" "$NOTICE_HELD" "$(printf '%s\n' "$OUT" | grep '^NOTICE')"
 assert_eq "nothing carried" "[]" "$(calls "values('$(field BROWSER)')")"
+kill "$REOPEN"; wait "$REOPEN" 2>/dev/null
+assert_eq "the file is as it was" "KEPT" "$(saved_values)"
 
 begin_test "--fresh neither loads nor saves sign-ins"
 new_case fresh

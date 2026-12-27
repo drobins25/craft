@@ -131,7 +131,8 @@ else
   assert_eq "list shows it open before close" "1" "$(cd "$P" && playwright-cli list 2>&1 | grep -A1 -- "- $NAME:" | grep -c 'status: open' || true)"
 
   begin_test "the real playwright-cli: a held saved profile gets a separate browser and the NOTICE"
-  # Another conversation: this one's own second browser gets no notice.
+  # Another conversation, and nothing is signed in to in the first browser: this
+  # one's own second browser gets no notice.
   CLAUDE_PID=$PPID real open --url "http://127.0.0.1:$PORT/"
   NAME2="$(field BROWSER)"; REAL_NAMES="$REAL_NAMES $NAME2"
   assert_contains "a second browser" '^cb[0-9a-f]\{8\}$' "$NAME2"

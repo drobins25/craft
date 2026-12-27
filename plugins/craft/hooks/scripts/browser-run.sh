@@ -8,12 +8,13 @@
 #       BROWSER <name>
 #       SHOTS <folder the run's pictures go in>
 #       PAGE <address it landed on, nothing after a ?, and of a # part only a route>
-#       NOTICE <line>                                        (only when the saved browser was not used)
+#       NOTICE <line>                                        (only when it opened without the saved sign-ins)
 #     or only NONE - <reason>, with no browser and no folder left.
 #     --fresh skips the saved profile.
 #   browser-run.sh signin [--name N] --url ADDRESS [--url ADDRESS]...
 #       BROWSER <name>
 #       SIGN-IN OPEN
+#       NOTICE <line>                                        (only when a sign-in made there will not be kept)
 #     one visible window with a tab per address; --name reopens that run in it.
 #     NONE - <reason> instead when there is no screen or nothing could open.
 #   browser-run.sh hide  --name N            (the run goes hidden again on its first signin address: PAGE <address>)
@@ -36,6 +37,8 @@
 # saved-profile browser stops, closes or switches, and loaded back before the
 # next one opens its page. Loading replaces every cookie, so it is skipped after
 # a browser that ended without saving: the file named unsaved marks that one.
+# While the profile is open it names the browser that has it, and a run that finds
+# it held copies the sign-ins from there into a separate browser that saves nothing.
 #
 # Runs on macOS, Linux and Git Bash, so no flock, ps or timeout.
 
@@ -54,6 +57,7 @@ DID_NOT_OPEN="the hidden browser did not open"
 NO_SCREEN="this session has no screen to sign in on"
 NOTICE_HELD="NOTICE Another session has craft's saved browser open, so this one starts fresh - you may need to sign in there."
 NOTICE_BROKEN="NOTICE Craft's saved browser would not open, so this one starts fresh - you may need to sign in there."
+NOTICE_NOT_KEPT="NOTICE Craft's saved browser isn't available right now, so a sign-in you make in this window won't be kept after this check."
 
 HOME_B="${CRAFT_BROWSER_HOME:-${HOME:-}/.cache/craft/browser}"
 case "$HOME_B" in /*|[A-Za-z]:*) ;; *) HOME_B="$PWD/$HOME_B" ;; esac
@@ -204,18 +208,14 @@ save_sign_ins() {
   rm -f "$tmp"
 }
 
-# holder_state <file> - the sign-ins of this conversation's own run that holds
-# the saved profile, written to <file>
+# holder_state <file> - the sign-ins of the run that holds the saved profile,
+# written to <file>. Returns 1 when they could not be copied, and when another
+# conversation's run has none: the user hears about that one.
 holder_state() {
-  local file name
-  [ -n "${CLAUDE_PID:-}" ] || return 1
-  for file in "$LIVE"/*; do
-    name="${file##*/}"
-    [ "$name" != "$NAME" ] && valid_name "$name" && read_record "$name" || continue
-    [ "$R_SAVED" = 1 ] && [ "$R_OWNER" = "$CLAUDE_PID" ] || continue
-    snapshot_state "$name" "$R_FROM" "$1" && return 0
-  done
-  return 1
+  local name
+  name="$(cat "$UNSAVED" 2>/dev/null)"
+  read_record "$name" && snapshot_state "$name" "$R_FROM" "$1" || return 1
+  [ "$R_OWNER" = "${CLAUDE_PID:-none}" ] || state_copy "$1" /dev/null all || return 1
 }
 
 # read_record <name> - sets R_FOLDER, R_FROM, R_OWNER, R_STARTED, R_KEEP,
@@ -364,7 +364,6 @@ attempt() {
     fi
     return
   fi
-  [ "$saved" = 0 ] || printf '%s\n' "$NAME" > "$UNSAVED" 2>/dev/null
   if [ -n "$load" ]; then
     left=$((deadline - SECONDS))
     [ "$left" -gt 0 ] || left=1
@@ -389,6 +388,8 @@ attempt() {
       return
     fi
   fi
+  # Not before its sign-ins are in: another run copies from the browser named here.
+  [ "$saved" = 0 ] || printf '%s\n' "$NAME" > "$UNSAVED" 2>/dev/null
   # The first section heading decides: a page's title or dialog comes later and
   # can say anything.
   heading="$(tr -d '\r' < "$OUT" | grep -m1 -E '^### (Error|Page|Modal state)$')"
@@ -429,7 +430,7 @@ launch() {
     [ "$RESULT" != held ] || NOTICE="$NOTICE_HELD"
     close_browser "$NAME" "$FROM"
     [ "$PRIOR" = 1 ] || forget_unsaved "$NAME"
-    # Held by this conversation's own run: its sign-ins come along, unannounced.
+    # The run that holds it lends its sign-ins, unannounced.
     if [ "$RESULT" = held ] && [ -z "$carry" ] && own="$(new_temp)" && holder_state "$own"; then
       carry="$own"
       NOTICE=""
@@ -659,7 +660,7 @@ cmd_signin() {
   echo "BROWSER $NAME"
   echo "SIGN-IN OPEN"
   # What is signed in to here is kept only by the saved profile.
-  [ "$SAVED" = 1 ] || [ "$fresh" = 1 ] || echo "${NOTICE:-$NOTICE_HELD}"
+  [ "$SAVED" = 1 ] || [ "$fresh" = 1 ] || echo "$NOTICE_NOT_KEPT"
 }
 
 cmd_hide() {
