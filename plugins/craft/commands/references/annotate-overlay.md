@@ -1135,6 +1135,8 @@ Removing the strip is what retires the overlay's handlers and any open stream: e
 
 This is the only text that starts a listener, first start or restart, for the annotate, mockup and dial flows. A background command is one Claude Code tracks: it stops it when the session ends and tells Claude when it dies. The flows' read beats keep their own restart lines; this section refers to them and does not restate them.
 
+**A free id.** Annotate, a dial and a mockup can be open side by side, each on its own session id, so that one ending never closes another's page. A held id is free for a flow when that same flow was the last to use it, or when the flow that was last has closed it with `clear` and nothing has been opened on it since. An id you cannot place with a flow is not free. With no free id held, arm a new one with no `--session`. Keep each flow's commands, its watch included, on its own id; a pin line belongs to the flow whose watch printed it, so name the flow in each watch's description. Open every flow at the app's own address, never at another flow's `OPEN` address, which would put both on one page.
+
 1. Prepare the session, adding `--root "<project root>"` when the flow holds a folder and `--session "<id>"` when re-arming a held id:
 
    ```bash

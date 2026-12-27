@@ -14,7 +14,7 @@ The page is the user's app at its own address. Take it from the args (`http://lo
 
 ## Step 2: Arm or reuse the session listener
 
-The listener is lazy and per-session. It starts the first time a flow needs it and lives until the session ends. Nothing in this flow ever shuts it down. Every start, first or restart, goes through `## Starting the listener` in the overlay reference - nothing in this flow starts one any other way.
+A listener is lazy: one starts when a flow needs it and holds no free id, and it lives until the conversation ends. Nothing in this flow ever shuts it down. Every start, first or restart, goes through `## Starting the listener` in the overlay reference - nothing in this flow starts one any other way.
 
 **The project folder.** When `CRAFT_PROJECT_ROOT` is set the project is set up and every script finds it; skip this paragraph. Otherwise run this once and hold the folder it prints as `<project root>`:
 
@@ -22,14 +22,14 @@ The listener is lazy and per-session. It starts the first time a flow needs it a
 bash -c 'source "$1" >/dev/null 2>&1; craft_before_init_root' _ "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/find-workshop.sh"
 ```
 
-- **No session id held in this conversation:** arm one per `## Starting the listener`, passing `--root "<project root>"` when it is held:
+- **No free session id held in this conversation** (a dial or a mockup still open keeps its own): arm one per `## Starting the listener`, passing `--root "<project root>"` when it is held:
 
   ```bash
   bash "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/annotate-run.sh" arm --background --root "<project root>"
   ```
 
   Hold the id and the port it ends with.
-- **A session id is already held** (an earlier `/craft:annotate` or another flow in this conversation armed one): read it back, and reuse it.
+- **A free session id is already held** (from an earlier `/craft:annotate`, or a dial or mockup that has ended): read it back, and reuse it.
 
   ```bash
   bash "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/annotate-run.sh" status --session "<id>"
@@ -40,7 +40,7 @@ bash -c 'source "$1" >/dev/null 2>&1; craft_before_init_root' _ "${CLAUDE_PLUGIN
 
   Only ever reuse an id this conversation armed: another pane in the same project has its own session, and its listener is not yours.
 
-Never arm a second listener while one is held.
+Never arm a second listener while a free id is held.
 
 **Saved runs.** Once per conversation, after the listener is armed or reused and before Step 3 marks a page, list the runs an earlier session left cut short (leave `--root` off when `CRAFT_PROJECT_ROOT` is set):
 
