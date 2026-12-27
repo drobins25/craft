@@ -4,16 +4,33 @@ Notable, user-facing changes per version. Internal changes (tests, refactors, co
 
 ## 3.3.0 - 2026-12-26
 
-- Added annotate and dial in your own browser. Craft gives you an address for your app, and it works in Safari, Chrome or any other browser.
+Craft 3.3 brings annotate and dial to the browser you already use. Open your app in Safari, Chrome or anything else on your computer, point at what's wrong, and watch it change on the page.
+
+Before this, both only worked in a Chrome window Craft opened for itself, without your tabs or your sign-ins. And every check Claude ran put a window on top of your work. Now you stay in your own browser, and Claude does its looking out of sight.
+
+### Annotate and dial in your own browser
+
+- Added an address for your app that works in any browser on this computer. Open it and the comment sheet or dial panel is already there. On Windows, annotate needs WSL.
 - Changed reloads. Your pins and the changes you're trying stay on the page when you refresh.
-- Added a check before you see a change. Craft looks at it on a hidden copy first and fixes what looks wrong. It needs playwright-cli, and Craft offers to install it.
+- Added a look before you do. Craft tries each change on a hidden copy of your page and fixes what looks off before you see it. This needs playwright-cli, and Craft offers once to install it. Without it, annotate still works.
+- Added dial next to annotate. Tune a value in one tab while your pins wait in another.
+- Added annotate and dial for worktrees. When your app runs from a worktree, the tweak or story you end with changes that worktree's files, not your main folder's.
+- Improved outside sites. A site you annotate can't read your own apps' cookies in Chrome or Firefox, and Claude sees the site's words marked as the site's, not yours.
 - Fixed Craft reporting measurements from the wrong tab.
-- Changed how Craft checks your app in a browser. It now uses playwright-cli and runs out of sight, so no window takes over your screen. Craft offers to install it the first time a check needs it.
-- Added signing in once. When a check needs you signed in, Craft opens a window at the start, and later checks stay signed in. You'll sign in once more after this update.
-- Fixed skipped browser checks reading as clean. Craft now says "browser check skipped" and why.
-- Fixed screenshots piling up in your project. They're deleted when a check ends unless you keep them.
 - Fixed Craft asking for your OK on an outside page when its own command was only mistyped.
-- Removed the bundled Chrome DevTools and /craft:browser.
+
+### Checks that stay out of your way
+
+- Changed browser checks to run out of sight. The walkthrough and the QA, UX, style and creative checks no longer open a window over your work. Craft offers to install playwright-cli the first time a check needs it.
+- Added signing in once. Craft opens one window when a check needs you signed in, and later checks stay signed in. You'll sign in once more after this update.
+- Added signed-in checks side by side. When two sessions check your app at the same time, the second starts with the first one's sign-ins.
+- Fixed checks looking at the wrong app. When another worktree or project is on your app's port, Craft leaves it running, checks yours on another port and tells you. If it can't, it skips the check and says why.
+- Fixed skipped checks reading as clean. Craft now says "browser check skipped" and why.
+- Fixed screenshots piling up in your project. They're deleted when a check ends unless you ask to keep them.
+
+### Gone
+
+- Removed the bundled Chrome DevTools server and `/craft:browser`.
 
 ## 3.2.0 - 2026-12-26
 
