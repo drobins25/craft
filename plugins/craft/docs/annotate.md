@@ -117,7 +117,7 @@ pin_count: 12
 
 `## Pins` lists your words verbatim with selectors, `## Pin Data` is JSON with each pin's box, page and resolved source file and line (null when none), and `## Sheet` points at `session.css`, the look you saw. Later blocks win, because the session style is appended last.
 
-A reload mid-run keeps the sheet, your pins and every change, because the changes live with craft and not in the page. When the run ends, your tab goes back to the same page at your app's own address, showing real code, and craft asks where the run goes. The hidden copy's pictures are deleted then, unless you ask to keep them.
+A reload mid-run keeps the sheet, your pins and every change, because the changes live with craft and not in the page. When the run ends, your tab goes back to the same page at your app's own address, showing real code, and craft asks where the run goes. The hidden copy's pictures are deleted then.
 
 ---
 
