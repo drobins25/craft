@@ -127,6 +127,18 @@ Works great with Claude Code Projects and threads.
 >
 > The read-only `guide` agent auto-triggers on questions like that and answers from craft's actual source, not vibes. No command to memorize - though `/craft:guide` is there if you want to reach it on purpose.
 
+## What you can do, and when
+
+<picture><source media="(max-width: 600px)" srcset="https://raw.githubusercontent.com/drobins25/craft/assets/readme/what-when-phone.svg"><img src="https://raw.githubusercontent.com/drobins25/craft/assets/readme/what-when-wide.svg" width="100%" alt="First hour: you say Mock up a slot machine, pick B from three mockups, and Craft builds it. Week two: you ask for a Craft cycle for adding more slot machines; three slots and a wheel are in, and a claw is being built. Month one: you ask for the coolest Craft notebook idea, Craft says your game room, you say Build it, and Craft says: Good morning. I built your game room overnight. What do you think?"></picture>
+
+**Ask for a slot machine. End up with a game room.**
+
+- **First hour: pick one and play it.** Choose from three live mockups, and Craft builds your pick.
+- **Week two: hand over a batch.** Plan a few features as one cycle. Craft builds them one by one while you keep working.
+- **Month one: go for the big one.** Pick an idea from your notebook and plan the cycle with Craft. Then let that cycle build overnight.
+
+The more you say, the more it feels like yours.
+
 ## Built with Craft
 
 Craft has shipped real, public products across different domains - click through and see working software:
@@ -302,20 +314,6 @@ Craft is a Claude Code plugin - it runs inside `claude` CLI sessions and adds op
 - **Other Claude Code plugins coexist.** Craft layers on; it doesn't take over the session.
 - **Your existing prompts still work.** Craft replaces the ad-hoc planning and validation prompts you've been hand-rolling - but only if you adopt the full loop.
 - **No Claude Code, no Craft.** It's a layer on Claude Code, not a standalone tool. If you're not using Claude Code, this isn't for you.
-
-## What you can do, and when
-
-**First session.** Install, run `/craft` - it's the front door, and it knows what to do with a brand-new project. Then ship one small thing:
-
-- **Start building your taste with a mockup or a tweak.** `/craft:mockup` introduces muse and alchemist, your first two crystallized agents: muse asks what it should feel like, alchemist builds three live directions to react to - even in an empty folder. Or tweak something already built - an icon, a wording change. Either way, what you love gets remembered. That's the taste engine starting.
-- **Or fix that bug that's been hanging around.** `/craft:adhoc` names the root cause, checks its confidence with you, then fixes and validates. No ceremony.
-- **Or build something small and new.** `/craft:story-new` → `/craft:story-implement`, and watch the build and its end-of-story check run for the first time.
-
-You don't have to type these commands, by the way - say it in your own words ("mock up a landing page", "that icon's wrong", "fix the login redirect") and craft opens the right door. Whichever it is, you'll have real work shipped within the hour.
-
-**By week two.** Plan a real cycle and run multiple stories through it. Watch the end-of-story check catch failures and fix them without you babysitting. Run the analyzer agents post-cycle via `/craft:analyze`. Consult one of the crystallized experts via `/craft:ask` when you're stuck on a design call.
-
-**After a month.** You stop hand-rolling the prompts you used to write every time. No more ad-hoc planning, no improvised validation chains, no choreographing the steps of a pairing session yourself. The harness owns that loop. You spend your attention on what to build, not on the routine of building.
 
 ## Core Principles
 
