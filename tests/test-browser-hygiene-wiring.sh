@@ -244,7 +244,7 @@ echo "-- Section 7: a check covers this folder's app and stops no other --"
 CHECK=commands/references/browser-check.md
 REASONS="$(awk '/^## 1\. /{exit} 1' "$REPO/$CHECK")"
 ADDRESS="$(awk '/^## 2\. /{f=1;next} /^## /{f=0} f' "$REPO/$CHECK")"
-for lit in 'lsof -a -p <pid> -d cwd -Fn' 'git rev-parse --show-toplevel' "Never stop another folder's app" 'never stop it either'; do
+for lit in 'lsof -a -p <pid> -d cwd -Fn' 'Get-NetTCPConnection -LocalPort <port> -State Listen' 'Get-CimInstance Win32_Process -Filter "ProcessId=<pid>"' '`node_modules` that another worktree also runs from' 'git rev-parse --show-toplevel' "Never stop another folder's app" 'never stop it either'; do
   printf '%s\n' "$ADDRESS" | grep -qF -- "$lit" && pass "step 2 keeps: $lit" || fail "step 2 keeps: $lit" "$lit" "absent"
 done
 for reason in "another folder's app is on this app's port" "could not tell which folder the running app came from"; do
