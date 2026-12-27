@@ -129,12 +129,18 @@ Works great with Claude Code Projects and threads.
 
 ## What you can do, and when
 
-<picture><source media="(max-width: 600px)" srcset="https://raw.githubusercontent.com/drobins25/craft/assets/readme/what-when-phone.svg"><img src="https://raw.githubusercontent.com/drobins25/craft/assets/readme/what-when-wide.svg" width="100%" alt="First hour: you say Mock up a slot machine, pick B from three mockups, and Craft builds it. Week two: you ask for a Craft cycle for adding more slot machines; three slots and a wheel are in, and a claw is being built. Month one: you ask for the coolest Craft notebook idea, Craft says your game room, you say Build it, and Craft says: Good morning. I built your game room overnight. What do you think?"></picture>
-
 **Ask for a slot machine. End up with a game room.**
 
+<picture><source media="(max-width: 600px)" srcset="https://raw.githubusercontent.com/drobins25/craft/assets/readme/when-first-hour-phone.svg"><img src="https://raw.githubusercontent.com/drobins25/craft/assets/readme/when-first-hour-wide.svg" width="100%" alt="First hour: you say Mock up a slot machine, pick B from three mockups, and Craft builds it. Go ahead, spin."></picture>
+
 - **First hour: pick one and play it.** Choose from three live mockups, and Craft builds your pick.
+
+<picture><source media="(max-width: 600px)" srcset="https://raw.githubusercontent.com/drobins25/craft/assets/readme/when-week-two-phone.svg"><img src="https://raw.githubusercontent.com/drobins25/craft/assets/readme/when-week-two-wide.svg" width="100%" alt="Week two: you ask for a Craft cycle for adding more slot machines. Three slots and a wheel are in, and a claw is being built."></picture>
+
 - **Week two: hand over a batch.** Plan a few features as one cycle. Craft builds them one by one while you keep working.
+
+<picture><source media="(max-width: 600px)" srcset="https://raw.githubusercontent.com/drobins25/craft/assets/readme/when-month-one-phone.svg"><img src="https://raw.githubusercontent.com/drobins25/craft/assets/readme/when-month-one-wide.svg" width="100%" alt="Month one: you ask for the coolest Craft notebook idea, Craft says your game room, you say Build it, and Craft says: Good morning. I built your game room overnight. What do you think?"></picture>
+
 - **Month one: go for the big one.** Pick an idea from your notebook and plan the cycle with Craft. Then let that cycle build overnight.
 
 The more you say, the more it feels like yours.
