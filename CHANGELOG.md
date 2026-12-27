@@ -2,7 +2,7 @@
 
 Notable, user-facing changes per version. Internal changes (tests, refactors, contributor tooling) bump the version without an entry, so version numbers here may skip.
 
-## 3.3.0 - 2026-12-26
+## 3.3.0 - 2026-12-27
 
 Craft 3.3 brings annotate and dial to the browser you already use. Open your app in Safari, Chrome or anything else on your computer, point at what's wrong, and watch it change on the page.
 
