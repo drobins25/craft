@@ -127,7 +127,7 @@ Brief:
 
 **After the walkthrough agent returns:**
 
-First stop its browser (`browser-check.md`, step 6).
+First do step 6 of `browser-check.md`: when a sign-in page stood in the walkthrough's way, the user signs in and the walkthrough runs again, once; then stop its browser. Hold `close` until Step 5's question is answered, whatever questions come before it.
 
 Then read `${CLAUDE_PLUGIN_ROOT}/commands/references/analysis-bug-filing.md` and follow it inline, with `found_during` = `craft cycle-complete walkthrough: <title>`. `<title>` is the title in `$cycle_dir/cycle.yaml`, falling back to the cycle directory name when the title is missing.
 
@@ -198,7 +198,7 @@ This updates:
 > **Duration:** [start] → [end]
 > Bugs filed: <N> (include this line only when the walkthrough filed any)
 > browser check skipped: <reason> (include this line only when Step 2b printed one)
-> [After a walkthrough that ran, in your own words: the `SHOTS` folder, and that its pictures are deleted when this work is done unless the user asks to keep them]
+> [After a walkthrough that ran, in your own words: the `SHOTS` folder, and that its pictures are deleted once they answer unless they ask to keep them]
 > "
 
 Text sent along with a question may never reach the user, so this question's own text also carries what they must not miss, ahead of "Run a Craft review?":

@@ -74,17 +74,17 @@ URL: <app address>
 
 ## 6. Stop
 
-As soon as the agent returns:
+When the agent's report says a sign-in page stood in its way, sign in (step 4) and launch it again, once, before anything else here. Then, or at once when none did:
 
 ```bash
 bash "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/browser-run.sh" stop --name <BROWSER>
 ```
 
-The pictures stay. Send no `playwright-cli` command to that browser after this. When the agent met a sign-in page, sign in (step 4) and launch it again before stopping.
+The pictures stay. Send no `playwright-cli` command to that browser after this.
 
 ## 7. Pictures and close
 
-With the check's summary, give the `SHOTS` folder and say in your own words that the pictures are deleted when this work is done unless the user asks to keep them. When a question follows the summary, the folder and that sentence go in the question's own text. After the user's next answer, whatever it is about:
+With the check's summary, give the `SHOTS` folder and say in your own words that the pictures are deleted once the user answers, unless they ask to keep them. When a question follows the summary, the folder and that sentence go in the question's own text. After the user's next answer, whatever it is about:
 
 ```bash
 bash "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/browser-run.sh" close --name <BROWSER>

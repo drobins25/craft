@@ -151,7 +151,7 @@ Ask first. Don't assume.
 
 **Open the browser first.** Read `${CLAUDE_PLUGIN_ROOT}/commands/references/browser-check.md` and follow it around the analyzers: it covers `playwright-cli`, the app's address, sign-in, stopping, the pictures and closing. When there is no web page to open (a command-line tool, a library), leave it out and run on code.
 
-Each type gets a browser of its own: open it, run that analyzer, stop it, then go on to the next type, so each starts from a clean page. A run of several types signs in once, before the first one. Every run holds `close` until Step 7's question is answered, whatever questions come before it, so the pictures are still there to keep.
+Each type gets a browser of its own: open it, run that analyzer, stop it as step 6 of `browser-check.md` says (a sign-in page the analyzer met is dealt with first), then go on to the next type, so each starts from a clean page. A run of several types signs in once, before the first one. Every run holds `close` until Step 7's question is answered, whatever questions come before it, so the pictures are still there to keep.
 
 **INVOKE the appropriate analyzer agent using the Task tool**:
 - QA analysis: `craft:qa-analyzer`
@@ -449,7 +449,7 @@ When QA or Walkthrough ran, open with the report-back lines from the filing refe
 > **Backlog now has [X] total stories.**
 >
 > browser check skipped: <reason> (one line for each one kept; leave out when there is none)
-> [After a check that ran in a browser, in your own words: the `SHOTS` folders, and that their pictures are deleted when this work is done unless the user asks to keep them]
+> [After a check that ran in a browser, in your own words: the `SHOTS` folders, and that their pictures are deleted once they answer unless they ask to keep them]
 >
 > What's next?"
 
