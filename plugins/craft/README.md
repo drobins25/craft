@@ -619,7 +619,7 @@ Point it at the thing you want tested:
 
 Name the scope in your own words - a story, the current cycle, a few pages, the whole app - and craft confirms it before anything runs.
 
-- **It drives a real browser.** Navigating, clicking, filling forms, watching the console - in your running app, not a code guess, and out of sight. No app running, or no browser to run it in? It reviews the code instead and says so. See [Browser checks](#browser-checks).
+- **It drives a real browser.** Navigating, clicking, filling forms, watching the console - in your running app, not a code guess, and out of sight. No app running, or no browser to run it in? It reviews the code instead and says so. See [Claude Tries It Before You Do](#-claude-tries-it-before-you-do).
 - **Confirmed and likely findings file as bugs.** Each one lands in `/craft:bugs`, checked against the open pile first: a repeat adds a sighting to the bug you already have, not a duplicate.
 - **What it couldn't verify stays out of the pile.** "Needs verification" findings are named in the report, not filed.
 
@@ -881,38 +881,21 @@ Generic words flatten the opinion. The Glossary at the bottom of this README mak
 
 30+ bash tests covering hook scripts, state management, and lifecycle operations.
 
-## Browser checks
+## <picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/drobins25/craft/assets/readme/icon-cursor-dark.svg"><img src="https://raw.githubusercontent.com/drobins25/craft/assets/readme/icon-cursor-light.svg" width="28" height="28" align="absmiddle" alt=""></picture> Claude Tries It Before You Do
 
-Some flows have Claude use your app in a browser. Craft does that with [`playwright-cli`](https://www.npmjs.com/package/@playwright/cli), which it does not ship. These use it:
+<picture><source media="(max-width: 600px)" srcset="https://raw.githubusercontent.com/drobins25/craft/assets/readme/browser-phone.svg"><img src="https://raw.githubusercontent.com/drobins25/craft/assets/readme/browser-wide.svg" width="100%" alt="Two things at once. Your screen: you say 'Now the receipt page' and Craft is building it: receipt layout and order total done, print button in progress, email a copy still to come. Hidden browser, signed in, open on an Orders page at localhost:3000/orders: a cursor clicks Ship for Maya and her order shows Shipped, then clicks Ship for Ines and nothing happens. A line runs back to your screen, where Craft says: Found a bug in Orders. Ship does nothing for Ines."></picture>
 
-- `/craft:analyze` - QA, UX, style, creative and walkthrough, including the walkthrough when a UI cycle completes
-- `/craft:adhoc` - looking at a visual fix or tweak before and after
-- `/craft:init` and the taste pass - reading the sites you name as inspiration, and looking at your other screens
-- `/craft:mockup` - checking that each round's page renders
-- `/craft:annotate` - trying a change on a hidden copy before you see it
-- a story build - checking a web page it made
+**Stop being the first one to click it.**
 
-Install it once:
+- **It uses your real app.** Claude clicks the buttons, fills the forms and tells you what broke.
+- **You never see it happen.** The browser is hidden, so nothing covers your work.
+- **Sign in once.** After that, every session's checks start signed in.
 
-```bash
-npm install -g @playwright/cli@latest
-```
+Two worktrees running? Craft checks yours and leaves the other one alone.
 
-When an analysis, fix, tweak or annotate run needs it and it isn't there, Craft gives you that command and runs it only after you say yes. In a Claude Code cloud session, Claude installs it itself. If it then has no browser to use, the command is `playwright-cli install-browser`. Init and the taste pass never ask: init fetches the page instead, and the taste pass works from your code.
+Every step, sign-in to pictures: [plugins/craft/docs/browser-checks.md](https://github.com/drobins25/craft/blob/main/plugins/craft/docs/browser-checks.md).
 
-Checks run out of sight. Dial and annotate still show your page in your own browser.
-
-**Saved browser.** Craft keeps one saved browser in `~/.cache/craft/browser/`, so a sign-in made there is still there in the next check, in any session. A copy of its cookies and site storage is kept in `signed-in.json` in that folder, readable only by your account on macOS and Linux. When another session has the saved browser open, the check runs in a separate one that starts with a copy of your sign-ins, though some apps may still ask you to sign in there. Both share one login, so signing out in one can sign you out in the other. A sign-in you make in the second one isn't kept. If there is nothing to copy, you read: "Another session has craft's saved browser open, so this one starts fresh - you may need to sign in there." Init's inspiration step and the mockup check always start with no saved sign-ins.
-
-**Signing in.** When a check needs you signed in, Craft says so before it starts, opens a visible window once for you to sign in, then goes back to hidden. A session with no screen, such as a cloud session, can't open that window, so a page behind a sign-in is skipped there.
-
-**Pictures.** Screenshots go in the run's own folder, under `.craft/.session/` (git ignores it) or, in a folder with no `.craft/`, under `~/.cache/craft/browser/runs/`. They are deleted when the work is done unless you ask to keep them. Kept ones move to `.craft/analysis/screenshots/` or `~/.cache/craft/browser/kept/`.
-
-**When it can't run.** You read `browser check skipped: <reason>`. `Walkthrough clean.` appears only when the walkthrough really used your app, and QA, UX, style and creative say when they only read code.
-
-**Another app on the port.** When the app on your port runs from another folder, such as a second worktree, Craft leaves it running, checks yours on another port and tells you. Some sign-ins and APIs only work at the usual address, so the check may be skipped instead, with the reason. When Craft can't tell whose app it is, it asks.
-
-The walkthrough sees your app as a user does: the only files it can open are the pictures and page outlines a browser check saved. Craft closes only the browsers it opened.
+> Runs on [`playwright-cli`](https://www.npmjs.com/package/@playwright/cli). Craft offers to install it when a check needs it, or do it yourself: `npm install -g @playwright/cli@latest`
 
 ## Glossary
 
