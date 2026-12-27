@@ -397,7 +397,7 @@ lines += [
 try:
     with open(os.path.join(folder, "session.css"), "w", encoding="utf-8") as handle:
         handle.write(sheet)
-    with open(os.path.join(folder, "record.md"), "w", encoding="utf-8") as handle:
+    with open(os.path.join(folder, "record.md"), "w", encoding="utf-8", errors="ignore") as handle:
         handle.write("\n".join(lines))
     os.remove(os.path.join(live, "run.json"))
 except OSError as error:

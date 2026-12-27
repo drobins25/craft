@@ -412,6 +412,13 @@ def socket_closed(conn):
         return True
 
 
+def whole_text(parsed):
+    """Parsed JSON without half characters. A page that cuts its text can cut an
+    emoji in two, and JSON carries the half; nothing that reads the pins later
+    could print or save it."""
+    return json.loads(json.dumps(parsed, ensure_ascii=False).encode("utf-8", "ignore"))
+
+
 def claim(value):
     """A page or run as a page stated it, or None when it is not believable text."""
     return value if isinstance(value, str) and 0 < len(value) <= MAX_CLAIM_CHARS else None
@@ -2101,7 +2108,7 @@ class Routes:
     def _json_body(self, body):
         """The body parsed as JSON, or None after answering 400."""
         try:
-            return json.loads(body.decode("utf-8"))
+            return whole_text(json.loads(body.decode("utf-8")))
         except (ValueError, UnicodeDecodeError):
             self._send(400, {"ok": False, "error": "body is not JSON"})
             return None
@@ -2109,7 +2116,7 @@ class Routes:
     def _json_object_with_id(self, body):
         """The body as a dict with a string id, or None after answering 400."""
         try:
-            parsed = json.loads(body.decode("utf-8"))
+            parsed = whole_text(json.loads(body.decode("utf-8")))
         except (ValueError, UnicodeDecodeError):
             self._send(400, {"ok": False, "error": "body is not JSON"})
             return None

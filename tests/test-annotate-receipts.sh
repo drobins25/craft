@@ -449,6 +449,32 @@ def case_outside():
               lines[1:] == ["501 dropped"], "%s %s" % (lines, err))
 
 
+def case_half_emoji():
+    p = Project("half-emoji")
+    if not armed(p):
+        return
+    run = p.begin()
+    tab = Tab(p.port, p.code(), "http://localhost:3000/", run, color="b\ud83d")
+    pin = {"n": 1, "text": "bigger \U0001f600", "x": 1, "y": 2, "selector": ".a", "nearText": "so happy \ud83d", "ts": 701,
+           "page": "http://localhost:3000/"}
+    tab.post("/pins", {"pins": [pin], "deleted": [], "probes": [], "view": tab.view, "page": tab.page, "run": run})
+    rc, out, err = p.run("watch", "--once")
+    check("a pin near an emoji the page cut in half reaches the watch, and a whole emoji stays",
+          rc == 0 and out.startswith('ADDED 701 #1 "bigger \U0001f600" at ".a" near "so happy "'), "%s %s" % (ascii(out), err[-300:]))
+    rc, out, err, _ = p.apply(block(701))
+    check("and apply prints what the page measured", rc == 0 and out.rstrip().endswith("visible: color b"), "%s %s" % (ascii(out), err[-300:]))
+    # A run saved before the listener dropped half characters still files.
+    with open(os.path.join(p.dir, "history.jsonl")) as fh:
+        saved = fh.read()
+    with open(os.path.join(p.dir, "history.jsonl"), "w") as fh:
+        fh.write(saved.replace("so happy ", "so happy \\ud83d"))
+    done = subprocess.run(["bash", os.path.join(SCRIPTS_DIR, "annotate-record.sh"), "file", "--root", p.root, "--session", p.session,
+                           "--outcome", "nothing"], capture_output=True, text=True, env=p.env)
+    record = done.stdout.strip().splitlines()[-1] if done.stdout.strip() else ""
+    text = open(os.path.join(p.root, record), encoding="utf-8").read() if record else ""
+    check("a run saved with half a character is filed whole", done.returncode == 0 and "bigger \U0001f600" in text, done.stderr[-300:])
+
+
 def case_bad_reports():
     p = Project("bad-reports")
     if not armed(p):
@@ -663,6 +689,7 @@ run_case not_open "no page open: NO RECEIPT with the exact reason, no numbers, e
 run_case two_pages "pins from two pages in one apply give two APPLIED blocks"
 run_case failed "a selector matching nothing prints FAILED with its key and selector"
 run_case outside "on a session marked external the site's own words open with EXTERNAL, quoted and short; a project page reads as before"
+run_case half_emoji "an emoji the page cut in half stops neither the watch, apply nor the record"
 run_case bad_reports "a report with an unknown id, a missing run or a body that is not JSON changes nothing"
 run_case restart "after a restart the pin's page still answers"
 run_case token "a \`?token=abc\` page leaves no trace in any session file"
