@@ -505,6 +505,8 @@ def case_forged():
         fh.write("{}")
     rc, out, err = p.dial("--measure", ".a", "--props", "gap")
     check("in a session marked external a measure opens with EXTERNAL", out.startswith('EXTERNAL {"found": 3, "selector": ".a"'), out[:200])
+    rc, out, err = p.dial("--read", "a")
+    check("and so does a read", out == 'EXTERNAL {"readable": false}\n', out[:200])
     os.unlink(os.path.join(p.dir, "external.json"))
     rc, out, err = p.dial("--letter", "b")
     check("an answer that is not an object never counts", rc == 1 and err == SILENT + "\n", "%s %r %r" % (rc, out, err))

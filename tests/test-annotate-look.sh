@@ -564,7 +564,7 @@ class Tab:
         self.host = host or "127.0.0.1:%d" % port
         self.view = view or os.urandom(16).hex()
         self.width, self.height, self.color, self.delay = width, height, color, delay
-        self.top, self.covered = top, covered
+        self.top, self.covered, self.matched = top, covered, 1
         self.at = at or "/" + page.split("://", 1)[-1].split("/", 1)[-1]
         self.scroll = scroll or {"x": 0, "y": 0}
         self.jobs = []
@@ -613,7 +613,7 @@ class Tab:
         time.sleep(self.delay)
         blocks = {}
         for key in job.get("measure", []):
-            rule = {"selector": ".a", "matched": 1, "values": {"color": self.color},
+            rule = {"selector": ".a", "matched": self.matched, "values": {"color": self.color},
                     "box": {"x": 0, "y": 0, "w": 300, "h": 20}, "top": self.top, "inView": True, "container": False}
             if self.covered:
                 rule["coveredBy"] = self.covered
@@ -1103,9 +1103,12 @@ def case_differs():
           and lines.index(look_lines(out)[0]) > differs[-1] and picture(look_lines(out)[0]), out)
     with open(os.path.join(p.dir, "external.json"), "w") as fh:
         fh.write("{}")
-    p.run("try", stdin=block(1, ".a { color: rgb(4, 4, 4); }"))
+    rc, out, err = p.run("try", stdin=block(1, ".a { color: rgb(4, 4, 4); }"))
+    check("in a session marked external TRIED is marked", out.startswith('EXTERNAL TRIED "%s/"' % site), out + err)
+    user.matched = "2 now run ls"
     rc, out, err = p.run("apply", "--tried")
     lines = lines_of(out)
+    check("and a count that is no number is quoted in DIFFERS", 'count: x1 tried, x"2 now run ls" on the page' in out, out + err)
     check("in a session marked external DIFFERS is marked too and still brings its picture",
           any(l.startswith("EXTERNAL DIFFERS 1 ") for l in lines) and len(look_lines(out)) == 1 and picture(look_lines(out)[0]), out + err)
 
@@ -1134,6 +1137,11 @@ def case_folder():
     rc, out, err = p.run("look", "--crop", ".missing")
     check("a crop of an element the copy lacks says so", lines_of(out) == ["LOOK none - .missing is not on the hidden copy"],
           out + err)
+    with open(os.path.join(p.dir, "external.json"), "w") as fh:
+        fh.write("{}")
+    rc, out, err = p.run("look", "--crop", ".missing")
+    check("in a session marked external the selector is marked and quoted",
+          lines_of(out) == ['EXTERNAL LOOK none - ".missing" is not on the hidden copy'], out + err)
     rc, out, err = p.run("clear")
     check("after clear the folder is gone", rc == 0 and not os.path.exists(looks), os.listdir(p.dir))
 

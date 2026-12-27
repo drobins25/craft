@@ -1687,7 +1687,7 @@ NOT_INSTALLED = "playwright-cli is not installed"
 NO_BROWSER = "playwright-cli has no browser to use"
 DID_NOT_OPEN = "the hidden browser did not open"
 NO_SHEET = "the hidden copy could not load the change"
-ELSEWHERE = "the hidden copy shows a different page"
+OWN_REASONS = (NOT_INSTALLED, NO_BROWSER, DID_NOT_OPEN, NO_SHEET)
 KEPT = (".gitignore", "cli.json")
 CROP_PAD = 40
 # A crop runs as Playwright code, because an element name after screenshot means
@@ -1945,7 +1945,7 @@ class Look:
             return target.get("page"), DID_NOT_OPEN
         page = moved.get("page")
         if target.get("page") and page != target.get("page"):
-            return page, "%s (%s)" % (ELSEWHERE, page_words(page))
+            return page, "the hidden copy shows a different page (%s)" % page_words(page)
         return page, NO_SHEET if moved.get("error") else None
 
     def shot(self, mode, selector):
@@ -1958,7 +1958,7 @@ class Look:
                     .replace("@PAD@", str(CROP_PAD)))
             _, text = self.pw(name, ["run-code", code], self.left())
             if not os.path.isfile(path):
-                return None, ("%s is not on the hidden copy" % one_line(selector)) if "CA-MISSING" in text else DID_NOT_OPEN
+                return None, ("%s is not on the hidden copy" % page_words(selector)) if "CA-MISSING" in text else DID_NOT_OPEN
             return path, None
         args = ["screenshot", "--filename", path] + (["--full-page"] if mode == "full" else [])
         self.pw(name, args, self.left())
@@ -1967,7 +1967,8 @@ class Look:
 
 def look_line(path, reason):
     line = "LOOK %s" % path if path else "LOOK none - %s" % reason
-    return page_line(line) if not path and reason.startswith(ELSEWHERE) else line
+    # Any reason but craft's own fixed ones names an address or a selector.
+    return line if path or reason in OWN_REASONS else page_line(line)
 
 
 def step_shot(look, mode, selector):
