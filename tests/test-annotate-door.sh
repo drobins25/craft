@@ -517,6 +517,16 @@ def case_outside():
     line = next((l for l in seen if not l.startswith("NOTICE")), "")
     check("the pin arrives as EXTERNAL ADDED", line.startswith("EXTERNAL ADDED 1700000000201 "), line)
     watch.kill()
+    status, headers, _ = request(port, "/dash", host="127.0.0.1:%d" % port, headers={"User-Agent": CHROME_UA, "Sec-Fetch-Dest": "document"})
+    own = headers.get("location", "")[len("http://"):].split("/")[0]
+    check("Chrome is moved from the address printed to the site's own name", status == 302 and own.startswith("craft-") and own.endswith(".localhost:%d" % port), headers)
+    status, _, body = request(port, "/dash", host=own, headers={"User-Agent": CHROME_UA, "Sec-Fetch-Dest": "document"})
+    check("where the page carries the sheet", status == 200 and b"/overlay.js?code=" in body, status)
+    status, _, _ = request(port, "/__craft__/pins?code=" + code, "POST", host=own, headers={"Content-Type": "application/json", "User-Agent": CHROME_UA},
+                           body=json.dumps([dict(pin, ts=1700000000202, page="http://%s/dash" % own)]).encode())
+    with open(os.path.join(p.dir, "current.json")) as fh:
+        stored = json.load(fh)["pins"]
+    check("and SEND from there is stored under the site's address", status == 200 and stored[-1]["page"] == site + "/dash", stored)
     p.run("clear")
     rc, lines, err, _ = open_door(p, "http://%s:%d/" % (OUTSIDE, dead_port()), "--no-show")
     check("an outside site that does not answer leaves no marker",

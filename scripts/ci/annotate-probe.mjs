@@ -673,8 +673,13 @@ try {
     const address = (opened.out.split('\n').find(l => l.startsWith('OPEN ')) || '').slice('OPEN '.length);
     if (!/^http:\/\/127\.0\.0\.1:\d+\/index\.html$/.test(address)) return { ok: false, detail: 'open printed ' + JSON.stringify(opened.out + opened.err) };
     const notice = opened.out.split('\n').some(l => l.startsWith('NOTICE This page is outside your project'));
-    await send('Page.navigate', { url: address });
+    // The fixture app stands in for one of the user's own, at 127.0.0.1 with a cookie.
+    await send('Page.navigate', { url: pageUrl });
+    await waitFor(`location.href === ${JSON.stringify(pageUrl)}`, 5000);
+    await evaluate(`document.cookie = 'mine=1; path=/'`);
+    await send('Page.navigate', { url: address + '#here' });
     if ((await waitFor(`window.__craftAnnotateInstalled === true && !!document.getElementById('ca-send') && window.__renders > 0`, 10000)) < 0) return { ok: false, detail: 'the sheet never came up at ' + address };
+    const apart = await evaluate(`/^craft-[0-9a-f]{12}\\.localhost$/.test(location.hostname) && document.cookie === '' && location.hash === '#here'`);
     const pin = await makePin('.name', null, 'outside page pin');
     const returned = await sendPins();
     const added = await waitLine(live, `EXTERNAL ADDED ${pin.ts} `, 8000);
@@ -685,8 +690,8 @@ try {
       req.on('error', e => done(String(e)));
       req.end();
     });
-    return { ok: notice && returned && !!added && refused === 403,
-      detail: `NOTICE printed ${notice}; SEND RETURNED ${returned}; EXTERNAL ADDED line ${added ? 'seen' : 'missing; saw: ' + live.lines.join(' | ')}; the door asked by its outside name answered ${refused}` };
+    return { ok: notice && apart && returned && !!added && refused === 403,
+      detail: `NOTICE printed ${notice}; at its own name with none of the user's cookies ${apart}; SEND RETURNED ${returned}; EXTERNAL ADDED line ${added ? 'seen' : 'missing; saw: ' + live.lines.join(' | ')}; the door asked by its outside name answered ${refused}` };
   });
 
   // 19-25 run at a door: the app's own pages through the listener, the sheet put on by the door.

@@ -44,6 +44,8 @@ SNIP = "<script>/*craft-snippet*/</script>"
 SNIPB = SNIP.encode("ascii")
 SAFARI_UA = ("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 "
              "(KHTML, like Gecko) Version/18.0 Safari/605.1.15")
+FIREFOX_UA = "Mozilla/5.0 (X11; Linux x86_64; rv:133.0) Gecko/20100101 Firefox/133.0"
+WEBVIEW_UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko)"
 CHROME_UA = ("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 "
              "(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36")
 OUTSIDE = "craft-outside.test"
@@ -897,7 +899,7 @@ def case_outside_cookies():
     seen = json.loads(body or b"{}")
     check("an outside site reached through the door answers", seen.get("path") == "/echo", seen)
     check("the outside site receives none of the user's own localhost cookies", seen.get("cookie") == [], seen)
-    _, h, _ = request(door.port, "/setcookie", {"User-Agent": CHROME_UA})
+    _, h, _ = request(door.port, "/setcookie", {"User-Agent": SAFARI_UA})
     sets = hdr_all(h, "Set-Cookie")
     names = [c.split("=")[0] for c in cookie_pairs(sets)]
     check("the browser sees the outside site's cookies only under craft_%d_ names" % p,
@@ -1130,6 +1132,93 @@ def case_file():
         status, _, body = request(door.port, path)
         check("a file site refuses %s" % why, status != 200 and b"SECRET" not in body, "%d %r" % (status, body[:80]))
     door.stop()
+
+
+def case_own_name():
+    app = App()
+    door = DoorProc("http://%s:%d" % (OUTSIDE, app.port))
+    if not need_door(door, "the door starts"):
+        return
+    at = "127.0.0.1:%d" % door.port
+    own = "craft-%s.localhost:%d" % (hashlib.sha256(("http://%s:%d" % (OUTSIDE, app.port)).encode()).hexdigest()[:12], door.port)
+    mine = {"Cookie": "mine=secret"}
+    for browser, ua in (("Chrome", CHROME_UA), ("Firefox", FIREFOX_UA)):
+        for host in (at, "localhost:%d" % door.port):
+            status, h, _ = request(door.port, "/page/basic?token=x&a=b", dict(DOC, **{"User-Agent": ua}, **mine), host=host)
+            check("%s's page load at %s moves to the site's own name, its ? part kept" % (browser, host.split(":")[0]),
+                  status == 302 and hdr(h, "Location") == "http://%s/page/basic?token=x&a=b" % own, "%d %s" % (status, hdr(h, "Location")))
+        for how, method, headers in (("a script's call", "GET", {"Sec-Fetch-Dest": "empty"}), ("an image", "GET", {"Sec-Fetch-Dest": "image"}),
+                                     ("a form", "POST", DOC), ("a socket", "GET", {"Upgrade": "websocket", "Connection": "Upgrade", "Sec-Fetch-Dest": "websocket"})):
+            status, _, _ = request(door.port, "/echo", dict(headers, **{"User-Agent": ua}, **mine), method=method, body=b"a=1" if method == "POST" else None, host=at)
+            check("%s: %s at 127.0.0.1 is refused" % (browser, how), status == 403, status)
+    # Opened by the user: the last step is the site's own, or Firefox would hold back SameSite=Strict cookies.
+    status, h, _ = request(door.port, "/page/basic?a=b", dict(DOC, **{"User-Agent": FIREFOX_UA, "Sec-Fetch-Site": "none"}), host=at)
+    check("a page the user opened goes by way of craft's own step at the site's name",
+          status == 302 and hdr(h, "Location") == "http://%s/__craft__/enter/%s?/page/basic?a=b" % (own, CODE), "%d %s" % (status, hdr(h, "Location")))
+    for code, there in ((CODE, True), ("0" * 32, False)):
+        status, _, body = request(door.port, "/__craft__/enter/%s?/page/basic?a=b" % code, dict(DOC, **{"User-Agent": FIREFOX_UA}), host=own)
+        check("which is there only for the door's code" if there else "and not for any other", (b"location.replace(" in body) is there, body[:120])
+        check("and keeps the # part" if there else "nor its page", (b"location.hash" in body) is there, body[-120:])
+    status, h, _ = request(door.port, "/page/basic", dict(DOC, **{"User-Agent": CHROME_UA}), host="127.0.0.1:9")
+    check("a browser that came by a tunnel's port is sent to the name at that port", hdr(h, "Location") == "http://%s:9/page/basic" % own.split(":")[0], h)
+    for site in ("none", None):
+        status, h, _ = request(door.port, "/page/basic?a=b", dict(DOC, **{"User-Agent": SAFARI_UA}, **mine, **({"Sec-Fetch-Site": site} if site else {})), host=own)
+        check("Safari opened at the site's own name (Sec-Fetch-Site %s) goes back to 127.0.0.1" % (site or "missing"),
+              status == 302 and hdr(h, "Location") == "http://%s/page/basic?a=b" % at, "%d %s" % (status, hdr(h, "Location")))
+    check("and the site is never asked by any of them", app.seen == [], app.seen)
+    _, h, _ = request(door.port, "/setcookie", {"User-Agent": CHROME_UA}, host=own)
+    sets = hdr_all(h, "Set-Cookie")
+    check("at its own name the site's cookies keep their names, and a script finds them",
+          sorted(c.split("=")[0] for c in sets) == ["sid", "theme"] and all("domain" not in c.lower() for c in sets), sets)
+    _, h, _ = request(door.port, "/setcookie-secure", {"User-Agent": CHROME_UA}, host=own)
+    check("Secure, __Host- and __Secure- cookies among them",
+          {"__Host-sid=abc; Path=/; Secure; HttpOnly", "__Secure-t=2; Path=/; Secure"} <= set(hdr_all(h, "Set-Cookie")), h)
+    # Chrome's device mode names Safari from one request to the next.
+    for browser, ua in (("Chrome", CHROME_UA), ("Chrome showing a phone", SAFARI_UA)):
+        status, _, body = request(door.port, "/echo", {"User-Agent": ua, "Cookie": "sid=new; script=1"}, host=own)
+        check("%s at the site's own name is served, every cookie passed on as it is" % browser,
+              status == 200 and json.loads(body)["cookie"] == ["sid=new; script=1"], "%d %r" % (status, body[:120]))
+    status, _, _ = request(door.port, "/echo", {"User-Agent": CHROME_UA}, host="craft-000000000000.localhost:%d" % door.port)
+    check("another site's name is refused", status == 403, status)
+    for browser, ua in (("Safari", SAFARI_UA), ("an embedded WebKit view", WEBVIEW_UA), ("a browser that does not say", None)):
+        status, _, body = request(door.port, "/echo", dict(DOC, **({"User-Agent": ua} if ua else {}), **mine), host=at)
+        check("%s stays at 127.0.0.1, and the site gets none of the user's cookies" % browser,
+              status == 200 and json.loads(body)["cookie"] == [], "%d %r" % (status, body[:120]))
+    door.stop()
+    local = DoorProc("http://localhost:%d" % app.port)
+    if need_door(local, "the door starts for a local site"):
+        status, _, _ = request(local.port, "/echo", dict(DOC, **{"User-Agent": CHROME_UA}))
+        check("the user's own app is never moved", status == 200, status)
+        local.stop()
+    six = socket.socket(socket.AF_INET6, socket.SOCK_STREAM)
+    try:
+        six.bind(("::1", 0))
+    except OSError:
+        print("skip\tno ::1 on this machine, so a program holding it is not tried", flush=True)
+    else:
+        six.listen(1)
+        again = DoorProc("http://%s:%d" % (OUTSIDE, app.port))
+        if need_door(again, "the door starts"):
+            free = True
+            try:
+                with socket.socket(socket.AF_INET6, socket.SOCK_STREAM) as same:
+                    same.bind(("::1", again.port))
+            except OSError:
+                free = False
+            check("an open door leaves its port free on ::1, where Chrome on a Mac would wait for it", free)
+            again.stop()
+        sys.path.insert(0, SCRIPTS_DIR)
+        import annotate_proxy
+        taken = False
+        try:
+            annotate_proxy.start_door("http://" + OUTSIDE, six.getsockname()[1], None, None, 1, CODE).close()
+        except OSError:
+            taken = True
+        check("a port another program holds on ::1 counts as taken", taken)
+        with socket.socket() as four:
+            check("and the door does not stay open there", four.connect_ex(("127.0.0.1", six.getsockname()[1])) != 0)
+    six.close()
+    app.stop()
 
 
 def case_worker():
@@ -1546,6 +1635,7 @@ run_case quiet "a stream that is quiet for longer than the socket timeout is not
 run_case host_origin "the app sees its own Host and Origin; a foreign Origin reaches it unchanged"
 run_case redirect "a redirect to the site's own address stays on the door; one to another site is left alone"
 run_case outside_cookies "an outside site never receives a cookie it did not set, and gets its own back under its own name"
+run_case own_name "in Chrome and Firefox an outside site is moved to a name of its own, and nothing sent before the move reaches it"
 run_case worker "a local app's service worker script opens with the line that keeps page loads off the worker"
 run_case safari "a Safari request gets Secure cookies it can keep, a Chrome request gets them unchanged"
 run_case via "via reaches a second local port with the site's Origin; refused with a wrong code, a foreign Origin, an outside target or an outside site"

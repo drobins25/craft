@@ -614,7 +614,8 @@ def js_text(value):
 def door_name(site):
     """The door's host name: cookies belong to a name, so a sign-in kept at
     127.0.0.1 would be lost at localhost; an outside page and a file stay out
-    of localhost's cookies."""
+    of localhost's cookies. The door moves an outside page on to a name of its
+    own in the browsers that keep names apart."""
     return "localhost" if getattr(site, "host", None) == "localhost" else "127.0.0.1"
 
 
@@ -1808,7 +1809,8 @@ class Routes:
         Host names this machine (defeats DNS rebinding), no Transfer-Encoding
         (bodies are framed by Content-Length only), and the code query value
         equals the session's, or on a door the door's own."""
-        if not host_is_local(self.headers.get("Host")):
+        # A door has checked the name it was asked by before it came here.
+        if self.door is None and not host_is_local(self.headers.get("Host")):
             self._refuse(403, "forbidden")
             return False
         if self.headers.get("Transfer-Encoding") is not None:

@@ -999,7 +999,8 @@ The whole block is one self-invoking expression: served or baked, it runs as is.
     let move = null;
     try { move = JSON.parse(ev.data); } catch (e) { return; }
     if (!move || typeof move.id !== 'string') return;
-    if (move.door === location.origin && move.to === location.pathname + location.search + hashRoute()) { arrive(move); return; }
+    // One door, one port, whichever of its names this tab is at.
+    if (move.door.split(':').pop() === location.port && move.to === location.pathname + location.search + hashRoute()) { arrive(move); return; }
     // Another address or door: the look route there takes this tab on and remembers the move.
     if (typeof move.url === 'string' && move.url.indexOf(move.door + window.__craftAnnotateBase + '/look?') === 0) location.replace(move.url);
   };

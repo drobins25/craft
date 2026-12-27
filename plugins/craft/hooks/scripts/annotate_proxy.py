@@ -21,8 +21,11 @@ difference, with these exceptions:
   - Host, and an Origin or Referer naming the door, become the site's; a
     Location naming the site becomes the door's, and a redirect inside a
     forwarded API (below) stays on its via address.
-  - Cookies: every local port shares one cookie jar, so an outside site's
-    cookies are kept under a craft_<port>_ name and it receives only those.
+  - An outside site is moved to a name of its own on this machine, so its
+    cookies never meet those of the user's apps or of another site. Only in a
+    browser known to keep such names apart; in any other it stays at 127.0.0.1,
+    where every port shares one cookie jar: there its cookies are kept under a
+    craft_<port>_ name and it receives only those.
     Safari (WebKit) refuses Secure and __Host-/__Secure- cookies over http, so
     for Safari those are made keepable on the way out and restored on the way in.
   - Everything under /__craft__/ is answered by the caller's reserved handler,
@@ -43,6 +46,8 @@ Imported by the listener (snake_case for that reason). Python 3.9, standard
 library only.
 """
 
+import errno
+import hashlib
 import hmac
 import html
 import ipaddress
@@ -65,6 +70,10 @@ from urllib.request import getproxies_environment, proxy_bypass_environment
 
 RESERVED_PREFIX = "/__craft__/"
 VIA_PREFIX = "/__craft__/via/"
+ENTER_PREFIX = "/__craft__/enter/"
+# Goes on to the address after the first ?, as a page of the site's own name.
+ENTER_PAGE = ('<!doctype html><meta name="referrer" content="no-referrer"><title>craft</title>'
+              '<script>location.replace(location.origin + location.search.slice(1) + location.hash)</script>')
 RECV_BYTES = 65536
 MAX_LINE = 65536
 MAX_HEADERS = 256
@@ -121,13 +130,13 @@ class Refused(Exception):
 
 # ---------------------------------------------------------------- addresses
 
-def host_is_local(header):
+def host_is_local(header, names=LOCAL_NAMES):
     """True when a Host header names this machine: 127.0.0.1 or localhost, any
-    case, with an optional :port. A browser sends the page's own host, so a
+    case, with an optional :port, or whatever names says instead. A browser sends the page's own host, so a
     rebound name (evil.example resolving to 127.0.0.1) never matches."""
     if not header:
         return False
-    return HOST_PORT_SUFFIX.sub("", header.strip().lower()) in LOCAL_NAMES
+    return HOST_PORT_SUFFIX.sub("", header.strip().lower()) in names
 
 
 def name_is_local(host):
@@ -223,6 +232,7 @@ class Site:
             self.folder = folder.rstrip("/") or "/"
             self.real = os.path.realpath(self.folder)
             self.local = True
+            self.own_name = None
             self.origin = "file://" + quote(self.folder)
             return
         if self.scheme not in DEFAULT_PORTS or not parts.hostname:
@@ -236,6 +246,9 @@ class Site:
         self.typed = "%s://%s" % (self.scheme, self.host_header.replace(self.host, parts.hostname, 1))
         self.local = name_is_local(self.host)
         self.tuple = (self.scheme, self.host, self.port)
+        # An outside site's own name on this machine, the same at every opening.
+        known = hashlib.sha256(self.origin.encode("ascii")).hexdigest()[:12]
+        self.own_name = None if self.local else "craft-%s.localhost" % known
 
 
 # ---------------------------------------------------------------- cookies
@@ -245,6 +258,15 @@ def is_safari(user_agent):
     is the absence of Chrome."""
     ua = user_agent or ""
     return "AppleWebKit/" in ua and "Chrome/" not in ua and "Chromium/" not in ua
+
+
+def keeps_names_apart(user_agent):
+    """True for the engines of Chrome and Firefox: they open every .localhost
+    name themselves and give each its own cookies. WebKit shares cookies between
+    those names and localhost, and before macOS 26 cannot open them. A browser
+    that does not say what it is counts as not known."""
+    ua = user_agent or ""
+    return "Chrome/" in ua or "Chromium/" in ua or ("Gecko/" in ua and "Firefox/" in ua)
 
 
 def cookie_out(value, local, door_port, safari):
@@ -814,6 +836,22 @@ class DoorServer(ThreadingHTTPServer):
         self.connections = set()
         self.connections_lock = threading.Lock()
         super().__init__(("127.0.0.1", port), DoorHandler)
+        if site.own_name and self._taken_on_six():
+            self.server_close()
+            raise OSError(errno.EADDRINUSE, "another program has this port on ::1")
+
+    def _taken_on_six(self):
+        """True when another program has the port on ::1, which a browser tries
+        first for a name: it would be shown in the site's place. Asked once and
+        let go: while the port is held there unanswered, Chrome on a Mac waits
+        0.3 seconds on every connection before it comes to 127.0.0.1."""
+        try:
+            with socket.socket(socket.AF_INET6, socket.SOCK_STREAM) as six:
+                six.bind(("::1", self.server_address[1]))
+        except OSError as error:
+            # Any other error: this machine has no ::1 for a browser to try.
+            return error.errno == errno.EADDRINUSE
+        return False
 
     def server_bind(self):
         # HTTPServer.server_bind looks the name up in DNS, which can stall.
@@ -932,7 +970,9 @@ class DoorHandler(BaseHTTPRequestHandler):
     # -- routing
 
     def _serve(self):
-        if not host_is_local(self.headers.get("Host")):
+        host, own = self.headers.get("Host"), self.server.site.own_name
+        self.at_own_name = host_is_local(host, (own,))
+        if not self.at_own_name and not host_is_local(host):
             self._refuse()
             return
         words = self.requestline.split()
@@ -940,10 +980,32 @@ class DoorHandler(BaseHTTPRequestHandler):
         if not target.startswith("/"):
             self._plain(400, "bad request", close=True)
             return
+        # The port the browser asked for: a tunnel's may not be the door's own.
+        port, came_from = self._door_tuple()[2], self.headers.get("Sec-Fetch-Site")
+        if (self.at_own_name and self.command == "GET" and self._wants_page() and came_from in (None, "none")
+                and is_safari(self.headers.get("User-Agent"))):
+            # Safari shares its localhost cookies with this name: an address copied
+            # into it goes back to 127.0.0.1, and nothing sent here to the site.
+            self._redirect("http://127.0.0.1:%d%s" % (port, target))
+            return
+        if own and not self.at_own_name and keeps_names_apart(self.headers.get("User-Agent")):
+            # Only a page load moves; nothing sent here goes on to the site.
+            if self.command == "GET" and self._wants_page():
+                # Firefox takes a page reached by this redirect for another site's
+                # doing and holds back SameSite=Strict cookies. When the user opened
+                # the address, and only then, the last step is the site's own.
+                if came_from == "none":
+                    target = ENTER_PREFIX + self.server.code + "?" + target
+                self._redirect("http://%s:%d%s" % (own, port, target))
+            else:
+                self._refuse()
+            return
         path, _, query = target.partition("?")
         site = self.server.site
         if path.startswith(VIA_PREFIX):
             self._via(target)
+        elif self.at_own_name and hmac.compare_digest(path.encode("latin-1"), (ENTER_PREFIX + self.server.code).encode("latin-1")):
+            self._plain(200, ENTER_PAGE, "text/html; charset=utf-8")
         elif path.startswith(RESERVED_PREFIX):
             self.server.reserved(self, path, query)
         elif (site.scheme == "file" or not site.local) and self._wants_worker():
@@ -1031,7 +1093,7 @@ class DoorHandler(BaseHTTPRequestHandler):
                 if origin_tuple(value) == door:
                     value = site.origin + after_netloc(value)
             elif low == "cookie":
-                value = cookie_in(value, site.local or via, self.server.server_address[1], safari)
+                value = cookie_in(value, site.local or via or self.at_own_name, self.server.server_address[1], safari)
                 if value is None:
                     continue
             elif changed and low == "accept-encoding":
@@ -1204,7 +1266,7 @@ class DoorHandler(BaseHTTPRequestHandler):
             if low == "clear-site-data" and not site.local:
                 continue
             if low == "set-cookie":
-                value = cookie_out(value, site.local or via, self.server.server_address[1], safari)
+                value = cookie_out(value, site.local or via or self.at_own_name, self.server.server_address[1], safari)
             elif low == "location" and site.scheme != "file":
                 value = self._location_out(value, status, via, upstream)
             if rewrite and low in ("content-length", "content-encoding", "etag", "last-modified"):
