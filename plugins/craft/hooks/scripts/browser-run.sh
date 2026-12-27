@@ -67,7 +67,8 @@ DID_NOT_OPEN="the hidden browser did not open"
 NO_SCREEN="this session has no screen to sign in on"
 NOTICE_HELD="NOTICE Another session has craft's saved browser open, so this one starts fresh - you may need to sign in there."
 NOTICE_BROKEN="NOTICE Craft's saved browser would not open, so this one starts fresh - you may need to sign in there."
-NOTICE_NOT_KEPT="NOTICE Craft's saved browser isn't available right now, so a sign-in you make in this window won't be kept after this check."
+NOT_KEPT_HELD="NOTICE Another session is using Craft's saved browser, so this sign-in only lasts for this check."
+NOT_KEPT_BROKEN="NOTICE Craft's saved browser wouldn't open, so this sign-in only lasts for this check."
 
 HOME_B="${CRAFT_BROWSER_HOME:-${HOME:-}/.cache/craft/browser}"
 case "$HOME_B" in /*|[A-Za-z]:*) ;; *) HOME_B="$PWD/$HOME_B" ;; esac
@@ -253,6 +254,15 @@ holder_state() {
   name="$(cat "$UNSAVED" 2>/dev/null)"
   read_record "$name" && snapshot_state "$name" "$R_FROM" "$1" || return 1
   [ "$R_OWNER" = "${CLAUDE_PID:-none}" ] || state_copy "$1" /dev/null all || return 1
+}
+
+# held_elsewhere - whether another conversation's run has the saved browser open
+# right now. A holder nobody named, or one that ended, is not known to be one.
+held_elsewhere() {
+  local name
+  name="$(cat "$UNSAVED" 2>/dev/null)"
+  read_record "$name" && [ -n "${CLAUDE_PID:-}" ] && [ "$R_OWNER" != "$CLAUDE_PID" ] \
+    && { kill -0 "$R_OWNER" 2>/dev/null || ! sees_processes; } && running "$name" "$R_FROM"
 }
 
 # read_record <name> - sets R_FOLDER, R_FROM, R_OWNER, R_STARTED, R_KEEP,
@@ -710,8 +720,10 @@ cmd_signin() {
   trap - INT TERM HUP
   echo "BROWSER $NAME"
   echo "SIGN-IN OPEN"
-  # What is signed in to here is kept only by the saved profile.
-  [ "$SAVED" = 1 ] || [ "$fresh" = 1 ] || echo "$NOTICE_NOT_KEPT"
+  # What is signed in to here is kept only by the saved profile. NOTICE cannot say
+  # why that one is not in use: it is cleared when sign-ins were lent.
+  [ "$SAVED" = 0 ] && [ "$fresh" = 0 ] || return 0
+  if held_elsewhere; then echo "$NOT_KEPT_HELD"; else echo "$NOT_KEPT_BROKEN"; fi
 }
 
 cmd_hide() {

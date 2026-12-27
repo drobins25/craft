@@ -563,7 +563,8 @@ assert_contains "a browser" '^BROWSER cb' "$OUT"
 assert_eq "the notice" "$NOTICE_HELD" "$(printf '%s\n' "$OUT" | grep '^NOTICE')"
 
 begin_test "a browser open in another conversation lends its sign-ins, and stays the only one that saves"
-NOTICE_NOT_KEPT="NOTICE Craft's saved browser isn't available right now, so a sign-in you make in this window won't be kept after this check."
+NOT_KEPT_HELD="NOTICE Another session is using Craft's saved browser, so this sign-in only lasts for this check."
+NOT_KEPT_BROKEN="NOTICE Craft's saved browser wouldn't open, so this sign-in only lasts for this check."
 for v in 1.59 0.1.27; do
   new_case "theirs-$v"; export FAKE_PW_VERSION="$v"; : > "$S/exclusive"
   br open --url http://localhost:3000
@@ -577,9 +578,9 @@ for v in 1.59 0.1.27; do
   assert_eq "$v: asked for from the holder's own folder" "['$HOLDER_P']" \
     "$(calls "sorted({r['cwd'] for r in rows if r['name'] == '$N' or r['args'] == ['list']})")"
   CLAUDE_PID=$PPID br signin --name "$N2" --url http://localhost:3000
-  assert_eq "$v: the window says its sign-in is not kept" "BROWSER $N2
+  assert_eq "$v: the window says who has the saved browser, though its sign-ins were lent" "BROWSER $N2
 SIGN-IN OPEN
-$NOTICE_NOT_KEPT" "$OUT"
+$NOT_KEPT_HELD" "$OUT"
   sign_in_as "$N2" OTHER
   CLAUDE_PID=$PPID br hide --name "$N2"
   assert_eq "$v: hidden again, no message" "PAGE http://localhost:3000" "$OUT"
@@ -599,6 +600,70 @@ $NOTICE_NOT_KEPT" "$OUT"
   br close --name "$N"
   assert_eq "$v: the holder saves its own" "THEIRS" "$(saved_values)"
 done
+
+begin_test "a sign-in window that will not be kept says why: another session, or the saved browser did not open"
+# window <what> <line> - the one notice the signin just made printed
+window() { assert_eq "$1" "$2" "$(printf '%s\n' "$OUT" | grep -v '^BROWSER cb[0-9a-f]\{8\}$' | grep -v '^SIGN-IN OPEN$')"; }
+new_case why-other; : > "$S/exclusive"
+CLAUDE_PID=$PPID br open --url http://localhost:3000
+N="$(field BROWSER)"
+br signin --url http://localhost:3000
+window "a new window, another session has it with nothing to lend" "$NOT_KEPT_HELD"
+sign_in_as "$N" THEIRS
+br signin --url http://localhost:3000
+window "a new window with its sign-ins lent" "$NOT_KEPT_HELD"
+: > "$S/refuse-load"
+br signin --url http://localhost:3000
+window "lent and refused" "$NOT_KEPT_HELD"
+N2="$(field BROWSER)"
+rm "$S/refuse-load" "$S/open-$N"; printf 'held\n' > "$S/mode"
+br signin --name "$N2" --url http://localhost:3000
+window "that session's browser died and something still holds the profile" "$NOT_KEPT_BROKEN"
+br signin --url http://localhost:3000
+window "the same, a new window" "$NOT_KEPT_BROKEN"
+new_case why-ended; : > "$S/exclusive"
+sleep 300 & OTHER=$!
+CLAUDE_PID=$OTHER br open --url http://localhost:3000
+br open --url http://localhost:3000
+kill "$OTHER"; wait "$OTHER" 2>/dev/null
+br signin --name "$(field BROWSER)" --url http://localhost:3000
+window "that session ended and left its browser open" "$NOT_KEPT_BROKEN"
+new_case why-own; : > "$S/exclusive"
+br open --url http://localhost:3000
+br signin --url http://localhost:3000
+window "this conversation's own earlier run has it" "$NOT_KEPT_BROKEN"
+br signin --name "$(field BROWSER)" --url http://localhost:3000
+window "the same, reopened" "$NOT_KEPT_BROKEN"
+new_case why-unnamed
+printf 'held\n' > "$S/mode"
+br signin --url http://localhost:3000
+window "held, and nothing says by whom" "$NOT_KEPT_BROKEN"
+new_case why-failed
+printf 'badprofile\n' > "$S/mode"
+br signin --url http://localhost:3000
+window "it failed to open" "$NOT_KEPT_BROKEN"
+sign_in_as "$(field BROWSER)" OWN; : > "$S/refuse-load"
+br signin --name "$(field BROWSER)" --url http://localhost:3000
+window "the same, reopened, its own sign-ins refused" "$NOT_KEPT_BROKEN"
+new_case why-folder
+mkdir -p "$B"; : > "$B/profile"
+br signin --url http://localhost:3000
+window "its folder cannot be made" "$NOT_KEPT_BROKEN"
+new_case why-slow
+mkdir -p "$CASE/slow"
+printf '#!/bin/bash\ncase "$*" in *--profile*) sleep 20; exit 1 ;; esac\nexec "%s" "$@"\n' "$FAKE_BIN/playwright-cli" > "$CASE/slow/playwright-cli"
+chmod +x "$CASE/slow/playwright-cli"
+OUT="$(cd "$P" && PATH="$CASE/slow:$PATH" bash "$WORK/quick/browser-run.sh" signin --url http://localhost:3000)"
+window "it never finished opening" "$NOT_KEPT_BROKEN"
+new_case why-copy
+signed_run KEPT
+OUT="$(cd "$P" && PATH="$WORK/nocopy:$FAKE_BIN:$PATH" bash "$SCRIPT" signin --url http://localhost:3000)"
+window "the sign-ins file could not be copied" "$NOT_KEPT_BROKEN"
+new_case why-load
+signed_run KEPT
+: > "$S/die-on-load"
+br signin --url http://localhost:3000
+window "it died while loading them" "$NOT_KEPT_BROKEN"
 
 begin_test "nothing to copy prints the NOTICE in another conversation, and stays silent in the same one"
 new_case nothing; : > "$S/exclusive"
