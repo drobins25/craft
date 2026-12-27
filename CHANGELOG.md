@@ -14,8 +14,10 @@ Before this, both only worked in a Chrome window Craft opened for itself, withou
 - Changed reloads. Your pins and the changes you're trying stay on the page when you refresh.
 - Added a look before you do. Craft tries each change on a hidden copy of your page and fixes what looks off before you see it. This needs playwright-cli, and Craft offers once to install it. Without it, annotate still works.
 - Added dial next to annotate. Tune a value in one tab while your pins wait in another.
+- Changed `/craft:mockup` to open in your own browser too. The final tweaks show up live on the page and are still there when you refresh.
 - Added annotate and dial for worktrees. When your app runs from a worktree, the tweak or story you end with changes that worktree's files, not your main folder's.
 - Improved outside sites. A site you annotate can't read your own apps' cookies in Chrome or Firefox, and Claude sees the site's words marked as the site's, not yours.
+- Fixed a pin near an emoji sometimes making Claude miss that pin and every one after it.
 - Fixed Craft reporting measurements from the wrong tab.
 - Fixed Craft asking for your OK on an outside page when its own command was only mistyped.
 
