@@ -58,7 +58,7 @@ Mark the start of this run and open the page with one command, whether the liste
 bash "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/annotate-run.sh" begin --session "<id>" --subject "<subject>" --page "<address>"
 ```
 
-When the app runs from a git worktree, add `--code "<the project's folder in that worktree>"`, because pins are otherwise matched to the main folder's files. Edits after the run go in that folder, so a tweak brief names it as the one to edit and commit in.
+When the app runs from a git worktree, add `--code "<the project's folder in that worktree>"`, because pins are otherwise matched to the main folder's files. When `git worktree list` shows more than one and you didn't start the app, find its folder with the lookup in step 2 of `${CLAUDE_PLUGIN_ROOT}/commands/references/browser-check.md`: only the lookup, and when it can't tell, go on without `--code` and ask the user nothing. Edits after the run go in that folder, so a tweak brief names it as the one to edit and commit in.
 
 The subject is the rest of the args, else the address. `begin` starts the run's sheet and puts the watch at the run's start, so a set sent by an earlier flow on the same listener is never mistaken for this run's first SEND. It also files any run on this session that never reached an exit, and reloads any page of this session already open at a door so it carries this run. `--page` then opens the door for the address and opens that door's address in the user's default browser. Its lines, in order:
 
@@ -82,7 +82,7 @@ On a page outside the project a later `begin --page` or `open` waits for the use
 
 Answer in plain conversation:
 
-- **Pick it up:** run `bash "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/annotate-run.sh" begin --session "<id>" --subject "<record subject>" --resume "<name>"`. The page already open reloads with the saved changes on it. Then quote the record's `## Pins` lines as the user's words. The new run's ending files a new record carrying those pins and marks the old one graduated to it.
+- **Pick it up:** run `bash "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/annotate-run.sh" begin --session "<id>" --subject "<record subject>" --resume "<name>"`. When `git worktree list` shows more than one, add `--code "<the project's folder the app runs from now>"`, the main folder included: without it, pins go back to the folder the saved run used. The page already open reloads with the saved changes on it. Then quote the record's `## Pins` lines as the user's words. The new run's ending files a new record carrying those pins and marks the old one graduated to it.
 - **Send it somewhere:** the destination runs on the saved record, as the later destinations after "nothing" do: a tweak or a todo graduates it with `annotate-record.sh" graduate --record <name> --to <ref> --outcome tweak|todo`, a story runs story-from-annotate on the record.
 - **Drop it:** `bash "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/annotate-record.sh" close --record "<name>"`.
 - **No answer:** the record stays saved and is not raised again this conversation.

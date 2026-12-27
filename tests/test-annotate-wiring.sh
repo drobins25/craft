@@ -1212,6 +1212,12 @@ MONO_LISTENER="$(cat "$FOLDER_FIX/mono/.craft/annotations/mono1/listener.pid" 2>
 case "$MONO_LISTENER" in ''|*[!0-9]*) ;; *) kill "$MONO_LISTENER" 2>/dev/null || true ;; esac
 rm -rf "$FOLDER_FIX/mono/.craft"
 
+begin_test "annotate and dial name the worktree the app runs from"
+for WT_FILE in "$FLOW" "$DIAL"; do
+  assert_eq "$(basename "$WT_FILE") passes --code and finds the folder with the browser check's lookup" "1" \
+    "$(grep -F -- '--code "' "$WT_FILE" | grep -c 'lookup in step 2.*browser-check.md' || true)"
+done
+
 begin_test "every annotate-run arm in annotate-inline.md carries --background"
 FLOW_ARMS="$(printf '%s\n' "$FLOW_TEXT" | grep -F 'annotate-run.sh" arm' || true)"
 assert_eq "the flow has one arm command" "1" "$(printf '%s\n' "$FLOW_ARMS" | grep -c . | tr -d ' ')"
@@ -1277,6 +1283,7 @@ assert_contains_literal "silence leaves the record alone" "stays saved" "$FLOW_T
 
 begin_test "pick up runs begin --resume; drop runs close"
 assert_contains_literal "pick up runs begin --resume" 'annotate-run.sh" begin --session "<id>" --subject "<record subject>" --resume "<name>"' "$FLOW_TEXT"
+assert_eq "pick up names the folder the app runs from now" "1" "$(printf '%s\n' "$FLOW_TEXT" | grep -F -- '--resume "<name>"' | grep -cF -- "--code \"<the project's folder the app runs from now>\"" || true)"
 assert_contains_literal "pick up brings the saved changes back on the open page" "reloads" "$STEP4_SEC"
 assert_contains_literal "pick up quotes the record's pins as the user's words" "the user's words" "$STEP4_SEC"
 assert_contains_literal "drop runs close" 'annotate-record.sh" close --record "<name>"' "$FLOW_TEXT"

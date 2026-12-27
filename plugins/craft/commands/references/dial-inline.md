@@ -48,7 +48,7 @@ Then open the surface in the user's default browser through a dial door:
 bash "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/annotate-run.sh" open --session "<id>" --page "<surface url>" --flow dial
 ```
 
-When the app runs from a git worktree, add `--code "<the project's folder in that worktree>"`, because pins are otherwise matched to the main folder's files. Edits after the dial go in that folder, so a tweak brief names it as the one to edit and commit in.
+When the app runs from a git worktree, add `--code "<the project's folder in that worktree>"`, because pins are otherwise matched to the main folder's files. When `git worktree list` shows more than one and you didn't start the app, find its folder with the lookup in step 2 of `${CLAUDE_PLUGIN_ROOT}/commands/references/browser-check.md`: only the lookup, and when it can't tell, go on without `--code` and ask the user nothing. Edits after the dial go in that folder, so a tweak brief names it as the one to edit and commit in.
 
 - `OPEN <door address>`: the address the surface is now open at. Hold it: it is the only address you name to the user, and it never carries what followed a `?` in the address you were given.
 - On a surface outside the project only, a `NOTICE` line: say that line to the user verbatim, once, and never reword it. On such a surface every `dial` command waits for the user's typed message, as any command beyond the comment sheet does there: ask in plain chat what you are about to change and run it on their reply.
