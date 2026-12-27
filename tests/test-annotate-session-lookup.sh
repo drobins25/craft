@@ -164,26 +164,52 @@ in_dir "$C/main" "$RUN" open --session cf1 --page http://localhost:1/ --flow dia
 in_dir "$C/main" "$RUN" begin --session cf1 --subject five >/dev/null
 assert_eq "a run after a dial that was never cleared starts without it" "1" "$(source_line)"
 
-# A new conversation picks the record up: only the record knows the folder.
-for ODD in "my side" "two  spaces" "side #2: new"; do
-  mkdir -p "$C/$ODD"
-  cp "$C/side/app.css" "$C/$ODD/app.css"
-  in_dir "$C/main" "$RUN" begin --session cf1 --subject odd --code "$C/$ODD" >/dev/null
+# save_run <folder> - sets SAVED to the record of a cut-short run whose app ran from <folder>
+save_run() {
+  in_dir "$C/main" "$RUN" begin --session cf1 --subject saved --code "$1" >/dev/null
   echo '/* annotate-key 7 */' > "$CF/session.css"
-  OUT="$(in_dir "$C/main" "$RECORD" file --session cf1 --outcome error)"
+  SAVED="$(in_dir "$C/main" "$RECORD" file --session cf1 --outcome error)"
+}
+# pick_up [--code <folder>] - a new session, cf2, opens its page with these
+# arguments, then picks SAVED up; prints what the pick-up printed
+pick_up() {
   rm -rf "$C/main/.craft/annotations/cf2"
   mkdir -p "$C/main/.craft/annotations/cf2"
-  in_dir "$C/main" "$RUN" begin --session cf2 --subject odd --resume "$(basename "$(dirname "$OUT")")" >/dev/null
-  assert_eq "a new session that picks up the run gets its folder: $ODD" "3" "$(source_line cf2)"
-  assert_eq "and its own record names it: $ODD" "$(grep '^code_folder:' "$OUT")" \
-    "$(grep '^code_folder:' "$(in_dir "$C/main" "$RECORD" file --session cf2 --outcome error)" || true)"
+  in_dir "$C/main" "$RUN" begin --session cf2 --subject opened "$@" >/dev/null
+  in_dir "$C/main" "$RUN" begin --session cf2 --subject saved --resume "$(basename "$(dirname "$SAVED")")"
+}
+
+# A new session goes by the folder it opened its page with, never by the
+# record's: the app may have moved since the run was saved.
+save_run "$C/side"
+pick_up >/dev/null
+assert_eq "picked up in a new session opened without --code, the project folder's file" "1" "$(source_line cf2)"
+OUT="$(in_dir "$C/main" "$RECORD" file --session cf2 --outcome error)"
+assert_contains "its record takes over from the old one" "^graduated_to: $(basename "$(dirname "$OUT")")\$" "$(cat "$SAVED")"
+assert_eq "and names no folder" "" "$(grep '^code_folder:' "$OUT" || true)"
+assert_contains "the old record keeps its folder" "^code_folder: $C/side\$" "$(cat "$SAVED")"
+
+mkdir -p "$C/now"
+printf '\n\n\n\n.name { color: red; }\n' > "$C/now/app.css"
+save_run "$C/side"
+pick_up --code "$C/now" >/dev/null
+assert_eq "picked up in a new session opened with --code, that folder's file" "5" "$(source_line cf2)"
+OUT="$(in_dir "$C/main" "$RECORD" file --session cf2 --outcome error)"
+assert_contains "and its record names that folder" "^code_folder: $C/now\$" "$(cat "$OUT")"
+assert_contains "the old record still keeps its own" "^code_folder: $C/side\$" "$(cat "$SAVED")"
+
+# A plain value has its double spaces folded and YAML can misread it, so a name
+# at risk of either is written quoted.
+for ODD in "my side" "two  spaces" "side #2: new"; do
+  mkdir -p "$C/$ODD"
+  save_run "$C/$ODD"
+  case "$ODD" in "my side") LINE="code_folder: $C/$ODD" ;; *) LINE="code_folder: \"$C/$ODD\"" ;; esac
+  assert_eq "the record names an odd folder whole: $ODD" "$LINE" "$(grep '^code_folder:' "$SAVED" || true)"
 done
-in_dir "$C/main" "$RUN" begin --session cf1 --subject odd --code "$C/$ODD" >/dev/null
-echo '/* annotate-key 7 */' > "$CF/session.css"
-OUT="$(in_dir "$C/main" "$RECORD" file --session cf1 --outcome error)"
-rm -rf "$C/$ODD"
-assert_contains "picked up once the folder is gone, the run still begins" "^RUN " \
-  "$(in_dir "$C/main" "$RUN" begin --session cf2 --subject odd --resume "$(basename "$(dirname "$OUT")")")"
+
+save_run "$C/side"
+rm -rf "$C/side"
+assert_contains "picked up once its folder is gone, the run still begins" "^RUN " "$(pick_up)"
 assert_eq "with the project folder's file" "1" "$(source_line cf2)"
 assert_eq "and no folder kept" "no" "$([ -e "$C/main/.craft/annotations/cf2/code-folder" ] && echo yes || echo no)"
 assert_contains "a folder that does not exist is refused" "no such folder: nowhere" "$(in_dir "$C/main" "$RUN" begin --session cf1 --code nowhere)"

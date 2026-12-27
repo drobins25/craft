@@ -1283,7 +1283,6 @@ assert_contains_literal "silence leaves the record alone" "stays saved" "$FLOW_T
 
 begin_test "pick up runs begin --resume; drop runs close"
 assert_contains_literal "pick up runs begin --resume" 'annotate-run.sh" begin --session "<id>" --subject "<record subject>" --resume "<name>"' "$FLOW_TEXT"
-assert_eq "pick up names the folder the app runs from now" "1" "$(printf '%s\n' "$FLOW_TEXT" | grep -F -- '--resume "<name>"' | grep -cF -- "--code \"<the project's folder the app runs from now>\"" || true)"
 assert_contains_literal "pick up brings the saved changes back on the open page" "reloads" "$STEP4_SEC"
 assert_contains_literal "pick up quotes the record's pins as the user's words" "the user's words" "$STEP4_SEC"
 assert_contains_literal "drop runs close" 'annotate-record.sh" close --record "<name>"' "$FLOW_TEXT"

@@ -1057,18 +1057,6 @@ PYEOF
   return 0
 }
 
-# record_code_folder <record.md> - the folder a saved run's app ran from, when
-# the record names one that still exists; otherwise prints nothing.
-record_code_folder() {
-  local folder
-  folder="$(awk '/^---$/{n++; if (n==2) exit; next} n==1 && /^code_folder: /{sub("^code_folder: ", ""); print; exit}' "$1")"
-  # annotate-record.sh writes a value YAML would misread as a JSON string.
-  case "$folder" in
-    '"'*) folder="$(python3 -c 'import json, sys; print(json.loads(sys.argv[1]))' "$folder" 2>/dev/null || true)" ;;
-  esac
-  [ ! -d "$folder" ] || printf '%s\n' "$folder"
-}
-
 cmd_begin() {
   local dir start resume_dir="" port
   dir="$(session_dir)"
@@ -1076,9 +1064,10 @@ cmd_begin() {
     resume_dir="$(resumable_record "$RESUME")" || die "no open record to resume: $RESUME"
     drop_empty_run "$dir"
   fi
-  # A picked-up run is on the same app, and filing the run before it forgets the folder.
+  # A picked-up run uses the folder this session opened the page with, read here
+  # because filing and the reset below forget it. The record's own folder is left
+  # alone: the app may run from another one now.
   [ -n "$CODE" ] || [ -z "$RESUME" ] || CODE="$(read_file "$dir/code-folder")"
-  [ -n "$CODE" ] || [ -z "$RESUME" ] || CODE="$(record_code_folder "$resume_dir/record.md")"
   file_orphan "$dir"
   start="$(last_seq_on_disk "$dir")"
   # An earlier run's probes must never resolve this run's pins, nor its try be sent.
