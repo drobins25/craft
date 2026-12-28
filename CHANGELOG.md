@@ -12,6 +12,10 @@ Annotate's bar is now one small circle you can put anywhere, so it stops sitting
 - Changed Delete and CLEAR PINS to Undo on every pin, with Clear undos to bring them back.
 - Fixed the bar covering the comment box you were typing in near the bottom right.
 
+## 3.3.5 - 2026-12-28
+
+- Fixed worktree branches always being named after the folder. The branch can now have any name you like, slashes included, so there's nothing to rename afterwards.
+
 ## 3.3.4 - 2026-12-27
 
 - Improved story builds: you wait less for tests. Builders now run the ones for the code they touched and stop repeating ones that already passed. The full run at the end of the story still checks the rest.

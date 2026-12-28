@@ -971,4 +971,181 @@ assert_contains "the other still is" "worktree two: $RW/two" "$SAID"
 CLAUDE_CODE_SESSION_ID= run_make "$R" three main
 assert_eq "with no session id the worktree is made all the same" "0" "$RC"
 
+# ---------------------------------------------------------------------------
+# A branch named its own way: the third argument is the branch, the first stays
+# the folder and the worktree's name.
+
+BN="$TMP/branch names"
+new_project "$BN" gitignore
+
+begin_test "a branch with a slash gets a folder without one"
+run_make "$BN" ABC-123_login-bug main feature/ABC-123_login-bug
+assert_eq "exit 0" "0" "$RC"
+W="$BN-worktrees/ABC-123_login-bug"
+assert_eq "stdout is exactly" "worktree: ABC-123_login-bug
+folder: $W
+branch: feature/ABC-123_login-bug from main" "$OUT"
+assert_eq "no branch under the folder's name" "feature/ABC-123_login-bug main " "$(branches "$BN")"
+assert_eq "the worktree is on the branch" "feature/ABC-123_login-bug" "$(g "$W" branch --show-current 2>/dev/null || true)"
+assert_eq "no upstream" "" "$(g "$BN" config --get branch.feature/ABC-123_login-bug.merge || true)"
+is_link_to "made" "$W/.craft" "$BN/.craft"
+assert_eq "both folders clean" "/" "$(status_of "$BN")/$(status_of "$W" 2>&1)"
+
+begin_test "a branch name git would not take as written is refused, and nothing is made"
+# gives @{-1} a branch to expand to
+g "$BN" checkout -q -b prior && g "$BN" checkout -q main
+BEFORE_B=$(branches "$BN")
+BEFORE_E=$(entries "$BN")
+for bad in '@{-1}' -x HEAD a..b 'a b' a//b /a a/ x.lock/y $'two\nlines'; do
+  run_make "$BN" badbranch main "$bad"
+  assert_refused "branch '$bad'"
+  assert_contains_literal "branch '$bad': says it is the branch name" "as a branch name" "$(last_err)"
+  assert_eq "branch '$bad': nothing made" "no/$BEFORE_B/$BEFORE_E" \
+    "$([ -e "$BN-worktrees/badbranch" ] && echo yes || echo no)/$(branches "$BN")/$(entries "$BN")"
+done
+assert_contains_literal "a line break is shown as ?" "'two?lines'" "$(last_err)"
+run_make "$BN" badbranch main ""
+assert_refused "an empty branch name"
+assert_contains_literal "says it is empty" "the branch name is empty" "$(last_err)"
+run_make "$BN" badbranch main feature/ok extra
+assert_refused "a fourth argument"
+run_make "$BN" a/b main feature/ok
+assert_refused "a slash in the folder name, branch given"
+assert_eq "none of these made a branch" "$BEFORE_B" "$(branches "$BN")"
+
+begin_test "a branch with a slash that is already there is kept, and no folder is made"
+g "$BN" branch -q feature/held main
+HELD=$(g "$BN" rev-parse feature/held)
+run_make "$BN" held-folder main feature/held
+assert_refused "branch already there"
+assert_contains_literal "names the branch" "the branch 'feature/held' could not be created" "$(last_err)"
+assert_eq "unmoved, and no folder" "$HELD/no" "$(g "$BN" rev-parse feature/held)/$([ -e "$BN-worktrees/held-folder" ] && echo yes || echo no)"
+
+begin_test "a failed run removes the branch it made, slash and all, and no other"
+R="$TMP/slashfail"
+new_project "$R" commit
+g "$R" branch feature/keep main
+# The stand-in notes that the branch is there when the sparse step fails.
+printf '#!/bin/bash\nfor a in "$@"; do [ "$a" = sparse-checkout ] && { "%s" -C "%s" show-ref --verify --quiet refs/heads/feature/gone && : > "%s"; exit 1; }; done\nexec "%s" "$@"\n' "$REAL_GIT" "$R" "$TMP/slashfail-made" "$REAL_GIT" > "$TMP/stub/git"
+PATH="$TMP/stub:$PATH" run_make "$R" sf main feature/gone
+assert_refused "sparse fails"
+assert_eq "the branch had been made" "yes" "$([ -e "$TMP/slashfail-made" ] && echo yes || echo no)"
+assert_eq "it is gone, the other stays" "feature/keep main " "$(branches "$R")"
+assert_eq "no folder, no entry" "no/1" "$([ -e "$R-worktrees" ] && echo yes || echo no)/$(entries "$R")"
+# a cancel right after git made the branch
+printf '#!/bin/bash\ncase " $* " in *" branch --no-track "*) "%s" "$@" && : > "%s"; kill -TERM "$PPID"; exit 0 ;; esac\nexec "%s" "$@"\n' "$REAL_GIT" "$TMP/slashcancel-made" "$REAL_GIT" > "$TMP/stub/git"
+PATH="$TMP/stub:$PATH" run_make "$R" sf main feature/gone
+assert_refused "cancelled"
+assert_eq "cancelled: the branch had been made" "yes" "$([ -e "$TMP/slashcancel-made" ] && echo yes || echo no)"
+assert_eq "cancelled: it is gone" "feature/keep main " "$(branches "$R")"
+# git cannot take the worktree back, so the branch stays and is named
+printf '#!/bin/bash\ncase " $* " in *" sparse-checkout "*|*" worktree remove "*) exit 1 ;; esac\nexec "%s" "$@"\n' "$REAL_GIT" > "$TMP/stub/git"
+PATH="$TMP/stub:$PATH" run_make "$R" lo main feature/lo
+assert_refused "left behind"
+assert_contains_literal "names the folder and the branch" ". A folder was left at $R-worktrees/lo, and the branch 'feature/lo' with it" "$(last_err)"
+
+begin_test "the folder is claimed by another branch's run after this one made its branch: only its own branch is taken back"
+R="$TMP/claimed"
+new_project "$R" gitignore
+# The stand-in lets this run make its branch, then another run takes the folder.
+printf '#!/bin/bash\ncase " $* " in *" branch --no-track "*) "%s" "$@" || exit; exec "%s" -C "%s" worktree add -q "%s" -b feature/winner main ;; esac\nexec "%s" "$@"\n' "$REAL_GIT" "$REAL_GIT" "$R" "$R-worktrees/dup" "$REAL_GIT" > "$TMP/stub/git"
+PATH="$TMP/stub:$PATH" run_make "$R" dup main feature/loser
+assert_refused "lost the folder"
+assert_contains_literal "it got as far as the folder" "$R-worktrees/dup could not be made" "$(last_err)"
+assert_eq "only the other branch is left" "feature/winner main " "$(branches "$R")"
+assert_eq "the other worktree is as it was" "feature/winner/" \
+  "$(g "$R-worktrees/dup" branch --show-current 2>/dev/null || true)/$(status_of "$R-worktrees/dup" 2>&1 | grep -v '\.craft' || true)"
+
+begin_test "two runs with one folder name and two branches at once: one succeeds whole, the other leaves no branch"
+for round in 1 2 3; do
+  n="two$round"
+  ( cd "$R" && rc=0; bash "$MAKE" "$n" main "feature/a$round" >"$TMP/a.out" 2>/dev/null || rc=$?; echo "$rc" > "$TMP/a.rc" ) &
+  ( cd "$R" && rc=0; bash "$MAKE" "$n" main "feature/b$round" >"$TMP/b.out" 2>/dev/null || rc=$?; echo "$rc" > "$TMP/b.rc" ) &
+  wait
+  assert_eq "round $round: one 0 and one 1" "0 1" "$(cat "$TMP/a.rc" "$TMP/b.rc" | sort | tr '\n' ' ' | sed 's/ $//')"
+  if [ "$(cat "$TMP/a.rc")" = 0 ]; then won="feature/a$round"; else won="feature/b$round"; fi
+  assert_eq "round $round: the worktree is on the winner's branch" "$won" "$(g "$R-worktrees/$n" branch --show-current 2>/dev/null || true)"
+  assert_eq "round $round: and it is the only one of the two" "$won" \
+    "$(g "$R" for-each-ref --format='%(refname:short)' "refs/heads/feature/a$round" "refs/heads/feature/b$round")"
+  is_link_to "round $round winner" "$R-worktrees/$n/.craft" "$R/.craft"
+done
+
+begin_test "a mkdir that reports success for a folder another run just made does not let both runs win"
+R="$TMP/gap"
+new_project "$R" gitignore
+mkdir -p "$TMP/gapstub" "$TMP/gap-branch" "$TMP/gap-mkdir"
+# Each run waits for the other twice: once its branch is made, so both are past the
+# early "already there" checks, and again inside mkdir, between the check and the
+# call. The mkdir stand-in then does what uutils 0.10 does: a folder that appeared
+# after the check counts as success.
+printf 'meet() { : > "$1/$PPID"; n=0; while [ "$(ls "$1" | wc -l)" -lt 2 ] && [ "$n" -lt 100 ]; do sleep 0.1; n=$((n + 1)); done; }\n' > "$TMP/gapstub/meet.sh"
+printf '#!/bin/bash\n. "%s"\ncase " $* " in *" branch --no-track "*) "%s" "$@" || exit; meet "%s"; exit 0 ;; esac\nexec "%s" "$@"\n' \
+  "$TMP/gapstub/meet.sh" "$REAL_GIT" "$TMP/gap-branch" "$REAL_GIT" > "$TMP/gapstub/git"
+printf '#!/bin/bash\n. "%s"\ncase "$#:$1" in "1:%s") [ ! -e "$1" ] || exit 1; meet "%s"; "%s" "$1" 2>/dev/null || [ -d "$1" ]; exit ;; esac\nexec "%s" "$@"\n' \
+  "$TMP/gapstub/meet.sh" "$R-worktrees/one" "$TMP/gap-mkdir" "$(command -v mkdir)" "$(command -v mkdir)" > "$TMP/gapstub/mkdir"
+chmod +x "$TMP/gapstub/git" "$TMP/gapstub/mkdir"
+( cd "$R" && rc=0; PATH="$TMP/gapstub:$PATH" bash "$MAKE" one main feature/a >/dev/null 2>"$TMP/a.err" || rc=$?; echo "$rc" > "$TMP/a.rc" ) &
+( cd "$R" && rc=0; PATH="$TMP/gapstub:$PATH" bash "$MAKE" one main feature/b >/dev/null 2>"$TMP/b.err" || rc=$?; echo "$rc" > "$TMP/b.rc" ) &
+wait
+assert_eq "one 0 and one 1" "0 1" "$(cat "$TMP/a.rc" "$TMP/b.rc" | sort | tr '\n' ' ' | sed 's/ $//')"
+if [ "$(cat "$TMP/a.rc")" = 0 ]; then won=a lost=b; else won=b lost=a; fi
+assert_eq "the loser stops at the folder and leaves nothing of its own" \
+  "make-worktree: $R-worktrees/one could not be made" "$(tail -n 1 "$TMP/$lost.err")"
+assert_eq "only the winner's branch is there" "feature/$won main " "$(branches "$R")"
+assert_eq "the worktree is on it" "feature/$won" "$(g "$R-worktrees/one" branch --show-current 2>/dev/null || true)"
+is_link_to "winner" "$R-worktrees/one/.craft" "$R/.craft"
+
+begin_test "a branch folder already there in other letter case: refused where the disk ignores case, made as asked where it does not"
+R="$TMP/spelling"
+new_project "$R" gitignore
+g "$R" branch Team/one main
+# The disk is asked, not the system's name: does "team" find the folder "Team"?
+folds=no
+[ ! -e "$R/.git/refs/heads/team" ] || folds=yes
+run_make "$R" login main team/two
+if [ "$folds" = yes ]; then
+  assert_refused "another spelling"
+  assert_contains_literal "it says why and what to do" \
+    "git stored the branch 'team/two' under another spelling" "$(last_err)"
+  assert_contains_literal "and names the way out" "(use that folder's spelling in the branch name)" "$(last_err)"
+  assert_eq "no branch is left" "Team/one main " "$(branches "$R")"
+  assert_eq "no folder, no entry" "no/1" "$([ -e "$R-worktrees" ] && echo yes || echo no)/$(entries "$R")"
+else
+  assert_eq "exit 0" "0" "$RC"
+  assert_contains_literal "the branch as asked" "branch: team/two from main" "$OUT"
+  assert_eq "git lists it as asked" "1" \
+    "$(g "$R" for-each-ref --format='%(refname)' refs/heads | grep -cxF refs/heads/team/two)"
+fi
+run_make "$R" same main Team/three
+assert_eq "the folder's own spelling: exit 0" "0" "$RC"
+assert_contains_literal "the folder's own spelling: the branch" "branch: Team/three from main" "$OUT"
+
+begin_test "a story started in a worktree whose branch has a slash carries the folder's name and commits on that branch"
+R="$TMP/slash story"
+new_project "$R" commit
+story "$R/$REL/1-s.md"
+g "$R" add -A && g "$R" commit -qm story
+MAIN_HEAD=$(g "$R" rev-parse HEAD)
+run_make "$R" ABC-9_fix main feature/ABC-9_fix
+W="$R-worktrees/ABC-9_fix"
+start "$R" "$W/$REL/1-s.md"
+assert_eq "start exit 0" "0" "$RC"
+assert_eq "the folder's name" "worktree: ABC-9_fix" "$(grep '^worktree:' "$R/$REL/1-s.md" || true)"
+root_of "$R" "$REL/1-s.md"
+assert_eq "found from the main folder" "$W/$REL/1-s.md
+$W" "$OUT"
+printf 'two\n' > "$W/work.txt"
+at "$R" bash "$H/write-gate.sh" claim story "$W/$REL/1-s.md"
+at "$R" bash "$H/complete-chunk.sh" "$W/$REL/1-s.md" 1
+assert_eq "close: exit 0" "0" "$RC"
+at "$R" bash "$H/check-packet.sh" build "$W/$REL/1-s.md" "$W" "$(mktemp -d "$TMP/packet.XXXXXX")"
+assert_eq "full run: exit 0" "0" "$RC"
+at "$R" bash "$H/complete-story.sh" "$W/$REL/1-s.md" <<'LIST'
+story: 1-s
+work.txt
+LIST
+assert_eq "commit: exit 0" "0" "$RC"
+assert_eq "the commit is on the slash branch" "work.txt" "$(g "$R" show --name-only --format= feature/ABC-9_fix)"
+assert_eq "the main folder's HEAD has not moved" "$MAIN_HEAD" "$(g "$R" rev-parse HEAD)"
+
 finish_tests
