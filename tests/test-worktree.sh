@@ -1070,6 +1070,31 @@ for round in 1 2 3; do
   is_link_to "round $round winner" "$R-worktrees/$n/.craft" "$R/.craft"
 done
 
+begin_test "a mkdir that reports success for a folder another run just made does not let both runs win"
+R="$TMP/gap"
+new_project "$R" gitignore
+mkdir -p "$TMP/gapstub" "$TMP/gap-branch" "$TMP/gap-mkdir"
+# Each run waits for the other twice: once its branch is made, so both are past the
+# early "already there" checks, and again inside mkdir, between the check and the
+# call. The mkdir stand-in then does what uutils 0.10 does: a folder that appeared
+# after the check counts as success.
+printf 'meet() { : > "$1/$PPID"; n=0; while [ "$(ls "$1" | wc -l)" -lt 2 ] && [ "$n" -lt 100 ]; do sleep 0.1; n=$((n + 1)); done; }\n' > "$TMP/gapstub/meet.sh"
+printf '#!/bin/bash\n. "%s"\ncase " $* " in *" branch --no-track "*) "%s" "$@" || exit; meet "%s"; exit 0 ;; esac\nexec "%s" "$@"\n' \
+  "$TMP/gapstub/meet.sh" "$REAL_GIT" "$TMP/gap-branch" "$REAL_GIT" > "$TMP/gapstub/git"
+printf '#!/bin/bash\n. "%s"\ncase "$#:$1" in "1:%s") [ ! -e "$1" ] || exit 1; meet "%s"; "%s" "$1" 2>/dev/null || [ -d "$1" ]; exit ;; esac\nexec "%s" "$@"\n' \
+  "$TMP/gapstub/meet.sh" "$R-worktrees/one" "$TMP/gap-mkdir" "$(command -v mkdir)" "$(command -v mkdir)" > "$TMP/gapstub/mkdir"
+chmod +x "$TMP/gapstub/git" "$TMP/gapstub/mkdir"
+( cd "$R" && rc=0; PATH="$TMP/gapstub:$PATH" bash "$MAKE" one main feature/a >/dev/null 2>"$TMP/a.err" || rc=$?; echo "$rc" > "$TMP/a.rc" ) &
+( cd "$R" && rc=0; PATH="$TMP/gapstub:$PATH" bash "$MAKE" one main feature/b >/dev/null 2>"$TMP/b.err" || rc=$?; echo "$rc" > "$TMP/b.rc" ) &
+wait
+assert_eq "one 0 and one 1" "0 1" "$(cat "$TMP/a.rc" "$TMP/b.rc" | sort | tr '\n' ' ' | sed 's/ $//')"
+if [ "$(cat "$TMP/a.rc")" = 0 ]; then won=a lost=b; else won=b lost=a; fi
+assert_eq "the loser stops at the folder and leaves nothing of its own" \
+  "make-worktree: $R-worktrees/one could not be made" "$(tail -n 1 "$TMP/$lost.err")"
+assert_eq "only the winner's branch is there" "feature/$won main " "$(branches "$R")"
+assert_eq "the worktree is on it" "feature/$won" "$(g "$R-worktrees/one" branch --show-current 2>/dev/null || true)"
+is_link_to "winner" "$R-worktrees/one/.craft" "$R/.craft"
+
 begin_test "a story started in a worktree whose branch has a slash carries the folder's name and commits on that branch"
 R="$TMP/slash story"
 new_project "$R" commit

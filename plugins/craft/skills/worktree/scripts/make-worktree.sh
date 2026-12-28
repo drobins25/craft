@@ -146,7 +146,10 @@ if [ ! -d "${DEST%/*}" ]; then
   MADE_PARENT=1
 fi
 stop_here
-mkdir "$DEST" || die "$(shown "$DEST") could not be made"
+# Python, not mkdir: Ubuntu 26.04's mkdir also succeeds when another run made the
+# folder a moment before. The hook keeps a failure to one line, as mkdir prints it.
+python3 -c 'import os, sys; sys.excepthook = lambda t, e, tb: print("mkdir: %s: %s" % (sys.argv[1], getattr(e, "strerror", t.__name__)), file=sys.stderr); os.mkdir(sys.argv[1])' "$DEST" \
+  || die "$(shown "$DEST") could not be made"
 MADE_DEST=1
 stop_here
 git -C "$MAIN" worktree add -q --no-checkout "$DEST" "$BRANCH" \
