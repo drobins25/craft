@@ -352,8 +352,9 @@ def compute_changes(latest, seq, pins, deleted):
     return changes
 
 
-def fold_changes(path):
-    """Rebuilds the latest-text map from the change log, in order; a line that
+def fold_changes(path, changed_at=None):
+    """Rebuilds the latest-text map from the change log, in order, and into
+    changed_at, when given, the seq each pin last got new words at; a line that
     does not parse is skipped."""
     latest = {}
     try:
@@ -368,6 +369,8 @@ def fold_changes(path):
                 entry = (change["page"], change.get("ts"))
                 if change.get("kind") in ("added", "edited") and isinstance(change.get("pin"), dict):
                     latest[entry] = change["pin"].get("text")
+                    if changed_at is not None:
+                        changed_at[change.get("ts")] = _as_seq(change.get("seq"))
                 elif change.get("kind") == "deleted":
                     latest[entry] = DELETED
     except OSError:
@@ -802,13 +805,12 @@ class Channel(ThreadingHTTPServer):
         terminate_torn_line(self.changes_path)
         self.seq = max(read_last_seq(self.current_path), read_history_last_seq(self.history_path))
         self.write_lock = threading.Lock()
-        self.latest = fold_changes(self.changes_path)
         # Which pins are dealt with, and the seq at which each last got new
         # words; both are touched with write_lock held.
         self.done_path = os.path.join(session_dir, "done.json")
         self.done = read_done(self.done_path)
         self.changed_at = {}
-        self.tried_seq = None
+        self.latest = fold_changes(self.changes_path, self.changed_at)
         self.events = Registry()
         self.change_streams = Registry()
         self.probes_lock = threading.Lock()
@@ -1295,10 +1297,11 @@ class Channel(ThreadingHTTPServer):
         live job (a mockup's tweak) has no run and is answered by baked pages
         alone: a pin's own page for a pin's key, any baked page for another."""
         run = None if live else self.run_id()
-        if look:
-            self.tried_seq = self.seq
-        # Words sent after this are newer than the change this job measures; a tried change was made at its try.
-        seq_sent = self.tried_seq if job.get("tried") and self.tried_seq is not None else self.seq
+        # Words sent after these are newer than the change this job measures: per pin, the send number of the
+        # line whose words it answers; for the rest, the newest send, or for a tried change the newest at its try.
+        seq_sent = job["seq"] if job.get("tried") and _as_seq(job.get("seq")) else self.seq
+        words = job.get("words") if isinstance(job.get("words"), dict) else {}
+        words = {key: value for key, value in words.items() if _as_seq(value)}
         if look:
             group = {"sort_key": None, "pages": None, "prefer": None, "report": None, "open": self.look_connected()}
             for kind in ("measure", "drops"):
@@ -1343,7 +1346,7 @@ class Channel(ThreadingHTTPServer):
                 groups.append(group)
             if key not in group[kind]:
                 group[kind].append(key)
-        record = {"run": run, "groups": groups, "live": live, "seq": seq_sent}
+        record = {"run": run, "groups": groups, "live": live, "seq": seq_sent, "words": words}
         with self.reports_ready:
             self.jobs[job["id"]] = record
             while len(self.jobs) > MAX_HELD_JOBS:
@@ -1432,7 +1435,7 @@ class Channel(ThreadingHTTPServer):
             if counted:
                 # The hidden copy's trial is not the user's page.
                 if not job.get("look"):
-                    self.note_receipts(measured, report.get("blocks"), job.get("seq", 0))
+                    self.note_receipts(measured, report.get("blocks"), job.get("seq", 0), job.get("words", {}))
                 self.reports_ready.notify_all()
             return counted
 
@@ -1460,14 +1463,15 @@ class Channel(ThreadingHTTPServer):
         with self.write_lock:
             events.put(self.done_event())
 
-    def note_receipts(self, keys, blocks, seq):
-        """What a counted report says of the pins among its keys. seq is the
-        newest SEND when the change it measured went out."""
+    def note_receipts(self, keys, blocks, seq, words):
+        """What a counted report says of the pins among its keys. words gives a
+        pin the send number of the words the change answers; seq stands for a
+        pin it does not name."""
         if not isinstance(blocks, dict):
             return
         with self.write_lock:
             news = {key: landed(blocks[key]) for key in keys
-                    if key in blocks and self._live_pin(key) and self.changed_at.get(key, 0) <= seq}
+                    if key in blocks and self._live_pin(key) and self.changed_at.get(key, 0) <= words.get(key, seq)}
             if any(self.done.get(key) is not value for key, value in news.items()):
                 self.done.update(news)
                 self._publish_done()
@@ -1495,12 +1499,16 @@ class Channel(ThreadingHTTPServer):
 
     def name_done(self, names):
         """Marks the named pins as dealt with; for each, why it was skipped or
-        None."""
+        None. A name is a pin's ts, or ts@send with the send number of the
+        words that were answered."""
         results = []
         changed = False
         with self.write_lock:
             unprinted = self._unprinted()
             for name in names:
+                send = ""
+                if isinstance(name, str):
+                    name, _, send = name.partition("@")
                 ts = ts_text(name)
                 live = None if ts is None else self._live_pin(ts)
                 reason = None
@@ -1508,7 +1516,7 @@ class Channel(ThreadingHTTPServer):
                     reason = "not a pin here"
                 elif not live:
                     reason = "taken back"
-                elif ts in unprinted:
+                elif ts in unprinted or (send.isdigit() and self.changed_at.get(ts, 0) > int(send)):
                     reason = "changed since"
                 elif self.done.get(ts) is not True:
                     self.done[ts] = True
@@ -2325,7 +2333,10 @@ class Routes:
             # and its window size stay in memory.
             seq = self.channel.replace_state(False, pins, sent_at, deleted)
             self.channel.note_send(seq, pins, deleted, meta)
-            self._send(200, {"ok": True, "seq": seq, "count": len(pins)})
+            # A resend of words already logged publishes nothing, so the reply carries what is done.
+            with self.channel.write_lock:
+                done = dict(self.channel.done)
+            self._send(200, {"ok": True, "seq": seq, "count": len(pins), "done": done})
         elif path == "/sheet" and own_port:
             names = self._done_names(body)
             if names is not None:

@@ -37,7 +37,7 @@ const cut = name => {
 };
 const NAMES = ['hashRoute', 'storeKey', 'undoKey', 'runId', 'baked', 'sentId', 'ours', 'isPin', 'tsOf', 'went', 'stored', 'persist',
   'readUndo', 'persistUndo', 'renumber', 'adopt', 'revive', 'rehydrate', 'applyNews', 'hearNews', 'removeEntry', 'editEntry',
-  'restore', 'currentSet', 'markSent', 'undoneSent', 'due', 'owed', 'forgetUndelivered', 'send', 'checkPath',
+  'restorable', 'restore', 'currentSet', 'markSent', 'undoneSent', 'due', 'owed', 'forgetUndelivered', 'send', 'checkPath',
   'PACE', 'waiting', 'shownDone', 'counted', 'letGo', 'countIn', 'paceTo', 'phaseAt'];
 
 let clock = 1000;
@@ -63,7 +63,7 @@ const load = (stamps = {}, storage = memory(), path = '/page') => {
     + 'const tabFacts = () => ({ run: runId() }), looking = false;\n'
     + NAMES.map(cut).join('\n') + '\n'
     + 'return { get entries() { return entries; }, get undo() { return undo; }, sentId, rehydrate, hearNews, removeEntry, editEntry,'
-    + ' restore, due, owed, send, checkPath,\n'
+    + ' restore, restorable, due, owed, send, checkPath,\n'
     + '  tick(now) { paceTo(now); return phaseAt(now); }, counted, shown: () => entries.filter(shownDone).map(en => en.d.n).join(""),\n'
     + '  add(text, ts) { const en = adopt({ n: entries.length + 1, text, x: 1, y: 2, selector: "#a", ts }, false, buildPin()); persist(); return en; } };';
   const api = new Function('window', 'document', 'location', 'localStorage', 'Date', 'fetch', code)(
@@ -217,9 +217,10 @@ const cases = {
     const next = load(BAKED('bbbbbbbbbbbbbbbb'), old.storage);
     next.rehydrate();
     const owedBefore = next.owed();
+    const offered = next.restorable().length;
     next.restore();
     out([gone, texts(again), at, again.entries[at].sent, again.entries[at].done, again.entries[at].d.n, again.undo.length,
-      owedBefore, next.entries.length, next.undo.length]);
+      owedBefore, next.entries.length, next.undo.length, offered]);
   },
   async midSend() {
     const got = [];
@@ -320,6 +321,34 @@ Object.assign(cases, {
   }
 });
 
+// Answers the newest send as a listener does, with what it holds as done.
+const answer = async (page, done) => {
+  page.sends.at(-1).ok({ ok: true, json: () => Promise.resolve({ done }) });
+  await settled();
+  await settled();
+};
+
+Object.assign(cases, {
+  async resend() {
+    const page = await sentAt0(2);
+    page.hearNews('{"1":true,"2":true}');
+    page.editEntry(find(page, 1), 'other');
+    page.editEntry(find(page, 1), 'p1');
+    page.send();
+    await answer(page, { 1: true, 2: false });
+    const restored = [facts(page, 1).done, facts(page, 2).done];
+    const lost = load(RUN);
+    lost.add('a', 1);
+    lost.send();
+    lost.sends[0].no(new Error('reply lost'));
+    await settled();
+    lost.hearNews('{"1":true}');
+    lost.send();
+    await answer(lost, { 1: true });
+    out([restored, facts(lost, 1).sent, facts(lost, 1).done]);
+  }
+});
+
 // --- the whole source on a stand-in page -------------------------------------------------------
 // Just enough DOM for the install and for one pin dropped through the overlay's own handlers.
 const standIn = storage => {
@@ -365,7 +394,17 @@ const standIn = storage => {
     box.fire('keydown', { key: 'Enter', shiftKey: false, preventDefault() {} });
     return made.filter(n => n.className === 'ca-pin').map(n => n.title);
   };
-  return { names, installed: () => !!byId('ca-strip') && window.__craftAnnotateInstalled === true, pin };
+  // A new comment, a key pressed outside its box, then Enter in the box: a closed box saves nothing.
+  const pressed = (text, key) => {
+    byId('ca-toggle').fire('click', { stopPropagation() {} });
+    listeners.click.forEach(fn => fn({ target: element('p'), pageX: 5, pageY: 6, preventDefault() {}, stopPropagation() {} }));
+    const box = made.filter(n => n.tagName === 'TEXTAREA').at(-1);
+    box.value = text;
+    listeners.keydown.forEach(fn => fn(key));
+    box.fire('keydown', { key: 'Enter', shiftKey: false, preventDefault() {} });
+    return made.filter(n => n.className === 'ca-pin').some(n => n.title === text);
+  };
+  return { names, installed: () => !!byId('ca-strip') && window.__craftAnnotateInstalled === true, pin, pressed };
 };
 
 cases.storage = async () => {
@@ -385,6 +424,11 @@ cases.storage = async () => {
     } catch (e) { got[name] = e.message; }
   }
   out(got);
+};
+
+cases.escape = async () => {
+  const keys = [{ key: 'Escape' }, { key: 'Escape', isComposing: true }, { key: 'Escape', keyCode: 229 }];
+  out(keys.map((key, i) => standIn(memory).pressed('words ' + i, key)));
 };
 
 cases[scenario]().catch(e => { out('THREW ' + e.message); });
@@ -420,8 +464,15 @@ begin_test "two unsent pins and one undo give due 3 and owed 3"
 assert_eq "due/owed" "3/3" "$(run_case three)"
 
 begin_test "undo then restore returns the pin at index 1 of 3 with its check"
-assert_eq "place, state and number; an undo from the last mockup version leaves the list and stays gone" \
-  '["p1,p3","p1,p2,p3",1,true,true,2,0,1,0,0]' "$(run_case restore)"
+assert_eq "place, state and number; an undo from the last mockup version is not brought back and stays to be sent" \
+  '["p1,p3","p1,p2,p3",1,true,true,2,0,1,0,1,0]' "$(run_case restore)"
+
+begin_test "a send of words already finished shows them done, also after a reply that was lost"
+assert_eq "done from the reply, news already heard kept over it; the lost pin sent and done" \
+  '[[true,true],true,true]' "$(run_case resend)"
+
+begin_test "Escape outside the box, or ending a composed word, keeps what is being written"
+assert_eq "the draft is saved after each of the three keys" '[true,true,true]' "$(run_case escape)"
 
 begin_test "a pin undone while its first send is out counts after a 200 and is gone after a failure"
 assert_eq "due/owed and the list after each end, and what the next send withdraws" \

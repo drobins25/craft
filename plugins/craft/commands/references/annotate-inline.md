@@ -105,10 +105,10 @@ bash "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/annotate-run.sh" watch --session "<id>
 
 with `timeout_ms: 1800000`. Each line it prints arrives inside a notification, so the pins are already in the chat - never open a file to read them. When the Monitor's expiry notice arrives, start the same watch again, silently - but only when a pin line arrived or the user typed a message since this watch started; a turn Claude Code started on its own (an agent finishing, an expiry notice) does not count. Otherwise let it rest, say nothing, and start it again first thing on the user's next typed message - its saved position delivers any pin sent while it rested. Where the Monitor tool is not available, run `watch --session "<id>" --once` as a background Bash command (`run_in_background: true`) and launch it again after acting on each wake.
 
-- `ADDED <ts> #<n> "<text>" ...` and `EDITED ...`: a pin to act on, delivered once. Go to Step 6.
+- `ADDED <ts> #<n> "<text>" ... send <n>` and `EDITED ...`: a pin to act on, delivered once. Go to Step 6. The last number on the line says which words you read; Step 6 writes it `<ts>@<n>`.
 - `UNDONE <ts> page confirmed`: the user withdrew a pin and the watch already dropped its block. Go to Step 6.
 - `UNDONE <ts> page did not confirm`: the user withdrew a pin and the watch dropped its block, but the page did not confirm it. Tell the user that change may still show on the page until it reloads. Then go to Step 6.
-- `UNDONE <ts> no change on the page`: the user withdrew a pin that had no block, so there is nothing to drop. Go to Step 6.
+- `UNDONE <ts> no change on the page`: the user withdrew a pin that had no block of its own. If you fixed it inside another pin's block, take its part out of that block and apply it again, as Step 6 does; otherwise there is nothing to drop. Then go to Step 6.
 - `UNREACHABLE`: the listener died and no SEND can arrive. Run `ensure`, below.
 
 When Claude Code reports that the listener's background command exited, run `ensure` the same way and act on its line. When the user says SEND did nothing or the page says `Couldn't send`, run `ensure` too: their pins are saved on the page, and SEND works again once the listener is back.
@@ -150,6 +150,8 @@ CSS
 
 Take `--crop "<selector>"` (the changed element, with a margin around it) when the change is small and in one place, and `--wide` (the user's whole window, the default) when it spreads: a background, a layout, several places at once. Aim each block at a selector that is stable on the page (a class or id), not the structural `selector` path unless nothing better exists. Add `--target "<ts>=<selector>"` when the change is aimed at an ancestor ("this section" on a heading); when it is unclear, take the outermost element of the pin's component. A block for a resolved pin is at least as specific as its `rule` from the `source` field (the session style is appended last, so equal specificity wins). The same key replaces that pin's block in place. Every change goes through the sheet; never write CSS into the page any other way.
 
+**Say which words the blocks answer.** Add `--words "<ts>@<n>"` to `try` (and to an `apply` that carries blocks), once for each pin line the blocks answer, with `<n>` the number after `send` on the line you read - the old number when you have not acted on a later `EDITED` yet. A pin reworded since is then left unchecked. `apply --tried` takes them from the try.
+
 `try` shows the blocks on the hidden copy only, never on the user's page, and prints `TRIED <page>`, what the copy measured (one line per rule), then `LOOK <picture>`: Read that picture. When it looks wrong - cut off, unreadable, on the wrong element, clashing with what is around it - fix the blocks and `try` again; a newer try replaces the older. After three tries, send the best one and tell the user what is still off; when the best was an earlier try, `try` its blocks once more so it is the last try. Then send the last try to the user's page, without repeating the blocks:
 
 ```bash
@@ -162,13 +164,14 @@ bash "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/annotate-run.sh" apply --session "<id>
 - `SHOT <key> <reasons>`: the page could not measure that change cleanly (zero-size, off-screen, covered, out of view, layout, stacking, drawn content). Reply from the try's picture, or take a closer one with `look --session "<id>" --crop "<selector>"` (it changes nothing).
 - `FAILED <key> <selector> matched nothing`, or a count that does not fit the pin's words ("these buttons" matching 1): tell the user that pin's change is not done, then try again with a better selector.
 - `NO RECEIPT <key> <reason>`: the change is saved and sent, but not confirmed. Tell the user so, with the reason, and give no numbers for it; it shows when that page is open again.
+- `UNMEASURED <key>`: the page measured no rule of that block, as with a block for another window size. When that is what the pin asked for, say it could not be measured at their window and name the pin with `--done`; when it should have applied here, fix the block and try again.
 
 **No look.** When `try` prints `LOOK none - <reason>` instead of a picture, still `apply --tried`. The reasons: `playwright-cli is not installed`, `playwright-cli has no browser to use`, `the hidden browser did not open`, `the hidden copy could not load the change`, `the hidden copy shows a different page (<page>)` (often a sign-in page: an app whose sign-in lives in the user's browser shows the copy signed out), `<selector> is not on the hidden copy`. When it is `the hidden browser did not open`, run `look --open` once after the apply: an app that was restarted can leave the copy behind, and this brings it back for the next SEND. Say once per SEND that you could not look and why, in plain words, and that your answer comes from the page's own measurements. Never describe how something looks without a picture.
 
-**Name what you dealt with.** The page checks a pin by itself when the receipt for its own key shows every rule matched. After the receipts, one command names every other pin you dealt with: each pin you answered in chat, each pin fixed under another pin's key, and each pin whose tried change got `NO RECEIPT`. A pin you say cannot be shown live but will carry into the story counts too. Never name a pin whose change printed `FAILED`, or one you have not acted on.
+**Name what you dealt with.** The page checks a pin by itself when the receipt for its own key shows every rule matched. After the receipts, one command names every other pin you dealt with: each pin you answered in chat, each pin fixed under another pin's key, and each pin whose tried change got `NO RECEIPT` or `UNMEASURED`. Each is named `<ts>@<n>`, with the number after `send` on the line you answered. A pin you say cannot be shown live but will carry into the story counts too. Never name a pin whose change printed `FAILED`, or one you have not acted on.
 
 ```bash
-bash "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/annotate-run.sh" apply --session "<id>" --done "<ts>" --done "<ts>"
+bash "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/annotate-run.sh" apply --session "<id>" --done "<ts>@<n>" --done "<ts>@<n>"
 ```
 
 It prints `DONE <ts>` per pin. `DONE <ts> skipped - <reason>` means that pin was not marked: `changed since` is a pin edited after you read it, which the watch delivers next; `taken back` and `not a pin here` need nothing from you.

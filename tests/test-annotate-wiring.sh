@@ -1287,4 +1287,22 @@ for f in commands/craft-annotate.md commands/references/annotate-inline.md comma
   assert_eq "$(basename "$f") names no evaluate_script" "0" "$(grep -c 'evaluate_script' "$REPO/$f" || true)"
 done
 
+begin_test "the three flows name done pins by the send number on their line"
+for f in annotate-inline mockup-inline dial-inline; do
+  assert_contains_literal "$f names done pins with their send number" '--done "<ts>@<n>"' "$(cat "$REPO/commands/references/$f.md")"
+done
+for f in annotate-inline mockup-inline; do
+  text="$(cat "$REPO/commands/references/$f.md")"
+  assert_contains_literal "$f says what UNMEASURED asks for" 'UNMEASURED <key>' "$text"
+  assert_contains_literal "$f takes an undone pin out of a shared block" 'take its part out of that block' "$text"
+done
+
+assert_contains_literal "annotate-inline names the words a change answers" '--words "<ts>@<n>"' "$(cat "$REPO/commands/references/annotate-inline.md")"
+
+begin_test "mockup: a pin sent while the next version is built keeps the version"
+MOCK_NOW="$(cat "$REPO/commands/references/mockup-inline.md")"
+assert_contains_literal "the round's bake keeps the version" '--file "<mockup folder>/mockup.html" --same-version`' "$MOCK_NOW"
+assert_contains_literal "the new version is made right before the announce" 'bake once more without `--same-version`' "$MOCK_NOW"
+assert_contains_literal "an unanswered pin keeps the version" 'name with `--done <ts>@<n>` only the pins the round answered' "$MOCK_NOW"
+
 finish_tests "test-annotate-wiring"

@@ -13,9 +13,9 @@
 #   annotate-run.sh begin   [--root R] --session ID [--subject TEXT] [--resume RECORD] [--page ADDRESS] [--code DIR]   (--code: the folder the app runs from, when it is not the project folder; pins are matched to its files; annotate only: marks the run's start seq; --resume seeds the sheet from a saved open record and names it in run.json; every page already held through a door reloads; --page then does what open does and opens the hidden copy: LOOK ready or LOOK none - <reason>)
 #   annotate-run.sh open    [--root R] --session ID --page ADDRESS [--flow annotate|dial] [--no-show] [--code DIR]   (opens the door for the page's site and the page in the default browser; prints OPEN <door address>, then NOTICE for an outside site)
 #   annotate-run.sh watch   [--root R] --session ID [--once] [--no-run]   (prints each new change from the saved position as one line; --once blocks until one batch prints, then exits; needs an annotate run unless --no-run, which mockup uses)
-#   annotate-run.sh apply   [--root R] --session ID [--drop KEY]... [--target TS=SELECTOR]... [--tried | --no-run]   (blocks on stdin, or with --tried the last try's; writes them, pushes the page, prints what the pin's own page measured, one APPLIED block per page, or NO RECEIPT <key> <reason>; DIFFERS <key> <what> and one more LOOK for a key that landed unlike its trial. --no-run, a mockup's tweak: writes live.css instead of session.css, and only a baked page answers)
-#   annotate-run.sh apply   [--root R] --session ID --done TS [--done TS]... [--no-run]   (names pins as dealt with, in a command of its own; reads no stdin and needs no run; prints DONE <ts> per pin, or DONE <ts> skipped - not a pin here | taken back | changed since)
-#   annotate-run.sh try     [--root R] --session ID [--crop SELECTOR | --wide | --full] [--target TS=SELECTOR]...   (annotate only: blocks on stdin, shown on the hidden copy alone; prints TRIED <page>, the measured lines, then LOOK <picture> or LOOK none - <reason>)
+#   annotate-run.sh apply   [--root R] --session ID [--drop KEY]... [--target TS=SELECTOR]... [--words TS@SEND]... [--tried | --no-run]   (--words: the send number on the pin line whose words the blocks answer, not with --tried; UNMEASURED <key> for a block with nothing to measure at the page's size; blocks on stdin, or with --tried the last try's; writes them, pushes the page, prints what the pin's own page measured, one APPLIED block per page, or NO RECEIPT <key> <reason>; DIFFERS <key> <what> and one more LOOK for a key that landed unlike its trial. --no-run, a mockup's tweak: writes live.css instead of session.css, and only a baked page answers)
+#   annotate-run.sh apply   [--root R] --session ID --done TS[@SEND] [--done TS[@SEND]]... [--no-run]   (names pins as dealt with, SEND being the send number on the pin line that was answered, in a command of its own; reads no stdin and needs no run; prints DONE <ts> per pin, or DONE <ts> skipped - not a pin here | taken back | changed since)
+#   annotate-run.sh try     [--root R] --session ID [--crop SELECTOR | --wide | --full] [--target TS=SELECTOR]... [--words TS@SEND]...   (annotate only: blocks on stdin, shown on the hidden copy alone; prints TRIED <page>, the measured lines, then LOOK <picture> or LOOK none - <reason>)
 #   annotate-run.sh look    [--root R] --session ID [--crop SELECTOR | --wide | --full | --open]   (one picture of the hidden copy, changing nothing; --open opens the hidden browser)
 #   annotate-run.sh kind    --page URL   (prints project or external; needs no session)
 #   annotate-run.sh loader  [--root R] --session ID --page URL [--run]   (--run: annotate only, also stamps the run id; project page: ONE line of page script that loads the served overlay; external page: EXTERNAL)
@@ -58,8 +58,9 @@
 #
 # watch reads changes.jsonl from the byte offset saved in watch.cursor (begin
 # saves the log's size; a watch with no cursor starts at the log's end) and
-# prints one line per change: ADDED / EDITED with the pin's source (and its
-# candidate letter last, for a dial pin that carries one), UNDONE for a
+# prints one line per change: ADDED / EDITED with the pin's source (then its
+# candidate letter, for a dial pin that carries one, and last "send <n>", the
+# number of the send that gave the pin these words), UNDONE for a
 # withdrawn pin (with whether the page confirmed dropping its block, or that it
 # had no change on the page; --no-run drops none), UNREACHABLE when the listener is gone.
 # Each poll's complete lines are one batch, printed together before the position
@@ -1288,6 +1289,20 @@ def read_extras():
     return drops, targets
 
 
+def read_words():
+    """{ts: send number} from --words: whose words the blocks answer."""
+    return {ts: int(send) for ts, _, send in (e[2:].partition("@") for e in extras if e.startswith("w:"))}
+
+
+def newest_send():
+    """The newest send on disk, or None when it does not read."""
+    try:
+        with open(os.path.join(os.path.dirname(path), "current.json"), "r", encoding="utf-8") as handle:
+            return json.load(handle).get("seq")
+    except (OSError, ValueError, AttributeError):
+        return None
+
+
 compare = None
 if mode == "try":
     drops, targets = read_extras()
@@ -1302,7 +1317,7 @@ if mode == "try":
     look_selector = next((e[2:] for e in extras if e.startswith("s:")), None)
     annotate_write.write_atomic(TRIED, json.dumps({
         "gen": gen, "blocks": incoming, "drops": drops, "targets": targets, "mode": look_mode,
-        "selector": look_selector, "measured": None}))
+        "selector": look_selector, "measured": None, "seq": newest_send(), "words": read_words()}))
     job = {"id": uuid.uuid4().hex[:12], "measure": keys_of(incoming), "drops": drops, "targets": targets, "gen": gen}
 elif mode == "apply":
     drops, targets = read_extras()
@@ -1325,6 +1340,9 @@ elif mode == "apply":
     job = {"id": uuid.uuid4().hex[:12], "measure": keys_of(incoming), "drops": drops, "targets": targets}
     if "tried" in extras:
         job["tried"] = True
+        job["seq"], job["words"] = tried.get("seq"), tried.get("words")
+    else:
+        job["words"] = read_words()
     # What the last try measured, for the keys written now exactly as they were tried.
     if tried is not None and isinstance(tried.get("measured"), dict):
         as_tried = {k: c for k, c in tried.get("blocks", []) if isinstance(k, str)}
@@ -1495,6 +1513,9 @@ def applied_block(report, group):
     # page made up is never printed.
     for block_name in group["measure"]:
         reasons = set()
+        # A block for another window size, or with no rule to measure, would otherwise print nothing.
+        if not page_items(blocks.get(block_name)):
+            out.append("UNMEASURED %s" % one_line(block_name))
         for rule in page_items(blocks.get(block_name)):
             out.append(rule_line(block_name, rule))
             if rule.get("matched") == 0:
@@ -1612,6 +1633,7 @@ if value is not None:
 apply_done() {
   local port out
   [ $((${#APPLY_DROPS[@]} + ${#APPLY_TARGETS[@]} + APPLY_TRIED)) = 0 ] || die "--done goes in a command of its own"
+  [ "${#APPLY_WORDS[@]}" = 0 ] || die "--words goes with the blocks; --done takes TS@SEND"
   port="$(read_file "$(session_dir)/port")"
   is_number "$port" || die "the listener is not answering"
   out="$(python3 -c 'import json, sys; print(json.dumps({"done": sys.argv[1:]}))' "${APPLY_DONE[@]}" \
@@ -1641,10 +1663,14 @@ cmd_apply() {
     args+=("d:$entry")
   done
   if [ "$APPLY_TRIED" = "1" ]; then
+    [ "${#APPLY_WORDS[@]}" = 0 ] || die "--words goes on the try, which --tried sends"
     args+=(tried)
   else
     for entry in ${APPLY_TARGETS[@]+"${APPLY_TARGETS[@]}"}; do
       args+=("t:$entry")
+    done
+    for entry in ${APPLY_WORDS[@]+"${APPLY_WORDS[@]}"}; do
+      args+=("w:$entry")
     done
   fi
   if [ "$APPLY_TRIED" = "1" ]; then
@@ -2132,6 +2158,9 @@ cmd_try() {
   for entry in ${APPLY_TARGETS[@]+"${APPLY_TARGETS[@]}"}; do
     args+=("t:$entry")
   done
+  for entry in ${APPLY_WORDS[@]+"${APPLY_WORDS[@]}"}; do
+    args+=("w:$entry")
+  done
   args+=("m:$mode")
   [ "$mode" != crop ] || args+=("s:$LOOK_SELECTOR")
   job="$(python3 -c "$SHEET_PY" "$dir/session.css" try "" "${args[@]}")" || exit 1
@@ -2339,11 +2368,12 @@ def lines_for(changes):
             tagged = session_external() or (pin_page(change) != "" and page_is_external(pin_page(change)))
             # A dial pin names the candidate that was on stage; annotate pins carry none.
             candidate = one_pin.get("candidate")
-            out.append("%s%s %s #%s %s at %s near %s source %s%s" % (
+            out.append("%s%s %s #%s %s at %s near %s source %s%s send %s" % (
                 "EXTERNAL " if tagged else "", kind.upper(), pin_ts, n, quoted(one_pin.get("text")),
                 quoted(one_pin.get("selector")), quoted(one_pin.get("nearText")),
                 quoted(source_of(pin_ts, probes)),
-                " candidate %s" % quoted(candidate) if candidate is not None else ""))
+                " candidate %s" % quoted(candidate) if candidate is not None else "",
+                change.get("seq")))
         elif kind == "deleted" and pin_ts not in undone:
             undone.add(pin_ts)
             if pin_ts not in doomed:
@@ -2947,6 +2977,7 @@ RESUME=""
 APPLY_DROPS=()
 APPLY_TARGETS=()
 APPLY_DONE=()
+APPLY_WORDS=()
 SAME_VERSION=0
 RUN_STAMP=0
 NO_RUN=0
@@ -2993,6 +3024,7 @@ while [ $# -gt 0 ]; do
     --drop)      [ $# -ge 2 ] || die "--drop needs a value"; APPLY_DROPS+=("$2"); shift 2 ;;
     --target)    [ $# -ge 2 ] || die "--target needs a value"; case "$2" in ?*=?*) ;; *) die "--target must look like TS=SELECTOR" ;; esac; APPLY_TARGETS+=("$2"); shift 2 ;;
     --done)      [ $# -ge 2 ] || die "--done needs a value"; APPLY_DONE+=("$2"); shift 2 ;;
+    --words)     [ $# -ge 2 ] || die "--words needs a value"; [[ "$2" =~ ^[0-9]+@[0-9]+$ ]] || die "--words must look like TS@SEND"; APPLY_WORDS+=("$2"); shift 2 ;;
     --same-version) SAME_VERSION=1; shift ;;
     --run)       RUN_STAMP=1; shift ;;
     --no-run)    NO_RUN=1; shift ;;

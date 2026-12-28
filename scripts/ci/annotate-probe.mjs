@@ -380,7 +380,7 @@ try {
     const probes = readJson('probes.json') || {};
     const resolutions = readJson('resolutions.json') || {};
     const mapped = Object.values(resolutions.pins || {}).some(by => by && Object.prototype.hasOwnProperty.call(by, String(tsA)));
-    const source = (/ source (".*")$/.exec(line) || [])[1] || '';
+    const source = (/ source (".*") send \d+$/.exec(line) || [])[1] || '';
     return { ok: String(tsA) in probes && source.includes('app.css') && mapped,
       detail: `probes.json has ts: ${String(tsA) in probes}; source ${source}; resolutions.json maps ts: ${mapped}` };
   });

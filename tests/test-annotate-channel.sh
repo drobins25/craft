@@ -2890,9 +2890,9 @@ def case_stale_receipt():
     s.send([pin(101, "new words")])
     page.report("j2", {"101": [{"selector": ".a", "matched": 1}]})
     same("a change for the new words marks it, an unchanged resend between or not", {"101": True}, page.last({"101": True}))
-    s.post("/look/sheet", {"id": "t1", "measure": ["101"], "targets": []})
+    tried_at = s.send([pin(101, "new words")])["seq"]
     s.send([pin(101, "newer words")])
-    s.post("/sheet", {"id": "j3", "measure": ["101"], "targets": [], "tried": True})
+    s.post("/sheet", {"id": "j3", "measure": ["101"], "targets": [], "tried": True, "seq": tried_at})
     page.report("j3", {"101": [{"selector": ".a", "matched": 1}]})
     time.sleep(0.5)
     same("a change tried before the newest words marks nothing when it goes out", {}, page.last({}))
@@ -3023,6 +3023,108 @@ def case_no_run_sheet():
     same("session.css is byte-identical", before, s.read("session.css"))
 
 
+def printed(s):
+    """The send number each pin line of one watch batch ends with, by pin ts."""
+    rc, out, err = s.cli("watch", "--once")
+    return {line.split()[1]: line.rsplit(" send ", 1)[-1] for line in out.splitlines() if " send " in line}
+
+
+def css(*keys):
+    return "".join("/* annotate-key %s */\n.a{color:red}\n" % key for key in keys)
+
+
+def case_send_reply():
+    s = Session("reply")
+    s.send([pin(101)])
+    s.done(101)
+    same("a resend of the same words is answered with what is done", {"101": True}, s.send([pin(101)]).get("done"))
+    same("a send with new words no longer lists it", {}, s.send([pin(101, "edited")]).get("done"))
+
+
+def case_words_read():
+    s = Session("words")
+    s.send([pin(101, "make it red")])
+    red = printed(s).get("101", "0")
+    s.send([pin(101, "make it blue")])
+    blue = printed(s).get("101", "0")
+    check("each pin line ends with its send number", int(blue) > int(red) > 0, "%s %s" % (red, blue))
+    page = Stream(s, matches={})
+    s.cli("apply", "--words", "101@" + red, stdin=css(101))
+    time.sleep(0.5)
+    same("a change for the old words does not mark the new ones, edit printed or not", {}, page.last({}))
+    same("naming it for the old words is refused",
+         ["DONE 101 skipped - changed since"], s.done("101@" + red)[1])
+    page.matches = {"101": [1]}
+    s.cli("apply", "--words", "101@" + blue, stdin=css(101))
+    same("a change for the new words marks it", {"101": True}, page.last({"101": True}))
+    same("and naming it for them is taken", ["DONE 101"], s.done("101@" + blue)[1])
+
+
+def case_two_sends():
+    s = Session("two")
+    s.send([pin(101)])
+    first = printed(s).get("101", "0")
+    s.send([pin(101), pin(102)])
+    second = printed(s).get("102", "0")
+    page = Stream(s, matches={})
+    s.cli("apply", "--words", "101@" + first, "--words", "102@" + second, stdin=css(101, 102))
+    same("pins from two sends are each held to their own number",
+         {"101": True, "102": True}, page.last({"101": True, "102": True}))
+
+
+def case_tried_words():
+    s = Session("tried")
+    s.send([pin(101, "make it red")])
+    red = printed(s).get("101", "0")
+    s.send([pin(101, "make it blue")])
+    page = Stream(s, matches={})
+    s.cli("try", "--words", "101@" + red, stdin=css(101))
+    s.cli("apply", "--tried")
+    time.sleep(0.5)
+    same("a try for the old words marks nothing when it goes out", {}, page.last({}))
+
+
+def case_later_try():
+    s = Session("later")
+    s.send([pin(101)])
+    s.post("/look/sheet", {"id": "t1", "measure": ["101"], "targets": []})
+    s.send([pin(101), pin(102)])
+    page = Stream(s, matches={})
+    rc, out, err = s.cli("try", stdin=css(102))
+    check("the later try did not reach a copy", "LOOK none" in out, out + err)
+    s.cli("apply", "--tried")
+    same("its pin is marked by its own receipt", {"102": True}, page.last({"102": True}))
+
+
+def case_words_restart():
+    s = Session("words-restart")
+    s.send([pin(101, "old")])
+    old = printed(s).get("101", "0")
+    s.send([pin(101, "new")])
+    printed(s)
+    s.kill()
+    s.arm()
+    same("a restarted listener still knows the words are newer",
+         ["DONE 101 skipped - changed since"], s.done("101@" + old)[1])
+
+
+def case_words_alone():
+    s = Session("alone")
+    s.send([pin(101)])
+    for args in (["--tried", "--words", "101@1"], ["--done", "101", "--words", "101@1"], ["--words", "101"]):
+        rc, out, err = s.cli("apply", *args)
+        check("%s: refused" % " ".join(args), rc == 1 and "--words" in err, "%s %r %r" % (rc, out, err))
+
+
+def case_unmeasured():
+    s = Session("unmeasured")
+    s.send([pin(101)])
+    page = Stream(s, matches={"101": []})
+    out = change(s, 101)
+    check("a block with no measured rule gets a line", "UNMEASURED 101" in out.splitlines(), out)
+    same("and naming it checks the pin", ["DONE 101"], s.done(101)[1])
+
+
 if __name__ == "__main__":
     try:
         globals()["case_" + sys.argv[1]]()
@@ -3066,5 +3168,13 @@ done_case with_drop "apply --done with --drop exits 1 and writes nothing"
 done_case no_stdin "apply --done returns without input on stdin"
 done_case undone_no_block "undoing a pin with no block prints UNDONE <ts> no change on the page, with a run and with --no-run"
 done_case no_run_sheet "a --no-run watch leaves session.css byte-identical on an undo"
+done_case send_reply "the reply to a send carries what is already done"
+done_case words_read "a change or a --done for words that have since changed marks nothing"
+done_case two_sends "two pins from two sends are each marked by one apply"
+done_case tried_words "a try for words that have since changed marks nothing when applied"
+done_case later_try "a try that reaches no hidden copy still lets its pin be marked"
+done_case words_restart "a listener restart keeps which words are newer"
+done_case words_alone "--words with --tried or --done, or with no send number, is refused"
+done_case unmeasured "apply prints UNMEASURED for a block with no measured rule"
 
 finish_tests "test-annotate-channel"
