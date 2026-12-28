@@ -1304,5 +1304,6 @@ MOCK_NOW="$(cat "$REPO/commands/references/mockup-inline.md")"
 assert_contains_literal "the round's bake keeps the version" '--file "<mockup folder>/mockup.html" --same-version`' "$MOCK_NOW"
 assert_contains_literal "the new version is made right before the announce" 'bake once more without `--same-version`' "$MOCK_NOW"
 assert_contains_literal "an unanswered pin keeps the version" 'name with `--done <ts>@<n>` only the pins the round answered' "$MOCK_NOW"
+assert_contains_literal "the new version says which sends it answers" '`--through <n>`, the number after `send` on the last pin line you read' "$MOCK_NOW"
 
 finish_tests "test-annotate-wiring"

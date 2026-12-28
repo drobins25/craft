@@ -24,7 +24,7 @@ The page under review stays the hero. There is no tint or dim over the page: com
 - **No port in the source.** A page served through a door talks to the address it was loaded from: the channel base is `location.origin + window.__craftAnnotateBase`, so no page policy can block it and it works behind any front door that serves the page at the root of its own address. It is never a bare path, because a page's `<base>` would send it elsewhere. Any other page uses `'http://127.0.0.1:' + window.__craftAnnotatePort`: each session's listener has its own OS-assigned port, stamped into its own pages, and a literal in shared source would point every page at one session. With neither stamp a send fails as below while everything else keeps working locally.
 - **Inert until asked.** An injected page makes no network request before a user gesture. The loader's one script request is the delivery itself, made by the flow and never by the overlay. Only a page stamped as baked opens the event stream, exactly once at load, and reloads itself on the `reload` event; it also fetches the mockup's own sheet, `GET /live.css`, at load, on each `live` event and when its stream reopens, and answers each `live` event with a report like a run page's, with no run. Two exceptions, because the flow's own delivery is the ask: a page stamped with a run id (see [The stamps](#the-stamps)) fetches the session sheet and holds the change stream from install, and a page served through a door holds the change stream from install with or without a run, so it can be told to reload when a run begins and to leave when it ends. A page the loader line put the sheet on, with no run, stays inert. A dropped stream retries quietly with a bounded backoff, and a change stream that never opened gives up after a few tries; a door page never gives up, retries at least every 3 seconds, and fetches the sheet again when it reconnects, because its listener may be restarting behind it. There is no polling.
 - **Honest confirmation.** A pin is stamped sent only inside the resolved-200 branch of the send post. A refused request, one that fails outright and a page with no channel all show the same words, `Couldn't send` over `Your pins are saved. Tell Claude, then try again.`, and stamp nothing: the pins are in the page's local storage and a send works again once the listener does. Every other channel failure is quiet; a send alone is loud. A stamp written from a swallowed error is a lie the user acts on.
-- **Dealt-with news.** Every stream the overlay holds takes `event: done` (see [The channel protocol](#the-channel-protocol)). It changes only pins that are on this page and sent: `true` marks one done, `false` takes its check away, and a pin it does not name stays as it is. The newest object is kept in memory for the pins of a route that opens later. Data that is not a JSON object is ignored. A SEND's reply carries the same object, applied once its pins are stamped, so words already finished show done when sent again. Each stored pin holds `sent`, `sentRun`, `done` and `since`, the time in milliseconds it was sent or news last came for its page.
+- **Dealt-with news.** Every stream the overlay holds takes `event: done` (see [The channel protocol](#the-channel-protocol)). It changes only pins that are on this page and sent: `true` marks one done, `false` takes its check away, and a pin it does not name stays as it is. The newest object is kept in memory for the pins of a route that opens later. Data that is not a JSON object is ignored. A SEND's reply carries the same object, applied once its pins are stamped, so words already finished show done when sent again. Each stored pin holds `sent`, `sentRun`, `done` and `since`, the time in milliseconds it was sent or news last came for its page; on a mockup page also `sentSeq`, the send number its reply gave, and `sentSession`, the session that number counts in.
 - **After a send.** While a sent pin is unfinished the button says Sent with a line traveling around it. Pins finished by the news get their check on the page one at a time, lowest number first, 2.2s each, and the count on the button goes down with them; ones finished meanwhile join the end. The count is only a picture: `done` is saved the moment the news arrives, no send waits for it, and a reload shows every finished pin checked. When every sent pin on the page is done the line closes (600ms), a check shows (1.1s), then C; with one left unfinished the button stays on Sent. Taking back or editing the last unfinished pin gives C with no check, and a send that carried only undos goes straight to the closed line. A new mockup version that answered an unfinished pin opens on the check. Three minutes after the last news for the unfinished pins the line stops and it reads `Nothing back yet. Check on Claude.`, never on a mockup page. Each check, `All done` and each message is also said once to screen readers.
 - **Send-only.** The only request carrying pins is the one inside the SEND handler. Unsent pins live in the page and in local storage and nowhere else, so a pin the user never sent can never reach the channel.
 - **SEND commits first.** An open comment box is saved through the normal save path before the set is collected, so a comment mid-typing is never dropped from the set it visibly belongs to.
@@ -35,8 +35,8 @@ The page under review stays the hero. There is no tint or dim over the page: com
 - **One component lookup.** The source sets `window.__craftAnnotateComponentOf = componentOf;` right after defining it, so the pin-to-source probe asks the page for the component of any element, an ancestor included, instead of carrying a second copy of the fiber walk that would drift. The rule walker is the same: the source sets `window.__craftAnnotateProbe` to the one walker that finds the stylesheet rules matching a pin's element, and the page's own probe at SEND and in its report after an apply only calls it, so the walk lives once. The annotate clear deletes neither: the next install overwrites them.
 - **Measure, never guess.** On a sheet event a run-stamped page re-fetches the session sheet, waits until the change has landed, then reports to the channel what the page itself measured for each changed block: the computed values, the first matching element's box in document coordinates, the view and the page size, whether that element's center is inside the view, and what is painted on top of it. The hit test skips the overlay's own nodes, so a pin dropped where the user clicked never reads as covering the element. An element with `pointer-events: none` is not hit-tested, and a center outside the view is reported as such rather than tested. The page measures once the page's own fades and other finite animations have finished, waiting at most a second; endless animations are not waited on, and the page's motion is never changed to get a reading. The page never scrolls to measure: the user's view is theirs.
 - **Receipts come from the pin's own tab.** Every page keeps a tab id in `sessionStorage`, so it survives a reload, and names it, its page and its run on the change stream, on a SEND and on its report. A duplicated tab starts with a copy of that storage; the listener sees the id already connected and sends `event: view` with a new one, which the page keeps. A route change reopens the change stream so the listener knows the page the tab is on now. The listener counts a report for a change only from the current run and the page the pin was made on, and from the tab that last sent that pin while it is connected; any other report is answered `{"ok": true, "counted": false}`. The address with its `?` part and the window size travel with a SEND and a report and are held in memory only.
-- **Undo is explicit.** Undoing a pin that was never sent just removes it. Undoing one that was ever sent, or one that is going out in its first send, puts the pin and its place on an undo list kept in local storage, on every kind of page, and the next SEND posts its timestamp so its change is withdrawn. A first send that fails takes that pin off the list. Confirmed undos leave the list; ones made while the SEND was out stay. A list from another run or another dial is dropped; a mockup's survives its new version. A pin on the list can be put back where it was, with its stamps, except one sent in an earlier mockup version, which the new version answered: it stays on the list for the next SEND. `Clear undos` shows how many can be put back until that send and puts them all back.
-- **Stale sent pins drop.** Craft stamps each pin it confirms with the id it was sent under: the run id; else `v:` and a mockup's version; else `d:` and the door's code, on a door with no run; else `page`. On load, a sent pin with another id is dropped, done or not, and on a mockup page that is how a new version clears what it answered. Unsent pins always stay.
+- **Undo is explicit.** Undoing a pin that was never sent just removes it. Undoing one that was ever sent, or one that is going out in its first send, puts the pin and its place on an undo list kept in local storage, on every kind of page, and the next SEND posts its timestamp so its change is withdrawn. A first send that fails takes that pin off the list. Confirmed undos leave the list; ones made while the SEND was out stay. A list from another run or another dial is dropped; a mockup's survives its new version. A pin on the list can be put back where it was, with its stamps, except one an earlier mockup version's send carried and a newer version answered: it stays on the list for the next SEND. `Clear undos` shows how many can be put back until that send and puts them all back.
+- **Stale sent pins drop.** Craft stamps each pin it confirms with the id it was sent under: the run id; else `v:` and a mockup's version; else `d:` and the door's code, on a door with no run; else `page`. On load, a sent pin with another id is dropped, done or not, and on a mockup page that is how a new version clears what it answered. A mockup pin sent after the last send the version answers (`__craftAnnotateThrough`) is not one of them: it takes the new version's id and stays. Unsent pins always stay.
 - **Tabs.** A browser allows 6 connections per address and the app needs some, so a door holds at most 4 streams per browser. A fifth ends the oldest, which then reads `Too many tabs open. Reload to use this one.`
 - **The hidden copy.** Craft keeps a browser of its own (playwright-cli, headless, at the user's window size) on the same door, and each change goes onto it before the user's page gets it. That tab is marked by the door's look route, which only craft's own browser can open, in its `sessionStorage`, so it stays marked over every reload and move. A marked page draws no button, glow or pins and sends no pins; the listener never counts its report as a receipt, nor its stream as a page of the user's. It asks for the sheet with `look=1` and gets the last try laid over it, which no other page asks for. When the command that looks at it sends `event: go` (the address with its `?` part, the scroll and an id, over its stream only), it moves there through the look route of that door unless it is already on that address, takes the scroll, fetches the sheet again, waits for fades, then posts `/look/here` with where it arrived, and an `error` when the sheet did not load: then no picture is taken, because it would lack the change. Apart from showing an element being written about on a narrow window, this is the one scroll the overlay makes: the user's own view is never moved to measure it.
 - **Back to the app.** When the run ends, a door page is sent to the same path on the app's own address. A browser will not follow a link to a `file:` page, so a page from a file removes the sheet and the changes in place instead.
@@ -353,7 +353,17 @@ The whole block is one self-invoking expression: served or baked, it runs as is.
     size: { w: window.innerWidth, h: window.innerHeight }, scroll: { x: Math.round(window.scrollX), y: Math.round(window.scrollY) } });
 
   // A pin as storage and the undo list hold it.
-  const stored = en => Object.assign({}, en.d, { sent: en.sent, sentRun: en.sentRun, done: en.done, since: en.since });
+  const stored = en => Object.assign({}, en.d, { sent: en.sent, sentRun: en.sentRun, done: en.done, since: en.since, sentSeq: en.sentSeq, sentSession: en.sentSession });
+  // Send numbers start again in a new session, so a number is held with the session it counts in.
+  const sentSession = () => (window.__craftAnnotateCode || '').slice(0, 8);
+  // A mockup version answers the sends up to the number it was baked with. A pin sent after that one is still
+  // Claude's to deal with, so it moves to this version.
+  const carry = p => {
+    if (!baked || p.sent !== true || p.sentSession !== sentSession() || !(p.sentSeq > window.__craftAnnotateThrough)) return false;
+    if (p.sentRun === sentId()) return false;
+    p.sentRun = sentId();
+    return true;
+  };
   const isPin = a => !!a && typeof a.n === 'number' && typeof a.x === 'number' && typeof a.y === 'number';
   // An undo list entry is {pin, index}; the older stored form is the bare ts of a sent pin.
   const tsOf = u => u.pin ? u.pin.ts : u;
@@ -374,6 +384,7 @@ The whole block is one self-invoking expression: served or baked, it runs as is.
         if (!u || !isPin(u.pin)) return false;
         // Undone while its first send was out, then reloaded: it may have arrived, so it is withdrawn.
         if (!u.pin.sentRun) u.pin.sentRun = sentId();
+        carry(u.pin);
         return ours(u.pin.sentRun);
       });
     } catch (e) { return []; }
@@ -1187,8 +1198,11 @@ The whole block is one self-invoking expression: served or baked, it runs as is.
     delete d.sentRun;
     delete d.done;
     delete d.since;
+    delete d.sentSeq;
+    delete d.sentSession;
     const en = adopt(d, a.sent === true, buildPin(d.n, d.x, d.y));
     if (typeof a.sentRun === 'string') en.sentRun = a.sentRun;
+    if (typeof a.sentSeq === 'number') { en.sentSeq = a.sentSeq; en.sentSession = a.sentSession; }
     en.done = en.sent && a.done === true;
     en.since = typeof a.since === 'number' ? a.since : 0;
     return en;
@@ -1282,17 +1296,21 @@ The whole block is one self-invoking expression: served or baked, it runs as is.
   const markSent = delivered => {
     const sentText = new Map(delivered.map(d => [d.ts, d.text]));
     const now = Date.now();
+    // The pins this request sent for the first time: the ones its send number belongs to.
+    const fresh = [];
     const stamp = (pin, ts, text) => {
       if (!sentText.has(ts)) return;
       pin.sentRun = sentId();
       if (pin.sent || sentText.get(ts) !== text) return;
       pin.sent = true;
       pin.since = now;
+      fresh.push(pin);
     };
     entries.forEach(en => stamp(en, en.d.ts, en.d.text));
     undo.forEach(u => { if (u.pin) stamp(u.pin, u.pin.ts, u.pin.text); });
     persist();
     settle();
+    return fresh;
   };
 
   // The page's own probe of the pins not yet sent, so a pin's source resolves from the page itself.
@@ -1331,7 +1349,7 @@ The whole block is one self-invoking expression: served or baked, it runs as is.
     }).then(res => {
       sending = null;
       if (!res.ok) { failed = true; forgetUndelivered(); return; }
-      markSent(pinSet);
+      const fresh = markSent(pinSet);
       undo = undo.filter(u => sentUndo.indexOf(tsOf(u)) < 0);
       persistUndo();
       // Undos alone leave nothing for the count to play: the line closes at once.
@@ -1339,7 +1357,14 @@ The whole block is one self-invoking expression: served or baked, it runs as is.
       draw();
       // Words the listener already finished bring no news when sent again, so its reply says what is done.
       // News already held wins over it: the stream also sends every change. An unread reply leaves the send delivered.
-      if (res.json) res.json().then(reply => { if (reply && reply.done) hearNews(JSON.stringify(Object.assign({}, reply.done, news))); }).catch(() => {});
+      if (res.json) res.json().then(reply => {
+        if (baked && reply && typeof reply.seq === 'number') {
+          fresh.forEach(pin => { pin.sentSeq = reply.seq; pin.sentSession = sentSession(); });
+          persist();
+          persistUndo();
+        }
+        if (reply && reply.done) hearNews(JSON.stringify(Object.assign({}, reply.done, news)));
+      }).catch(() => {});
     }).catch(() => {
       sending = null;
       failed = true;
@@ -1360,8 +1385,10 @@ The whole block is one self-invoking expression: served or baked, it runs as is.
       const saved = JSON.parse(localStorage.getItem(storeKey()) || '[]');
       if (Array.isArray(saved)) {
         let dropped = 0;
+        let carried = 0;
         saved.forEach(a => {
           if (!isPin(a)) return;
+          if (carry(a)) carried++;
           if (a.sent === true && a.sentRun !== sentId()) {
             dropped++;
             if (baked && a.done !== true) answered = true;
@@ -1371,7 +1398,7 @@ The whole block is one self-invoking expression: served or baked, it runs as is.
         });
         renumber();
         applyNews(news);
-        if (dropped) persist();
+        if (dropped || carried) persist();
       }
     } catch (e) { /* unreadable storage: start empty */ }
     // A new version answered what was waited on: it opens on the check, with nothing to count.
@@ -1918,6 +1945,7 @@ window.__craftAnnotatePort = <port>;
 window.__craftAnnotateCode = '<session-code>';
 window.__craftAnnotateBaked = true;
 window.__craftAnnotateVersion = '<16 hex>';
+window.__craftAnnotateThrough = <send number>;
 window.__craftAnnotateContext = '<candidate letter>';
 window.__craftAnnotateRun = '<run id>';
 ```
@@ -1927,10 +1955,11 @@ window.__craftAnnotateRun = '<run id>';
 - `__craftAnnotateCode` is the code every request and the stream carry as a `code` query parameter, built in one place (`channelUrl`). On a door page it is that door's own code, kept in `<session-dir>/proxy.json`, never the session's, so a page left open from a closed door can send nothing. Everywhere else it is the annotate session code, read from `<session-dir>/session-code`: the loader line and `annotate-run.sh bake` write it beside the port; no flow writes it by hand.
 - `__craftAnnotateBaked` is stamped only by a mockup round written to disk. It is the single switch that makes the page hold the event stream open and take the mockup's own sheet, `live.css`, never a run's: `annotate-run.sh apply --no-run` writes that sheet, the page fetches it at load and on each change, so a tweak survives a refresh, and `clear` empties it. The loader and a door never stamp it.
 - `__craftAnnotateVersion` is stamped only by `bake`: 16 hex, new on every bake unless `--same-version` is given, which keeps the one the page's element holds. It is how a mockup page tells a new round from a plain reload.
+- `__craftAnnotateThrough` is stamped only by `bake`: the last send the version answers. It is `--through <n>` when given; else, with `--same-version`, the number the page's element holds; else the newest send saved. A sent pin with a higher number stays on the page when the version loads.
 - `__craftAnnotateRun` is the run id, `<start_seq>@<started_at>`, stamped by the loader line on a project page for an open run, and by a door's snippet on every page it serves during a run. Without it there is no sheet fetch, and no change stream unless a door or the baked flag gives one, and SEND posts no probe. With it, install fetches `GET /session.css`, the page holds `GET /changes`, SEND posts the page's probe, and it is the id pins are sent under. Dial and baked pages never carry it.
 - `__craftAnnotateContext` is optional and owned by the dial flow, whose page script sets it at every switch: the bare candidate letter string (for example `"B"`), never an object. Each pin copies it verbatim into a `candidate` field.
 
-A door's snippet also sends the page's own calls aimed at the site's real address (`fetch`, `XMLHttpRequest`, `EventSource`, `WebSocket`, `sendBeacon`, links and forms) to the door, and the same calls to other local ports through the door's `via` route, so an API that allows only the app's own address still answers. Calls made inside a web worker are not covered. It removes itself and loads the overlay once the document is parsed. Inside a frame whose parent already carries the sheet it only sends the calls: no stamps, no overlay. On a project page the loader line stamps the port and the session code itself and never stamps the baked flag or a context. A baked page's stamps are the first lines of the one `ca-overlay` script element (the port and the baked flag are its first two lines, the session code and the version the two after them) that `annotate-run.sh bake` writes; the overlay source follows them in that same element, and no flow writes them by hand.
+A door's snippet also sends the page's own calls aimed at the site's real address (`fetch`, `XMLHttpRequest`, `EventSource`, `WebSocket`, `sendBeacon`, links and forms) to the door, and the same calls to other local ports through the door's `via` route, so an API that allows only the app's own address still answers. Calls made inside a web worker are not covered. It removes itself and loads the overlay once the document is parsed. Inside a frame whose parent already carries the sheet it only sends the calls: no stamps, no overlay. On a project page the loader line stamps the port and the session code itself and never stamps the baked flag or a context. A baked page's stamps are the first lines of the one `ca-overlay` script element (the port and the baked flag are its first two lines, the session code, the version and the last send it answers the three after them) that `annotate-run.sh bake` writes; the overlay source follows them in that same element, and no flow writes them by hand.
 
 ## The channel protocol
 

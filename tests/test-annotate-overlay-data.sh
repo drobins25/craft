@@ -35,7 +35,7 @@ const cut = name => {
   const to = lines.findIndex((l, i) => i > from && l === '  };');
   return lines.slice(from, to + 1).join('\n');
 };
-const NAMES = ['hashRoute', 'storeKey', 'undoKey', 'runId', 'baked', 'sentId', 'ours', 'isPin', 'tsOf', 'went', 'stored', 'persist',
+const NAMES = ['hashRoute', 'storeKey', 'undoKey', 'runId', 'baked', 'sentId', 'ours', 'isPin', 'tsOf', 'went', 'stored', 'sentSession', 'carry', 'persist',
   'readUndo', 'persistUndo', 'renumber', 'adopt', 'revive', 'rehydrate', 'applyNews', 'hearNews', 'removeEntry', 'editEntry',
   'restorable', 'restore', 'currentSet', 'markSent', 'undoneSent', 'due', 'owed', 'forgetUndelivered', 'send', 'checkPath',
   'PACE', 'waiting', 'shownDone', 'counted', 'letGo', 'countIn', 'paceTo', 'phaseAt'];
@@ -431,6 +431,48 @@ cases.escape = async () => {
   out(keys.map((key, i) => standIn(memory).pressed('words ' + i, key)));
 };
 
+// A version of a mockup page, baked in one session and answering the sends up to `through`.
+const VERSION = (v, through, code = 'aaaaaaaa1111') => Object.assign(BAKED(v),
+  { __craftAnnotateThrough: through, __craftAnnotateCode: code });
+const sendAs = async (page, seq) => {
+  page.send();
+  page.sends.at(-1).ok({ ok: true, json: () => Promise.resolve({ seq, done: {} }) });
+  await settled();
+  await settled();
+};
+const opened = (stamps, from) => { const page = load(stamps, from.storage); page.rehydrate(); return page; };
+
+Object.assign(cases, {
+  async late() {
+    const first = load(VERSION('a', 0));
+    first.add('read', 1);
+    await sendAs(first, 1);
+    first.add('late', 2);
+    await sendAs(first, 2);
+    const next = opened(VERSION('b', 1), first);
+    const kept = [texts(next), facts(next, 2).sent, next.owed()];
+    const again = texts(opened(VERSION('b', 2), first));
+    const after = texts(opened(VERSION('c', 2), first));
+    out(kept.concat(again, after));
+  },
+  async lateOtherSession() {
+    const first = load(VERSION('a', 0));
+    first.add('old session', 1);
+    await sendAs(first, 7);
+    out(texts(opened(VERSION('b', 0, 'bbbbbbbb2222'), first)));
+  },
+  async lateUndone() {
+    const first = load(VERSION('a', 0));
+    first.add('late', 1);
+    await sendAs(first, 2);
+    first.removeEntry(find(first, 1));
+    const next = opened(VERSION('b', 1), first);
+    const offered = next.restorable().length;
+    next.restore();
+    out([offered, texts(next), next.undo.length]);
+  }
+});
+
 cases[scenario]().catch(e => { out('THREW ' + e.message); });
 JSEOF
 
@@ -515,5 +557,15 @@ assert_eq "three minutes from the last news" \
 
 begin_test "a baked page never goes stuck, however long"
 assert_eq "at three minutes and at an hour" "180000:- work 1 | 3600000:- work 1" "$(run_case neverStuck)"
+
+begin_test "a pin sent after the last send a new version answers stays as sent, until a version answers it"
+assert_eq "kept, sent and owed; still there after a later bake of that version; cleared by the next one" \
+  '["late",true,1,"late",""]' "$(run_case late)"
+
+begin_test "a send number from another session does not keep a pin"
+assert_eq "the older session's pin is cleared by the new version" "" "$(run_case lateOtherSession)"
+
+begin_test "an undone pin the new version did not answer can still be put back"
+assert_eq "offered, back on the page and off the undo list" '[1,"late",0]' "$(run_case lateUndone)"
 
 finish_tests "test-annotate-overlay-data"

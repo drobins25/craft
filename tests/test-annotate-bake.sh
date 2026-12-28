@@ -85,7 +85,8 @@ assert_eq "stamp 2 is the baked flag" "window.__craftAnnotateBaked = true;" "$(s
 BCODE="$(tr -d '\n' < "$ROOT/.craft/annotations/bk1/session-code")"
 assert_eq "stamp 3 is the code" "window.__craftAnnotateCode = \"$BCODE\";" "$(sed -n 4p "$PAGE")"
 assert_contains "stamp 4 is the version, 16 hex" '^window\.__craftAnnotateVersion = "[0-9a-f]\{16\}";$' "$(sed -n 5p "$PAGE")"
-assert_eq "the fence follows the stamps" "$(printf '%s\n' "$FENCE" | sed -n 1p)" "$(sed -n 6p "$PAGE")"
+assert_eq "stamp 5 is the last send answered, none yet" "window.__craftAnnotateThrough = 0;" "$(sed -n 6p "$PAGE")"
+assert_eq "the fence follows the stamps" "$(printf '%s\n' "$FENCE" | sed -n 1p)" "$(sed -n 7p "$PAGE")"
 assert_eq "the page ends with the closing tags" "</script>" "$(tail -2 "$PAGE" | head -1)"
 assert_eq "the body closes right after the element" "</body></html>" "$(tail -1 "$PAGE")"
 assert_eq "no context stamp" "0" "$(grep -c '^window.__craftAnnotateContext = ' "$PAGE" || true)"
@@ -97,7 +98,7 @@ fence_of_ref > "$A"
 curl -s --max-time 5 -o "$B" "http://127.0.0.1:$PORT/overlay.js?code=$BCODE" 2>/dev/null || true
 python3 "$CHANNEL" --print-overlay > "$C" 2>/dev/null || true
 LINES="$(wc -l < "$PAGE" | tr -d ' ')"
-sed -n "6,$((LINES - 1))p" "$PAGE" > "$D"
+sed -n "7,$((LINES - 1))p" "$PAGE" > "$D"
 for pair in "B:served" "C:printed" "D:baked"; do
   var="${pair%%:*}"; label="${pair##*:}"
   rc=0; cmp -s "$A" "${!var}" || rc=$?
@@ -142,6 +143,26 @@ printf '%s' "$PAGE_HTML" > "$PAGE"
 OUT="$(run_in "$ROOT" bake --session bk1 --file "$PAGE" --same-version)"
 assert_eq "it bakes" "BAKED $PAGE PORT $PORT" "$OUT"
 assert_contains "line 5 is a version" '^window\.__craftAnnotateVersion = "[0-9a-f]\{16\}";$' "$(sed -n 5p "$PAGE")"
+
+begin_test "a version answers the sends up to --through, else every send saved; --same-version keeps the number"
+through_of() { sed -n 's/^window\.__craftAnnotateThrough = \([0-9]*\);$/\1/p' "$1"; }
+CODE_NOW="$(tr -d '\n' < "$ROOT/.craft/annotations/bk1/session-code")"
+send_pin() {
+  curl -s -o /dev/null --max-time 5 -H 'Content-Type: application/json' \
+    -d "{\"pins\":[{\"n\":1,\"text\":\"$1\",\"ts\":1,\"page\":\"file:///p\"}],\"deleted\":[]}" \
+    "http://127.0.0.1:$PORT/pins?code=$CODE_NOW" 2>/dev/null || true
+}
+send_pin one; send_pin two
+run_in "$ROOT" bake --session bk1 --file "$PAGE" >/dev/null
+assert_eq "the newest send saved" "2" "$(through_of "$PAGE")"
+send_pin three
+run_in "$ROOT" bake --session bk1 --file "$PAGE" --same-version >/dev/null
+assert_eq "--same-version keeps it" "2" "$(through_of "$PAGE")"
+run_in "$ROOT" bake --session bk1 --file "$PAGE" --through 1 >/dev/null
+assert_eq "--through names it" "1" "$(through_of "$PAGE")"
+OUT="$(run_in "$ROOT" bake --session bk1 --file "$PAGE" --through x)"
+assert_eq "a word is not a send number: nothing is baked" "" "$OUT"
+assert_eq "and the page keeps its number" "1" "$(through_of "$PAGE")"
 
 begin_test "the code a baked page holds is accepted by the live listener, and refused removed or changed"
 # Read back out of the page, never from the code file, so a bake that stamps a stale code fails here.

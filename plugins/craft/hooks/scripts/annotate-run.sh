@@ -19,7 +19,7 @@
 #   annotate-run.sh look    [--root R] --session ID [--crop SELECTOR | --wide | --full | --open]   (one picture of the hidden copy, changing nothing; --open opens the hidden browser)
 #   annotate-run.sh kind    --page URL   (prints project or external; needs no session)
 #   annotate-run.sh loader  [--root R] --session ID --page URL [--run]   (--run: annotate only, also stamps the run id; project page: ONE line of page script that loads the served overlay; external page: EXTERNAL)
-#   annotate-run.sh bake    [--root R] --session ID --file PATH [--same-version]   (mockup: splices the stamps and the overlay into the page file; every bake is a new version unless --same-version keeps the one the page holds)
+#   annotate-run.sh bake    [--root R] --session ID --file PATH [--same-version] [--through SEND]   (mockup: splices the stamps and the overlay into the page file; every bake is a new version unless --same-version keeps the one the page holds; --through: the last send the version answers, else the kept version's number, else the newest send saved)
 #   annotate-run.sh strip   --file PATH   (mockup: removes every baked overlay element; needs no session)
 #   annotate-run.sh show    --file PATH   (mockup: opens the page file in the default browser; needs no session)
 #   annotate-run.sh ensure  [--root R] --session ID   (read beat: OK PORT p | REARMED PORT p STREAK k | GONE | FAILED; restarts a dead or hung listener)
@@ -86,7 +86,8 @@
 #
 # bake writes one <script id="ca-overlay"> element immediately before the last
 # </body>: the port stamp, the baked flag, the code, the version (16 hex, how a
-# page tells a new round from a plain reload), then the overlay fence, which it reads
+# page tells a new round from a plain reload), the last send that version answers,
+# then the overlay fence, which it reads
 # only through annotate-channel.py --print-overlay. It never contacts the
 # listener, so a page can be re-baked right after the listener died. Any
 # existing overlay element is removed first; strip removes them and nothing
@@ -2606,7 +2607,7 @@ $STRIP_PY
 $LOCAL_OPENER_PY
 import json, os, sys
 
-path, port, fence_path, session_code_file, same_version = sys.argv[1:6]
+path, port, fence_path, session_code_file, same_version, through, newest = sys.argv[1:8]
 with open(path, encoding='utf-8', newline='') as handle:
     text = handle.read()
 with open(fence_path, encoding='utf-8', newline='') as handle:
@@ -2614,6 +2615,10 @@ with open(fence_path, encoding='utf-8', newline='') as handle:
 # The version is kept only from the element being replaced, and only as 16 hex.
 held = re.findall(r'<script id=\"ca-overlay\">\r?\n(?:[^\n]*\n){3}window\.__craftAnnotateVersion = \"([0-9a-f]{16})\";', text)
 version = held[-1] if same_version == '1' and held else os.urandom(8).hex()
+# The last send this version answers. A kept version keeps its number.
+if not through:
+    kept = re.findall(r'window\.__craftAnnotateVersion = \"%s\";\r?\nwindow\.__craftAnnotateThrough = ([0-9]+);' % version, text)
+    through = kept[-1] if kept else newest
 text, _ = strip_overlay(text)
 at = text.rfind('</body>')
 if at < 0 or not fence:
@@ -2625,10 +2630,11 @@ element = (
     'window.__craftAnnotateBaked = true;\n'
     'window.__craftAnnotateCode = %s;\n'
     'window.__craftAnnotateVersion = \"%s\";\n'
-    '%s</script>\n' % (port, json.dumps(read_session_code(session_code_file)), version, fence)
+    'window.__craftAnnotateThrough = %d;\n'
+    '%s</script>\n' % (port, json.dumps(read_session_code(session_code_file)), version, int(through), fence)
 )
 write_page(path, text[:at] + element + text[at:])
-" "$FILE" "$port" "$fence_file" "$(session_code_file)" "$SAME_VERSION")"; then
+" "$FILE" "$port" "$fence_file" "$(session_code_file)" "$SAME_VERSION" "$THROUGH" "$(read_seq "$dir/current.json")")"; then
     rm -f "$fence_file"
     echo "BAKED $FILE PORT $port"
   else
@@ -2979,6 +2985,7 @@ APPLY_TARGETS=()
 APPLY_DONE=()
 APPLY_WORDS=()
 SAME_VERSION=0
+THROUGH=""
 RUN_STAMP=0
 NO_RUN=0
 WATCH_ONCE=0
@@ -3026,7 +3033,8 @@ while [ $# -gt 0 ]; do
     --done)      [ $# -ge 2 ] || die "--done needs a value"; APPLY_DONE+=("$2"); shift 2 ;;
     --words)     [ $# -ge 2 ] || die "--words needs a value"; [[ "$2" =~ ^[0-9]+@[0-9]+$ ]] || die "--words must look like TS@SEND"; APPLY_WORDS+=("$2"); shift 2 ;;
     --same-version) SAME_VERSION=1; shift ;;
-    --run)       RUN_STAMP=1; shift ;;
+    --through)   [ $# -ge 2 ] || die "--through needs a value"; [[ "$2" =~ ^[0-9]+$ ]] || die "--through takes a send number"; THROUGH="$2"; shift 2 ;;
+    --run)      RUN_STAMP=1; shift ;;
     --no-run)    NO_RUN=1; shift ;;
     --once)      WATCH_ONCE=1; shift ;;
     --background) BACKGROUND=1; shift ;;
