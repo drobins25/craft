@@ -2,6 +2,10 @@
 
 Notable, user-facing changes per version. Internal changes (tests, refactors, contributor tooling) bump the version without an entry, so version numbers here may skip.
 
+## 3.3.4 - 2026-12-27
+
+- Improved story builds: you wait less for tests. Builders now run the ones for the code they touched and stop repeating ones that already passed. The full run at the end of the story still checks the rest.
+
 ## 3.3.3 - 2026-12-27
 
 - Fixed setup putting blank files over the ones you'd saved when you run it a second time.
