@@ -1,6 +1,8 @@
 #!/bin/bash
-# make-worktree.sh <name> <start branch> - a git worktree beside the project,
-# on a new branch <name>, with the project's real .craft linked into it.
+# make-worktree.sh <name> <start branch> [<branch>] - a git worktree beside the
+# project, on a new branch, with the project's real .craft linked into it.
+# <name> is the folder and the worktree's name. The branch is <branch>, which may
+# hold slashes, or <name> when it is not given.
 #
 # Exit 0 prints three lines on stdout (worktree:, folder:, branch:) and git's own
 # output goes to stderr. Exit 1 prints nothing on stdout and ends stderr with a
@@ -23,7 +25,7 @@ exec 3>&1 1>&2 </dev/null
 # split the line that says why.
 shown() { printf '%s' "${1//[[:cntrl:]]/?}"; }
 
-DONE="" WHY="" MAIN="" DEST="" NAME="" LINK=""
+DONE="" WHY="" MAIN="" DEST="" NAME="" BRANCH="" LINK=""
 MADE_BRANCH="" MADE_PARENT="" MADE_DEST="" MADE_WORKTREE=""
 
 die() {
@@ -48,13 +50,13 @@ finish() {
     [ ! -e "$DEST" ] || left=". A folder was left at $(shown "$DEST")"
   fi
   if [ -n "$MADE_BRANCH" ]; then
-    git -C "$MAIN" branch -q -D "$NAME"
+    git -C "$MAIN" branch -q -D "$BRANCH"
     # Still there when git could not take the worktree back: that worktree holds it.
-    if git -C "$MAIN" show-ref --verify --quiet "refs/heads/$NAME"; then
+    if git -C "$MAIN" show-ref --verify --quiet "refs/heads/$BRANCH"; then
       if [ -n "$left" ]; then
-        left="$left, and the branch '$NAME' with it"
+        left="$left, and the branch '$(shown "$BRANCH")' with it"
       else
-        left=". The branch '$NAME' was left"
+        left=". The branch '$(shown "$BRANCH")' was left"
       fi
     fi
   fi
@@ -71,17 +73,24 @@ STOP=""
 trap 'STOP=1' HUP INT TERM
 stop_here() { [ -z "$STOP" ] || exit 1; }
 
-[ "$#" -eq 2 ] && [ -n "$1" ] && [ -n "$2" ] || die "needs a name and a start branch"
+[ "$#" -ge 2 ] && [ "$#" -le 3 ] && [ -n "$1" ] && [ -n "$2" ] || die "needs a name and a start branch"
 NAME="$1"
 START="$2"
+# A third argument that is there but empty is a mistake, not a request for <name>.
+BRANCH="${3-$NAME}"
+[ -n "$BRANCH" ] || die "the branch name is empty"
 
-# The name becomes a folder, a branch and a front matter value.
+# The name becomes a folder, a front matter value and, on its own, the branch.
 LC_ALL=C
 [[ "$NAME" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]] \
   || die "the name '$(shown "$NAME")' must be letters, digits, '.', '_' or '-', starting with a letter or digit"
 unset LC_ALL
 git check-ref-format --branch "$NAME" >/dev/null \
   || die "git does not accept '$NAME' as a branch name"
+# git answers "@{-1}" with the branch it stands for, so the answer has to be the
+# name as given.
+ACCEPTED=$(git check-ref-format --branch "$BRANCH") && [ "$ACCEPTED" = "$BRANCH" ] \
+  || die "git does not accept '$(shown "$BRANCH")' as a branch name"
 
 WORKTREE_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 HOOKS_DIR="${WORKTREE_DIR%/skills/worktree/scripts}/hooks/scripts"
@@ -126,9 +135,10 @@ START_COMMIT=$(git -C "$PROJECT" rev-parse --verify --quiet "refs/heads/$START^{
 
 CRAFT_PATH="${PREFIX}.craft"
 
-# Creating the branch is the claim on the name: of two runs, only one gets it.
-git -C "$MAIN" branch --no-track "$NAME" "$START_COMMIT" \
-  || die "the branch '$NAME' could not be created (is there one already?)"
+# Of two runs for one branch only one can create it, and of two for one folder
+# only one can make it. The other takes back what it made.
+git -C "$MAIN" branch --no-track "$BRANCH" "$START_COMMIT" \
+  || die "the branch '$(shown "$BRANCH")' could not be created (is there one already?)"
 MADE_BRANCH=1
 stop_here
 if [ ! -d "${DEST%/*}" ]; then
@@ -139,7 +149,7 @@ stop_here
 mkdir "$DEST" || die "$(shown "$DEST") could not be made"
 MADE_DEST=1
 stop_here
-git -C "$MAIN" worktree add -q --no-checkout "$DEST" "$NAME" \
+git -C "$MAIN" worktree add -q --no-checkout "$DEST" "$BRANCH" \
   || die "git could not add the worktree"
 MADE_WORKTREE=1
 stop_here
@@ -170,7 +180,7 @@ git -C "$DEST" config --worktree sparse.expectFilesOutsideOfPatterns true \
 
 # Judged by what is on disk: a post-checkout hook that fails makes git exit 1
 # with every file in place.
-git -C "$DEST" checkout -q "$NAME"
+git -C "$DEST" checkout -q "$BRANCH"
 git -C "$DEST" diff-index --cached --quiet "$START_COMMIT" \
   && MISSING=$(git -C "$DEST" ls-files --deleted) && [ -z "$MISSING" ] \
   || die "git did not put the files of '$(shown "$START")' in the worktree"
@@ -266,4 +276,4 @@ DONE=1
 source "$HOOKS_DIR/session-dir.sh"
 SESSION_DIR=$(session_dir_make "$PROJECT" "${CLAUDE_CODE_SESSION_ID:-}") \
   && printf '%s %s\n' "$NAME" "$FOLDER" >> "$SESSION_DIR/worktrees"
-printf 'worktree: %s\nfolder: %s\nbranch: %s from %s\n' "$NAME" "$FOLDER" "$NAME" "$START" >&3
+printf 'worktree: %s\nfolder: %s\nbranch: %s from %s\n' "$NAME" "$FOLDER" "$BRANCH" "$START" >&3
