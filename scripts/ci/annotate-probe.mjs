@@ -28,7 +28,7 @@ if (!apiPort) {
 
 const WIDTH = 1400;
 const HEIGHT = 900;
-const HARD_CAP_MS = 420000;
+const HARD_CAP_MS = 300000;
 const QUIET_MS = 1500;
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const sessionDir = join(root, '.craft', 'annotations', session);
@@ -100,12 +100,15 @@ const attach = socket => {
   const pending = new Map();
   socket.onmessage = m => {
     const d = JSON.parse(m.data);
-    if (pending.has(d.id)) { pending.get(d.id)(d); pending.delete(d.id); }
+    if (pending.has(d.id)) { pending.get(d.id).resolve(d); pending.delete(d.id); }
     if (d.method === 'Network.requestWillBeSent') requested.push(d.params.request.url);
   };
-  return { socket, call: (method, params = {}) => new Promise(resolve => {
+  // A tab that closes before it answers never answers, so its open calls fail here instead of hanging the run.
+  socket.onclose = () => { for (const p of pending.values()) p.reject(new Error('the tab closed')); pending.clear(); };
+  return { socket, call: (method, params = {}) => new Promise((resolve, reject) => {
+    if (socket.readyState !== 1) { reject(new Error('the tab closed')); return; }
     const id = ++nextId;
-    pending.set(id, resolve);
+    pending.set(id, { resolve, reject });
     socket.send(JSON.stringify({ id, method, params }));
   }) };
 };
@@ -1834,6 +1837,7 @@ try {
 
   // 63. a fifth tab of one browser takes the oldest tab's stream
   await step(63, 'a fifth tab shows Too many tabs open. Reload to use this one. on the tab it cut off', async () => {
+    const shade = await computed('.name', 'color');
     const others = [];
     for (let i = 0; i < 4; i++) others.push(await openCopy());
     const cut = await waitFor(`document.getElementById('ca-strip').getAttribute('data-note') === 'paused'`, 8000);
@@ -1843,10 +1847,12 @@ try {
     await send('Page.bringToFront');
     await openWindow();
     const words = await messageShown();
-    // This tab's stream was cut: load it again for the steps after.
+    // This tab's stream was cut: load it again for the steps after. The page puts the run's changes back
+    // a moment after it loads, so wait for the applied color too.
     await send('Page.reload');
-    await waitFor(`document.readyState === 'complete' && window.__craftAnnotateInstalled === true`, 10000);
-    return { ok: cut >= 0 && words === 'Too many tabs open. Reload to use this one.' && last === '', detail: `cut off ${cut >= 0}; the window reads ${JSON.stringify(words)}; the newest tab's note ${JSON.stringify(last)}` };
+    const restored = await waitFor(`document.readyState === 'complete' && window.__craftAnnotateInstalled === true
+      && getComputedStyle(document.querySelector('.name')).color === ${JSON.stringify(shade)}`, 10000);
+    return { ok: restored >= 0 && cut >= 0 && words === 'Too many tabs open. Reload to use this one.' && last === '', detail: `cut off ${cut >= 0}; the window reads ${JSON.stringify(words)}; the newest tab's note ${JSON.stringify(last)}; ${shade} back after the reload ${restored >= 0}` };
   });
 
   // 29. style asks the user's own page: its computed value comes back, null for no match, and a selector
