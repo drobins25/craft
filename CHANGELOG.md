@@ -2,6 +2,10 @@
 
 Notable, user-facing changes per version. Internal changes (tests, refactors, contributor tooling) bump the version without an entry, so version numbers here may skip.
 
+## 3.3.3 - 2026-12-27
+
+- Fixed setup putting blank files over the ones you'd saved when you run it a second time.
+
 ## 3.3.2 - 2026-12-27
 
 - Fixed Craft's commands when it's installed in a folder with a space in its name, as the Claude desktop app on Mac does. They now run as written, instead of relying on Claude to correct them.

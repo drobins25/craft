@@ -64,32 +64,38 @@ echo "Setting up configuration files..."
 # Get current date
 DATE=$(date +%Y-%m-%d)
 
+# A file already there holds what the user saved, so setup writes only missing ones
+kept() {
+  [ -e "$1" ] || return 1
+  echo -e "  ${GREEN}✓${NC} ${1#.craft/} already exists - kept"
+}
+
 # Quality configuration
-if [ -f "$TEMPLATES_DIR/craft/quality.yaml" ]; then
+if ! kept .craft/quality.yaml && [ -f "$TEMPLATES_DIR/craft/quality.yaml" ]; then
   cp "$TEMPLATES_DIR/craft/quality.yaml" .craft/quality.yaml
   echo -e "  ${GREEN}✓${NC} Created quality.yaml"
 fi
 
 # Component patterns (UI only)
-if [ -f "$DESIGN_TEMPLATES/components.md" ]; then
+if ! kept .craft/design/components.md && [ -f "$DESIGN_TEMPLATES/components.md" ]; then
   sed "s/{{DATE}}/$DATE/g" "$DESIGN_TEMPLATES/components.md" > .craft/design/components.md
   echo -e "  ${GREEN}✓${NC} Created design/components.md"
 fi
 
 # Locked patterns
-if [ -f "$DESIGN_TEMPLATES/locked.md" ]; then
+if ! kept .craft/design/locked.md && [ -f "$DESIGN_TEMPLATES/locked.md" ]; then
   sed "s/{{DATE}}/$DATE/g" "$DESIGN_TEMPLATES/locked.md" > .craft/design/locked.md
   echo -e "  ${GREEN}✓${NC} Created design/locked.md"
 fi
 
 # Animation patterns (UI only)
-if [ -f "$DESIGN_TEMPLATES/animations.md" ]; then
+if ! kept .craft/design/animations.md && [ -f "$DESIGN_TEMPLATES/animations.md" ]; then
   sed "s/{{DATE}}/$DATE/g" "$DESIGN_TEMPLATES/animations.md" > .craft/design/animations.md
   echo -e "  ${GREEN}✓${NC} Created design/animations.md"
 fi
 
 # Schemas (CLI only)
-if [ -f "$DESIGN_TEMPLATES/schemas.md" ]; then
+if ! kept .craft/design/schemas.md && [ -f "$DESIGN_TEMPLATES/schemas.md" ]; then
   sed "s/{{DATE}}/$DATE/g" "$DESIGN_TEMPLATES/schemas.md" > .craft/design/schemas.md
   echo -e "  ${GREEN}✓${NC} Created design/schemas.md"
 fi
@@ -98,12 +104,12 @@ fi
 # SKIP_INSPIRATION=1 means Phase 3 inspiration session captured custom sources - don't overwrite
 if [ "$PROJECT_TYPE" != "cli" ]; then
   if [ "${SKIP_INSPIRATION:-0}" != "1" ]; then
-    if [ -f "$TEMPLATES_DIR/craft/inspiration/sites.md" ]; then
+    if ! kept .craft/inspiration/sites.md && [ -f "$TEMPLATES_DIR/craft/inspiration/sites.md" ]; then
       sed "s/{{DATE}}/$DATE/g" "$TEMPLATES_DIR/craft/inspiration/sites.md" > .craft/inspiration/sites.md
       echo -e "  ${GREEN}✓${NC} Created inspiration/sites.md"
     fi
 
-    if [ -f "$TEMPLATES_DIR/craft/inspiration/patterns.md" ]; then
+    if ! kept .craft/inspiration/patterns.md && [ -f "$TEMPLATES_DIR/craft/inspiration/patterns.md" ]; then
       sed "s/{{DATE}}/$DATE/g" "$TEMPLATES_DIR/craft/inspiration/patterns.md" > .craft/inspiration/patterns.md
       echo -e "  ${GREEN}✓${NC} Created inspiration/patterns.md"
     fi
@@ -113,7 +119,7 @@ if [ "$PROJECT_TYPE" != "cli" ]; then
 fi
 
 # Global state
-if [ -f "$TEMPLATES_DIR/craft/.global-state" ]; then
+if ! kept .craft/.global-state && [ -f "$TEMPLATES_DIR/craft/.global-state" ]; then
   cp "$TEMPLATES_DIR/craft/.global-state" .craft/.global-state
   echo -e "  ${GREEN}✓${NC} Created .global-state"
 fi
