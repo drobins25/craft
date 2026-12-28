@@ -28,7 +28,7 @@ if (!apiPort) {
 
 const WIDTH = 1400;
 const HEIGHT = 900;
-const HARD_CAP_MS = 170000;
+const HARD_CAP_MS = 420000;
 const QUIET_MS = 1500;
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const sessionDir = join(root, '.craft', 'annotations', session);
