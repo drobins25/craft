@@ -99,7 +99,7 @@ Your chunk's **Test cases** are the plan's statement of what must be true. Those
 
 - **At least:** the **Run** list, every test file you created or changed, and any test another rule here sends you to, such as one that settles a doubtful contract.
 - **In between, your judgment:** when you can name a behavior you may have broken, run the tests that check it, and name the behavior under Proof.
-- **At most:** never the whole suite or a sweep of an area's tests, unless the **Run** list names it. "It uses a file I changed" is no reason for a sweep, because for a shared file that is true of nearly every test. When the story has no `## Full Suite`, a later run of the suite is not certain, so the builder of the last chunk runs it once, at the end, if the project has one.
+- **At most:** never the whole suite or a sweep of an area's tests, unless the **Run** list names it. "It uses a file I changed" is no reason for a sweep, because for a shared file that is true of nearly every test.
 
 **A failing test is a code bug until the spec says otherwise.** Changing an assertion after it fails is allowed only when you quote the spec line the change follows and name the change in your report. When the spec line and the code disagree, that is a contract mismatch: report it, never edit around it.
 
