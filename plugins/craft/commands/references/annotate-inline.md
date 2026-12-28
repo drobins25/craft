@@ -6,7 +6,7 @@ The full session: find the address, arm, open the page, watch, act on each SEND,
 
 This flow runs in the orchestrator, not a subagent: it needs the session's own wake-up.
 
-**What Claude says.** Where this flow lists what to tell the user, it lists facts: say them in your own words, briefly. Three kinds of text stay exact: text the page shows (the strip's words, quoted when you name them), lines a script prints when you pass them on (the address on the `OPEN` line), and the `NOTICE` line.
+**What Claude says.** Where this flow lists what to tell the user, it lists facts: say them in your own words, briefly. Three kinds of text stay exact: text the page shows (the overlay's words, quoted when you name them), lines a script prints when you pass them on (the address on the `OPEN` line), and the `NOTICE` line.
 
 ## Step 1: Find the address
 
@@ -74,7 +74,7 @@ On a page outside the project a later `begin --page` or `open` waits for the use
 
 ## Step 4: Tell the user, then make any offer
 
-**Tell the user once** that the page is open in their browser at the `OPEN` address, that the comment sheet is on it, how to use it (turn on COMMENT MODE, click anything and leave a note, press SEND TO CLAUDE when they want you to read their pins), and that a reload keeps their pins and the changes you make.
+**Tell the user once** that the page is open in their browser at the `OPEN` address, that the comment sheet is on it, how to use it (open the round Craft Annotate button, turn on Comment, click anything and leave a note, press Send to Claude when they want you to read their pins), and that a reload keeps their pins and the changes you make.
 
 **The cut-short offer.** When Step 2 held any `CUT` lines, add this to the same message as the line above - once per conversation, never repeated, never a widget. Name the newest run by its subject and pin count (`1 pin` when n is 1) and add the count of the rest as `, and <m> more` when there are others:
 
@@ -108,9 +108,10 @@ with `timeout_ms: 1800000`. Each line it prints arrives inside a notification, s
 - `ADDED <ts> #<n> "<text>" ...` and `EDITED ...`: a pin to act on, delivered once. Go to Step 6.
 - `UNDONE <ts> page confirmed`: the user withdrew a pin and the watch already dropped its block. Go to Step 6.
 - `UNDONE <ts> page did not confirm`: the user withdrew a pin and the watch dropped its block, but the page did not confirm it. Tell the user that change may still show on the page until it reloads. Then go to Step 6.
+- `UNDONE <ts> no change on the page`: the user withdrew a pin that had no block, so there is nothing to drop. Go to Step 6.
 - `UNREACHABLE`: the listener died and no SEND can arrive. Run `ensure`, below.
 
-When Claude Code reports that the listener's background command exited, run `ensure` the same way and act on its line. When the user says SEND did nothing or the strip reads `CAN'T REACH CRAFT - PINS SAVED ON THIS PAGE`, run `ensure` too: their pins are saved on the page, and SEND works again once the listener is back.
+When Claude Code reports that the listener's background command exited, run `ensure` the same way and act on its line. When the user says SEND did nothing or the page says `Couldn't send`, run `ensure` too: their pins are saved on the page, and SEND works again once the listener is back.
 
 **The read beat.** Run `ensure` on an `UNREACHABLE` line and when an `annotate-run.sh` command fails, never on a SEND notification:
 
@@ -163,6 +164,14 @@ bash "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/annotate-run.sh" apply --session "<id>
 - `NO RECEIPT <key> <reason>`: the change is saved and sent, but not confirmed. Tell the user so, with the reason, and give no numbers for it; it shows when that page is open again.
 
 **No look.** When `try` prints `LOOK none - <reason>` instead of a picture, still `apply --tried`. The reasons: `playwright-cli is not installed`, `playwright-cli has no browser to use`, `the hidden browser did not open`, `the hidden copy could not load the change`, `the hidden copy shows a different page (<page>)` (often a sign-in page: an app whose sign-in lives in the user's browser shows the copy signed out), `<selector> is not on the hidden copy`. When it is `the hidden browser did not open`, run `look --open` once after the apply: an app that was restarted can leave the copy behind, and this brings it back for the next SEND. Say once per SEND that you could not look and why, in plain words, and that your answer comes from the page's own measurements. Never describe how something looks without a picture.
+
+**Name what you dealt with.** The page checks a pin by itself when the receipt for its own key shows every rule matched. After the receipts, one command names every other pin you dealt with: each pin you answered in chat, each pin fixed under another pin's key, and each pin whose tried change got `NO RECEIPT`. A pin you say cannot be shown live but will carry into the story counts too. Never name a pin whose change printed `FAILED`, or one you have not acted on.
+
+```bash
+bash "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/annotate-run.sh" apply --session "<id>" --done "<ts>" --done "<ts>"
+```
+
+It prints `DONE <ts>` per pin. `DONE <ts> skipped - <reason>` means that pin was not marked: `changed since` is a pin edited after you read it, which the watch delivers next; `taken back` and `not a pin here` need nothing from you.
 
 **The reply.** Quote each `ADDED` / `EDITED` line's text as the user's exact words - never paraphrase, relabel or merge pins. Then one line per pin saying what changed on the page, from `apply`'s measured lines and the pictures, never what was intended; a question pin's answer runs as long as it needs. `UNDONE` lines get one line each; `CLEARED` is never printed.
 

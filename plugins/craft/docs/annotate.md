@@ -10,7 +10,7 @@ This is a how-to guide. Your app is running, something on a page of it is off, a
 
 "Make the card look more like LinkedIn" is easy to say and slow to do. You name the element, someone finds its file, edits it, reloads, and you look again. Most of the time goes to translation.
 
-`/craft:annotate` removes the translation. Craft opens your app in your own browser at an address of its own, with a comment-mode sheet on the page. You click the thing, leave a note, and press SEND TO CLAUDE. Every pin you send gets a live attempt on the page you're looking at. No project file changes while you point. When you're done, the run is kept as one record, and you choose where it goes: a tweak, a story, a todo, or nowhere.
+`/craft:annotate` removes the translation. Craft opens your app in your own browser at an address of its own, with a comment-mode sheet on the page. You click the thing, leave a note, and press Send to Claude. Every pin you send gets a live attempt on the page you're looking at. No project file changes while you point. When you're done, the run is kept as one record, and you choose where it goes: a tweak, a story, a todo, or nowhere.
 
 ---
 
@@ -35,7 +35,11 @@ With no address, craft asks for one. Any other words are kept as context for act
 
 Craft opens the page and tells you, in its own words, where it is open, that the sheet is on it and how to use it, and that a reload keeps your pins and the changes.
 
-Turn on COMMENT MODE, click an element, type your note, and add as many pins as you like. Press SEND TO CLAUDE when you want craft to read them.
+Craft Annotate is the round button at the edge of the page: drag it wherever it suits you, or tuck it away. Open it, turn on Comment, click an element, type your note, and add as many pins as you like. Press Send to Claude when you want craft to read them.
+
+After you send, the circle says Sent with a line traveling around it. Once the changes are on your page, each pin Claude has dealt with gets a check, one at a time, and the count on the circle goes down with it. A question Claude answers in chat gets the same check. A pin whose change didn't land gets no check, and the circle stays on Sent with it still counted. When the last one is done, the circle shows a check and goes back to C. If nothing has come back for three minutes, it says `Nothing back yet. Check on Claude.`
+
+On a mockup page the circle says Sent until Claude's next version loads, then shows the check, and the pins you sent are gone.
 
 ### What a pin does
 
@@ -72,7 +76,7 @@ Ten more pins took the card from a LinkedIn-style header to a dark terminal with
 
 ### Taking a pin back
 
-Withdraw a pin and craft drops its block: `UNDONE <ts> page confirmed`. If the page didn't confirm the removal (`UNDONE <ts> page did not confirm`), craft tells you the change may still show until the page reloads.
+Click the pin and press Undo, then Send to Claude: craft drops its block and hears `UNDONE <ts> page confirmed`. If the page didn't confirm the removal (`UNDONE <ts> page did not confirm`), craft tells you the change may still show until the page reloads.
 
 ### When a change doesn't land
 
@@ -157,7 +161,7 @@ If a run is cut short, the session that ends it files the run as a record. The n
 
 ## When SEND Can't Reach Craft
 
-The sheet sends your pins to the same address the page came from, so no page policy can block it. If craft's listener is down, the sheet shows `CAN'T REACH CRAFT - PINS SAVED ON THIS PAGE`. Your pins aren't lost: the sheet keeps them on the page, and craft restarts the listener. If SEND still does nothing after a restart, reload the page; your pins are still there. If the listener can't come back, craft says so, and your app is still at its own address.
+The sheet sends your pins to the same address the page came from, so no page policy can block it. If craft's listener is down, the sheet shows `Couldn't send` with `Your pins are saved. Tell Claude, then try again.` Your pins aren't lost: the sheet keeps them on the page, and craft restarts the listener. If SEND still does nothing after a restart, reload the page; your pins are still there. If the listener can't come back, craft says so, and your app is still at its own address.
 
 The listener lives until the session ends. A second `/craft:annotate` in the same session reuses it.
 

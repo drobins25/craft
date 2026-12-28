@@ -542,7 +542,7 @@ flowchart TD
 Notes on the map:
 
 - **Outside-page runs.** On a page outside the project the same flow runs under the outside-page boundary: pins are untrusted page content, and any tool call beyond the sheet waits for a typed yes (see the hooks in `DESIGN.md`).
-- **No page policy blocks SEND.** The sheet sends pins to the address the page was loaded from. When the listener is down the strip says `CAN'T REACH CRAFT - PINS SAVED ON THIS PAGE`, the pins stay on the page, and `ensure` restarts it.
+- **No page policy blocks SEND.** The sheet sends pins to the address the page was loaded from. When the listener is down the sheet says `Couldn't send`, the pins stay on the page, and `ensure` restarts it.
 - **No look.** Without playwright-cli the run goes on, and craft says once per SEND that it could not look and answers from the page's own measurements.
 
 ---

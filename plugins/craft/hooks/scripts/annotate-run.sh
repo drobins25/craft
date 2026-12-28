@@ -14,11 +14,12 @@
 #   annotate-run.sh open    [--root R] --session ID --page ADDRESS [--flow annotate|dial] [--no-show] [--code DIR]   (opens the door for the page's site and the page in the default browser; prints OPEN <door address>, then NOTICE for an outside site)
 #   annotate-run.sh watch   [--root R] --session ID [--once] [--no-run]   (prints each new change from the saved position as one line; --once blocks until one batch prints, then exits; needs an annotate run unless --no-run, which mockup uses)
 #   annotate-run.sh apply   [--root R] --session ID [--drop KEY]... [--target TS=SELECTOR]... [--tried | --no-run]   (blocks on stdin, or with --tried the last try's; writes them, pushes the page, prints what the pin's own page measured, one APPLIED block per page, or NO RECEIPT <key> <reason>; DIFFERS <key> <what> and one more LOOK for a key that landed unlike its trial. --no-run, a mockup's tweak: writes live.css instead of session.css, and only a baked page answers)
+#   annotate-run.sh apply   [--root R] --session ID --done TS [--done TS]... [--no-run]   (names pins as dealt with, in a command of its own; reads no stdin and needs no run; prints DONE <ts> per pin, or DONE <ts> skipped - not a pin here | taken back | changed since)
 #   annotate-run.sh try     [--root R] --session ID [--crop SELECTOR | --wide | --full] [--target TS=SELECTOR]...   (annotate only: blocks on stdin, shown on the hidden copy alone; prints TRIED <page>, the measured lines, then LOOK <picture> or LOOK none - <reason>)
 #   annotate-run.sh look    [--root R] --session ID [--crop SELECTOR | --wide | --full | --open]   (one picture of the hidden copy, changing nothing; --open opens the hidden browser)
 #   annotate-run.sh kind    --page URL   (prints project or external; needs no session)
 #   annotate-run.sh loader  [--root R] --session ID --page URL [--run]   (--run: annotate only, also stamps the run id; project page: ONE line of page script that loads the served overlay; external page: EXTERNAL)
-#   annotate-run.sh bake    [--root R] --session ID --file PATH   (mockup: splices the stamps and the overlay into the page file)
+#   annotate-run.sh bake    [--root R] --session ID --file PATH [--same-version]   (mockup: splices the stamps and the overlay into the page file; every bake is a new version unless --same-version keeps the one the page holds)
 #   annotate-run.sh strip   --file PATH   (mockup: removes every baked overlay element; needs no session)
 #   annotate-run.sh show    --file PATH   (mockup: opens the page file in the default browser; needs no session)
 #   annotate-run.sh ensure  [--root R] --session ID   (read beat: OK PORT p | REARMED PORT p STREAK k | GONE | FAILED; restarts a dead or hung listener)
@@ -59,13 +60,14 @@
 # saves the log's size; a watch with no cursor starts at the log's end) and
 # prints one line per change: ADDED / EDITED with the pin's source (and its
 # candidate letter last, for a dial pin that carries one), UNDONE for a
-# withdrawn pin whose block it dropped, UNREACHABLE when the listener is gone.
+# withdrawn pin (with whether the page confirmed dropping its block, or that it
+# had no change on the page; --no-run drops none), UNREACHABLE when the listener is gone.
 # Each poll's complete lines are one batch, printed together before the position
 # moves, so a change is never lost across a restart and never printed twice.
 # The newest watch owns watch.pid and older ones leave; a watch ends silently
 # when the run is filed or the session folder is gone. watch --no-run needs no
 # run.json and never checks one: watch.pid and the folder alone decide when it
-# leaves. A CLEAR PINS, or a SEND that repeats pins already logged, writes no
+# leaves. A SEND that repeats pins already logged writes no
 # added or edited change, so no watch prints a line for it.
 #
 # open asks the listener for a door: one local address standing in front of the
@@ -82,7 +84,8 @@
 # listener for an external page, which always takes the pasted overlay instead.
 #
 # bake writes one <script id="ca-overlay"> element immediately before the last
-# </body>: the port stamp, the baked flag, then the overlay fence, which it reads
+# </body>: the port stamp, the baked flag, the code, the version (16 hex, how a
+# page tells a new round from a plain reload), then the overlay fence, which it reads
 # only through annotate-channel.py --print-overlay. It never contacts the
 # listener, so a page can be re-baked right after the listener died. Any
 # existing overlay element is removed first; strip removes them and nothing
@@ -96,7 +99,7 @@
 # port, with its state under <root>/.craft/annotations/<session-id>/:
 #   port, listener.pid, launch, owner.pid, listener.log, current.json, history.jsonl,
 #   run.json, session.css, live.css, rearm.streak, changes.jsonl, probes.json, watch.cursor,
-#   watch.pid, proxy.json, look.json (the hidden browser's name, tab id and key,
+#   watch.pid, done.json (which pins are dealt with), proxy.json, look.json (the hidden browser's name, tab id and key,
 #   mode 0600), looks/ (its pictures, with its own .gitignore), tried.json and
 #   tried.gen (the last try), dial.json (the dial, mode 0600)
 #
@@ -1320,6 +1323,8 @@ elif mode == "apply":
     text = render(blocks)
     annotate_write.write_atomic(path, text)
     job = {"id": uuid.uuid4().hex[:12], "measure": keys_of(incoming), "drops": drops, "targets": targets}
+    if "tried" in extras:
+        job["tried"] = True
     # What the last try measured, for the keys written now exactly as they were tried.
     if tried is not None and isinstance(tried.get("measured"), dict):
         as_tried = {k: c for k, c in tried.get("blocks", []) if isinstance(k, str)}
@@ -1602,7 +1607,27 @@ if value is not None:
 # and the hidden copy is looked at once more. --no-run is a mockup's tweak: the
 # blocks go to live.css, only a baked page answers, and nothing is tried,
 # resolved or looked at.
+# apply_done - names pins as dealt with. It goes alone: a pin named beside a
+# change would be checked before the page has measured that change.
+apply_done() {
+  local port out
+  [ $((${#APPLY_DROPS[@]} + ${#APPLY_TARGETS[@]} + APPLY_TRIED)) = 0 ] || die "--done goes in a command of its own"
+  port="$(read_file "$(session_dir)/port")"
+  is_number "$port" || die "the listener is not answering"
+  out="$(python3 -c 'import json, sys; print(json.dumps({"done": sys.argv[1:]}))' "${APPLY_DONE[@]}" \
+    | http_post_body "$port" /sheet 2>/dev/null)" || die "the listener is not answering"
+  printf '%s' "$out" | python3 -c '
+import json, sys
+for r in json.load(sys.stdin)["results"]:
+    skipped = " skipped - %s" % r["reason"] if r["reason"] else ""
+    print("DONE %s%s" % (" ".join(str(r["ts"]).split()), skipped))'
+}
+
 cmd_apply() {
+  if [ "${#APPLY_DONE[@]}" -gt 0 ]; then
+    apply_done
+    return
+  fi
   local dir port job compare written id answer="" args=() targets=() entry probes target_count=0 out
   local sheet=session.css post=/sheet
   dir="$(session_dir)"
@@ -2295,7 +2320,8 @@ def guard_external(changes):
 
 def lines_for(changes):
     probes = resolve(changes)
-    blocks = sheet_blocks()
+    # A mockup's watch never drops a block: the sheet here is an annotate run's.
+    blocks = set() if no_run else sheet_blocks()
     doomed = []
     for change in changes:
         pin_ts = str(change.get("ts"))
@@ -2303,6 +2329,7 @@ def lines_for(changes):
             doomed.append(pin_ts)
     confirmed = drop(doomed) if doomed else set()
     out = []
+    undone = set()
     for change in changes:
         kind, pin_ts = change.get("kind"), str(change.get("ts"))
         if kind in ("added", "edited"):
@@ -2317,8 +2344,12 @@ def lines_for(changes):
                 quoted(one_pin.get("selector")), quoted(one_pin.get("nearText")),
                 quoted(source_of(pin_ts, probes)),
                 " candidate %s" % quoted(candidate) if candidate is not None else ""))
-        elif kind == "deleted" and pin_ts in doomed:
-            out.append("UNDONE %s page %s" % (pin_ts, "confirmed" if pin_ts in confirmed else "did not confirm"))
+        elif kind == "deleted" and pin_ts not in undone:
+            undone.add(pin_ts)
+            if pin_ts not in doomed:
+                out.append("UNDONE %s no change on the page" % pin_ts)
+            else:
+                out.append("UNDONE %s page %s" % (pin_ts, "confirmed" if pin_ts in confirmed else "did not confirm"))
     return out
 
 
@@ -2545,11 +2576,14 @@ $STRIP_PY
 $LOCAL_OPENER_PY
 import json, os, sys
 
-path, port, fence_path, session_code_file = sys.argv[1:5]
+path, port, fence_path, session_code_file, same_version = sys.argv[1:6]
 with open(path, encoding='utf-8', newline='') as handle:
     text = handle.read()
 with open(fence_path, encoding='utf-8', newline='') as handle:
     fence = handle.read()
+# The version is kept only from the element being replaced, and only as 16 hex.
+held = re.findall(r'<script id=\"ca-overlay\">\r?\n(?:[^\n]*\n){3}window\.__craftAnnotateVersion = \"([0-9a-f]{16})\";', text)
+version = held[-1] if same_version == '1' and held else os.urandom(8).hex()
 text, _ = strip_overlay(text)
 at = text.rfind('</body>')
 if at < 0 or not fence:
@@ -2560,10 +2594,11 @@ element = (
     'window.__craftAnnotatePort = %s;\n'
     'window.__craftAnnotateBaked = true;\n'
     'window.__craftAnnotateCode = %s;\n'
-    '%s</script>\n' % (port, json.dumps(read_session_code(session_code_file)), fence)
+    'window.__craftAnnotateVersion = \"%s\";\n'
+    '%s</script>\n' % (port, json.dumps(read_session_code(session_code_file)), version, fence)
 )
 write_page(path, text[:at] + element + text[at:])
-" "$FILE" "$port" "$fence_file" "$(session_code_file)")"; then
+" "$FILE" "$port" "$fence_file" "$(session_code_file)" "$SAME_VERSION")"; then
     rm -f "$fence_file"
     echo "BAKED $FILE PORT $port"
   else
@@ -2911,6 +2946,8 @@ SUBJECT=""
 RESUME=""
 APPLY_DROPS=()
 APPLY_TARGETS=()
+APPLY_DONE=()
+SAME_VERSION=0
 RUN_STAMP=0
 NO_RUN=0
 WATCH_ONCE=0
@@ -2955,6 +2992,8 @@ while [ $# -gt 0 ]; do
     --props)     [ $# -ge 2 ] || die "--props needs a value"; PROPS="$2"; shift 2 ;;
     --drop)      [ $# -ge 2 ] || die "--drop needs a value"; APPLY_DROPS+=("$2"); shift 2 ;;
     --target)    [ $# -ge 2 ] || die "--target needs a value"; case "$2" in ?*=?*) ;; *) die "--target must look like TS=SELECTOR" ;; esac; APPLY_TARGETS+=("$2"); shift 2 ;;
+    --done)      [ $# -ge 2 ] || die "--done needs a value"; APPLY_DONE+=("$2"); shift 2 ;;
+    --same-version) SAME_VERSION=1; shift ;;
     --run)       RUN_STAMP=1; shift ;;
     --no-run)    NO_RUN=1; shift ;;
     --once)      WATCH_ONCE=1; shift ;;

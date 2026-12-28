@@ -12,65 +12,62 @@ The script is the only copy. Flows reference this file and never retype, trim, o
 
 ## What the overlay does
 
-A strip with three controls sits in a corner of the page: `COMMENT MODE: OFF` / `COMMENT MODE: ON`, `CLEAR PINS`, and `SEND TO CLAUDE`, with a `MARKUP - N marks` readout. With comment mode on, a thin red proof border frames the viewport and a click on any element opens a comment box. Saving it drops a numbered pin anchored to that element. Clicking a pin opens a popover with the full comment, plus EDIT and DELETE. `SEND TO CLAUDE` posts the full current set to the session's capture channel. `CLEAR PINS` tells the channel the set is void, then wipes the page.
+Craft Annotate is a 56px round button with a C on it, resting near an edge of the window. A tap opens a short window holding `Comment`, `Clear undos` when a sent pin was undone, `Send to Claude`, a row for each detached pin, then `Hide pins` and `Tuck away`. With `Comment` on, the page's edge glows, the button's ring thickens and a click on any element opens a comment box; saving it drops a numbered pin anchored to that element. Clicking a pin opens the same box with its words and `Undo`, `Edit` and `Close`. `Send to Claude`, in the window or beside the closed button, posts the full current set to the session's capture channel.
 
-The page under review stays the hero. There is no tint, dim, or shadow over the page: comment mode is carried by the border, the strip, and the pins, because the people using this judge the page pixel by pixel.
+The page under review stays the hero. There is no tint or dim over the page: comment mode is carried by a glow at its edge, the button's ring, and the pins, because the people using this judge the page pixel by pixel.
 
 ## Rules the source keeps, and what each protects
 
-- **Install guard.** The source opens with `if (window.__craftAnnotateInstalled) return;`. A page that is re-injected after navigation, or injected twice by mistake, must not grow two strips. The canonical clear deletes the flag so a deliberate re-install still works.
-- **Placement.** The style element goes in `head`; the sheet and strip go in `body` as the last children. Framework re-renders reconcile only their own root, so anything appended inside it is eventually eaten. Pins are inserted just before the strip so the strip stays last.
+- **Install guard.** The source opens with `if (window.__craftAnnotateInstalled) return;`. A page that is re-injected after navigation, or injected twice by mistake, must not grow two buttons. The canonical clear deletes the flag so a deliberate re-install still works.
+- **Placement.** The style element goes in `head`; the sheet (the edge glow) and `ca-strip`, which holds the button, its window and what sits beside it, go in `body` as the last children. Framework re-renders reconcile only their own root, so anything appended inside it is eventually eaten. Pins are inserted just before `ca-strip` so it stays last.
 - **Namespaced handles.** `ca-style`, `ca-sheet`, `ca-strip` are ids; every other real node carries `data-craft-annotate-injected`. The canonical clear is total by construction because of that attribute. The overlay never sets the marker owned by the dial flow, because dial's clear runs unconditionally on arrival.
-- **No port in the source.** A page served through a door talks to the address it was loaded from: the channel base is `location.origin + window.__craftAnnotateBase`, so no page policy can block it and it works behind any front door that serves the page at the root of its own address. It is never a bare path, because a page's `<base>` would send it elsewhere. Any other page uses `'http://127.0.0.1:' + window.__craftAnnotatePort`: each session's listener has its own OS-assigned port, stamped into its own pages, and a literal in shared source would point every page at one session. With neither stamp SEND shows `NOT ARMED - no craft session listening` while everything else keeps working locally. A request that fails outright (the listener is down, or the browser refused to send it) shows `CAN'T REACH CRAFT - PINS SAVED ON THIS PAGE`: the pins are still in the page's local storage, and SEND works again once the listener is back.
+- **No port in the source.** A page served through a door talks to the address it was loaded from: the channel base is `location.origin + window.__craftAnnotateBase`, so no page policy can block it and it works behind any front door that serves the page at the root of its own address. It is never a bare path, because a page's `<base>` would send it elsewhere. Any other page uses `'http://127.0.0.1:' + window.__craftAnnotatePort`: each session's listener has its own OS-assigned port, stamped into its own pages, and a literal in shared source would point every page at one session. With neither stamp a send fails as below while everything else keeps working locally.
 - **Inert until asked.** An injected page makes no network request before a user gesture. The loader's one script request is the delivery itself, made by the flow and never by the overlay. Only a page stamped as baked opens the event stream, exactly once at load, and reloads itself on the `reload` event; it also fetches the mockup's own sheet, `GET /live.css`, at load, on each `live` event and when its stream reopens, and answers each `live` event with a report like a run page's, with no run. Two exceptions, because the flow's own delivery is the ask: a page stamped with a run id (see [The stamps](#the-stamps)) fetches the session sheet and holds the change stream from install, and a page served through a door holds the change stream from install with or without a run, so it can be told to reload when a run begins and to leave when it ends. A page the loader line put the sheet on, with no run, stays inert. A dropped stream retries quietly with a bounded backoff, and a change stream that never opened gives up after a few tries; a door page never gives up, retries at least every 3 seconds, and fetches the sheet again when it reconnects, because its listener may be restarting behind it. There is no polling.
-- **Honest confirmation.** `RETURNED` is stamped only inside the resolved-200 branch of the SEND post, and every pin in the delivered set then gains a visible sent-stamp. A non-200 reply shows `NOT ARMED - no craft session listening` and stamps nothing. A request that fails outright is no answer from craft at all: it shows `CAN'T REACH CRAFT - PINS SAVED ON THIS PAGE` and stamps nothing. A refused code is still `NOT ARMED`. Every other channel failure is quiet; SEND alone is loud. A stamp written from a swallowed error is a lie the user acts on.
+- **Honest confirmation.** A pin is stamped sent only inside the resolved-200 branch of the send post. A refused request, one that fails outright and a page with no channel all show the same words, `Couldn't send` over `Your pins are saved. Tell Claude, then try again.`, and stamp nothing: the pins are in the page's local storage and a send works again once the listener does. Every other channel failure is quiet; a send alone is loud. A stamp written from a swallowed error is a lie the user acts on.
+- **Dealt-with news.** Every stream the overlay holds takes `event: done` (see [The channel protocol](#the-channel-protocol)). It changes only pins that are on this page and sent: `true` marks one done, `false` takes its check away, and a pin it does not name stays as it is. The newest object is kept in memory for the pins of a route that opens later. Data that is not a JSON object is ignored. Each stored pin holds `sent`, `sentRun`, `done` and `since`, the time in milliseconds it was sent or news last came for its page.
+- **After a send.** While a sent pin is unfinished the button says Sent with a line traveling around it. Pins finished by the news get their check on the page one at a time, lowest number first, 2.2s each, and the count on the button goes down with them; ones finished meanwhile join the end. The count is only a picture: `done` is saved the moment the news arrives, no send waits for it, and a reload shows every finished pin checked. When every sent pin on the page is done the line closes (600ms), a check shows (1.1s), then C; with one left unfinished the button stays on Sent. Taking back or editing the last unfinished pin gives C with no check, and a send that carried only undos goes straight to the closed line. A new mockup version that answered an unfinished pin opens on the check. Three minutes after the last news for the unfinished pins the line stops and it reads `Nothing back yet. Check on Claude.`, never on a mockup page. Each check, `All done` and each message is also said once to screen readers.
 - **Send-only.** The only request carrying pins is the one inside the SEND handler. Unsent pins live in the page and in local storage and nowhere else, so a pin the user never sent can never reach the channel.
 - **SEND commits first.** An open comment box is saved through the normal save path before the set is collected, so a comment mid-typing is never dropped from the set it visibly belongs to.
-- **CLEAR is authoritative.** The clear post goes first, then the wipe of DOM nodes, in-memory state, the counter, and the page-path-keyed storage entry. The post does not wait on the wipe and the wipe does not wait on the post. The strip then reads `CLEARED` and `MARKUP - 0 marks`.
-- **Numbers are labels.** Deleting a pin renumbers the survivors contiguously. Nothing outside the page reasons about a pin's number as an identity.
-- **Detached pins.** A pin whose anchor no longer resolves after a live edit docks above the strip in a flagged detached state, keeping its number and comment. Pins are re-checked when the page changes, not only on the next overlay event. A comment never silently vanishes.
+- **Numbers are labels.** Undoing a pin renumbers the survivors contiguously. Nothing outside the page reasons about a pin's number as an identity.
+- **Detached pins.** A pin whose anchor no longer resolves leaves the page and is listed in the window as `Detached <n>: <text>`, which opens the pin's box. It returns when its element does. Pins are re-checked when the page changes, not only on the next overlay event. A comment never silently vanishes.
 - **Text, never markup.** Comments are written with `textContent`. A comment containing `<` must render as typed, not execute.
 - **Storage keyed by page path.** Pins rehydrate from local storage under a key that includes the page path, plus the hash route when the app routes with the hash: a fragment that starts with `#/` or `#!/` is a route, its own query cut off; any other fragment is an in-page anchor and changes nothing. The pin's `page` carries the same hash route, so a pin names the route it was made on. Browsers treat all local files as one storage origin, so an unkeyed store bleeds stale pins across unrelated pages. The key is read from the path and hash route at every access, so it follows client-side navigation, by path or by hash: the old path's pins are hidden and wait in storage until the user returns, and the new path's pins show without a click. Storage is best-effort: unavailable storage means memory-only pins and no error.
 - **One component lookup.** The source sets `window.__craftAnnotateComponentOf = componentOf;` right after defining it, so the pin-to-source probe asks the page for the component of any element, an ancestor included, instead of carrying a second copy of the fiber walk that would drift. The rule walker is the same: the source sets `window.__craftAnnotateProbe` to the one walker that finds the stylesheet rules matching a pin's element, and the page's own probe at SEND and in its report after an apply only calls it, so the walk lives once. The annotate clear deletes neither: the next install overwrites them.
 - **Measure, never guess.** On a sheet event a run-stamped page re-fetches the session sheet, waits until the change has landed, then reports to the channel what the page itself measured for each changed block: the computed values, the first matching element's box in document coordinates, the view and the page size, whether that element's center is inside the view, and what is painted on top of it. The hit test skips the overlay's own nodes, so a pin dropped where the user clicked never reads as covering the element. An element with `pointer-events: none` is not hit-tested, and a center outside the view is reported as such rather than tested. The page measures once the page's own fades and other finite animations have finished, waiting at most a second; endless animations are not waited on, and the page's motion is never changed to get a reading. The page never scrolls to measure: the user's view is theirs.
 - **Receipts come from the pin's own tab.** Every page keeps a tab id in `sessionStorage`, so it survives a reload, and names it, its page and its run on the change stream, on a SEND and on its report. A duplicated tab starts with a copy of that storage; the listener sees the id already connected and sends `event: view` with a new one, which the page keeps. A route change reopens the change stream so the listener knows the page the tab is on now. The listener counts a report for a change only from the current run and the page the pin was made on, and from the tab that last sent that pin while it is connected; any other report is answered `{"ok": true, "counted": false}`. The address with its `?` part and the window size travel with a SEND and a report and are held in memory only.
-- **Undo is explicit.** Deleting a pin that was sent in this run puts its timestamp on an undo list kept in local storage, posted with the next SEND so its change is withdrawn. Clearing pins empties the list and adds nothing, so a clear can never read as "undo everything". The readout names pending undos until the next SEND.
-- **Stale sent pins drop.** A page stamped with a run id discards stored pins that were sent in another run, or in none; unsent pins always stay. A page without the stamp drops nothing.
-- **Tabs.** A browser allows 6 connections per address and the app needs some, so a door holds at most 4 streams per browser. A fifth ends the oldest, whose strip then reads `PAUSED - TOO MANY TABS OPEN, RELOAD TO USE THIS ONE`.
-- **The hidden copy.** Craft keeps a browser of its own (playwright-cli, headless, at the user's window size) on the same door, and each change goes onto it before the user's page gets it. That tab is marked by the door's look route, which only craft's own browser can open, in its `sessionStorage`, so it stays marked over every reload and move. A marked page draws no strip, sheet or pins, sends no pins and clears nothing; the listener never counts its report as a receipt, nor its stream as a page of the user's. It asks for the sheet with `look=1` and gets the last try laid over it, which no other page asks for. When the command that looks at it sends `event: go` (the address with its `?` part, the scroll and an id, over its stream only), it moves there through the look route of that door unless it is already on that address, takes the scroll, fetches the sheet again, waits for fades, then posts `/look/here` with where it arrived, and an `error` when the sheet did not load: then no picture is taken, because it would lack the change. Scrolling to the user's scroll is the one scroll the overlay makes, and only there: the user's own view is never moved.
+- **Undo is explicit.** Undoing a pin that was never sent just removes it. Undoing one that was ever sent, or one that is going out in its first send, puts the pin and its place on an undo list kept in local storage, on every kind of page, and the next SEND posts its timestamp so its change is withdrawn. A first send that fails takes that pin off the list. Confirmed undos leave the list; ones made while the SEND was out stay. A list from another run or another dial is dropped; a mockup's survives its new version. A pin on the list can be put back where it was, with its stamps, except one sent in an earlier mockup version, which the new version answered. `Clear undos` shows how many there are until the next send and puts them all back.
+- **Stale sent pins drop.** Craft stamps each pin it confirms with the id it was sent under: the run id; else `v:` and a mockup's version; else `d:` and the door's code, on a door with no run; else `page`. On load, a sent pin with another id is dropped, done or not, and on a mockup page that is how a new version clears what it answered. Unsent pins always stay.
+- **Tabs.** A browser allows 6 connections per address and the app needs some, so a door holds at most 4 streams per browser. A fifth ends the oldest, which then reads `Too many tabs open. Reload to use this one.`
+- **The hidden copy.** Craft keeps a browser of its own (playwright-cli, headless, at the user's window size) on the same door, and each change goes onto it before the user's page gets it. That tab is marked by the door's look route, which only craft's own browser can open, in its `sessionStorage`, so it stays marked over every reload and move. A marked page draws no button, glow or pins and sends no pins; the listener never counts its report as a receipt, nor its stream as a page of the user's. It asks for the sheet with `look=1` and gets the last try laid over it, which no other page asks for. When the command that looks at it sends `event: go` (the address with its `?` part, the scroll and an id, over its stream only), it moves there through the look route of that door unless it is already on that address, takes the scroll, fetches the sheet again, waits for fades, then posts `/look/here` with where it arrived, and an `error` when the sheet did not load: then no picture is taken, because it would lack the change. Apart from showing an element being written about on a narrow window, this is the one scroll the overlay makes: the user's own view is never moved to measure it.
 - **Back to the app.** When the run ends, a door page is sent to the same path on the app's own address. A browser will not follow a link to a `file:` page, so a page from a file removes the sheet and the changes in place instead.
-- **Total teardown.** Every document-level handler, the page-change observer and the stream stop themselves the moment the strip is no longer attached, so a clear followed by a re-install never leaves a ghost handler creating pins.
-- **Self-styled strip.** The host page's reset is hostile by default. The strip pins `position: fixed` at `z-index: 2147483000` and sets its own font, size, line height, colour, background, and box sizing.
-- **Motion.** The sheet fades in over 200ms and out over 120ms; a pin settles in 150ms; the send button lifts 4px while the request is in flight. Under `prefers-reduced-motion: reduce` every duration is 0 and the stamps still show.
+- **Total teardown.** Every document-level handler, the page-change observer and the stream stop themselves the moment `ca-strip` is no longer attached, so a clear followed by a re-install never leaves a ghost handler creating pins.
+- **Self-styled.** The host page's reset is hostile by default. Everything under `ca-strip` first takes back the app's element styles, then sets its own font, size, colour and box sizing; every size, distance and colour is a `--ca-*` property on the overlay's own elements, never on the page root. An app's `!important` rule on a bare element can still reach it.
+- **One comment box.** A new pin, a pin being read and a pin being edited use the same box, above everything else of the overlay. Empty words drop a new pin and leave an edited one as it was. Enter saves and Shift+Enter makes a new line where the main pointer is a mouse; by touch Enter is the new line. Enter while a word is being composed never saves.
+- **Where the box goes.** In a wide window it sits beside its pin, 20px inside the window, off the button, and off its own pin when there is room. Under 600px a pin being read opens beside its pin and scrolls with it, and the page does not move; a box being written in stays in the top half, above the keyboard, and the page scrolls only to show the tapped element. An element that does not move with the page, as in a fixed bar, leaves the page where it is.
+- **The button's place.** Saved per site in `ca-spot`, separately for windows narrower than 600px, as a side and a fraction of the height, and always kept 20px inside the window. It always starts closed and untucked with pins showing. A comment box that touches it, or any box being typed in on a narrow window, hides it until the box closes.
+- **Motion.** The window unfolds and what sits beside the button grows out in 200ms; the button settles to its side in 400ms; the edge glow breathes on a 2s cycle; the comment box, a new pin and a done pin's check unfold in 200ms; the line turns every 1.6s. Under `prefers-reduced-motion: reduce` nothing moves and the stamps still show.
 
 ## The overlay source
 
-The whole block is one self-invoking expression: served or baked, it runs as is. The `CA` constants at the top are the only definition of the overlay's colours and geometry; they are local to this script and are not read from, or written to, any page palette or shared style source.
+The whole block is one self-invoking expression: served or baked, it runs as is. The constant `SIZE` at the top and the `--ca-*` properties in the style sheet are the only definition of the overlay's colours and geometry; they are local to this script and are not read from, or written to, any page palette or shared style source.
 
 ```overlay-source
 (() => {
   if (window.__craftAnnotateInstalled) return;
   window.__craftAnnotateInstalled = true;
 
-  const CA = {
-    proofBorder: '2px solid #c8102e',
-    pinMark: '#c8102e',
-    pinText: '#ffffff',
-    stripBg: 'rgba(16,16,19,0.95)',
-    stripText: '#e8eaef',
-    stripEdge: 'rgba(210,215,225,0.3)',
-    stripActionHover: 'rgba(210,215,225,0.55)',
-    commentSurface: '#ffffff',
-    commentShadow: '0 8px 30px rgba(0,0,0,0.35)',
-    commentText: '#111111',
-    mono: 'ui-monospace,Menlo,Consolas,monospace',
-    sans: 'system-ui,-apple-system,Segoe UI,sans-serif',
-    zTop: 2147482999
-  };
+  // The circle, its window, the pins and the comment box: every size and distance in px, written once. The style sheet and
+  // the script both read these.
+  const SIZE = { circle: 56, thin: 1, thick: 7, space: 9, edge: 20, tuck: 42, pad: 16, gap: 8, line: 1.5, tap: 44, round: 22, count: 22, pin: 28, box: 292 };
+  // Under every other layer of the overlay's own: the circle sits above the pins, the comment box above the circle.
+  const Z = 2147482999;
+  const SERIF = 'ui-serif,"Iowan Old Style",Georgia,serif';
   const MARK = 'data-craft-annotate-injected';
-  const NOT_ARMED = 'NOT ARMED - no craft session listening';
-  const CANT_REACH = "CAN'T REACH CRAFT - PINS SAVED ON THIS PAGE";
-  const PAUSED = 'PAUSED - TOO MANY TABS OPEN, RELOAD TO USE THIS ONE';
+  const FAILED = ["Couldn't send", 'Your pins are saved. Tell Claude, then try again.'];
+  const PAUSED = ['Too many tabs open. Reload to use this one.', ''];
+  const STUCK = ['Nothing back yet. Check on Claude.', ''];
+  // The count's pace, in ms: before each finished pin's check, the closed line, the check, and how long with no news.
+  const PACE = { pin: 2200, full: 600, check: 1100, quiet: 180000 };
   // The overlay's own nodes: the clear fence's list. Measurement never counts them.
   const OWN = '#ca-style,#ca-sheet,#ca-strip,[' + MARK + '],.ca-pin,.ca-popover,.ca-box';
   // The hidden copy: craft's own browser, marked by the door's look route in this tab's sessionStorage.
@@ -79,39 +76,118 @@ The whole block is one self-invoking expression: served or baked, it runs as is.
     try { return sessionStorage.getItem('ca-look') === '1'; } catch (e) { return false; }
   })();
 
+  // What an app's page would otherwise hand down to the overlay's text.
+  const TEXT = 'font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;font-size:14px;line-height:1.35;font-weight:400;font-style:normal;letter-spacing:normal;word-spacing:normal;text-transform:none;text-indent:0;text-shadow:none;text-align:left;white-space:normal;direction:ltr;color:var(--ca-ink);';
+  // Every rule starts at one of the overlay's own nodes, so the first ones can take back whatever the app styles on
+  // bare elements and the rules after them still win. :is(#ca-strip,.ca-box) is what the window and the box share.
   const css = [
-    '#ca-sheet{position:fixed;top:0;left:0;right:0;bottom:0;box-sizing:border-box;border:' + CA.proofBorder + ';pointer-events:none;opacity:0;transition:opacity 120ms ease;z-index:2147482990}',
-    'body.ca-mode #ca-sheet{opacity:1;transition-duration:200ms}',
-    '#ca-strip{position:fixed;right:16px;bottom:16px;z-index:2147483000;display:flex;align-items:center;gap:10px;box-sizing:border-box;padding:8px 10px;border-radius:8px;font-family:' + CA.mono + ';font-size:12px;line-height:1.2;color:' + CA.stripText + ';background:' + CA.stripBg + ';text-align:left;letter-spacing:.05em}',
-    '#ca-strip *{box-sizing:border-box}',
-    '#ca-strip button{margin:0;font:600 12px/1.2 ' + CA.mono + ';letter-spacing:.05em;text-transform:none;color:' + CA.stripText + ';background:transparent;border:1px solid ' + CA.stripEdge + ';border-radius:8px;padding:8px 14px;cursor:pointer;transition:transform 150ms ease,border-color 150ms ease}',
-    '#ca-clear:hover,#ca-send:hover{border-color:' + CA.stripActionHover + '}',
-    '#ca-send.ca-lift{transform:translateY(-4px)}',
-    '#ca-toggle.on{border-color:' + CA.pinMark + ';color:' + CA.pinText + '}',
-    '#ca-readout{white-space:nowrap}',
-    '#ca-status{white-space:nowrap;font-weight:700}',
-    '#ca-status:empty{display:none}',
-    '.ca-pin{position:absolute;z-index:' + CA.zTop + ';width:22px;height:22px;margin:0;padding:0;box-sizing:border-box;border-radius:50%;border:2px solid ' + CA.pinMark + ';background:' + CA.pinMark + ';color:' + CA.pinText + ';font:700 11px/1 ' + CA.mono + ';display:flex;align-items:center;justify-content:center;cursor:pointer;transform:translate(-11px,-11px);animation:ca-settle 150ms ease}',
-    '@keyframes ca-settle{from{transform:translate(-11px,-11px) scale(.6)}to{transform:translate(-11px,-11px) scale(1)}}',
-    '.ca-pin.ca-sent{background:' + CA.commentSurface + ';color:' + CA.pinMark + '}',
-    '.ca-pin.ca-sent::after,.ca-pin.ca-detached::after{position:absolute;top:50%;left:100%;margin-left:4px;transform:translateY(-50%);padding:1px 3px;border:1px solid ' + CA.pinMark + ';background:' + CA.commentSurface + ';color:' + CA.pinMark + ';font:700 8px/1 ' + CA.mono + ';letter-spacing:.08em;white-space:nowrap}',
-    '.ca-pin.ca-sent::after{content:"SENT"}',
-    '.ca-pin.ca-detached{position:fixed;transform:none;animation:none;border-style:dashed;background:' + CA.commentSurface + ';color:' + CA.pinMark + '}',
-    '.ca-pin.ca-detached::after{content:"DETACHED";left:auto;right:100%;margin:0 4px 0 0}',
-    '.ca-box,.ca-popover{position:absolute;z-index:' + CA.zTop + ';box-sizing:border-box;background:' + CA.commentSurface + ';color:' + CA.commentText + ';box-shadow:' + CA.commentShadow + ';border-radius:8px;padding:8px 10px;font:12.5px/1.4 ' + CA.sans + ';text-align:left}',
-    '.ca-box textarea{display:block;width:240px;height:60px;margin:0;padding:0;box-sizing:border-box;background:transparent;color:' + CA.commentText + ';border:none;outline:none;font:12.5px/1.4 ' + CA.sans + ';resize:none}',
-    '.ca-hint{margin-top:4px;font:10px/1.2 ' + CA.mono + ';color:#555555}',
-    '.ca-popover{max-width:260px}',
-    '.ca-popover b{display:block;margin-bottom:4px;font:700 11px/1.2 ' + CA.mono + ';color:' + CA.pinMark + ';letter-spacing:.05em}',
-    '.ca-popover p{margin:0;white-space:pre-wrap;overflow-wrap:anywhere}',
-    '.ca-popover textarea{display:block;width:240px;height:60px;margin:0;padding:4px;box-sizing:border-box;font:12.5px/1.4 ' + CA.sans + ';color:' + CA.commentText + ';background:#ffffff;border:1px solid #bbbbbb;resize:none}',
-    '.ca-popover .ca-actions{display:flex;gap:8px;margin-top:8px}',
-    '.ca-popover button{margin:0;padding:3px 8px;font:700 10px/1.2 ' + CA.mono + ';letter-spacing:.06em;color:' + CA.commentText + ';background:#ffffff;border:1px solid #bbbbbb;border-radius:6px;cursor:pointer}',
+    '#ca-strip,#ca-sheet,.ca-pin,.ca-box{' + Object.keys(SIZE).map(k => '--ca-' + k + ':' + SIZE[k] + 'px;').join('') + '--ca-inpad:calc(var(--ca-pad) - var(--ca-line));--ca-inset:calc((var(--ca-tap) - var(--ca-count))/2 - var(--ca-line));--ca-ink:#0B0B0C;--ca-soft:#5B5B60;--ca-hair:#E2E2DE;--ca-sig:#D2451F;--ca-glow:198,97,63;--ca-ease:cubic-bezier(.25,1,.5,1);--ca-lift:0 0 0 1px var(--ca-hair),0 3px 0 rgba(52,66,86,.12),0 20px 40px rgba(0,0,0,.10),0 3px 10px rgba(0,0,0,.14);--ca-serif:' + SERIF + '}',
+    '#ca-strip,#ca-strip :not(svg *),#ca-sheet,.ca-pin,.ca-pin :not(svg *),.ca-box,.ca-box :not(svg *){all:revert}',
+    '#ca-strip,#ca-strip :not(svg *),.ca-pin,.ca-pin :not(svg *),.ca-box,.ca-box :not(svg *){box-sizing:border-box}',
+    '#ca-sheet{position:fixed;top:0;left:0;right:0;bottom:0;box-sizing:border-box;pointer-events:none;display:none;z-index:2147482990;box-shadow:inset 0 0 0 4px rgb(var(--ca-glow))}',
+    'body.ca-mode #ca-sheet{display:block}',
+    '#ca-sheet::before{content:"";position:absolute;inset:0;box-shadow:inset 0 0 22px rgba(var(--ca-glow),.8),inset 0 0 44px rgba(var(--ca-glow),.5),inset 0 0 66px rgba(var(--ca-glow),.25);animation:ca-a-glow 2s ease-in-out infinite}',
+    '@keyframes ca-a-glow{0%,100%{opacity:.6}50%{opacity:1}}',
+    '@keyframes ca-a-unfold{from{opacity:0;transform:scale(.94)}}',
+    '@keyframes ca-a-grow{from{opacity:0;clip-path:inset(0 40% 0 40% round 24px)}}',
+    '#ca-strip{position:fixed;left:0;top:0;width:var(--ca-circle);height:var(--ca-circle);z-index:2147483000;margin:0;padding:0;box-sizing:border-box;' + TEXT + 'background:transparent;user-select:none;-webkit-user-select:none;transition:transform 400ms var(--ca-ease);--ca-ring:var(--ca-thin);--ca-beside:calc(var(--ca-circle) + var(--ca-ring) + var(--ca-space));--ca-spent:calc(var(--ca-beside) + 2*var(--ca-edge))}',
+    'body.ca-mode #ca-strip{--ca-ring:var(--ca-thick)}',
+    '#ca-strip:has(#ca-circle:focus-visible){--ca-ring:var(--ca-thick)}',
+    '#ca-strip.ca-dragging{transition:none}',
+    '#ca-strip:not(.ca-settled),#ca-strip:not(.ca-settled) #ca-circle{transition:none}',
+    ':is(#ca-strip,.ca-box) button{font:inherit;color:inherit;margin:0;background:none;border:0;padding:0;cursor:pointer;-webkit-tap-highlight-color:transparent}',
+    ':is(#ca-strip,.ca-box) :focus-visible,.ca-pin:focus-visible{outline:3px solid var(--ca-ink);outline-offset:2px;box-shadow:0 0 0 var(--ca-thick) #fff}',
+    '#ca-strip #ca-circle{position:absolute;inset:0;border-radius:50%;background:var(--ca-ink);color:#fff;font:400 24px/1 var(--ca-serif);touch-action:none;cursor:grab;box-shadow:0 0 0 1px rgba(255,255,255,.55),0 3px 0 rgba(52,66,86,.3),0 12px 28px rgba(0,0,0,.25);transition:background 200ms var(--ca-ease),transform 200ms var(--ca-ease)}',
+    'body.ca-mode #ca-strip #ca-circle{box-shadow:0 0 0 3px #fff,0 0 0 6px var(--ca-ink),0 0 0 var(--ca-thick) #fff,0 12px 28px rgba(0,0,0,.25)}',
+    '#ca-strip #ca-circle.ca-says-sent{background:var(--ca-sig);font-size:16px}',
+    // While Claude works a thin line travels around the inside of the circle.
+    '#ca-strip .ca-wait{position:absolute;inset:4px;width:48px;height:48px;fill:none;stroke:rgba(255,255,255,.3);stroke-width:2.5;pointer-events:none;display:none}',
+    '#ca-strip .ca-wait .ca-arc{stroke:#fff;stroke-linecap:round;stroke-dasharray:34 132;transition:stroke-dasharray 450ms var(--ca-ease)}',
+    '#ca-strip:is([data-phase=sending],[data-phase=work],[data-phase=full],[data-phase=stuck]) .ca-wait{display:block}',
+    '#ca-strip:is([data-phase=sending],[data-phase=work],[data-phase=full]) .ca-wait{animation:ca-a-turn 1.6s linear infinite}',
+    '#ca-strip[data-phase=full] .ca-arc{stroke-dasharray:132 132}',
+    '#ca-strip .ca-yes{display:none;width:28px;height:28px;margin:auto;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;animation:ca-a-unfold 200ms var(--ca-ease)}',
+    '#ca-strip #ca-circle.ca-checked .ca-yes{display:block}',
+    '#ca-strip #ca-circle.ca-checked .ca-ltr{display:none}',
+    '@keyframes ca-a-turn{to{transform:rotate(360deg)}}',
+    // Said to screen readers only.
+    '.ca-said{position:fixed;left:0;top:0;width:1px;height:1px;margin:0;padding:0;border:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap}',
+    '#ca-strip.ca-tucked.ca-right #ca-circle{transform:translateX(var(--ca-tuck))}',
+    '#ca-strip.ca-tucked.ca-left #ca-circle{transform:translateX(calc(-1*var(--ca-tuck)))}',
+    '#ca-strip.ca-tucked #ca-circle::before{content:"";position:absolute;top:0;bottom:0;left:calc(-1*var(--ca-edge));right:0;border-radius:28px}',
+    '#ca-strip.ca-tucked.ca-left #ca-circle::before{left:0;right:calc(-1*var(--ca-edge))}',
+    '#ca-strip .ca-ltr{position:absolute;left:0;top:0;line-height:1;white-space:nowrap;pointer-events:none}',
+    '#ca-strip .ca-ltr i{display:inline-block;width:0;height:0}',
+    '#ca-strip .ca-badge{position:absolute;top:-6px;min-width:var(--ca-count);height:var(--ca-count);border-radius:var(--ca-round);background:#fff;border:2px dashed var(--ca-ink);text-align:center;pointer-events:none;right:-4px}',
+    '#ca-strip.ca-right .ca-badge{right:auto;left:-6px}',
+    '#ca-strip.ca-tucked .ca-badge{display:none}',
+    ':is(#ca-strip .ca-panel,.ca-box.ca-panel){box-sizing:border-box;padding:var(--ca-pad);border-radius:var(--ca-round);background:#fff;box-shadow:var(--ca-lift)}',
+    '#ca-strip .ca-card{position:absolute;width:244px;display:grid;gap:var(--ca-gap);top:0;animation:ca-a-unfold 200ms var(--ca-ease)}',
+    '#ca-strip.ca-right .ca-card{transform-origin:100% 20%}',
+    '#ca-strip.ca-left .ca-card{transform-origin:0 20%}',
+    '#ca-strip.ca-phone .ca-card{width:min(230px,calc(100vw - var(--ca-spent)))}',
+    '#ca-strip.ca-right .ca-card,#ca-strip.ca-right .ca-pill{right:var(--ca-beside)}',
+    '#ca-strip.ca-left .ca-card,#ca-strip.ca-left .ca-pill{left:var(--ca-beside)}',
+    '#ca-strip .ca-name{margin:0 0 2px;font:400 18px/18px var(--ca-serif)}',
+    ':is(#ca-strip,.ca-box) .ca-btn{position:relative;box-sizing:border-box;min-height:var(--ca-tap);padding:0 var(--ca-pad);border:var(--ca-line) solid var(--ca-ink);border-radius:var(--ca-round);background:#fff;color:var(--ca-ink);font-weight:600;white-space:nowrap}',
+    ':is(#ca-strip,.ca-box) .ca-btn.ca-main,#ca-strip .ca-btn[aria-pressed="true"]{background:var(--ca-ink);color:#fff}',
+    ':is(#ca-strip,.ca-box) .ca-btn:disabled{background:var(--ca-hair);border-color:var(--ca-hair);color:var(--ca-soft)}',
+    '#ca-strip .ca-due{position:absolute;right:var(--ca-inset);top:50%;transform:translateY(-50%);box-sizing:border-box;min-width:var(--ca-count);height:var(--ca-count);padding:0 6px;border-radius:var(--ca-round);background:var(--ca-ink);color:#fff;font-size:13px;font-weight:600;line-height:var(--ca-count);text-align:center}',
+    '#ca-strip .ca-main .ca-due{background:#fff;color:var(--ca-ink)}',
+    '#ca-strip .ca-btn:disabled .ca-due{background:var(--ca-soft);color:#fff}',
+    '@media (max-width:359px){#ca-strip .ca-card #ca-send.ca-tens{padding-right:42px}}',
+    '#ca-strip .ca-toggle{display:flex;align-items:center;justify-content:space-between}',
+    '#ca-strip .ca-toggle i{width:40px;height:24px;border-radius:12px;background:var(--ca-hair);position:relative}',
+    '#ca-strip .ca-toggle i::after{content:"";position:absolute;top:3px;left:3px;width:18px;height:18px;border-radius:50%;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.3);transition:transform 200ms var(--ca-ease)}',
+    '#ca-strip .ca-toggle[aria-pressed="true"] i{background:#fff}',
+    '#ca-strip .ca-toggle[aria-pressed="true"] i::after{background:var(--ca-ink);transform:translateX(16px)}',
+    '#ca-strip .ca-quiet{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:var(--ca-gap)}',
+    '#ca-strip .ca-quiet .ca-btn{min-width:0;padding:0 4px}',
+    '#ca-strip .ca-cstat{margin:0;font-weight:600;text-wrap:balance}',
+    '#ca-strip .ca-undo{display:block;width:100%}',
+    '#ca-strip .ca-cstat small,#ca-strip .ca-pill small{display:block;margin-top:2px;font-size:13px;line-height:18px;font-weight:400;color:var(--ca-soft)}',
+    '#ca-strip .ca-det{border-top:1px solid var(--ca-hair);padding-top:var(--ca-gap);display:grid;grid-auto-rows:max-content;gap:var(--ca-gap);box-sizing:border-box}',
+    '#ca-strip .ca-det.ca-long{overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}',
+    '#ca-strip .ca-det.ca-long button:focus-visible{outline-offset:-3px;box-shadow:none}',
+    '#ca-strip .ca-det .ca-btn{display:flex;align-items:center;justify-content:space-between;gap:var(--ca-gap);padding:var(--ca-gap) var(--ca-inset) var(--ca-gap) var(--ca-pad);font-weight:400;text-align:left;white-space:normal}',
+    '#ca-strip .ca-det span{min-width:0;overflow-wrap:anywhere}',
+    '#ca-strip .ca-det svg{flex:none;width:12px;height:12px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}',
+    '#ca-strip .ca-pill{position:absolute;top:4px;width:max-content;max-width:min(300px,calc(100vw - var(--ca-spent)));display:flex;align-items:center;flex-wrap:wrap;gap:var(--ca-gap);text-wrap:balance;font-weight:600;animation:ca-a-grow 200ms var(--ca-ease)}',
+    '#ca-strip.ca-tucked.ca-right .ca-pill{right:calc(var(--ca-beside) - var(--ca-tuck) + 2px)}',
+    '#ca-strip.ca-tucked.ca-left .ca-pill{left:calc(var(--ca-beside) - var(--ca-tuck) + 2px)}',
+    '#ca-strip .ca-sendnow{display:flex;align-items:center;justify-content:space-between;gap:var(--ca-gap);padding:0 var(--ca-inset) 0 var(--ca-inpad)}',
+    '#ca-strip .ca-sendnow .ca-due{position:static;transform:none;flex:none}',
+    '#ca-strip .ca-sendnow:disabled{justify-content:center;padding:0}',
+    '#ca-strip .ca-pill:not(.ca-only-go) .ca-sendnow{width:100%}',
+    '#ca-strip .ca-pill.ca-only-go{padding:0}',
+    '#ca-strip .ca-first{display:flex;align-items:center;padding:10px var(--ca-pad);line-height:18px;text-align:left;white-space:normal;text-wrap:balance}',
+    ':is(#ca-strip,.ca-box) [hidden]{display:none !important}',
+    '#ca-strip.ca-yield{display:none !important}',
+    '.ca-pin{position:absolute;z-index:' + Z + ';width:var(--ca-tap);height:var(--ca-tap);margin:calc(var(--ca-tap)/-2) 0 0 calc(var(--ca-tap)/-2);padding:0;border:0;background:none;display:grid;place-items:center;cursor:pointer;-webkit-tap-highlight-color:transparent;' + TEXT + '}',
+    '.ca-pin b{width:var(--ca-pin);height:var(--ca-pin);border-radius:50%;background:var(--ca-ink);color:#fff;border:2px solid #fff;box-shadow:0 0 0 1px var(--ca-ink),0 3px 8px rgba(0,0,0,.3);font:600 13px/24px var(--ca-serif);text-align:center}',
+    '.ca-pin.ca-sent b{background:#fff;color:var(--ca-ink);border-color:var(--ca-ink);box-shadow:0 0 0 2px #fff}',
+    '.ca-pin .ca-mark{position:absolute;left:27px;top:1px;width:18px;height:18px;border-radius:50%;background:var(--ca-ink);color:#fff;border:2px solid #fff;display:grid;place-items:center;animation:ca-a-unfold 200ms var(--ca-ease)}',
+    '.ca-pin .ca-mark svg{display:block;width:10px;height:10px;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}',
+    '.ca-pin.ca-draft b{animation:ca-a-unfold 200ms var(--ca-ease)}',
+    '.ca-pin.ca-detached,.ca-pin.ca-hidden{display:none !important}',
+    '.ca-box{position:fixed;z-index:2147483001;width:var(--ca-box);margin:0;' + TEXT + 'animation:ca-a-unfold 200ms var(--ca-ease)}',
+    '.ca-box.ca-phone{width:auto;left:var(--ca-edge);right:var(--ca-edge)}',
+    '.ca-box .ca-title{display:inline-block;font:400 18px/18px var(--ca-serif)}',
+    '.ca-box .ca-flag{color:var(--ca-soft);margin-left:8px;font-size:12px}',
+    '.ca-box .ca-input{display:block;width:100%;height:72px;margin:8px 0 0;padding:8px 10px;border:1.5px solid var(--ca-hair);border-radius:14px;resize:none;font:inherit;color:inherit;background:#fff}',
+    '.ca-box.ca-phone .ca-input{font-size:16px}',
+    ':is(#ca-strip,.ca-box) .ca-input:focus-visible{outline:2.5px solid var(--ca-ink);outline-offset:-2.5px;box-shadow:none}',
+    '.ca-box .ca-text{margin:8px 0 0;white-space:pre-wrap;overflow-wrap:anywhere;font-size:15px;max-height:30vh;overflow:auto}',
+    '.ca-box .ca-actions{display:flex;justify-content:flex-end;align-items:center;gap:var(--ca-gap);margin-top:var(--ca-pad)}',
+    '.ca-box .ca-keys{margin-right:auto;color:var(--ca-soft);font-size:11px}',
+    '.ca-box.ca-phone .ca-keys{display:none}',
+    '.ca-box.ca-phone .ca-actions button,.ca-box .ca-text:not([hidden]) + .ca-actions button{flex:1 1 0;margin:0}',
     'body.ca-mode,body.ca-mode *{cursor:crosshair !important}',
-    'body.ca-mode #ca-strip button,body.ca-mode .ca-pin,body.ca-mode .ca-popover button{cursor:pointer !important}',
-    'body.ca-mode .ca-box textarea,body.ca-mode .ca-popover textarea{cursor:text !important}',
-    '@media (prefers-reduced-motion: reduce){#ca-sheet,#ca-strip button,.ca-pin{transition-duration:0ms !important;animation-duration:0ms !important}}'
-  ].join('') + (looking ? '#ca-sheet,#ca-strip,.ca-pin,.ca-box,.ca-popover{display:none !important}' : '');
+    'body.ca-mode #ca-strip button,body.ca-mode .ca-pin,body.ca-mode .ca-box button{cursor:pointer !important}',
+    'body.ca-mode #ca-strip #ca-circle{cursor:grab !important}',
+    'body.ca-mode .ca-box textarea{cursor:text !important}',
+    '@media (prefers-reduced-motion: reduce){#ca-strip,#ca-strip *,#ca-strip *::before,#ca-strip *::after,#ca-sheet,#ca-sheet::before,.ca-pin,.ca-pin *,.ca-box,.ca-box *{transition:none !important;animation:none !important}}'
+  ].join('') + (looking ? '#ca-sheet,#ca-strip,.ca-pin,.ca-box{display:none !important}' : '');
 
   const mk = (tag, cls) => {
     const el = document.createElement(tag);
@@ -131,31 +207,99 @@ The whole block is one self-invoking expression: served or baked, it runs as is.
 
   const strip = document.createElement('div');
   strip.id = 'ca-strip';
-  const readout = mk('span');
-  readout.id = 'ca-readout';
-  const status = mk('span');
-  status.id = 'ca-status';
-  const clearBtn = mk('button');
-  clearBtn.id = 'ca-clear';
-  clearBtn.textContent = 'CLEAR PINS';
-  const sendBtn = mk('button');
-  sendBtn.id = 'ca-send';
-  sendBtn.textContent = 'SEND TO CLAUDE';
-  const toggle = mk('button');
+  const add = (parent, tag, cls, text) => {
+    const el = document.createElement(tag);
+    if (cls) el.className = cls;
+    if (tag === 'button') el.type = 'button';
+    if (text) el.textContent = text;
+    parent.appendChild(el);
+    return el;
+  };
+  const circle = add(strip, 'button');
+  circle.id = 'ca-circle';
+  const drawn = (tag, attrs, parent) => {
+    const el = document.createElementNS('http://www.w3.org/2000/svg', tag);
+    Object.keys(attrs).forEach(k => el.setAttribute(k, attrs[k]));
+    if (parent) parent.appendChild(el);
+    return el;
+  };
+  // The line sits inside the circle, so it goes where a tucked circle goes.
+  const wait = drawn('svg', { class: 'ca-wait', viewBox: '0 0 48 48', 'aria-hidden': 'true' }, circle);
+  drawn('circle', { cx: 24, cy: 24, r: 21 }, wait);
+  drawn('circle', { class: 'ca-arc', cx: 24, cy: 24, r: 21 }, wait);
+  const yes = drawn('svg', { class: 'ca-yes', viewBox: '0 0 14 14', 'aria-hidden': 'true' }, circle);
+  drawn('path', { d: 'M3 7.5l2.7 2.7L11 4.5' }, yes);
+  const ltr = add(circle, 'span', 'ca-ltr');
+  const ltrText = add(ltr, 'span');
+  const baseline = add(ltr, 'i');
+  const badge = add(strip, 'span', 'ca-badge');
+  // Beside the circle: a message, Send, Sending or the first-pin button.
+  const pill = add(strip, 'div', 'ca-pill ca-panel');
+  const card = add(strip, 'div', 'ca-card ca-panel');
+  add(card, 'p', 'ca-name', 'Craft Annotate');
+  const cstat = add(card, 'p', 'ca-cstat');
+  const toggle = add(card, 'button', 'ca-btn ca-toggle', 'Comment');
   toggle.id = 'ca-toggle';
-  toggle.textContent = 'COMMENT MODE: OFF';
-  [readout, status, clearBtn, sendBtn, toggle].forEach(el => strip.appendChild(el));
+  add(toggle, 'i');
+  const undoBtn = add(card, 'button', 'ca-btn ca-undo', 'Clear undos');
+  const undoCount = add(undoBtn, 'span', 'ca-due');
+  const sendBtn = add(card, 'button', 'ca-btn ca-main');
+  sendBtn.id = 'ca-send';
+  const sendText = add(sendBtn, 'span');
+  const sendCount = add(sendBtn, 'span', 'ca-due');
+  const detList = add(card, 'div', 'ca-det');
+  const quiet = add(card, 'div', 'ca-quiet');
+  const hideBtn = add(quiet, 'button', 'ca-btn', 'Hide pins');
+  const tuckBtn = add(quiet, 'button', 'ca-btn', 'Tuck away');
+  const message = host => {
+    const words = add(host, 'span');
+    return { words: words, what: add(words, 'span'), how: add(words, 'small') };
+  };
+  const inWindow = message(cstat);
+  const beside = message(pill);
+  const goBtn = add(pill, 'button', 'ca-btn ca-main ca-sendnow');
+  const goText = add(goBtn, 'span');
+  const goCount = add(goBtn, 'span', 'ca-due');
+  const firstBtn = add(pill, 'button', 'ca-btn ca-first', 'Drop a pin for your first change');
+  [undoCount, sendCount, goCount].forEach(el => el.setAttribute('aria-hidden', 'true'));
+  undoBtn.title = 'Bring the undone pins back';
+  [badge, pill, card].forEach(el => { el.hidden = true; });
+  // Outside the strip, which is hidden while a comment is typed on a phone: a hidden region says nothing.
+  const said = mk('div', 'ca-said');
+  said.setAttribute('role', 'status');
+  said.setAttribute('aria-live', 'polite');
+  document.body.appendChild(said);
   document.body.appendChild(strip);
+  const tell = words => { said.textContent = words; };
 
   let entries = [];
   let seq = 0;
   let mode = false;
-  let sending = false;
-  let openBox = null;
-  let openPop = null;
+  let sending = null;
+  // The one comment box: {kind: 'new' | 'view' | 'edit', el, its parts, and either the pin (en) or the draft of one}.
+  let box = null;
   let stream = null;
   let retryTimer = null;
   let undo = [];
+  let news = null;
+  // What the circle shows. Only its place and the first visit outlast the page: it always starts closed and untucked.
+  let open = false;
+  let tucked = false;
+  let hidden = false;
+  let live = null;
+  let gaveWay = false;
+  let failed = false;
+  let paused = false;
+  // The count is only a picture of what is already saved: the finished pins still to be shown, when the first of them
+  // gets its check, whether the closed line and the check follow, and when those began.
+  let tally = [];
+  let tallyDue = 0;
+  let closing = false;
+  let closedAt = 0;
+  let turnTimer = null;
+  let toldPhase = '';
+  let toldNote = '';
+  let met = (() => { try { return localStorage.getItem('ca-met') === '1'; } catch (e) { return false; } })();
 
   // A page served through a door talks to the address it was loaded from, under the stamped base; a
   // baked or loader page talks to the listener's port. Never a bare path: a page's <base> would redirect it.
@@ -166,11 +310,6 @@ The whole block is one self-invoking expression: served or baked, it runs as is.
   const channelUrl = path => {
     return base() + path + (path.indexOf('?') < 0 ? '?' : '&') + 'code=' + encodeURIComponent(window.__craftAnnotateCode || '');
   };
-  const say = text => { status.textContent = text; };
-  const paintReadout = () => {
-    readout.textContent = 'MARKUP - ' + entries.length + ' marks' + (undo.length ? ' - ' + undo.length + ' to undo' : '');
-  };
-
   // A fragment that starts with #/ or #!/ is a client-side route (its own query cut off);
   // any other fragment is an in-page anchor and does not change which pins show.
   const hashRoute = () => /^#!?\//.test(location.hash) ? location.hash.split('?')[0] : '';
@@ -187,6 +326,10 @@ The whole block is one self-invoking expression: served or baked, it runs as is.
   const runId = () => window.__craftAnnotateRun || null;
   // A mockup page written to disk: it takes the mockup's own sheet (live.css), never a run's.
   const baked = !!window.__craftAnnotateBaked;
+  // What this page's pins are sent under: the run, a mockup's version, a dial's door code, else the page itself.
+  const sentId = () => runId() || (window.__craftAnnotateVersion ? 'v:' + window.__craftAnnotateVersion : (window.__craftAnnotateBase ? 'd:' + (window.__craftAnnotateCode || '') : 'page'));
+  // Whether a pin sent under this id is still Claude's to hear about here: this run or dial, or any version of the mockup.
+  const ours = id => typeof id === 'string' && (id === sentId() || (id.indexOf('v:') === 0 && sentId().indexOf('v:') === 0));
 
   // This tab's id. sessionStorage keeps it over a reload and is copied into a duplicated tab, so the
   // listener tells a copy whose id is already connected to take the one it hands out.
@@ -206,16 +349,30 @@ The whole block is one self-invoking expression: served or baked, it runs as is.
   const tabFacts = () => ({ view: view, page: pageNow(), run: runId(), at: location.pathname + location.search,
     size: { w: window.innerWidth, h: window.innerHeight }, scroll: { x: Math.round(window.scrollX), y: Math.round(window.scrollY) } });
 
+  // A pin as storage and the undo list hold it.
+  const stored = en => Object.assign({}, en.d, { sent: en.sent, sentRun: en.sentRun, done: en.done, since: en.since });
+  const isPin = a => !!a && typeof a.n === 'number' && typeof a.x === 'number' && typeof a.y === 'number';
+  // An undo list entry is {pin, index}; the older stored form is the bare ts of a sent pin.
+  const tsOf = u => u.pin ? u.pin.ts : u;
+  const went = u => !u.pin || ours(u.pin.sentRun);
+
   const persist = () => {
     try {
-      localStorage.setItem(storeKey(), JSON.stringify(entries.map(en => Object.assign({}, en.d, { sent: en.sent, sentRun: en.sentRun }))));
+      localStorage.setItem(storeKey(), JSON.stringify(entries.map(stored)));
     } catch (e) { /* storage unavailable: pins stay memory-only */ }
   };
 
   const readUndo = () => {
     try {
-      const stored = JSON.parse(localStorage.getItem(undoKey()) || '[]');
-      return Array.isArray(stored) ? stored.filter(t => typeof t === 'number' || typeof t === 'string') : [];
+      const saved = JSON.parse(localStorage.getItem(undoKey()) || '[]');
+      if (!Array.isArray(saved)) return [];
+      return saved.filter(u => {
+        if (typeof u === 'number' || typeof u === 'string') return true;
+        if (!u || !isPin(u.pin)) return false;
+        // Undone while its first send was out, then reloaded: it may have arrived, so it is withdrawn.
+        if (!u.pin.sentRun) u.pin.sentRun = sentId();
+        return ours(u.pin.sentRun);
+      });
     } catch (e) { return []; }
   };
 
@@ -638,10 +795,12 @@ The whole block is one self-invoking expression: served or baked, it runs as is.
     return { x: r.left + window.scrollX + (d.x - b.x), y: r.top + window.scrollY + (d.y - b.y) };
   };
 
-  // Places every pin and reports whether an attached one moved; pins whose anchor is gone dock above the strip.
+  // Places every pin and reports whether an attached one moved. A pin whose anchor is gone leaves the page and is
+  // listed in the window until the element comes back; the window is redrawn only when that list changes.
+  let detSig = '';
   const place = () => {
-    let docked = 0;
     let moved = false;
+    let gone = '';
     entries.forEach(en => {
       const found = anchorOf(en);
       const detached = !found;
@@ -649,25 +808,17 @@ The whole block is one self-invoking expression: served or baked, it runs as is.
       // instead of being looked up again each frame; a stale or untrusted one is let go.
       en.el = found && found.near ? found.el : null;
       en.node.classList.toggle('ca-detached', detached);
-      en.node.classList.toggle('ca-sent', en.sent);
-      en.node.title = en.d.text;
       if (detached) {
         en.at = null;
-        en.node.style.left = 'auto';
-        en.node.style.top = 'auto';
-        en.node.style.right = (60 + docked * 70) + 'px';
-        en.node.style.bottom = '64px';
-        docked++;
+        gone += JSON.stringify([en.d.ts, en.d.n, en.d.text]);
       } else {
         const at = found.near ? placeOf(en.d, found.el, en.at) : { x: en.d.x, y: en.d.y };
         if (!en.at || Math.abs(at.x - en.at.x) > 0.1 || Math.abs(at.y - en.at.y) > 0.1) moved = true;
         en.at = at;
-        en.node.style.left = at.x + 'px';
-        en.node.style.top = at.y + 'px';
-        en.node.style.right = '';
-        en.node.style.bottom = '';
+        pinAt(en.node, at);
       }
     });
+    if (gone !== detSig) { detSig = gone; draw(); }
     return moved;
   };
 
@@ -703,10 +854,6 @@ The whole block is one self-invoking expression: served or baked, it runs as is.
     follow();
   };
 
-  const closePopover = () => {
-    if (openPop) { openPop.el.remove(); openPop = null; }
-  };
-
   const renumber = () => {
     entries.forEach((en, i) => {
       en.d.n = i + 1;
@@ -715,154 +862,430 @@ The whole block is one self-invoking expression: served or baked, it runs as is.
     seq = entries.length;
   };
 
+  const waiting = () => entries.filter(en => en.sent && !en.done);
+  const shownDone = en => en.done && tally.indexOf(en) < 0;
+  // The last unfinished pin taken back or edited is not Claude finishing: the circle goes back with no check.
+  const letGo = owing => { if (owing && !waiting().length) { closing = false; closedAt = 0; } };
+
+  // Pins finished just now join the end of the count, lowest number first.
+  const countIn = (finished, now) => {
+    if (!finished.length) return;
+    if (!tally.length) tallyDue = now + PACE.pin;
+    tally = tally.concat(finished.sort((a, b) => a.d.n - b.d.n));
+    closing = true;
+  };
+  // Brings the count up to now. The line closes only when every sent pin on the page is done.
+  const paceTo = now => {
+    tally = tally.filter(en => en.done && entries.indexOf(en) >= 0);
+    while (tally.length && now >= tallyDue) {
+      tell('Pin ' + tally.shift().d.n + ' done');
+      if (tally.length) tallyDue += PACE.pin;
+    }
+    if (tally.length || !closing) return;
+    closing = false;
+    if (!waiting().length && entries.some(en => en.sent)) closedAt = Math.min(now, tallyDue);
+  };
+  // What the circle is doing at a moment. A mockup's wait has no end: its answer is the next version of the page.
+  const phaseAt = now => {
+    if (sending) return 'sending';
+    if (tally.length) return 'work';
+    const left = waiting();
+    if (left.length) return !baked && now - Math.max.apply(null, left.map(en => en.since)) >= PACE.quiet ? 'stuck' : 'work';
+    const past = now - closedAt;
+    return !closedAt ? '' : (past < PACE.full ? 'full' : (past < PACE.full + PACE.check ? 'check' : ''));
+  };
+
   const removeEntry = en => {
-    if (runId() && en.sentRun === runId()) { undo.push(en.d.ts); persistUndo(); }
-    closePopover();
+    const owing = waiting().length;
+    // Claude hears of an undo only for a pin it was sent, or one going to it now.
+    if (ours(en.sentRun) || (sending && sending.has(en.d.ts))) { undo.push({ pin: stored(en), index: entries.indexOf(en) }); persistUndo(); }
+    closeBox();
     en.node.remove();
     entries = entries.filter(other => other !== en);
     renumber();
     persist();
-    paintReadout();
-    say('');
+    letGo(owing);
+    draw();
   };
 
   const editEntry = (en, text) => {
+    // The same words are no edit: the listener would hear no change and never finish the pin again.
+    if (text === en.d.text) return;
+    const owing = waiting().length;
     en.d.text = text;
     en.sent = false;
+    en.done = false;
+    if (news) delete news[en.d.ts];
+    letGo(owing);
     persist();
     settle();
-    say('');
+    draw();
+  };
+
+  // A pin's place, on its node. One dropped against the right edge keeps its whole tap area inside the window: past it,
+  // a phone would widen the page to fit.
+  const pinAt = (node, at) => {
+    const last = viewW() - SIZE.tap / 2;
+    node.style.left = (at.x > last && at.x <= viewW() ? last : at.x) + 'px';
+    node.style.top = at.y + 'px';
   };
 
   const buildPin = (n, x, y) => {
-    const node = mk('div', 'ca-pin');
-    const label = document.createElement('span');
-    label.textContent = String(n);
-    node.appendChild(label);
-    node.style.left = x + 'px';
-    node.style.top = y + 'px';
+    const node = mk('button', 'ca-pin');
+    node.type = 'button';
+    const face = document.createElement('b');
+    face.textContent = String(n);
+    node.appendChild(face);
+    pinAt(node, { x: x, y: y });
     document.body.insertBefore(node, strip);
     return node;
   };
 
-  const openPopoverFor = en => {
-    closePopover();
-    commitOpenBox();
-    settle();
-    const el = mk('div', 'ca-popover');
-    const head = document.createElement('b');
-    const flags = (en.node.classList.contains('ca-detached') ? ' - DETACHED' : '') + (en.sent ? ' - SENT' : '');
-    head.textContent = '#' + en.d.n + flags;
-    const body = document.createElement('p');
-    body.textContent = en.d.text || '(no text)';
-    const actions = document.createElement('div');
-    actions.className = 'ca-actions';
-    const editBtn = document.createElement('button');
-    editBtn.textContent = 'EDIT';
-    const delBtn = document.createElement('button');
-    delBtn.textContent = 'DELETE';
-    actions.appendChild(editBtn);
-    actions.appendChild(delBtn);
-    el.appendChild(head);
-    el.appendChild(body);
-    el.appendChild(actions);
-    const r = en.node.getBoundingClientRect();
-    el.style.left = (window.scrollX + r.right + (en.sent ? 48 : 8)) + 'px';
-    el.style.top = (window.scrollY + r.top) + 'px';
-    document.body.insertBefore(el, strip);
-    openPop = { el: el, en: en };
-    delBtn.addEventListener('click', e => { e.stopPropagation(); removeEntry(en); });
-    editBtn.addEventListener('click', e => {
-      e.stopPropagation();
-      const ta = document.createElement('textarea');
-      ta.value = en.d.text;
-      el.replaceChild(ta, body);
-      actions.remove();
-      ta.focus();
-      ta.addEventListener('keydown', ev => {
-        if (ev.key === 'Enter' && !ev.shiftKey) {
-          ev.preventDefault();
-          const text = ta.value.trim();
-          if (text) editEntry(en, text);
-          closePopover();
+  // What a pin shows of its state: sent, done with its check, and the words that name it.
+  const dress = en => {
+    en.node.classList.toggle('ca-hidden', hidden);
+    en.node.classList.toggle('ca-sent', en.sent);
+    const done = shownDone(en);
+    en.node.classList.toggle('ca-done', done);
+    en.node.title = en.d.text || '';
+    en.node.setAttribute('data-ts', String(en.d.ts));
+    en.node.setAttribute('aria-label', 'Pin ' + en.d.n + (done ? ', done' : (en.sent ? ', sent' : '')) + ': ' + (en.d.text || ''));
+    if (done && !en.mark) {
+      en.mark = document.createElement('span');
+      en.mark.className = 'ca-mark';
+      en.mark.setAttribute('aria-hidden', 'true');
+      drawn('path', { d: 'M3 7.5l2.7 2.7L11 4.5' }, drawn('svg', { viewBox: '0 0 14 14' }, en.mark));
+      en.node.appendChild(en.mark);
+    } else if (!done && en.mark) {
+      en.mark.remove();
+      en.mark = null;
+    }
+  };
+
+  // ---- the comment box: one box for a new pin, a pin being read and a pin being edited ----
+
+  // How much of the window a keyboard covers. Under 80px is a toolbar coming or going, not a keyboard.
+  const keyboard = () => {
+    const vv = window.visualViewport;
+    const up = vv ? Math.round(viewH() - (vv.offsetTop + vv.height)) : 0;
+    return up >= 80 ? up : 0;
+  };
+
+  // Where the box's pin is now, and the element it is on; null for a saved pin with nothing left to point at. The app
+  // may render the element again while the box is open, so it is looked up as a pin's is.
+  const aim = () => {
+    const writing = box.kind === 'new';
+    const d = writing ? box.draft : box.en.d;
+    const found = anchorOf(writing ? { el: box.target, d: d } : box.en);
+    if (!found) return writing ? { el: box.target, at: { x: d.x, y: d.y } } : null;
+    return { el: found.el, at: found.near ? placeOf(d, found.el, box.en && box.en.at) : { x: d.x, y: d.y } };
+  };
+
+  // Scrolls so target sits dy higher: the lists that hold it first, then the page. A target that does not move with the
+  // page, as in a fixed bar, leaves the page where it was.
+  const bring = (target, dy) => {
+    let rest = dy;
+    for (let n = target.parentElement; n && n !== document.documentElement; n = n.parentElement) {
+      if (n.scrollHeight <= n.clientHeight || !/auto|scroll/.test(getComputedStyle(n).overflowY)) continue;
+      const was = n.scrollTop;
+      n.scrollTo({ top: was + rest, behavior: 'instant' });
+      rest -= n.scrollTop - was;
+    }
+    if (!rest) return;
+    const x = window.scrollX;
+    const y = window.scrollY;
+    const top = target.getBoundingClientRect().top;
+    window.scrollTo({ left: x, top: y + rest, behavior: 'instant' });
+    if (Math.abs(target.getBoundingClientRect().top - top) < 1) window.scrollTo({ left: x, top: y, behavior: 'instant' });
+  };
+
+  const placeBox = () => {
+    const el = box.el;
+    const W = viewW();
+    const H = viewH();
+    const kb = keyboard();
+    let aimed = aim();
+    if (box.kind === 'new') pinAt(box.node, aimed.at);
+    const point = () => ({ x: aimed.at.x - window.scrollX, y: aimed.at.y - window.scrollY });
+    const h = el.offsetHeight;
+    if (isPhone()) {
+      el.style.left = '';
+      // Reading a pin needs no keyboard: the box opens beside its pin, and the two scroll together.
+      if (box.kind === 'view' && aimed) {
+        const p = point();
+        const fit = [h, W, H].join();
+        if (box.fit !== fit) {
+          const k = resting().y;
+          const clear = y => y > k + SIZE.circle + SIZE.gap || y + h < k - SIZE.pad;
+          const spots = [p.y + 24, p.y - 24 - h].filter(y => y >= SIZE.edge && y + h <= H - SIZE.edge);
+          const y = spots.find(clear);
+          box.fit = fit;
+          box.off = (y !== undefined ? y : (spots.length ? spots[0] : clamp(p.y + 24, SIZE.edge, Math.max(SIZE.edge, H - h - SIZE.edge)))) - p.y;
         }
-        if (ev.key === 'Escape') closePopover();
-      });
+        el.style.top = (p.y + box.off) + 'px';
+        return;
+      }
+      // Writing stays in the top half: a page inside another page is never told the keyboard is up, so a box lower
+      // down can end up behind it. The page scrolls only when the box first opens or the keyboard changes.
+      const above = kb ? H - kb : Math.max(H * .5, 300);
+      const fit = [kb, W, H].join();
+      if (box.fit !== fit) {
+        box.fit = fit;
+        box.top = SIZE.edge;
+        if (aimed) {
+          let p = point();
+          const to = y => { bring(aimed.el, p.y - y); aimed = aim(); p = point(); };
+          if (p.y > above - 24) to(Math.max(above - 24, h + 48));
+          else if (p.y < h + 48 && p.y + 24 + h > above) to(Math.max(28, above - h - 32));
+          else if (p.y < 28) to(28);
+          if (p.y < h + 48) box.top = Math.max(SIZE.edge, p.y + 24);
+        }
+      }
+      el.style.top = box.top + 'px';
+      return;
+    }
+    // Beside the pin, off the circle, and off its own pin when there is room.
+    const w = el.offsetWidth;
+    const c = resting();
+    const keep = { l: c.x - 8, t: c.y - 8, r: c.x + SIZE.circle + 8, b: c.y + SIZE.circle + 8 };
+    const p = aimed ? point() : { x: c.x, y: c.y };
+    const spots = [[p.x + 22, p.y - 20], [p.x - 22 - w, p.y - 20], [p.x + 22, p.y + 20 - h], [p.x - 22 - w, p.y + 20 - h],
+      [keep.r - w, keep.t - h - 4], [keep.l - w - 4, keep.b - h], [keep.r - w, keep.b + 4], [keep.r + 4, keep.b - h]]
+      .map(a => [clamp(a[0], SIZE.edge, W - w - SIZE.edge), clamp(a[1], SIZE.edge, H - kb - h - SIZE.edge)]);
+    const clear = a => !(a[0] < keep.r && a[0] + w > keep.l && a[1] < keep.b && a[1] + h > keep.t);
+    const covers = a => p.x > a[0] - 14 && p.x < a[0] + w + 14 && p.y > a[1] - 14 && p.y < a[1] + h + 14;
+    const best = spots.find(a => clear(a) && !covers(a)) || spots.find(clear) || spots[0];
+    el.style.left = best[0] + 'px';
+    el.style.top = best[1] + 'px';
+  };
+
+  // Sets the box's words and buttons for what it is doing now.
+  const fillBox = () => {
+    const en = box.en;
+    const view = box.kind === 'view';
+    box.el.setAttribute('data-kind', box.kind);
+    box.el.classList.toggle('ca-phone', isPhone());
+    put(box.title, 'Pin ' + (en ? en.d.n : box.draft.n));
+    put(box.flag, en ? [shownDone(en) ? 'Done' : (en.sent ? 'Sent' : ''), en.node.classList.contains('ca-detached') ? 'Detached' : ''].filter(Boolean).join(', ') : '');
+    put(box.words, view ? en.d.text || '(no text)' : '');
+    box.input.hidden = view;
+    box.words.hidden = !view;
+    box.keys.hidden = view;
+    [box.undo, box.edit, box.close].forEach(b => { b.hidden = !view; });
+    [box.cancel, box.save].forEach(b => { b.hidden = view; });
+  };
+
+  // An edit or a draft that was not saved goes with the box.
+  const closeBox = () => {
+    if (!box) return;
+    box.el.remove();
+    if (box.kind === 'new' && box.node) { box.node.remove(); seq--; }
+    box = null;
+    draw();
+  };
+
+  // Saves whatever is being written and closes the box. No words: a new pin is dropped, an edited one stays as it was.
+  const commitBox = () => {
+    if (!box) return;
+    const text = box.kind === 'view' ? '' : box.input.value.trim();
+    if (text && box.kind === 'edit') editEntry(box.en, text);
+    if (text && box.kind === 'new') {
+      box.draft.text = text;
+      box.node.classList.remove('ca-draft');
+      adopt(box.draft, false, box.node, box.target);
+      persist();
+      // The pin stays: the box lets go of it and closes before anything is redrawn.
+      box.node = null;
+      closeBox();
+      settle();
+      return;
+    }
+    closeBox();
+  };
+
+  const toCircle = () => circle.focus({ preventScroll: true });
+
+  const openBox = (kind, more) => {
+    const el = mk('div', 'ca-box ca-panel');
+    el.setAttribute('role', 'dialog');
+    el.setAttribute('aria-label', 'Comment');
+    const head = add(el, 'div');
+    const title = add(head, 'b', 'ca-title');
+    const flag = add(head, 'span', 'ca-flag');
+    const input = add(el, 'textarea', 'ca-input');
+    input.placeholder = 'what is wrong here?';
+    input.setAttribute('aria-label', 'Comment text');
+    const words = add(el, 'p', 'ca-text');
+    const actions = add(el, 'div', 'ca-actions');
+    const keys = add(actions, 'span', 'ca-keys', 'Enter saves, Esc cancels');
+    const undoPin = add(actions, 'button', 'ca-btn', 'Undo');
+    const edit = add(actions, 'button', 'ca-btn', 'Edit');
+    const close = add(actions, 'button', 'ca-btn ca-main', 'Close');
+    const cancel = add(actions, 'button', 'ca-btn', 'Cancel');
+    const save = add(actions, 'button', 'ca-btn ca-main', 'Save');
+    box = Object.assign({ kind: kind, el: el, title: title, flag: flag, input: input, words: words, keys: keys,
+      undo: undoPin, edit: edit, close: close, cancel: cancel, save: save }, more);
+    // A tap in the box is not the app's to hear, and one on its buttons leaves the keyboard up.
+    el.addEventListener('click', e => e.stopPropagation());
+    actions.addEventListener('pointerdown', e => e.preventDefault());
+    undoPin.addEventListener('click', () => { removeEntry(box.en); toCircle(); });
+    edit.addEventListener('click', () => {
+      box.kind = 'edit';
+      box.fit = null;
+      input.value = box.en.d.text;
+      draw();
+      input.focus({ preventScroll: true });
     });
+    [close, cancel].forEach(b => b.addEventListener('click', () => { closeBox(); toCircle(); }));
+    save.addEventListener('click', () => { commitBox(); toCircle(); });
+    // A key that ends a word being composed belongs to the input method.
+    const composing = ev => ev.isComposing || ev.keyCode === 229;
+    el.addEventListener('keydown', ev => {
+      if (ev.key !== 'Escape' || composing(ev)) return;
+      ev.stopPropagation();
+      closeBox();
+      toCircle();
+    });
+    input.addEventListener('keydown', ev => {
+      if (ev.key !== 'Enter' || ev.shiftKey || composing(ev)) return;
+      // With a finger there is no Shift+Enter, so Enter is the new line and Save is a button.
+      if (window.matchMedia && !window.matchMedia('(hover: hover) and (pointer: fine)').matches) return;
+      ev.preventDefault();
+      commitBox();
+      toCircle();
+    });
+    document.body.insertBefore(el, strip);
+    draw();
+  };
+
+  const openPin = en => {
+    if (box && box.en === en) { closeBox(); return; }
+    commitBox();
+    settle();
+    openBox('view', { en: en });
+    box.edit.focus({ preventScroll: true });
   };
 
   // el is the element the pin was dropped on; a pin restored from storage has none and is found by its path.
   const adopt = (d, sent, node, el) => {
-    const en = { d: d, sent: sent, node: node, el: el || null };
+    const en = { d: d, sent: sent, done: false, since: 0, node: node, el: el || null };
     node.addEventListener('click', e => {
       e.stopPropagation();
-      if (openPop && openPop.en === en) { closePopover(); return; }
-      openPopoverFor(en);
+      openPin(en);
     });
     entries.push(en);
     return en;
   };
 
-  const commitOpenBox = () => {
-    if (openBox) openBox.commit();
+  // A stored pin back on the page, with what was known of it.
+  const revive = a => {
+    const d = Object.assign({}, a);
+    delete d.sent;
+    delete d.sentRun;
+    delete d.done;
+    delete d.since;
+    const en = adopt(d, a.sent === true, buildPin(d.n, d.x, d.y));
+    if (typeof a.sentRun === 'string') en.sentRun = a.sentRun;
+    en.done = en.sent && a.done === true;
+    en.since = typeof a.since === 'number' ? a.since : 0;
+    return en;
+  };
+
+  // Takes the newest object of dealt-with pins to the sent pins it names; false takes a check away.
+  // A pin's wait starts again only on news this page has not had, so a reload does not restart it.
+  const applyNews = before => {
+    if (!news) return;
+    let fresh = false;
+    const finished = [];
+    entries.forEach(en => {
+      const ts = en.d.ts;
+      // What is held for a pin that is not sent is about older words.
+      if (!en.sent) { delete news[ts]; return; }
+      const dealt = news[ts];
+      if (dealt !== true && dealt !== false) return;
+      if (en.done !== dealt || (before && before[ts] !== dealt)) fresh = true;
+      if (dealt && !en.done) finished.push(en);
+      en.done = dealt;
+    });
+    if (!fresh) return;
+    const now = Date.now();
+    countIn(finished, now);
+    entries.forEach(en => { if (en.sent) en.since = now; });
+    persist();
+    draw();
+  };
+  const hearNews = text => {
+    let data = null;
+    try { data = JSON.parse(text); } catch (e) { return; }
+    if (!data || typeof data !== 'object' || Array.isArray(data)) return;
+    const before = news;
+    news = data;
+    applyNews(before);
+  };
+
+  // The undos Claude has to hear about, what Send would carry, and what Claude still has to deal with.
+  const undoneSent = () => undo.filter(went).length;
+  const due = () => entries.filter(en => !en.sent).length + undoneSent();
+  const owed = () => entries.filter(en => !en.done).length + undoneSent();
+  // The number on the circle: a finished pin stays counted until the count has played it.
+  const counted = () => owed() + tally.length;
+
+  // Undone pins back at their old places, latest undo first. A bare ts cannot be brought back, and a pin
+  // sent in an earlier mockup version leaves the list and stays gone: the new version answered it.
+  const restore = () => {
+    const list = undo;
+    undo = list.filter(u => !u.pin);
+    list.filter(u => u.pin).reverse().forEach(u => {
+      if (u.pin.sent === true && u.pin.sentRun !== sentId()) return;
+      const en = revive(u.pin);
+      entries.splice(entries.indexOf(en), 1);
+      entries.splice(u.index, 0, en);
+    });
+    renumber();
+    applyNews(news);
+    persist();
+    persistUndo();
+    draw();
+    settle();
   };
 
   const startComment = e => {
-    commitOpenBox();
+    commitBox();
     const x = e.pageX;
     const y = e.pageY;
     const target = e.target;
-    const n = ++seq;
-    const pin = buildPin(n, x, y);
-    const box = mk('div', 'ca-box');
-    box.style.left = (x + 14) + 'px';
-    box.style.top = (y + 6) + 'px';
-    const ta = document.createElement('textarea');
-    ta.placeholder = 'what is wrong here?';
-    const hint = document.createElement('div');
-    hint.className = 'ca-hint';
-    hint.textContent = 'Enter = save / Esc = cancel';
-    box.appendChild(ta);
-    box.appendChild(hint);
-    document.body.insertBefore(box, strip);
-    ta.focus();
-    const finish = () => { box.remove(); openBox = null; };
-    const cancel = () => { finish(); pin.remove(); seq--; };
-    const commit = () => {
-      const text = ta.value.trim();
-      if (!text) { cancel(); return; }
-      adopt(makeData(n, text, x, y, target), false, pin, target);
-      finish();
-      persist();
-      settle();
-      paintReadout();
-      say('');
-    };
-    openBox = { commit: commit, cancel: cancel };
-    ta.addEventListener('keydown', ev => {
-      if (ev.key === 'Enter' && !ev.shiftKey) { ev.preventDefault(); commit(); }
-      if (ev.key === 'Escape') cancel();
-    });
+    // Read from the element at the click: by the time the words are saved the app may have rendered it again.
+    const draft = makeData(++seq, '', x, y, target);
+    const node = buildPin(draft.n, x, y);
+    node.classList.add('ca-draft');
+    node.setAttribute('aria-label', 'New pin ' + draft.n);
+    openBox('new', { draft: draft, target: target, node: node });
+    box.input.focus({ preventScroll: true });
   };
 
   const setMode = next => {
     mode = next;
-    toggle.classList.toggle('on', next);
-    toggle.textContent = next ? 'COMMENT MODE: ON' : 'COMMENT MODE: OFF';
+    if (next) hidden = false;
     document.body.classList.toggle('ca-mode', next);
+    draw();
   };
 
   const currentSet = () => entries.map(en => Object.assign({}, en.d));
 
-  // Marks only the pins the request carried, with the text it carried. A pin saved, edited or deleted
-  // while the request was in flight was not delivered in that state, so it keeps its own state.
+  // Records what the request carried, on the pins and on those undone while it was out. A pin edited
+  // meanwhile was delivered in its old words, so Claude has it but it stays unsent.
   const markSent = delivered => {
     const sentText = new Map(delivered.map(d => [d.ts, d.text]));
-    entries.forEach(en => {
-      if (sentText.get(en.d.ts) !== en.d.text) return;
-      en.sent = true;
-      if (runId()) en.sentRun = runId();
-    });
+    const now = Date.now();
+    const stamp = (pin, ts, text) => {
+      if (!sentText.has(ts)) return;
+      pin.sentRun = sentId();
+      if (pin.sent || sentText.get(ts) !== text) return;
+      pin.sent = true;
+      pin.since = now;
+    };
+    entries.forEach(en => stamp(en, en.d.ts, en.d.text));
+    undo.forEach(u => { if (u.pin) stamp(u.pin, u.pin.ts, u.pin.text); });
     persist();
     settle();
   };
@@ -874,81 +1297,364 @@ The whole block is one self-invoking expression: served or baked, it runs as is.
     } catch (e) { return []; }
   };
 
+  // A failed send delivered nothing, so a pin undone while it was first going out is simply gone.
+  const forgetUndelivered = () => {
+    undo = undo.filter(went);
+    persistUndo();
+    draw();
+  };
+
   const send = () => {
     if (sending || looking) return;
-    commitOpenBox();
+    commitBox();
     settle();
     const pinSet = currentSet();
-    const stamped = !!runId();
-    if (!pinSet.length && !(stamped && undo.length)) { say('NOTHING TO SEND'); return; }
+    if (!pinSet.length && !undo.length) return;
+    failed = false;
     const root = base();
-    if (!root) { say(NOT_ARMED); return; }
-    sending = true;
-    sendBtn.classList.add('ca-lift');
-    const sentUndo = stamped ? undo.slice() : [];
-    const body = stamped ? Object.assign({ pins: pinSet, deleted: sentUndo, probes: probeUnsent() }, tabFacts()) : pinSet;
+    if (!root) { failed = true; draw(); return; }
+    const onlyUndos = !entries.some(en => !en.sent);
+    sending = new Set(pinSet.map(p => p.ts));
+    const sentUndo = undo.map(tsOf);
+    const body = Object.assign({ pins: pinSet, deleted: sentUndo }, tabFacts());
+    if (runId()) body.probes = probeUnsent();
+    draw();
     fetch(channelUrl('/pins'), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(body)
     }).then(res => {
-      sending = false;
-      sendBtn.classList.remove('ca-lift');
-      if (!res.ok) { say(NOT_ARMED); return; }
+      sending = null;
+      if (!res.ok) { failed = true; forgetUndelivered(); return; }
       markSent(pinSet);
-      undo = undo.filter(t => sentUndo.indexOf(t) < 0);
+      undo = undo.filter(u => sentUndo.indexOf(tsOf(u)) < 0);
       persistUndo();
-      paintReadout();
-      say('RETURNED');
+      // Undos alone leave nothing for the count to play: the line closes at once.
+      if (onlyUndos && !tally.length && !waiting().length) closedAt = Date.now();
+      draw();
     }).catch(() => {
-      sending = false;
-      sendBtn.classList.remove('ca-lift');
-      say(CANT_REACH);
+      sending = null;
+      failed = true;
+      forgetUndelivered();
     });
   };
 
-  const clearAll = () => {
-    if (looking) return;
-    const root = base();
-    if (root) {
-      fetch(channelUrl('/clear'), { method: 'POST' }).catch(() => {});
-    }
-    closePopover();
-    entries.forEach(en => en.node.remove());
-    document.querySelectorAll('.ca-pin,.ca-box,.ca-popover').forEach(el => el.remove());
-    openBox = null;
-    entries = [];
-    seq = 0;
-    try { localStorage.removeItem(storeKey()); } catch (e) { /* storage unavailable */ }
-    undo = [];
-    persistUndo();
-    paintReadout();
-    say('CLEARED');
-  };
-
-  // Loads the pins stored under the current path; runs at install and after a path change.
-  // A stamped page drops stored pins that were sent in another run; unsent pins always stay.
+  // Loads the pins stored under the current path; runs at install and after a path change. A sent pin
+  // whose id is not this page's is dropped; unsent pins always stay. Reports whether a mockup's new
+  // version answered a pin that was not done yet.
   const rehydrate = () => {
-    undo = runId() ? readUndo() : [];
+    undo = readUndo();
+    tally = [];
+    closing = false;
+    closedAt = 0;
+    let answered = false;
     try {
-      const stored = JSON.parse(localStorage.getItem(storeKey()) || '[]');
-      if (Array.isArray(stored)) {
+      const saved = JSON.parse(localStorage.getItem(storeKey()) || '[]');
+      if (Array.isArray(saved)) {
         let dropped = 0;
-        stored.forEach(a => {
-          if (!a || typeof a.n !== 'number' || typeof a.x !== 'number' || typeof a.y !== 'number') return;
-          const sent = a.sent === true;
-          if (runId() && sent && a.sentRun !== runId()) { dropped++; return; }
-          const d = Object.assign({}, a);
-          delete d.sent;
-          delete d.sentRun;
-          const en = adopt(d, sent, buildPin(d.n, d.x, d.y));
-          if (typeof a.sentRun === 'string') en.sentRun = a.sentRun;
+        saved.forEach(a => {
+          if (!isPin(a)) return;
+          if (a.sent === true && a.sentRun !== sentId()) {
+            dropped++;
+            if (baked && a.done !== true) answered = true;
+            return;
+          }
+          revive(a);
         });
         renumber();
+        applyNews(news);
         if (dropped) persist();
       }
     } catch (e) { /* unreadable storage: start empty */ }
+    // A new version answered what was waited on: it opens on the check, with nothing to count.
+    if (answered && !waiting().length) closedAt = Date.now() - PACE.full;
+    return { answered: answered };
   };
+
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  // The box fixed positions are measured in: without the scrollbar, except on a page in quirks mode.
+  const viewW = () => (document.compatMode !== 'BackCompat' && document.documentElement.clientWidth) || window.innerWidth;
+  const viewH = () => (document.compatMode !== 'BackCompat' && document.documentElement.clientHeight) || window.innerHeight;
+  const isPhone = () => viewW() < 600;
+
+  // Where the circle rests, saved for the whole site: a side and a fraction of the window's height, per window kind.
+  const spots = (() => {
+    try {
+      const v = JSON.parse(localStorage.getItem('ca-spot'));
+      return v && typeof v === 'object' && !Array.isArray(v) ? v : {};
+    } catch (e) { return {}; }
+  })();
+  const spot = () => {
+    const s = spots[isPhone() ? 'phone' : 'desk'];
+    return s && (s.side === 'left' || s.side === 'right') && Number.isFinite(s.y) ? s : { side: 'right', y: isPhone() ? .78 : .66 };
+  };
+  const lowest = () => viewH() - SIZE.circle - SIZE.edge;
+  const resting = () => {
+    const s = spot();
+    // Whole pixels: from a fraction of one, the window placed against the circle lands just past its margin.
+    return { side: s.side, x: s.side === 'right' ? viewW() - SIZE.circle - SIZE.edge : SIZE.edge, y: Math.round(clamp(s.y * viewH(), SIZE.edge, lowest())) };
+  };
+  const keepSpot = (side, y) => {
+    spots[isPhone() ? 'phone' : 'desk'] = { side: side, y: clamp(y, SIZE.edge, lowest()) / viewH() };
+    try { localStorage.setItem('ca-spot', JSON.stringify(spots)); } catch (e) { /* storage unavailable: the place lasts as long as the page */ }
+  };
+
+  // The middle of the drawn ink of a letter, from its own origin, or null where a canvas cannot be read back.
+  const inked = {};
+  const ink = (text, size) => {
+    if (text in inked) return inked[text];
+    let found = null;
+    try {
+      const canvas = document.createElement('canvas');
+      canvas.width = 700;
+      canvas.height = 400;
+      const pen = canvas.getContext('2d', { willReadFrequently: true });
+      // Drawn at the real size and scaled up, because some serifs change shape with size.
+      pen.setTransform(10, 0, 0, 10, 100, 280);
+      pen.font = '400 ' + size + 'px ' + SERIF;
+      pen.fillText(text, 0, 0);
+      const d = pen.getImageData(0, 0, 700, 400).data;
+      let l = 700, r = 0, u = 400, b = 0;
+      for (let y = 0; y < 400; y++) for (let x = 0; x < 700; x++) {
+        if (d[(y * 700 + x) * 4 + 3] > 127) { l = Math.min(l, x); r = Math.max(r, x + 1); u = Math.min(u, y); b = Math.max(b, y + 1); }
+      }
+      // A browser that hides canvas reads hands back a filled or noisy picture, which spans the whole canvas.
+      if (r > l && r - l < 700 && b - u < 400) found = { x: ((l + r) / 2 - 100) / 10, y: ((u + b) / 2 - 280) / 10 };
+    } catch (e) { found = null; }
+    inked[text] = found;
+    return found;
+  };
+  let lettered = '';
+  const letter = (text, cx) => {
+    if (lettered === text + cx) return;
+    const size = text === 'C' ? 24 : 16;
+    ltrText.textContent = text;
+    ltr.style.fontSize = size + 'px';
+    const h = ltr.offsetHeight;
+    // Hidden for now: it is placed on a later draw.
+    if (!h) return;
+    const m = ink(text, size);
+    const r = ltr.getBoundingClientRect();
+    // The empty i sits on the baseline, so its bottom says where the letters stand in their line.
+    const base = (baseline.getBoundingClientRect().bottom - r.top) / (r.height / h || 1);
+    ltr.style.left = (cx - (m ? m.x : ltr.offsetWidth / 2)).toFixed(2) + 'px';
+    ltr.style.top = (m ? SIZE.circle / 2 - m.y - base : (SIZE.circle - h) / 2).toFixed(2) + 'px';
+    lettered = text + cx;
+  };
+
+  const put = (el, text) => { if (el.textContent !== text) el.textContent = text; };
+  const say = (m, text) => {
+    m.words.hidden = !text;
+    put(m.what, text ? text[0] : '');
+    put(m.how, text ? text[1] : '');
+  };
+  // One row per detached pin, rebuilt only when the list changes so a focused row keeps its focus.
+  let listed = '';
+  const listDetached = () => {
+    const gone = entries.filter(en => en.node.classList.contains('ca-detached'));
+    const sig = JSON.stringify(gone.map(en => [en.d.ts, en.d.n, en.d.text]));
+    detList.hidden = !gone.length;
+    if (sig === listed) return gone.length;
+    listed = sig;
+    detList.textContent = '';
+    gone.forEach(en => {
+      const row = add(detList, 'button', 'ca-btn');
+      add(row, 'span', '', 'Detached ' + en.d.n + ': ' + en.d.text);
+      const arrow = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+      arrow.setAttribute('viewBox', '0 0 12 12');
+      arrow.setAttribute('aria-hidden', 'true');
+      const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+      path.setAttribute('d', 'M4 1.5L8.5 6 4 10.5');
+      arrow.appendChild(path);
+      row.appendChild(arrow);
+      row.addEventListener('click', () => openPin(en));
+    });
+    return gone.length;
+  };
+
+  // Send beside the circle keeps its width while it reads Sending.
+  let goWidth = 0;
+  // Sets everything the circle shows from what is true now. Called on each change, never once a frame.
+  const draw = () => {
+    if (!strip.isConnected) return;
+    if (!met && (entries.length || mode)) {
+      met = true;
+      try { localStorage.setItem('ca-met', '1'); } catch (e) { /* storage unavailable: remembered for this page */ }
+    }
+    if (box) open = false; else gaveWay = false;
+    if (box && box.kind === 'new') hidden = false;
+    const now = Date.now();
+    paceTo(now);
+    entries.forEach(dress);
+    const phone = isPhone();
+    const rest = resting();
+    const p = live || rest;
+    const side = live ? (live.x + SIZE.circle / 2 > viewW() / 2 ? 'right' : 'left') : rest.side;
+    const unsent = due();
+    const left = counted();
+    const undos = undo.filter(u => u.pin).length;
+    if (!unsent) failed = false;
+    const phase = phaseAt(now);
+    const note = failed ? 'failed' : (paused ? 'paused' : (phase === 'stuck' ? 'stuck' : ''));
+    // Sent stays up the whole time Claude works, over a send made meanwhile too.
+    const sent = phase === 'work' || phase === 'full' || phase === 'stuck' || (phase === 'sending' && entries.some(en => en.sent && !shownDone(en)));
+    strip.setAttribute('data-phase', phase);
+    strip.setAttribute('data-note', note);
+    [['ca-right', side === 'right'], ['ca-left', side === 'left'], ['ca-tucked', tucked], ['ca-dragging', !!live], ['ca-phone', phone]]
+      .forEach(c => strip.classList.toggle(c[0], c[1]));
+    strip.style.transform = 'translate(' + p.x + 'px,' + p.y + 'px)';
+
+    // A box that touches the circle wins until it closes; on a phone, so does any box being typed in.
+    if (box) {
+      fillBox();
+      placeBox();
+      // Read from its layout, not its box on screen, which is smaller while it unfolds.
+      const b = box.el;
+      const reach = SIZE.thick;
+      gaveWay = gaveWay || (phone && box.kind !== 'view')
+        || (b.offsetLeft < p.x + SIZE.circle + reach && b.offsetLeft + b.offsetWidth > p.x - reach
+          && b.offsetTop < p.y + SIZE.circle + reach && b.offsetTop + b.offsetHeight > p.y - reach);
+    }
+    strip.classList.toggle('ca-yield', gaveWay);
+
+    circle.classList.toggle('ca-says-sent', sent);
+    circle.classList.toggle('ca-checked', phase === 'check');
+    // Tucked, the letter centers on the part of the circle still on screen.
+    const shift = tucked ? (SIZE.edge + SIZE.circle - SIZE.tuck) / 2 - SIZE.circle / 2 : 0;
+    letter(sent && !tucked ? 'Sent' : 'C', SIZE.circle / 2 + (side === 'right' ? shift : -shift));
+    const gone = listDetached();
+    circle.setAttribute('aria-label', (tucked ? 'Bring back Craft Annotate, ' : 'Craft Annotate, ') + left + ' open' + (gone ? ', ' + gone + ' detached' : '')
+      + (mode ? ', comment mode on' : '') + (sent ? ', sent' : '') + (phase === 'work' ? ', Claude is working' : (phase === 'stuck' ? ', nothing back yet' : '')));
+    circle.setAttribute('aria-expanded', String(open));
+    badge.hidden = !left;
+    put(badge, String(left));
+
+    card.hidden = !open || !!box || !!live;
+    toggle.setAttribute('aria-pressed', String(mode));
+    put(sendText, sending ? 'Sending' : 'Send to Claude');
+    sendCount.hidden = !unsent || !!sending;
+    put(sendCount, String(unsent));
+    sendBtn.disabled = !!sending || !unsent;
+    sendBtn.classList.toggle('ca-tens', unsent > 9 && !sending);
+    sendBtn.setAttribute('aria-label', sending ? 'Sending' : 'Send to Claude' + (unsent ? ', ' + unsent + ' not sent yet' : ''));
+    undoBtn.hidden = !undos;
+    undoBtn.disabled = !!sending;
+    put(undoCount, String(undos));
+    undoBtn.setAttribute('aria-label', 'Clear undos, ' + undos + '. Brings the ' + (undos === 1 ? 'pin' : 'pins') + ' back');
+    put(hideBtn, hidden ? 'Show pins' : 'Hide pins');
+
+    const words = sending ? null : ({ failed: FAILED, paused: PAUSED, stuck: STUCK }[note] || null);
+    cstat.hidden = !words;
+    say(inWindow, words);
+    say(beside, words);
+    const offer = !!unsent && !sending && !tucked && !live && note !== 'paused' && note !== 'stuck';
+    goBtn.hidden = !offer && !sending;
+    goBtn.disabled = !!sending;
+    put(goText, sending ? 'Sending' : 'Send to Claude');
+    goCount.hidden = !!sending;
+    put(goCount, String(unsent));
+    goBtn.setAttribute('aria-label', sending ? 'Sending' : 'Send to Claude, ' + unsent + ' not sent yet');
+    goBtn.style.width = sending && goWidth ? goWidth + 'px' : '';
+    // The first visit only: once there has been a pin, or comment mode has been on, it never comes back.
+    firstBtn.hidden = !goBtn.hidden || !!words || met || !!phase || tucked || !!live;
+    pill.hidden = !card.hidden || !!box || (!words && goBtn.hidden && firstBtn.hidden);
+    pill.classList.toggle('ca-only-go', !words);
+
+    // The window stays on screen whatever height the circle sits at; a long detached list scrolls inside it.
+    const room = viewH() - 2 * SIZE.edge;
+    const scrolled = detList.scrollTop;
+    detList.classList.remove('ca-long');
+    detList.style.maxHeight = '';
+    const over = card.hidden || detList.hidden ? 0 : card.offsetHeight - room;
+    if (over > 0) {
+      detList.classList.add('ca-long');
+      detList.style.maxHeight = Math.max(60, detList.offsetHeight - over) + 'px';
+      detList.scrollTop = scrolled;
+    }
+    if (!card.hidden) card.style.top = (clamp(p.y, SIZE.edge, Math.max(SIZE.edge, viewH() - card.offsetHeight - SIZE.edge)) - p.y) + 'px';
+    if (!pill.hidden && pill.offsetWidth) {
+      // Hugs the wrapped words so both sides keep the same padding, then centers on the circle.
+      pill.style.width = '';
+      const range = document.createRange();
+      const scale = pill.getBoundingClientRect().width / pill.offsetWidth || 1;
+      const widest = el => { range.selectNodeContents(el); return range.getBoundingClientRect().width / scale; };
+      const edges = el => {
+        const cs = getComputedStyle(el);
+        return parseFloat(cs.paddingLeft) + parseFloat(cs.paddingRight) + 2 * parseFloat(cs.borderLeftWidth);
+      };
+      if (!firstBtn.hidden) pill.style.width = Math.ceil(widest(firstBtn) + edges(firstBtn) + .5) + 'px';
+      else if (words) {
+        goBtn.style.width = 'max-content';
+        const go = goBtn.hidden ? 0 : goBtn.offsetWidth;
+        goBtn.style.width = '';
+        pill.style.width = Math.ceil(Math.max(widest(beside.what), widest(beside.how), go)) + 1 + 2 * SIZE.pad + 'px';
+      } else if (!sending) goWidth = Math.ceil(pill.getBoundingClientRect().width / scale * 2) / 2;
+      pill.style.top = (clamp(p.y + SIZE.circle / 2 - pill.offsetHeight / 2, SIZE.edge, viewH() - pill.offsetHeight - SIZE.edge) - p.y) + 'px';
+    }
+
+    if (phase === 'check' && toldPhase !== 'check') tell('All done');
+    if (note && note !== toldNote) tell((words || FAILED).filter(Boolean).join('. '));
+    toldPhase = phase;
+    toldNote = note;
+    // The next moment the picture changes by itself. Read from the clock when it fires, so a late timer catches up.
+    const turn = tally.length ? tallyDue
+      : (phase === 'work' && !baked ? Math.max.apply(null, waiting().map(en => en.since)) + PACE.quiet
+        : (phase === 'full' ? closedAt + PACE.full : (phase === 'check' ? closedAt + PACE.full + PACE.check : 0)));
+    clearTimeout(turnTimer);
+    if (turn) turnTimer = setTimeout(draw, Math.max(0, turn - now));
+  };
+
+  // A press that moves less than 6px is a tap; a longer one carries the circle to the nearest side, where it was let go.
+  let press = null;
+  let swallow = false;
+  circle.addEventListener('pointerdown', e => {
+    if (e.button > 0) return;
+    swallow = false;
+    press = { id: e.pointerId, x: e.clientX, y: e.clientY, from: null };
+    try { circle.setPointerCapture(e.pointerId); } catch (err) { /* the pointer is already gone */ }
+  });
+  circle.addEventListener('pointermove', e => {
+    if (!press || e.pointerId !== press.id) return;
+    const dx = e.clientX - press.x;
+    const dy = e.clientY - press.y;
+    if (!press.from) {
+      if (Math.hypot(dx, dy) < 6) return;
+      press.from = resting();
+      tucked = false;
+    }
+    live = { x: clamp(press.from.x + dx, 0, viewW() - SIZE.circle), y: clamp(press.from.y + dy, 0, viewH() - SIZE.circle) };
+    draw();
+  });
+  const release = e => {
+    if (!press || e.pointerId !== press.id) return;
+    press = null;
+    if (!live) return;
+    // The click that follows a mouse drag is not a tap.
+    swallow = true;
+    setTimeout(() => { swallow = false; }, 0);
+    keepSpot(live.x + SIZE.circle / 2 > viewW() / 2 ? 'right' : 'left', live.y);
+    live = null;
+    draw();
+  };
+  circle.addEventListener('pointerup', release);
+  circle.addEventListener('pointercancel', release);
+  circle.addEventListener('keydown', e => {
+    const d = { ArrowLeft: ['left', 0], ArrowRight: ['right', 0], ArrowUp: [null, -24], ArrowDown: [null, 24] }[e.key];
+    if (!d) return;
+    e.preventDefault();
+    const at = resting();
+    tucked = false;
+    keepSpot(d[0] || at.side, at.y + d[1]);
+    draw();
+  });
+  circle.addEventListener('click', () => {
+    if (swallow) { swallow = false; return; }
+    const had = !!box;
+    commitBox();
+    if (tucked) tucked = false;
+    else open = had || !open;
+    draw();
+  });
 
   // The page route (path plus hash route) this overlay last rendered pins for.
   let renderedRoute = location.pathname + hashRoute();
@@ -961,20 +1667,21 @@ The whole block is one self-invoking expression: served or baked, it runs as is.
   const checkPath = () => {
     if (location.pathname + hashRoute() === renderedRoute) return;
     renderedRoute = location.pathname + hashRoute();
-    closePopover();
-    if (openBox) openBox.cancel();
+    closeBox();
     entries.forEach(en => en.node.remove());
     entries = [];
     seq = 0;
     rehydrate();
     settle();
-    paintReadout();
+    draw();
     if (restream) restream();
   };
 
   if (!looking) rehydrate();
   settle();
-  paintReadout();
+  draw();
+  // Nothing moves on the first draw: the circle starts where it was left.
+  requestAnimationFrame(() => requestAnimationFrame(() => strip.classList.add('ca-settled')));
   if (runId() && base()) fetchSheet().catch(() => {});
   if (baked && base()) fetchLive().catch(() => {});
 
@@ -1010,9 +1717,15 @@ The whole block is one self-invoking expression: served or baked, it runs as is.
     if (pending && typeof pending.id === 'string') arrive(pending);
   }
 
-  toggle.addEventListener('click', e => { e.stopPropagation(); setMode(!mode); });
-  sendBtn.addEventListener('click', e => { e.stopPropagation(); send(); });
-  clearBtn.addEventListener('click', e => { e.stopPropagation(); clearAll(); });
+  // A tap on the overlay is not the app's to hear.
+  strip.addEventListener('click', e => e.stopPropagation());
+  toggle.addEventListener('click', () => setMode(!mode));
+  sendBtn.addEventListener('click', send);
+  goBtn.addEventListener('click', send);
+  firstBtn.addEventListener('click', () => { setMode(true); circle.focus({ preventScroll: true }); });
+  undoBtn.addEventListener('click', () => { restore(); circle.focus({ preventScroll: true }); });
+  hideBtn.addEventListener('click', () => { hidden = !hidden; draw(); });
+  tuckBtn.addEventListener('click', () => { open = false; tucked = true; draw(); circle.focus(); });
 
   on(document, 'click', e => {
     if (!mode || e.target.closest('#ca-strip,[' + MARK + ']')) return;
@@ -1020,11 +1733,22 @@ The whole block is one self-invoking expression: served or baked, it runs as is.
     e.stopPropagation();
     startComment(e);
   }, true);
+  // A tap on the page or a pin puts the window away; only the circle opens it again.
   on(document, 'click', e => {
-    if (!openPop || e.target.closest('.ca-popover,.ca-pin')) return;
-    closePopover();
+    if (!open || e.target.closest('#ca-strip')) return;
+    open = false;
+    draw();
   }, true);
-  on(document, 'keydown', e => { if (e.key === 'Escape') closePopover(); }, false);
+  // A tap elsewhere puts a pin's words away; what is being written stays.
+  on(document, 'click', e => {
+    if (!box || box.kind !== 'view' || e.target.closest('.ca-box,.ca-pin,#ca-strip')) return;
+    closeBox();
+  }, true);
+  on(document, 'keydown', e => {
+    if (e.key !== 'Escape') return;
+    if (box) closeBox();
+    else if (open) { open = false; draw(); circle.focus(); }
+  }, false);
   on(window, 'popstate', checkPath, false);
   on(window, 'hashchange', checkPath, false);
   if (window.navigation) on(window.navigation, 'currententrychange', checkPath, false);
@@ -1032,6 +1756,11 @@ The whole block is one self-invoking expression: served or baked, it runs as is.
   // Animations, transitions and resizes move anchors without touching the DOM, so each one wakes the follow loop.
   ['animationstart', 'animationiteration', 'animationend', 'transitionrun', 'transitionstart', 'transitionend'].forEach(type => on(document, type, follow, true));
   on(window, 'resize', follow, false);
+  on(window, 'resize', draw, false);
+  // An open box follows its pin, and its pin an element the page does not carry along.
+  on(window, 'scroll', () => { if (box) { follow(); draw(); } }, true);
+  // A keyboard coming or going moves the space a box may use.
+  if (window.visualViewport) ['resize', 'scroll'].forEach(type => on(window.visualViewport, type, () => { if (box) draw(); }, false));
 
   // pushState is not promised to fire an event, so any DOM change also checks the path.
   // Head changes (the session sheet, a dev server's style swap) restyle the page, so they re-settle too.
@@ -1099,10 +1828,11 @@ The whole block is one self-invoking expression: served or baked, it runs as is.
       } else {
         stream.addEventListener('live', onLive);
       }
+      stream.addEventListener('done', ev => hearNews(ev.data));
       stream.addEventListener('view', ev => { if (VIEW_ID.test(ev.data)) view = keepView(ev.data); });
       if (streamKind === 'door') {
         stream.addEventListener('leave', leave);
-        stream.addEventListener('paused', () => { stopStream(); say(PAUSED); });
+        stream.addEventListener('paused', () => { stopStream(); paused = true; draw(); });
         if (looking) stream.addEventListener('go', onGo);
       }
       stream.onerror = () => {
@@ -1120,7 +1850,7 @@ The whole block is one self-invoking expression: served or baked, it runs as is.
 })();
 ```
 
-Two details of the source worth knowing before editing it. Pins keep the click's offset inside their element's box and are re-placed from the live page each time the set is settled, so a marker follows its element when a live change or an animation moves it. A pin keeps the element it was dropped on while that element is in the page; one found again by its stored path, as after a reload, takes the match nearest where it was clicked, since a short path matches every look-alike element, and a pin whose anchor was removed moves to the dock without being lost. Pins that were part of an acknowledged SEND stay stamped until they are edited, so sent-versus-new always reads at a glance; the strip's `RETURNED` is cleared by the next add, edit, or delete.
+Two details of the source worth knowing before editing it. Pins keep the click's offset inside their element's box and are re-placed from the live page each time the set is settled, so a marker follows its element when a live change or an animation moves it. A pin keeps the element it was dropped on while that element is in the page; one found again by its stored path, as after a reload, takes the match nearest where it was clicked, since a short path matches every look-alike element, and a pin whose anchor was removed is listed as detached without being lost. Pins that were part of an acknowledged SEND stay stamped until they are edited, so sent-versus-new always reads at a glance.
 
 ## The canonical annotate clear
 
@@ -1130,7 +1860,7 @@ This is the literal that strips the overlay, stated once. It is safe to run unco
 document.getElementById('ca-style')?.remove(); document.getElementById('ca-sheet')?.remove(); document.getElementById('ca-strip')?.remove(); document.querySelectorAll('[data-craft-annotate-injected],.ca-pin,.ca-popover,.ca-box').forEach(el => el.remove()); document.body.classList.remove('ca-mode'); delete window.__craftAnnotateInstalled;
 ```
 
-Removing the strip is what retires the overlay's handlers and any open stream: each one notices the strip is gone the next time it fires and unregisters itself. Pins the user has not sent stay in local storage; the clear removes the page's overlay, not the user's work. A flow that wants the channel emptied as well posts the tombstone separately (below).
+Removing `ca-strip` is what retires the overlay's handlers and any open stream: each one notices it is gone the next time it fires and unregisters itself. Pins the user has not sent stay in local storage; the clear removes the page's overlay, not the user's work. A flow that wants the channel emptied as well posts the tombstone separately (below).
 
 ## Starting the listener
 
@@ -1178,26 +1908,28 @@ window.__craftAnnotateSite = '<the real site>';
 window.__craftAnnotatePort = <port>;
 window.__craftAnnotateCode = '<session-code>';
 window.__craftAnnotateBaked = true;
+window.__craftAnnotateVersion = '<16 hex>';
 window.__craftAnnotateContext = '<candidate letter>';
 window.__craftAnnotateRun = '<run id>';
 ```
 
 - `__craftAnnotateBase` and `__craftAnnotateSite` are stamped only by a door's snippet. The base is the reserved path the sheet's requests go to on the page's own address; the site is where the page really is from (the app's own address, an outside site, or `file:///folder`), so a pin's `page` is the site plus the path, and a stylesheet address in a probe names the site too, which keeps pin-to-source working. The door decides where a request is from anyway: it replaces the site part of every `page` it receives with its own site.
-- `__craftAnnotatePort` is stamped by the loader and bake. Without it or the base the overlay still annotates locally and SEND reports `NOT ARMED - no craft session listening`. A request that fails outright reports `CAN'T REACH CRAFT - PINS SAVED ON THIS PAGE`, and the pins wait in local storage under `ca-annotations:<pathname>`.
+- `__craftAnnotatePort` is stamped by the loader and bake. Without it or the base the overlay still annotates locally and a send shows `Couldn't send`. So does a request that fails outright, and the pins wait in local storage under `ca-annotations:<pathname>`.
 - `__craftAnnotateCode` is the code every request and the stream carry as a `code` query parameter, built in one place (`channelUrl`). On a door page it is that door's own code, kept in `<session-dir>/proxy.json`, never the session's, so a page left open from a closed door can send nothing. Everywhere else it is the annotate session code, read from `<session-dir>/session-code`: the loader line and `annotate-run.sh bake` write it beside the port; no flow writes it by hand.
 - `__craftAnnotateBaked` is stamped only by a mockup round written to disk. It is the single switch that makes the page hold the event stream open and take the mockup's own sheet, `live.css`, never a run's: `annotate-run.sh apply --no-run` writes that sheet, the page fetches it at load and on each change, so a tweak survives a refresh, and `clear` empties it. The loader and a door never stamp it.
-- `__craftAnnotateRun` is the run id, `<start_seq>@<started_at>`, stamped by the loader line on a project page for an open run, and by a door's snippet on every page it serves during a run. Without it the overlay behaves as it always has: no sheet fetch, no change stream, an array SEND body, no stale-pin drop, no undo list. With it, install fetches `GET /session.css`, the page holds `GET /changes`, SEND posts the object body, and pins sent in another run are dropped. Dial and baked pages never carry it.
+- `__craftAnnotateVersion` is stamped only by `bake`: 16 hex, new on every bake unless `--same-version` is given, which keeps the one the page's element holds. It is how a mockup page tells a new round from a plain reload.
+- `__craftAnnotateRun` is the run id, `<start_seq>@<started_at>`, stamped by the loader line on a project page for an open run, and by a door's snippet on every page it serves during a run. Without it there is no sheet fetch, and no change stream unless a door or the baked flag gives one, and SEND posts no probe. With it, install fetches `GET /session.css`, the page holds `GET /changes`, SEND posts the page's probe, and it is the id pins are sent under. Dial and baked pages never carry it.
 - `__craftAnnotateContext` is optional and owned by the dial flow, whose page script sets it at every switch: the bare candidate letter string (for example `"B"`), never an object. Each pin copies it verbatim into a `candidate` field.
 
-A door's snippet also sends the page's own calls aimed at the site's real address (`fetch`, `XMLHttpRequest`, `EventSource`, `WebSocket`, `sendBeacon`, links and forms) to the door, and the same calls to other local ports through the door's `via` route, so an API that allows only the app's own address still answers. Calls made inside a web worker are not covered. It removes itself and loads the overlay once the document is parsed. Inside a frame whose parent already carries the sheet it only sends the calls: no stamps, no overlay. On a project page the loader line stamps the port and the session code itself and never stamps the baked flag or a context. A baked page's stamps are the first lines of the one `ca-overlay` script element (the port and the baked flag are its first two lines, the session code the line after them) that `annotate-run.sh bake` writes; the overlay source follows them in that same element, and no flow writes them by hand.
+A door's snippet also sends the page's own calls aimed at the site's real address (`fetch`, `XMLHttpRequest`, `EventSource`, `WebSocket`, `sendBeacon`, links and forms) to the door, and the same calls to other local ports through the door's `via` route, so an API that allows only the app's own address still answers. Calls made inside a web worker are not covered. It removes itself and loads the overlay once the document is parsed. Inside a frame whose parent already carries the sheet it only sends the calls: no stamps, no overlay. On a project page the loader line stamps the port and the session code itself and never stamps the baked flag or a context. A baked page's stamps are the first lines of the one `ca-overlay` script element (the port and the baked flag are its first two lines, the session code and the version the two after them) that `annotate-run.sh bake` writes; the overlay source follows them in that same element, and no flow writes them by hand.
 
 ## The channel protocol
 
-The channel is a per-session listener on `127.0.0.1`. Pages reach it from any origin, including a local file, so it answers CORS preflight and sets an allow-origin header on every response. What lets a request through is the session's code, not its origin: every route refuses with 403 `{"ok": false, "error": "forbidden"}` (allow-origin kept, connection closed, nothing written) a request whose `code` query value is not the one the listener keeps in the session folder, or whose `Host` is not `127.0.0.1` or `localhost`. The preflight is checked for `Host` alone, since a browser sends no code on it. The page's strip shows a refused request as NOT ARMED, the same as no listener. A request with `Transfer-Encoding` is answered 411.
+The channel is a per-session listener on `127.0.0.1`. Pages reach it from any origin, including a local file, so it answers CORS preflight and sets an allow-origin header on every response. What lets a request through is the session's code, not its origin: every route refuses with 403 `{"ok": false, "error": "forbidden"}` (allow-origin kept, connection closed, nothing written) a request whose `code` query value is not the one the listener keeps in the session folder, or whose `Host` is not `127.0.0.1` or `localhost`. The preflight is checked for `Host` alone, since a browser sends no code on it. The page shows a refused request with the same words as no listener. A request with `Transfer-Encoding` is answered 411.
 
 | Request | Meaning | Body | Answer |
 |---|---|---|---|
-| `POST /pins` | replace the working set with exactly this array | JSON array of pin objects, or from a run-stamped page `{pins, deleted, probes, view, page, run, at, size}`: the pin array, the timestamps of pins withdrawn since the last SEND, the page's own probe of the pins not yet sent, the tab id, the page, the run, the path with its `?` part and the window size `{w, h}`; only the pins and the withdrawn timestamps are written | 200 with `{ok, seq, count}` |
+| `POST /pins` | replace the working set with exactly this array | `{pins, deleted, probes, view, page, run, at, size}`, as the overlay posts it, or a bare JSON array of pin objects: the pin array, the timestamps of pins withdrawn since the last SEND, the page's own probe of the pins not yet sent (from a run-stamped page only), the tab id, the page, the run, the path with its `?` part and the window size `{w, h}`; only the pins and the withdrawn timestamps are written | 200 with `{ok, seq, count}` |
 | `POST /clear` | void the working set (tombstone) | none | 200 with `{ok, seq, cleared}` |
 | `GET /events` | hold a stream open for a baked page; the listener pushes `event: reload` with `data: reload` when a new round is written, `event: live` with a job (as `POST /live`) when the mockup's sheet changed, and `event: view` with a new tab id when the one the page named is already connected | query `view` and `page`: the tab id and the page; a page that names no tab is only reloaded | `text/event-stream` |
 | `GET /live.css` | the mockup's own sheet, fetched by a baked page at load, on every `live` event and when its stream reopens; never served through a door | none | 200 `text/css`, empty when no sheet exists yet |
@@ -1206,6 +1938,7 @@ The channel is a per-session listener on `127.0.0.1`. Pages reach it from any or
 | `GET /health` | liveness and connection count | none | `{ok, port, clients}` |
 | `GET /session.css` | the session's style sheet, fetched by a run-stamped page at install and on every sheet event | none | 200 `text/css`, empty when no sheet exists yet |
 | `GET /changes` | hold a stream open for a run-stamped page; the listener pushes `event: sheet` when the sheet changed, `event: style` with a style question, and `event: view` with a new tab id when the one the page named is already connected. Never counted in `/health`, never sent `reload` | query `view`, `page` and `run`: the tab id, the page and the run | `text/event-stream` |
+| `POST /sheet` with `done` | name pins as dealt with (`annotate-run.sh apply --done`); no `sheet` event goes out | `{done: [ts, ...]}` | 200 with `{ok, results}`: per pin its `ts` and `reason`, null when marked, else `not a pin here`, `taken back` or `changed since` |
 | `POST /sheet` | tell the held `/changes` streams the sheet changed | `{id, measure, drops, targets}`: the report id, the block keys to measure, the keys dropped, the pins to probe | 200 with `{ok, delivered}` |
 | `POST /style` | ask the user's page for computed values: sent to the held `/changes` streams as `event: style`, answered by the page of the newest SEND in this run (while it is connected, the tab that sent it; with no SEND yet, any page of the run), never by the hidden copy | `{id, selector, props}`: the question id, the selector as text, and a list of CSS property names; anything else is answered 400 | 200 with `{ok, delivered, open}` |
 | `POST /applied` | the page's report for one sheet event: `{id, view, page, run, at, size, scroll, error?, pageSize, blocks, probes}`, where each block holds, per rule, `selector`, `matched`, `values`, `box`, `top`, `inView`, `coveredBy` and `container` | the report | 200 with `{ok, counted}`; `counted` is false when the report answers for no key, and then changes nothing |
@@ -1213,11 +1946,13 @@ The channel is a per-session listener on `127.0.0.1`. Pages reach it from any or
 | `POST /applied` with `style` | the page's answer to a style question: `{id, view, page, run, at, size, style}`, where `style` is `{name: value}` for the first element the selector matched, or null when none did. The page hands the selector and the names only to `querySelector` and `getPropertyValue`, and answers null for a selector it cannot parse. The listener keeps only the asked names and text values | the answer | 200 with `{ok, counted}` |
 | `GET /applied` | the command that wrote the sheet waits here, up to `wait` seconds, for the report that counts for each page its keys came from | query `id`, `wait` seconds | `{ok, id, groups}`: per page its `measure`, `drops` and `targets` keys, the `report` that counted (without its `at`) or null, and `reason` (`not open` or `did not answer`) when null; 404 for a job the listener does not hold |
 
+**Dealt-with pins.** Both streams, `/events` and `/changes`, carry `event: done`, whose data is one JSON object from a pin's `ts` (string) to `true` (dealt with) or `false` (its newest change did not land). A `ts` that is not there is no news, and the page keeps what it has. It goes out whole at each change and once to every stream as it connects. A pin is `true` when the newest counted report holding a block under its `ts` matched every rule, or when `/sheet` names it; a block with a rule that matched nothing, or with no measured rule, makes it `false`. A report for a change sent before the pin got new words says nothing. An edited pin that is sent again, or an undone one, leaves the object before that send is answered. The listener keeps it in `<session-dir>/done.json`.
+
 **Through a door.** Every page a door serves reaches the same routes at `/__craft__/<route>?code=<door code>` on the page's own address: `overlay.js`, `session.css`, `changes`, `pins`, `applied`, `clear` and `health`. They carry no allow-origin header, since the page calls its own address, and take the door's code, never the session's; the listener's own port refuses the door's code. `/sheet`, `/style` and `/announce` are not reachable through a door. A door's `/changes` stream also carries `event: reload` when a run begins, `event: leave` when the run ends, and `event: paused` when a fifth tab of the same browser took its place. The commands open and close doors on the listener's own port: `POST /door` with `{site, flow}` (502 when nothing answers at the site), `POST /doors/reload` and `POST /doors/close`, and `GET /health` there also reports the doors moved or lost by a restart.
 
 **The hidden copy.** `GET /__craft__/look?code=<door code>&key=<key>[&go=<id>]` is the page craft's own browser opens: the key is in `look.json` and nowhere else, so no page can make itself the hidden copy. It writes the copy's tab id and the move into the tab's `sessionStorage` and sends it on to the page. The commands drive it on the listener's own port: `GET /look/door` (the look route to open), `GET /look/state` (whether the copy is connected), `GET /look/target` (plans a move to the tab that sent the newest pins and answers with its window size and page, never its address), `POST /look/go?id=&wait=` (sends `event: go` and waits for `/look/here`) and `POST /look/sheet` (a trial job, sent as `event: sheet` to the copy alone and answered on `GET /applied` like any other). `/session.css?look=1` on a door is the session's sheet with the last try's blocks laid over it.
 
-A pin object is `{n, text, x, y, selector, nearText, ts, page, box, component}` (`page` is the address without query or hash, `box` the target's rounded rect in document coordinates, `component` the nearest framework component name or null) plus `candidate` when the context stamp is present. `n` is a display label that changes when a pin is deleted; the channel treats the whole array as one atomic set and never merges it with a previous one. The overlay uses `POST /pins`, `POST /clear` and `GET /events` on every page, on a run-stamped page also `GET /session.css`, `GET /changes` and `POST /applied`, and on a baked page also `GET /live.css` and `POST /applied`. `GET /overlay.js` is requested by the loader the flow injects, `POST /sheet`, `POST /live`, `POST /style` and `GET /applied` belong to the commands that write the sheet and ask for a style, and `GET /health` exists for the flows, which check it before opening a browser.
+A pin object is `{n, text, x, y, selector, nearText, ts, page, box, component}` (`page` is the address without query or hash, `box` the target's rounded rect in document coordinates, `component` the nearest framework component name or null) plus `candidate` when the context stamp is present. `n` is a display label that changes when a pin is undone; the channel treats the whole array as one atomic set and never merges it with a previous one. The overlay uses `POST /pins`, `POST /clear` and `GET /events` on every page, on a run-stamped page also `GET /session.css`, `GET /changes` and `POST /applied`, and on a baked page also `GET /live.css` and `POST /applied`. `GET /overlay.js` is requested by the loader the flow injects, `POST /sheet`, `POST /live`, `POST /style` and `GET /applied` belong to the commands that write the sheet and ask for a style, and `GET /health` exists for the flows, which check it before opening a browser.
 
 ## Reading pins back
 

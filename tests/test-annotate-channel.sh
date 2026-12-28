@@ -1504,7 +1504,7 @@ assert_eq "session.css is byte-identical" "" "$(cmp "$ROOT/sheet.before" "$D/ses
 http POST "$PORT" /pins "[$(cpin 777 $A late)]" >/dev/null
 http POST "$PORT" /pins '{"pins":[],"deleted":[777]}' >/dev/null
 sleep 1.2
-assert_not_contains "a delete of a pin with no block prints nothing" 'UNDONE 777' "$(cat "$ROOT/u.out")"
+assert_eq "a delete of a pin with no block says nothing changed" 'UNDONE 777 no change on the page' "$(grep '^UNDONE 777' "$ROOT/u.out")"
 stop_job "$W"
 
 begin_test "a page that confirms the drop gets UNDONE with page confirmed"
@@ -2650,5 +2650,421 @@ assert_eq "a list in place of the values never counts: the page did not answer" 
 assert_eq "and that is still exit 0" "0" "$STY_RC"
 stop_job "$STY_PID3"
 run_in "$ROOT" clear --session sty3 >/dev/null
+
+# ---------------------------------------------------------------------------
+# which pins are dealt with, and what Claude hears about an undone one
+
+DONE_HARNESS="$(mktemp -d)"
+TMP_ROOTS+=("$DONE_HARNESS")
+cat > "$DONE_HARNESS/harness.py" <<'PY'
+import json
+import os
+import re
+import signal
+import socket
+import subprocess
+import sys
+import threading
+import time
+import urllib.request
+
+SCRIPTS_DIR = os.environ["SCRIPTS_DIR"]
+WORK = os.environ["WORK"]
+RUN = os.path.join(SCRIPTS_DIR, "annotate-run.sh")
+PAGE = "http://localhost:3000/a"
+OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+CLEANUP = []
+
+
+def check(desc, ok, detail=""):
+    detail = str(detail).replace("\t", " ").replace("\n", "\\n")[:600]
+    print(("ok\t%s" % desc) if ok else ("bad\t%s\t%s" % (desc, detail or "false")), flush=True)
+
+
+def same(desc, expected, got):
+    check(desc, expected == got, "expected %r, got %r" % (expected, got))
+
+
+def pin(ts, text="words"):
+    return {"n": 1, "text": text, "x": 1, "y": 2, "selector": "div.a", "nearText": "n", "ts": ts, "page": PAGE}
+
+
+class Session:
+    def __init__(self, name, run=True):
+        self.root = os.path.join(WORK, name)
+        os.makedirs(os.path.join(self.root, ".craft"), exist_ok=True)
+        self.dir = os.path.join(self.root, ".craft", "annotations", "s1")
+        CLEANUP.append(self.kill)
+        self.arm()
+        if run:
+            self.cli("begin", "--subject", "done")
+
+    def cli(self, verb, *args, stdin=""):
+        cmd = ["bash", RUN, verb, "--root", self.root, "--session", "s1"] + list(args)
+        proc = subprocess.run(cmd, capture_output=True, text=True, input=stdin, timeout=20)
+        return proc.returncode, proc.stdout, proc.stderr
+
+    def done(self, *pins):
+        args = []
+        for ts in pins:
+            args += ["--done", str(ts)]
+        rc, out, err = self.cli("apply", *args)
+        return rc, out.splitlines()
+
+    def arm(self):
+        rc, out, err = self.cli("arm", "--owner-pid", str(os.getpid()))
+        self.port = int(out.split()[3])
+
+    def read(self, name):
+        try:
+            with open(os.path.join(self.dir, name), "rb") as fh:
+                return fh.read()
+        except OSError:
+            return None
+
+    def kill(self):
+        try:
+            pid = int(self.read("listener.pid"))
+            os.kill(pid, signal.SIGKILL)
+        except (OSError, TypeError, ValueError):
+            return
+        deadline = time.time() + 5
+        while time.time() < deadline:
+            try:
+                os.kill(pid, 0)
+            except OSError:
+                return
+            time.sleep(0.05)
+
+    def url(self, path):
+        code = self.read("session-code").decode().strip()
+        return "http://127.0.0.1:%d%s?code=%s" % (self.port, path, code)
+
+    def post(self, path, body):
+        request = urllib.request.Request(self.url(path), data=json.dumps(body).encode(),
+                                         headers={"Content-Type": "application/json"}, method="POST")
+        with OPENER.open(request, timeout=5) as resp:
+            return json.loads(resp.read().decode())
+
+    def send(self, pins, deleted=()):
+        return self.post("/pins", {"pins": pins, "deleted": list(deleted)})
+
+    def run_id(self):
+        run = json.loads(self.read("run.json"))
+        return "%d@%s" % (run["start_seq"], run["started_at"])
+
+
+class Stream:
+    """One page holding /changes or /events. It keeps what it was sent, and when
+    it has matches it answers each sheet event the way a page does."""
+
+    def __init__(self, session, path="/changes", matches=None):
+        self.session, self.matches = session, matches
+        self.view = os.urandom(16).hex()
+        self.data = b""
+        self.lock = threading.Lock()
+        url = session.url(path) + "&view=%s&page=%s" % (self.view, urllib.parse.quote(PAGE, safe=""))
+        if path == "/changes" and session.read("run.json"):
+            url += "&run=" + urllib.parse.quote(session.run_id(), safe="")
+        self.sock = socket.create_connection(("127.0.0.1", session.port), 5)
+        self.sock.settimeout(None)
+        target = url.split(str(session.port), 1)[1]
+        self.sock.sendall(("GET %s HTTP/1.1\r\nHost: 127.0.0.1:%d\r\n\r\n" % (target, session.port)).encode())
+        CLEANUP.append(self.sock.close)
+        threading.Thread(target=self._read, daemon=True).start()
+        deadline = time.time() + 5
+        while b": connected" not in self.data and time.time() < deadline:
+            time.sleep(0.02)
+
+    def _read(self):
+        seen = set()
+        while True:
+            try:
+                piece = self.sock.recv(65536)
+            except OSError:
+                return
+            if not piece:
+                return
+            with self.lock:
+                self.data += piece
+                text = self.data.decode("utf-8", "replace")
+            for raw in re.findall(r"event: sheet\ndata: (.*)\n", text):
+                job = json.loads(raw)
+                if job["id"] not in seen and self.matches is not None:
+                    seen.add(job["id"])
+                    threading.Thread(target=self.report, args=(job["id"], self.blocks(job)), daemon=True).start()
+
+    def blocks(self, job):
+        return {key: [{"selector": ".a", "matched": n} for n in self.matches.get(key, [1])] for key in job.get("measure", [])}
+
+    def report(self, job_id, blocks, view=None):
+        return self.session.post("/applied", {"id": job_id, "view": view or self.view, "page": PAGE,
+                                              "run": self.session.run_id(), "blocks": blocks, "probes": []})
+
+    def objects(self):
+        with self.lock:
+            text = self.data.decode("utf-8", "replace")
+        return [json.loads(raw) for raw in re.findall(r"event: done\ndata: (.*)\n", text)]
+
+    def last(self, expected, seconds=3):
+        """The newest done object, once it is the expected one or time is up."""
+        deadline = time.time() + seconds
+        while True:
+            found = self.objects()
+            newest = found[-1] if found else None
+            if newest == expected or time.time() >= deadline:
+                return newest
+            time.sleep(0.02)
+
+
+def change(session, key):
+    rc, out, err = session.cli("apply", stdin="/* annotate-key %s */\n.a{color:red}\n" % key)
+    return out
+
+
+def case_both_streams():
+    s = Session("both")
+    s.send([pin(101)])
+    changes, events = Stream(s), Stream(s, "/events")
+    same("apply --done prints DONE and exits 0", (0, ["DONE 101"]), s.done(101))
+    same("the /changes page is told", {"101": True}, changes.last({"101": True}))
+    same("the /events page is told", {"101": True}, events.last({"101": True}))
+
+
+def case_matched():
+    s = Session("matched")
+    s.send([pin(101), pin(102)])
+    page = Stream(s, matches={"101": [1, 3]})
+    out = change(s, 101)
+    check("the change was measured", "101 .a x3" in out, out)
+    same("its own pin is marked and no other", {"101": True}, page.last({"101": True}))
+
+
+def case_one_rule_zero():
+    s = Session("zero")
+    s.send([pin(101)])
+    page = Stream(s, matches={"101": [1, 0]})
+    change(s, 101)
+    same("the pin is sent as false", {"101": False}, page.last({"101": False}))
+
+
+def case_retried():
+    s = Session("retried")
+    s.send([pin(101)])
+    page = Stream(s, matches={"101": [1]})
+    change(s, 101)
+    same("landed: true", {"101": True}, page.last({"101": True}))
+    page.matches = {"101": [0]}
+    change(s, 101)
+    same("the retry matched nothing: false", {"101": False}, page.last({"101": False}))
+    page.matches = {"101": [2]}
+    change(s, 101)
+    same("the next one landed: true again", {"101": True}, page.last({"101": True}))
+
+
+def case_hidden_copy():
+    s = Session("hidden")
+    s.send([pin(101)])
+    view = "h" * 32
+    with open(os.path.join(s.dir, "look.json"), "w") as fh:
+        json.dump({"name": "ca00000000", "view": view, "key": "a" * 32}, fh)
+    page = Stream(s)
+    s.post("/look/sheet", {"id": "trial1", "measure": ["101"], "targets": []})
+    answer = page.report("trial1", {"101": [{"selector": ".a", "matched": 1}]}, view=view)
+    same("the trial's report counted for the trial", True, answer["counted"])
+    time.sleep(0.5)
+    same("and the page has no news of the pin", {}, page.last({}))
+
+
+def case_stale_receipt():
+    s = Session("stale")
+    s.send([pin(101, "old words")])
+    page = Stream(s)
+    s.post("/sheet", {"id": "j1", "measure": ["101"], "targets": []})
+    s.send([pin(101, "new words")])
+    answer = page.report("j1", {"101": [{"selector": ".a", "matched": 1}]})
+    same("the old change's report counted", True, answer["counted"])
+    time.sleep(0.5)
+    same("but the edited pin is not marked", {}, page.last({}))
+    s.post("/sheet", {"id": "j2", "measure": ["101"], "targets": []})
+    s.send([pin(101, "new words")])
+    page.report("j2", {"101": [{"selector": ".a", "matched": 1}]})
+    same("a change for the new words marks it, an unchanged resend between or not", {"101": True}, page.last({"101": True}))
+    s.post("/look/sheet", {"id": "t1", "measure": ["101"], "targets": []})
+    s.send([pin(101, "newer words")])
+    s.post("/sheet", {"id": "j3", "measure": ["101"], "targets": [], "tried": True})
+    page.report("j3", {"101": [{"selector": ".a", "matched": 1}]})
+    time.sleep(0.5)
+    same("a change tried before the newest words marks nothing when it goes out", {}, page.last({}))
+
+
+def case_on_connect():
+    s = Session("connect")
+    s.send([pin(101)])
+    s.done(101)
+    same("a /changes page that connects later", {"101": True}, Stream(s).last({"101": True}))
+    same("a /events page that connects later", {"101": True}, Stream(s, "/events").last({"101": True}))
+
+
+def case_restart():
+    s = Session("restart")
+    s.send([pin(101), pin(102)])
+    page = Stream(s, matches={"102": [0]})
+    change(s, 102)
+    s.done(101)
+    held = {"101": True, "102": False}
+    same("before the restart", held, page.last(held))
+    s.kill()
+    s.arm()
+    same("after the restart", held, Stream(s).last(held))
+
+
+def case_broken_file():
+    s = Session("broken")
+    s.send([pin(101)])
+    s.done(101)
+    whole = s.read("done.json")
+    check("done.json was written", bool(whole), whole)
+    path = os.path.join(s.dir, "done.json")
+    for name, content in (("missing", None), ("empty", b""), ("cut off", b'{"101": tr')):
+        s.kill()
+        if content is None:
+            os.unlink(path)
+        else:
+            with open(path, "wb") as fh:
+                fh.write(content)
+        s.arm()
+        same("%s: starts empty" % name, {}, Stream(s).last({}))
+        same("%s: still accepts pins" % name, True, s.send([pin(101), pin(102)])["ok"])
+        same("%s: and still marks them" % name, (0, ["DONE 101"]), s.done(101))
+
+
+def case_leaves():
+    s = Session("leaves")
+    s.send([pin(101), pin(102), pin(103)])
+    s.done(101, 102, 103)
+    page = Stream(s)
+    s.send([pin(101, "edited"), pin(102), pin(103)])
+    held = {"102": True, "103": True}
+    same("an edited pin leaves, resent ones stay", held, page.last(held))
+    s.send([pin(101, "edited"), pin(103)], deleted=[102])
+    same("an undone pin leaves", {"103": True}, page.last({"103": True}))
+    same("and both are gone for a page that connects now", {"103": True}, Stream(s).last({"103": True}))
+
+
+def case_skipped():
+    s = Session("skipped")
+    s.send([pin(101), pin(102)])
+    s.cli("watch", "--once")
+    s.send([pin(101, "edited")], deleted=[102])
+    rc, lines = s.done(999, 102, 101)
+    same("exit 0", 0, rc)
+    same("the three reasons", ["DONE 999 skipped - not a pin here", "DONE 102 skipped - taken back",
+                               "DONE 101 skipped - changed since"], lines)
+    same("nothing was marked", {}, Stream(s).last({}))
+    s.cli("watch", "--once")
+    same("once the watch printed the edit it is named", (0, ["DONE 101"]), s.done(101))
+
+
+def case_with_drop():
+    s = Session("drop")
+    s.send([pin(101)])
+    s.cli("apply", stdin="/* annotate-key 101 */\n.a{color:red}\n")
+    before = s.read("session.css")
+    for extra in (["--drop", "101"], ["--target", "101=.a"], ["--tried"]):
+        rc, out, err = s.cli("apply", "--done", "101", *extra)
+        same("%s: exit 1, nothing printed, the exact stderr" % extra[0],
+             (1, "", "annotate-run: --done goes in a command of its own\n"), (rc, out, err))
+    same("session.css is byte-identical", before, s.read("session.css"))
+    same("and nothing was marked", {}, Stream(s).last({}))
+
+
+def case_no_stdin():
+    s = Session("stdin", run=False)
+    s.send([pin(101)])
+    # stdin is a pipe that is never written or closed
+    proc = subprocess.Popen(["bash", RUN, "apply", "--root", s.root, "--session", "s1", "--no-run", "--done", "101"],
+                            stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    CLEANUP.append(proc.kill)
+    try:
+        rc = proc.wait(timeout=15)
+    except subprocess.TimeoutExpired:
+        check("it returns", False, "still waiting on stdin after 15s")
+        return
+    same("it returns with the line, exit 0", (0, "DONE 101\n"), (rc, proc.stdout.read()))
+
+
+def watched(s, pins, *extra):
+    """What one watch batch prints after the pins are undone."""
+    s.cli("watch", "--once", *extra)
+    s.send([], deleted=pins)
+    rc, out, err = s.cli("watch", "--once", *extra)
+    return out
+
+
+def case_undone_no_block():
+    s = Session("undone-run")
+    s.send([pin(101)])
+    same("with a run", "UNDONE 101 no change on the page\n", watched(s, [101]))
+    s = Session("undone-norun", run=False)
+    open(os.path.join(s.dir, "watch.cursor"), "w").write("0\n")
+    s.send([pin(102)])
+    same("with --no-run", "UNDONE 102 no change on the page\n", watched(s, [102], "--no-run"))
+
+
+def case_no_run_sheet():
+    s = Session("sheet", run=False)
+    open(os.path.join(s.dir, "watch.cursor"), "w").write("0\n")
+    with open(os.path.join(s.dir, "session.css"), "w") as fh:
+        fh.write("/* annotate-key 101 */\n.a{color:red}\n")
+    before = s.read("session.css")
+    s.send([pin(101)])
+    same("the line says nothing changed", "UNDONE 101 no change on the page\n", watched(s, [101], "--no-run"))
+    same("session.css is byte-identical", before, s.read("session.css"))
+
+
+if __name__ == "__main__":
+    try:
+        globals()["case_" + sys.argv[1]]()
+    finally:
+        for stop in reversed(CLEANUP):
+            try:
+                stop()
+            except Exception:
+                pass
+PY
+
+# done_case <name> <description> - one named test: each line the harness case
+# prints becomes one assertion here
+done_case() {
+  local name="$1" desc="$2" out rc=0 verdict what detail checks=0
+  begin_test "$desc"
+  out="$(SCRIPTS_DIR="$SCRIPTS_DIR" WORK="$DONE_HARNESS" python3 "$DONE_HARNESS/harness.py" "$name" 2>"$DONE_HARNESS/$name.stderr")" || rc=$?
+  while IFS=$'\t' read -r verdict what detail; do
+    case "$verdict" in
+      ok) assert_eq "$what" ok ok; checks=$((checks + 1)) ;;
+      bad) assert_eq "$what" ok "$detail"; checks=$((checks + 1)) ;;
+    esac
+  done <<< "$out"
+  if [ "$rc" -ne 0 ] || [ "$checks" -eq 0 ]; then
+    assert_eq "the $name case ran to the end" "0" "$rc: $(tail -3 "$DONE_HARNESS/$name.stderr" | tr '\n' ' ')"
+  fi
+}
+
+done_case both_streams "naming a pin with apply --done prints DONE and reaches an open /changes page and an open /events page"
+done_case matched "a receipt whose rules all matched marks its own pin"
+done_case one_rule_zero "a receipt with one rule at 0 matches sends the pin as false"
+done_case retried "a pin whose retried change matches nothing goes from true to false, and back to true when the next one lands"
+done_case hidden_copy "a report from the hidden copy marks nothing"
+done_case stale_receipt "a receipt for a change sent before the pin was edited marks nothing"
+done_case on_connect "a page that connects after the pin was finished gets the object on connect"
+done_case restart "the object survives a listener restart"
+done_case broken_file "done.json missing, empty, or cut off mid-write starts empty and still accepts pins"
+done_case leaves "editing and re-sending a done pin takes it out of the object; undoing it does too"
+done_case skipped "apply --done for an unknown, an undone and a just-edited pin prints the three skipped reasons, exit 0"
+done_case with_drop "apply --done with --drop exits 1 and writes nothing"
+done_case no_stdin "apply --done returns without input on stdin"
+done_case undone_no_block "undoing a pin with no block prints UNDONE <ts> no change on the page, with a run and with --no-run"
+done_case no_run_sheet "a --no-run watch leaves session.css byte-identical on an undo"
 
 finish_tests "test-annotate-channel"

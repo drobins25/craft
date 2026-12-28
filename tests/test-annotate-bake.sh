@@ -84,7 +84,8 @@ assert_eq "stamp 1 is the port" "window.__craftAnnotatePort = $PORT;" "$(sed -n 
 assert_eq "stamp 2 is the baked flag" "window.__craftAnnotateBaked = true;" "$(sed -n 3p "$PAGE")"
 BCODE="$(tr -d '\n' < "$ROOT/.craft/annotations/bk1/session-code")"
 assert_eq "stamp 3 is the code" "window.__craftAnnotateCode = \"$BCODE\";" "$(sed -n 4p "$PAGE")"
-assert_eq "the fence follows the stamps" "$(printf '%s\n' "$FENCE" | sed -n 1p)" "$(sed -n 5p "$PAGE")"
+assert_contains "stamp 4 is the version, 16 hex" '^window\.__craftAnnotateVersion = "[0-9a-f]\{16\}";$' "$(sed -n 5p "$PAGE")"
+assert_eq "the fence follows the stamps" "$(printf '%s\n' "$FENCE" | sed -n 1p)" "$(sed -n 6p "$PAGE")"
 assert_eq "the page ends with the closing tags" "</script>" "$(tail -2 "$PAGE" | head -1)"
 assert_eq "the body closes right after the element" "</body></html>" "$(tail -1 "$PAGE")"
 assert_eq "no context stamp" "0" "$(grep -c '^window.__craftAnnotateContext = ' "$PAGE" || true)"
@@ -96,7 +97,7 @@ fence_of_ref > "$A"
 curl -s --max-time 5 -o "$B" "http://127.0.0.1:$PORT/overlay.js?code=$BCODE" 2>/dev/null || true
 python3 "$CHANNEL" --print-overlay > "$C" 2>/dev/null || true
 LINES="$(wc -l < "$PAGE" | tr -d ' ')"
-sed -n "5,$((LINES - 1))p" "$PAGE" > "$D"
+sed -n "6,$((LINES - 1))p" "$PAGE" > "$D"
 for pair in "B:served" "C:printed" "D:baked"; do
   var="${pair%%:*}"; label="${pair##*:}"
   rc=0; cmp -s "$A" "${!var}" || rc=$?
@@ -121,6 +122,26 @@ assert_eq "line 4 is the code stamp" "window.__craftAnnotateCode = \"$BCODE\";" 
 assert_eq "exactly one code line after the re-bake" "1" "$(grep -c '^window.__craftAnnotateCode = ' "$PAGE")"
 run_in "$ROOT" bake --session bk1 --file "$PAGE" >/dev/null
 assert_eq "still one code line after another bake" "1" "$(grep -c '^window.__craftAnnotateCode = ' "$PAGE")"
+
+begin_test "a second bake writes a different version; with --same-version it keeps the first"
+version_of() { sed -n 5p "$1"; }
+run_in "$ROOT" bake --session bk1 --file "$PAGE" >/dev/null
+FIRST="$(version_of "$PAGE")"
+assert_contains "line 5 is a version" '^window\.__craftAnnotateVersion = "[0-9a-f]\{16\}";$' "$FIRST"
+run_in "$ROOT" bake --session bk1 --file "$PAGE" >/dev/null
+SECOND="$(version_of "$PAGE")"
+assert_not_eq "a second bake writes a different version" "$FIRST" "$SECOND"
+assert_eq "one version line in the page" "1" "$(grep -c '^window.__craftAnnotateVersion = ' "$PAGE")"
+OUT="$(run_in "$ROOT" bake --session bk1 --file "$PAGE" --same-version)"
+assert_eq "it still prints BAKED" "BAKED $PAGE PORT $PORT" "$OUT"
+assert_eq "--same-version keeps it" "$SECOND" "$(version_of "$PAGE")"
+assert_eq "still one version line" "1" "$(grep -c '^window.__craftAnnotateVersion = ' "$PAGE")"
+
+begin_test "bake --same-version on a page never baked writes a version"
+printf '%s' "$PAGE_HTML" > "$PAGE"
+OUT="$(run_in "$ROOT" bake --session bk1 --file "$PAGE" --same-version)"
+assert_eq "it bakes" "BAKED $PAGE PORT $PORT" "$OUT"
+assert_contains "line 5 is a version" '^window\.__craftAnnotateVersion = "[0-9a-f]\{16\}";$' "$(sed -n 5p "$PAGE")"
 
 begin_test "the code a baked page holds is accepted by the live listener, and refused removed or changed"
 # Read back out of the page, never from the code file, so a bake that stamps a stale code fails here.

@@ -45,6 +45,13 @@ only that tab counts. A key that is no pin takes the newest SEND of the run, or
 any page of the run when the run has none. Which tab sent what, where each tab
 is and its window size live in memory only, never in a file.
 
+Dealt-with pins: a pin is true when the newest counted report holding a block
+under its ts matched every rule, false when it did not, and true when a POST
+/sheet body {"done": [ts, ...]} names it. A report for a change sent before the
+pin last got new words says nothing, and an edited or withdrawn pin leaves. The
+whole object goes down every /events and /changes stream as "event: done", at
+each change and to each stream as it connects, and is kept in done.json.
+
 GET /overlay.js serves the overlay script. The listener holds no copy of it:
 every request reads the one fence in commands/references/annotate-overlay.md,
 so an edit or a plugin update is served on the next load.
@@ -401,6 +408,24 @@ def trial_sheet(session_dir, sheet):
     for key, css in blocks:
         out += "/* annotate-key %s */\n%s" % (key, css if not css or css.endswith("\n") else css + "\n")
     return out.encode("utf-8")
+
+
+def read_done(path):
+    """done.json as {ts: bool}; a missing or half-written file is empty."""
+    try:
+        with open(path, "r", encoding="utf-8") as fh:
+            held = json.load(fh)
+    except (OSError, ValueError):
+        return {}
+    if not isinstance(held, dict):
+        return {}
+    return {ts: value for ts, value in held.items() if isinstance(value, bool)}
+
+
+def landed(rules):
+    """True when a block was measured and every one of its rules matched."""
+    return (isinstance(rules, list) and bool(rules)
+            and all(isinstance(r, dict) and isinstance(r.get("matched"), int) and r["matched"] > 0 for r in rules))
 
 
 def socket_closed(conn):
@@ -778,6 +803,12 @@ class Channel(ThreadingHTTPServer):
         self.seq = max(read_last_seq(self.current_path), read_history_last_seq(self.history_path))
         self.write_lock = threading.Lock()
         self.latest = fold_changes(self.changes_path)
+        # Which pins are dealt with, and the seq at which each last got new
+        # words; both are touched with write_lock held.
+        self.done_path = os.path.join(session_dir, "done.json")
+        self.done = read_done(self.done_path)
+        self.changed_at = {}
+        self.tried_seq = None
         self.events = Registry()
         self.change_streams = Registry()
         self.probes_lock = threading.Lock()
@@ -1265,6 +1296,10 @@ class Channel(ThreadingHTTPServer):
         alone: a pin's own page for a pin's key, any baked page for another."""
         run = None if live else self.run_id()
         if look:
+            self.tried_seq = self.seq
+        # Words sent after this are newer than the change this job measures; a tried change was made at its try.
+        seq_sent = self.tried_seq if job.get("tried") and self.tried_seq is not None else self.seq
+        if look:
             group = {"sort_key": None, "pages": None, "prefer": None, "report": None, "open": self.look_connected()}
             for kind in ("measure", "drops"):
                 items = job.get(kind) if isinstance(job.get(kind), list) else []
@@ -1308,7 +1343,7 @@ class Channel(ThreadingHTTPServer):
                 groups.append(group)
             if key not in group[kind]:
                 group[kind].append(key)
-        record = {"run": run, "groups": groups, "live": live}
+        record = {"run": run, "groups": groups, "live": live, "seq": seq_sent}
         with self.reports_ready:
             self.jobs[job["id"]] = record
             while len(self.jobs) > MAX_HELD_JOBS:
@@ -1384,6 +1419,7 @@ class Channel(ThreadingHTTPServer):
                     return False
                 kept = {"view": view, "page": page, "style": answer}
             counted = False
+            measured = []
             for group in job["groups"]:
                 if group["report"] is not None or (group["pages"] is not None and page not in group["pages"]):
                     continue
@@ -1391,10 +1427,96 @@ class Channel(ThreadingHTTPServer):
                 if prefer is not None and prefer != view and self._tab_on(prefer, group["pages"], run, tabs):
                     continue
                 group["report"] = kept
+                measured += group["measure"]
                 counted = True
             if counted:
+                # The hidden copy's trial is not the user's page.
+                if not job.get("look"):
+                    self.note_receipts(measured, report.get("blocks"), job.get("seq", 0))
                 self.reports_ready.notify_all()
             return counted
+
+    # ---- which pins are dealt with
+
+    def _live_pin(self, ts):
+        """True or False for a pin sent from some page, live or withdrawn
+        everywhere; None for a ts no pin had. Call with write_lock held."""
+        texts = [text for entry, text in self.latest.items() if entry[1] == ts]
+        return any(text is not DELETED for text in texts) if texts else None
+
+    def done_event(self):
+        return b"event: done\ndata: " + json.dumps(self.done).encode("utf-8") + b"\n\n"
+
+    def _publish_done(self):
+        """Saves the object and sends it to every page; call with write_lock
+        held, so the events leave in the order the object changed."""
+        replace_json(self.done_path, self.done)
+        event = self.done_event()
+        self.events.broadcast(event)
+        self.change_streams.broadcast(event)
+
+    def queue_done(self, events):
+        """The object as it stands, for a stream that just connected."""
+        with self.write_lock:
+            events.put(self.done_event())
+
+    def note_receipts(self, keys, blocks, seq):
+        """What a counted report says of the pins among its keys. seq is the
+        newest SEND when the change it measured went out."""
+        if not isinstance(blocks, dict):
+            return
+        with self.write_lock:
+            news = {key: landed(blocks[key]) for key in keys
+                    if key in blocks and self._live_pin(key) and self.changed_at.get(key, 0) <= seq}
+            if any(self.done.get(key) is not value for key, value in news.items()):
+                self.done.update(news)
+                self._publish_done()
+
+    def _unprinted(self):
+        """The pins edited in a change line the watch has not printed yet; none
+        when no watch has saved a position."""
+        found = set()
+        try:
+            with open(os.path.join(self.session_dir, "watch.cursor"), "r", encoding="utf-8") as fh:
+                offset = max(int(fh.read().strip()), 0)
+            with open(self.changes_path, "rb") as fh:
+                fh.seek(offset)
+                lines = fh.read().split(b"\n")
+        except (OSError, ValueError):
+            return found
+        for line in lines:
+            try:
+                change = json.loads(line.decode("utf-8"))
+                if change.get("kind") == "edited":
+                    found.add(change.get("ts"))
+            except (ValueError, AttributeError):
+                continue
+        return found
+
+    def name_done(self, names):
+        """Marks the named pins as dealt with; for each, why it was skipped or
+        None."""
+        results = []
+        changed = False
+        with self.write_lock:
+            unprinted = self._unprinted()
+            for name in names:
+                ts = ts_text(name)
+                live = None if ts is None else self._live_pin(ts)
+                reason = None
+                if live is None:
+                    reason = "not a pin here"
+                elif not live:
+                    reason = "taken back"
+                elif ts in unprinted:
+                    reason = "changed since"
+                elif self.done.get(ts) is not True:
+                    self.done[ts] = True
+                    changed = True
+                results.append({"ts": name, "reason": reason})
+            if changed:
+                self._publish_done()
+        return results
 
     def wait_job(self, report_id, seconds):
         """What came back for a job, once every group whose page was open has its
@@ -1732,6 +1854,15 @@ class Channel(ThreadingHTTPServer):
                     log.write("".join(json.dumps(c) + "\n" for c in changes))
                     log.flush()
                     os.fsync(log.fileno())
+            left = False
+            for change in changes:
+                kind, pin_ts = change["kind"], change.get("ts")
+                if kind in ("added", "edited"):
+                    self.changed_at[pin_ts] = self.seq
+                if kind in ("edited", "deleted"):
+                    left = self.done.pop(pin_ts, None) is not None or left
+            if left:
+                self._publish_done()
             return self.seq
 
 
@@ -1777,7 +1908,7 @@ class Routes:
     def _refuse(self, status, error):
         """Answers a refused request and closes the connection. The allow-origin
         header stays on the refusal: without it the page's fetch rejects and the
-        strip would say it cannot reach craft instead of NOT ARMED. Bytes the
+        page could not tell a refusal from a listener that is gone. Bytes the
         client already sent are discarded unread by the handler (never parsed),
         so closing does not reset the connection under the answer."""
         self.close_connection = True
@@ -1897,6 +2028,7 @@ class Routes:
         events = registry.add()
         if look:
             self.channel.look_streams.add_queue(events)
+        self.channel.queue_done(events)
         entry = None
         if self.door is not None:
             entry = self.door.add_stream(events, self.headers.get("User-Agent") or "", self.connection, look)
@@ -2113,6 +2245,16 @@ class Routes:
             self._send(400, {"ok": False, "error": "body is not JSON"})
             return None
 
+    @staticmethod
+    def _done_names(body):
+        """The list of a {"done": [...]} body, else None."""
+        try:
+            parsed = whole_text(json.loads(body.decode("utf-8")))
+        except (ValueError, UnicodeDecodeError):
+            return None
+        names = parsed.get("done") if isinstance(parsed, dict) else None
+        return names if isinstance(names, list) else None
+
     def _json_object_with_id(self, body):
         """The body as a dict with a string id, or None after answering 400."""
         try:
@@ -2185,6 +2327,11 @@ class Routes:
             self.channel.note_send(seq, pins, deleted, meta)
             self._send(200, {"ok": True, "seq": seq, "count": len(pins)})
         elif path == "/sheet" and own_port:
+            names = self._done_names(body)
+            if names is not None:
+                # No sheet changed, so the pages hear nothing but the object.
+                self._send(200, {"ok": True, "results": self.channel.name_done(names)})
+                return
             job = self._json_object_with_id(body)
             if job is not None:
                 self.channel.plan_job(job)

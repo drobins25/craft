@@ -2,6 +2,16 @@
 
 Notable, user-facing changes per version. Internal changes (tests, refactors, contributor tooling) bump the version without an entry, so version numbers here may skip.
 
+## 3.4.0 - 2026-12-27
+
+Annotate's bar is now one small circle you can put anywhere, so it stops sitting on the page you're judging.
+
+- Changed annotate's bar to a circle. Drag it to either side by mouse or thumb, tap it for a short window, or tuck it half off the edge.
+- Added comments you can write by thumb, laid out for phone-sized windows.
+- Added a check on each pin Claude has dealt with, a changed one or an answered question, with a count that goes down as they finish.
+- Changed Delete and CLEAR PINS to Undo on every pin, with Clear undos to bring them back.
+- Fixed the bar covering the comment box you were typing in near the bottom right.
+
 ## 3.3.0 - 2026-12-27
 
 Craft 3.3 brings annotate and dial to the browser you already use. Open your app in Safari, Chrome or anything else on your computer, point at what's wrong, and watch it change on the page.

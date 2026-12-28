@@ -4,7 +4,7 @@
 # The overlay's placement functions are cut from the one reference file that carries
 # its source and run under node against stubbed element boxes and a stubbed frame
 # queue: a live change that shifts an anchor moves its marker by the same amount,
-# a pin whose anchor is gone docks as DETACHED, a pin found by its stored path takes
+# a pin whose anchor is gone is marked detached, a pin found by its stored path takes
 # the look-alike nearest where it was clicked, and the follow loop keeps one frame
 # pending at a time and stops once nothing moves.
 # Usage: bash tests/test-annotate-pin-follow.sh
@@ -35,6 +35,10 @@ top_line() { printf '%s\n' "$SRC" | grep -m1 -F -- "  $1" || true; }
 PLACEMENT="$(top_line 'const FOLLOW_STILL = ')
 $(top_line 'let followFrame = ')
 $(top_line 'let stillFrames = ')
+$(top_line 'let detSig = ')
+$(top_line 'const SIZE = ')
+$(top_line 'const viewW = ')
+$(fn_body pinAt)
 $(fn_body anchorOf)
 $(fn_body placeOf)
 $(fn_body place)
@@ -52,12 +56,13 @@ run_case() {
   node -e '
 const [code, scenario] = process.argv.slice(1);
 const frames = [];
-const win = { scrollX: 0, scrollY: 40 };
+const win = { scrollX: 0, scrollY: 40, innerWidth: 1400 };
 const strip = { isConnected: true };
+const draw = () => {};
 const entries = [];
 const anchors = {};
 let animations = [];
-const doc = { getAnimations: () => animations, querySelectorAll: sel => anchors[sel] || [], querySelector: sel => (anchors[sel] || [])[0] || null };
+const doc = { documentElement: { clientWidth: 1400 }, getAnimations: () => animations, querySelectorAll: sel => anchors[sel] || [], querySelector: sel => (anchors[sel] || [])[0] || null };
 const raf = fn => { frames.push(fn); return frames.length; };
 const el = (left, top, width, height) => {
   const box = { left, top, width, height };
@@ -67,9 +72,9 @@ const pinNode = () => {
   const set = new Set();
   return { title: "", style: { left: "", top: "", right: "", bottom: "" }, classList: { toggle: (c, on) => { if (on) set.add(c); else set.delete(c); }, contains: c => set.has(c) } };
 };
-const api = new Function("window", "document", "requestAnimationFrame", "strip", "entries",
+const api = new Function("window", "document", "requestAnimationFrame", "strip", "entries", "draw",
   code + "\nreturn { settle: typeof settle === \"function\" ? settle : null, follow: typeof follow === \"function\" ? follow : null };"
-)(win, doc, raf, strip, entries);
+)(win, doc, raf, strip, entries, draw);
 const runFrames = max => { let n = 0; while (frames.length && n < max) { frames.shift()(); n++; } return n; };
 
 // Avatar at viewport (100, 60) => document (100, 100); the click landed 10px in, 8px down.
@@ -91,7 +96,7 @@ if (scenario === "static-shift") {
   avatar.isConnected = false;
   anchors[".avatar"] = [];
   api.settle();
-  console.log([pin.node.classList.contains("ca-detached"), pin.node.style.left, pin.node.style.top, pin.node.style.right, pin.node.style.bottom].join(" "));
+  console.log([pin.node.classList.contains("ca-detached"), pin.node.style.right, pin.node.style.bottom].join(" "));
 } else if (scenario === "nearest-match") {
   // Three look-alike rows at document y 0, 2400 and 4800; the pin was clicked on the middle one.
   anchors[".row"] = [el(100, -40, 80, 80), el(100, 2360, 80, 80), el(100, 4760, 80, 80)];
@@ -167,8 +172,8 @@ if (scenario === "static-shift") {
 begin_test "a live change that shifts the anchor moves its marker by the same amount"
 assert_eq "marker keeps its offset inside the anchor" "110px 108px -> 134px 228px" "$(run_case static-shift)"
 
-begin_test "a pin whose anchor is gone docks as DETACHED"
-assert_eq "detached dock above the strip" "true auto auto 60px 64px" "$(run_case detached)"
+begin_test "a pin whose anchor is gone leaves the page as detached"
+assert_eq "marked detached and never docked anywhere" "true  " "$(run_case detached)"
 
 begin_test "a pin found by a path that matches many elements takes the one nearest where it was clicked"
 assert_eq "marker sits on the middle row, not the first" "110px 2408px" "$(run_case nearest-match)"
