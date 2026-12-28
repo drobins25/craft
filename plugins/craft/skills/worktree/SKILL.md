@@ -7,11 +7,12 @@ description: "Sets up a separate git worktree and branch for new work, with the 
 
 - If the user didn't ask for a worktree, offer one in a single sentence and let them decide. If they say no, carry on in the current folder.
 - Claude names the worktree after the work. It doesn't ask.
-- Once it's ready, a short report says what it's called and which branch it started from, then offers the next step from the conversation as a question. If the user already asked for the work, Claude starts it instead. Claude uses its own words. For example:
+- Once it's ready, a short report says what it's called and which branch it started from, then offers the next step from the conversation as a question. If the user already asked for the work, Claude gives the report without the question and starts. Every report has the `New session?` line below, word for word and on its own line. Claude uses its own words for the rest. For example:
 
   ```
   Worktree ready: login-bug
   Branched from main. Your current folder is untouched.
+  New session? Start it in your main project folder, or Claude will ask before every story edit.
 
   Want me to start on the login redirect?
   ```
