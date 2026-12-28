@@ -12,6 +12,23 @@ Annotate's bar is now one small circle you can put anywhere, so it stops sitting
 - Changed Delete and CLEAR PINS to Undo on every pin, with Clear undos to bring them back.
 - Fixed the bar covering the comment box you were typing in near the bottom right.
 
+## 3.3.4 - 2026-12-27
+
+- Improved story builds: you wait less for tests. Builders now run the ones for the code they touched and stop repeating ones that already passed. The full run at the end of the story still checks the rest.
+
+## 3.3.3 - 2026-12-27
+
+- Fixed setup putting blank files over the ones you'd saved when you run it a second time.
+
+## 3.3.2 - 2026-12-27
+
+- Fixed Craft's commands when it's installed in a folder with a space in its name, as the Claude desktop app on Mac does. They now run as written, instead of relying on Claude to correct them.
+- Fixed the command Craft gives Claude for updating the design tokens you already have. It now runs the first time.
+
+## 3.3.1 - 2026-12-27
+
+- Improved starting a worktree. Craft now tells you to open new sessions in your main project folder, so Claude doesn't stop to ask before every story edit.
+
 ## 3.3.0 - 2026-12-27
 
 Craft 3.3 brings annotate and dial to the browser you already use. Open your app in Safari, Chrome or anything else on your computer, point at what's wrong, and watch it change on the page.

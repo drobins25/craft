@@ -42,10 +42,10 @@ options:
 ```
 
 Then:
-1. **For UI projects:** Run `${CLAUDE_PLUGIN_ROOT}/hooks/scripts/setup-craft.sh ui`
+1. **For UI projects:** Run `"${CLAUDE_PLUGIN_ROOT}/hooks/scripts/setup-craft.sh" ui`
    - Quick setup skips the scanner, so there's no visual file count. Tokens are deferred - the setup script never creates tokens.yaml.
    - The user chose quick setup because they have strong existing docs. Tokens can be added later when you have visual code to reference.
-2. **For CLI projects:** Run `${CLAUDE_PLUGIN_ROOT}/hooks/scripts/setup-craft.sh cli`
+2. **For CLI projects:** Run `"${CLAUDE_PLUGIN_ROOT}/hooks/scripts/setup-craft.sh" cli`
    - Conventions are deferred too - quick setup never scans, so there's nothing real to write yet.
 3. Go to Phase 6 (First Cycle Kickoff) and present its AskUserQuestion. Do NOT improvise a kickoff prompt here - Phase 6 owns the kickoff on every path.
 
@@ -598,7 +598,7 @@ When a `.craft/design/tokens.yaml` already exists before this init run (most oft
 
 - **The per-key diff comes from code, not interpretation.** Before any token AskUserQuestion, run report mode and paste its output verbatim into the presentation:
   ```bash
-  echo "$EXTRACTED_VALUES" | python3 ${CLAUDE_PLUGIN_ROOT}/hooks/scripts/merge-tokens.py report .craft/design/tokens.yaml
+  echo "$EXTRACTED_VALUES" | python3 "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/merge-tokens.py" report .craft/design/tokens.yaml
   # stdin: one line per value - section.key=value|provenance comment
   # stdout: CONFLICT / NEW / SAME per key
   ```
@@ -606,8 +606,8 @@ When a `.craft/design/tokens.yaml` already exists before this init run (most oft
 - **Conflicts (same key, different value) resolve only through the calling path's sanctioned resolution.** Extraction path: the user's per-key AUQ choices, passed to the script as `--resolve section.key=incoming` flags. Bulk options ("Lock all", "Lock high-confidence") generate NO `--resolve` flags - the script keeps existing values for unresolved conflicts, so a bulk choice structurally cannot overwrite an existing key. Inspiration path: precedence itself is the resolution, no prompt. The script hard-errors on any `--resolve` naming a key outside its derived conflict set.
 - **The write:**
   ```bash
-  echo "$LOCKED_VALUES" | python3 ${CLAUDE_PLUGIN_ROOT}/hooks/scripts/merge-tokens.py merge .craft/design/tokens.yaml \
-    --template ${CLAUDE_PLUGIN_ROOT}/templates/craft/design/tokens.yaml \
+  echo "$LOCKED_VALUES" | python3 "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/merge-tokens.py" merge .craft/design/tokens.yaml \
+    --template "${CLAUDE_PLUGIN_ROOT}/templates/craft/design/tokens.yaml" \
     [--precedence incoming] [--resolve section.key=incoming ...]
   ```
   The script snapshots first, merges by key (union: scan-only keys added, existing keys kept, untouched lines byte-preserved with their provenance comments), backfills absent template sections with literals (never a `{{...}}` placeholder), self-verifies, and restores + exits non-zero on any violation. **A non-zero exit means the merge did NOT happen** - report the script's error to the user; never fall back to the Write tool.
@@ -1043,8 +1043,8 @@ Step 3 - Branch on whether `.craft/design/tokens.yaml` already exists:
 **If tokens.yaml already exists (e.g. born from a converged `/craft:mockup`):** run the **Keyed tokens.yaml merge** script with reversed precedence - the inspiration-locked value wins on same-key collisions, and keys the session didn't cover survive with their provenance comments:
 
 ```bash
-echo "$ASSEMBLY_VALUES" | python3 ${CLAUDE_PLUGIN_ROOT}/hooks/scripts/merge-tokens.py merge .craft/design/tokens.yaml \
-  --template ${CLAUDE_PLUGIN_ROOT}/templates/craft/design/tokens.yaml --precedence incoming
+echo "$ASSEMBLY_VALUES" | python3 "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/merge-tokens.py" merge .craft/design/tokens.yaml \
+  --template "${CLAUDE_PLUGIN_ROOT}/templates/craft/design/tokens.yaml" --precedence incoming
 ```
 
 `$ASSEMBLY_VALUES` = one `section.key=value|from [source name]` line per assembled token. No `--resolve` flags here - precedence IS the resolution. On a non-zero exit the merge did NOT happen - report the script's error; never fall back to the Write tool.
@@ -1082,7 +1082,7 @@ Export `SKIP_INSPIRATION` before calling the setup script. If Phase 3's inspirat
 if [ -f "${CRAFT_PROJECT_ROOT:-.}/.craft/inspiration/sites.md" ]; then
   SKIP_INSPIRATION=1
 fi
-SKIP_INSPIRATION=${SKIP_INSPIRATION:-0} ${CLAUDE_PLUGIN_ROOT}/hooks/scripts/setup-craft.sh [PROJECT_TYPE]
+SKIP_INSPIRATION=${SKIP_INSPIRATION:-0} "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/setup-craft.sh" [PROJECT_TYPE]
 # PROJECT_TYPE is "ui" or "cli" from Phase 1
 ```
 
@@ -1253,8 +1253,8 @@ This is the single write site for extraction-path tokens: Phase 2's mid/mature b
 **If values were locked and `.craft/design/tokens.yaml` exists:** run the **Keyed tokens.yaml merge** script (the only writer - the Write tool is denied on this file):
 
 ```bash
-echo "$LOCKED_VALUES" | python3 ${CLAUDE_PLUGIN_ROOT}/hooks/scripts/merge-tokens.py merge .craft/design/tokens.yaml \
-  --template ${CLAUDE_PLUGIN_ROOT}/templates/craft/design/tokens.yaml \
+echo "$LOCKED_VALUES" | python3 "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/merge-tokens.py" merge .craft/design/tokens.yaml \
+  --template "${CLAUDE_PLUGIN_ROOT}/templates/craft/design/tokens.yaml" \
   [--resolve section.key=incoming ...for each Phase 2 "Review each" take-scanned choice]
 ```
 

@@ -34,7 +34,7 @@ If the glob returns zero matches → jump to **Step 4** (Empty state).
 
 Use **Glob** to find all `session.md` files: `$PROJECT/.craft/workflows/*/sessions/*/session.md`, and read each with `limit: 10`. Keep those whose frontmatter says `status: active`. With none, continue to Step 3.
 
-The one this conversation is running is the one its write gate names. For each active session, run `bash ${CLAUDE_PLUGIN_ROOT}/hooks/scripts/write-gate.sh check workflow "<session folder>"`, all in one Bash call; `mine` marks it. Offer that session. With none marked `mine`, offer the one active session, or with several, ask which, one option per session, at most four, and offer the one picked.
+The one this conversation is running is the one its write gate names. For each active session, run `bash "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/write-gate.sh" check workflow "<session folder>"`, all in one Bash call; `mine` marks it. Offer that session. With none marked `mine`, offer the one active session, or with several, ask which, one option per session, at most four, and offer the one picked.
 
 ### 2.1: stages/ directory check
 

@@ -145,7 +145,7 @@ Use **Grep** with pattern `^status: (ready|active)`, path `$cycle_dir/stories/`,
 
 First check every one of them, before moving any:
 ```bash
-${CLAUDE_PLUGIN_ROOT}/hooks/scripts/story-held.sh "$story"
+"${CLAUDE_PLUGIN_ROOT}/hooks/scripts/story-held.sh" "$story"
 ```
 A story another session holds prints its held line and the take-over line and exits 1. When any exits 1, say what it printed for each, move nothing and stop: the cycle stays open.
 
@@ -171,7 +171,7 @@ Before archiving, surface any unread implementer observations for this cycle - c
 
 Recompute the count:
 ```bash
-bash ${CLAUDE_PLUGIN_ROOT}/hooks/scripts/observations-count.sh "$cycle_dir"
+bash "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/observations-count.sh" "$cycle_dir"
 ```
 If it prints a non-empty `N unread / M stories`, **Read `${CLAUDE_PLUGIN_ROOT}/commands/references/observations-surfacing.md` and run it inline** (cluster -> prose digest -> route each cluster to the user's choice -> mark surfaced LAST). If empty, say nothing and continue to Step 4.
 
@@ -181,7 +181,7 @@ If it prints a non-empty `N unread / M stories`, **Read `${CLAUDE_PLUGIN_ROOT}/c
 
 **Run the transition script:**
 ```bash
-${CLAUDE_PLUGIN_ROOT}/hooks/scripts/complete-cycle.sh "$cycle_dir"
+"${CLAUDE_PLUGIN_ROOT}/hooks/scripts/complete-cycle.sh" "$cycle_dir"
 ```
 
 This updates:

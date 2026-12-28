@@ -95,6 +95,39 @@ assert_contains_literal "provenance comment preserved" "from mockup sentinel-tes
 rm -rf "$TEST_DIR"
 echo ""
 
+# Test 4c: setup-craft run again — keeps saved files, creates only what is missing
+begin_test "setup-craft run again — keeps saved files"
+
+TEST_DIR=$(mktemp -d)
+run_setup() {
+  (cd "$TEST_DIR" && unset CRAFT_PROJECT_ROOT && bash "$SCRIPTS_DIR/setup-craft.sh" "$1" >/dev/null 2>&1)
+}
+
+SAVED_FILES="quality.yaml .global-state design/components.md design/locked.md design/animations.md design/schemas.md inspiration/sites.md inspiration/patterns.md"
+
+run_setup "ui"
+# design/schemas.md is the CLI type's file, so it is seeded by hand here
+for f in $SAVED_FILES; do
+  echo "MY SAVED EDIT" >> "$TEST_DIR/.craft/$f"
+done
+
+for type in ui cli; do
+  run_setup "$type"
+  for f in $SAVED_FILES; do
+    assert_file_contains "$f kept after a second $type run" "MY SAVED EDIT" "$TEST_DIR/.craft/$f"
+  done
+done
+
+# An emptied file is still the user's; a missing one is created
+: > "$TEST_DIR/.craft/design/locked.md"
+rm "$TEST_DIR/.craft/design/components.md"
+run_setup "ui"
+assert_eq "emptied file stays empty" "" "$(cat "$TEST_DIR/.craft/design/locked.md")"
+assert_file_exists "missing file is created again" "$TEST_DIR/.craft/design/components.md"
+
+rm -rf "$TEST_DIR"
+echo ""
+
 # Test 6: generate-project-md — creates project.md
 begin_test "generate-project-md — creates .craft/project.md"
 

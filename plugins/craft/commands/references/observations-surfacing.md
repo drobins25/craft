@@ -12,7 +12,7 @@ This is a Read-inline reference, NOT a skill - invoking it via the Skill tool wo
 ## Step 1 - Compute the count (digest header)
 
 ```bash
-bash ${CLAUDE_PLUGIN_ROOT}/hooks/scripts/observations-count.sh "$CYCLE_DIR"
+bash "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/observations-count.sh" "$CYCLE_DIR"
 ```
 
 If it prints nothing, the basket is empty - **say nothing and return.** Otherwise hold the `N unread / M stories` string as the digest header.
@@ -20,7 +20,7 @@ If it prints nothing, the basket is empty - **say nothing and return.** Otherwis
 ## Step 2 - Cluster the basket
 
 ```bash
-bash ${CLAUDE_PLUGIN_ROOT}/hooks/scripts/observations-cluster.sh "$CYCLE_DIR"
+bash "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/observations-cluster.sh" "$CYCLE_DIR"
 ```
 
 Output is deterministic, one block per cluster:
@@ -72,7 +72,7 @@ Offer the five outcomes per cluster. The orchestrator MAY recommend with the one
 ### 4a - notebook todo
 
 ```bash
-bash ${CLAUDE_PLUGIN_ROOT}/hooks/scripts/notebook-capture.sh todo "<cluster desc with file:line refs>" --source="observations - {date}"
+bash "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/notebook-capture.sh" todo "<cluster desc with file:line refs>" --source="observations - {date}"
 ```
 
 ### 4b - backlog / in-cycle story
@@ -84,7 +84,7 @@ Invoke `/craft:craft-story-new` with the cluster's observations pre-filled as th
 **Order matters.** Execute the user's chosen destinations first. Then, as the LAST action, mark the acted-on entries surfaced:
 
 ```bash
-bash ${CLAUDE_PLUGIN_ROOT}/hooks/scripts/mark-observations-surfaced.sh "$CYCLE_DIR/.observations/<story-name>.yaml" '<file:line>' ['<file:line>' ...]
+bash "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/mark-observations-surfaced.sh" "$CYCLE_DIR/.observations/<story-name>.yaml" '<file:line>' ['<file:line>' ...]
 ```
 
 mark-surfaced runs **LAST, only after the user has acknowledged and routed** - never before presenting. Marking before presenting would lose the signal forever on a mid-routing crash; marking after acknowledgment re-presents the digest at worst. mark-surfaced is idempotent and best-effort, so a missing key or a re-run is harmless.
@@ -96,7 +96,7 @@ Pass each story's own sidecar path with the locs that belong to it. Write each l
 For every observation the user routed to **circle back**, write EXACTLY ONE notebook todo carrying all their `file:line` refs - never N separate todos:
 
 ```bash
-bash ${CLAUDE_PLUGIN_ROOT}/hooks/scripts/notebook-capture.sh todo \
+bash "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/notebook-capture.sh" todo \
   "circle back to these: <file:line> - <desc>; <file:line> - <desc>; ..." \
   --source="observations rollup - {date}"
 ```

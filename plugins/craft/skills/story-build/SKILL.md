@@ -75,7 +75,7 @@ the story is done.
 ## Each chunk
 
 1. **Gate**, in one Bash call, once for every chunk: after `start-story.sh` for chunk 1, at the end of step 4's call after a closed chunk, and on its own for a resumed chunk.
-   `${CLAUDE_PLUGIN_ROOT}/hooks/scripts/write-gate.sh claim story "<story file>"`
+   `"${CLAUDE_PLUGIN_ROOT}/hooks/scripts/write-gate.sh" claim story "<story file>"`
    The gate prints `other` with a zero exit, so the chain does not stop on it: read its line as Hold This Session's Gate says before launching anything.
 
 2. **Launch the implementer** in the message after the gate's line is read. Give it the story file's path, the chunk number and the story's key decisions (from its Spark, Scope and Notes sections), never the chunk's text and never the content of project.md, tokens.yaml or locked.md: it reads them from disk, so they stay true after a compaction. `PM` is `package_manager` in `.craft/project.md`; without it, what the lockfile shows (pnpm-lock.yaml, yarn.lock, bun.lockb, package-lock.json, in that order); with neither, npm.
@@ -105,7 +105,7 @@ the story is done.
    Every launch (a chunk's first, a relaunch after a failed call, a fresh implementer after a mismatch) sends this call before it in the same message, so a resume can tell the chunk was started: `bash "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/append-event.sh" "<build dir>/.events" implementer_launched "<story name>" chunk="<N>"`. A message to a running implementer is not a launch.
 
 3. **Read the implementer's report**, then send one Bash call with what follows from the report. The report's Deviations and Not done, when either has content, are a chunk note: under the chunk number, in your message after the next launch.
-   - Usage: `${CLAUDE_PLUGIN_ROOT}/hooks/scripts/track-usage.sh "<story file>" <N> implementer <total_tokens> <tool_uses> <duration_ms>`, with the numbers from the implementer's usage: in the Task result when it ran in the foreground, or in its completion notice (`subagent_tokens`, `tool_uses`, `duration_ms`) when it ran in the background. Skip it only when neither has them.
+   - Usage: `"${CLAUDE_PLUGIN_ROOT}/hooks/scripts/track-usage.sh" "<story file>" <N> implementer <total_tokens> <tool_uses> <duration_ms>`, with the numbers from the implementer's usage: in the Task result when it ran in the foreground, or in its completion notice (`subagent_tokens`, `tool_uses`, `duration_ms`) when it ran in the background. Skip it only when neither has them.
    - Observations: for each bullet under `## Observations` shaped `- grade=<g> | severity=<s> | <file:line> | <desc>`, `bash "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/observations-append.sh" "<build dir>" "<story name>" '<grade>' '<severity>' '<file:line>' '<desc>'`, each field in single quotes (a `'` inside written `'\''`), because descriptions often hold backticks. A bullet that lacks a field, wraps over lines or does not start `- grade=` is skipped with the chunk note "skipped malformed observation bullet". Skip this parse entirely on a CONTRACT MISMATCH return.
    - Changed files: what changed since the Start call's snapshot, read back from the story's event log, so a file the user had already changed or left in the folder before the story started is not taken for the story's:
      ```bash
@@ -142,7 +142,7 @@ the story is done.
 ### Hold This Session's Gate
 
 Before every implementer, make sure this session holds the story's write gate. It is safe to repeat.
-`${CLAUDE_PLUGIN_ROOT}/hooks/scripts/write-gate.sh claim story "<story file>"`
+`"${CLAUDE_PLUGIN_ROOT}/hooks/scripts/write-gate.sh" claim story "<story file>"`
 - It prints `opened ...`, `mine`, `held ...` or `skipped`: go on and ask nothing.
 - It prints `other`: another session holds this story. Build nothing more and stop (When something is off) with `Story [N], "[story]", is held by another session.`, where [N] is the number the story file's name starts with and [story] is the story's title, or with `"[story]" is held by another session.` when the file name has no number. No stop record is written, because that session may still be building it. Ask nothing.
 - It exits non-zero: stop before building, with the gate script's message.

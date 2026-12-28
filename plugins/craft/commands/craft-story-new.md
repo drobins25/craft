@@ -614,7 +614,7 @@ When the cycle offered is a `planned` row, its description is `planned, [total] 
 
 **If adding to a cycle:**
 ```bash
-${CLAUDE_PLUGIN_ROOT}/hooks/scripts/move-story.sh .craft/backlog/[story].md "${CRAFT_PROJECT_ROOT:-.}/.craft/cycles/[folder]"
+"${CLAUDE_PLUGIN_ROOT}/hooks/scripts/move-story.sh" .craft/backlog/[story].md "${CRAFT_PROJECT_ROOT:-.}/.craft/cycles/[folder]"
 ```
 The full folder path, so a name can never match another cycle.
 

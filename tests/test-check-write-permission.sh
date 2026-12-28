@@ -465,6 +465,14 @@ assert_contains "deny fires" "deny" "$RESULT"
 assert_contains "redirect names merge-tokens.py" "merge-tokens.py" "$RESULT"
 assert_contains "redirect offers Edit for single keys" "Edit tool" "$RESULT"
 
+# The command the message names runs as written when craft's path has a space and a $ in it
+SPACED="$TOK_RESOLVED/plugin \$unset_name root"
+ln -s "$PLUGIN_ROOT" "$SPACED"
+CMD=$(cd "$TOK_DIR" && export CLAUDE_PLUGIN_ROOT="$SPACED" && run_check_write "$JSON" \
+  | jq -r '.hookSpecificOutput.permissionDecisionReason' | sed -E 's/.*: run (.*) with values on stdin.*/\1/')
+(cd "$TOK_DIR" && unset CLAUDE_PLUGIN_ROOT && echo 'colors.primary=#ff0000' | bash -c "$CMD" >/dev/null 2>&1) || true
+assert_contains "the command in the message saves the value" "#ff0000" "$(cat "$TOK_DIR/.craft/design/tokens.yaml")"
+
 # Test 14b: Edit on the SAME existing file — allowed (targeted updates keep working)
 JSON="{\"tool_name\":\"Edit\",\"tool_input\":{\"file_path\":\"$TOK_RESOLVED/.craft/design/tokens.yaml\"},\"cwd\":\"$TOK_RESOLVED\"}"
 RESULT=$(cd "$TOK_DIR" && unset CRAFT_PROJECT_ROOT && run_check_write "$JSON")

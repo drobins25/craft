@@ -51,7 +51,7 @@ lines_changed: 0
 [Filled in Step 2]
 ```
 
-Right after the record is written, put its path on this session's gate: `${CLAUDE_PLUGIN_ROOT}/hooks/scripts/write-gate.sh open adhoc "<record path>"`.
+Right after the record is written, put its path on this session's gate: `"${CLAUDE_PLUGIN_ROOT}/hooks/scripts/write-gate.sh" open adhoc "<record path>"`.
 
 **`surface`:** before minting a new slug, check the existing records - `grep -h "^surface:" .craft/tweaks/*.md | sort -u` - and reuse a matching slug. Consistent surfaces are what let the future mining pass cluster ("five tweaks on settings-toolbar").
 
@@ -124,10 +124,10 @@ Each attempt appends a block to the record:
 
 Per attempt:
 
-0. **Hold the gate.** Run `${CLAUDE_PLUGIN_ROOT}/hooks/scripts/write-gate.sh open adhoc "<record path>"` before the attempt's first edit. A session that ended (exit, `/clear`, `/resume` to another) and was resumed between attempts has lost its gate, and this gives it back; with the gate already held it changes nothing.
+0. **Hold the gate.** Run `"${CLAUDE_PLUGIN_ROOT}/hooks/scripts/write-gate.sh" open adhoc "<record path>"` before the attempt's first edit. A session that ended (exit, `/clear`, `/resume` to another) and was resumed between attempts has lost its gate, and this gives it back; with the gate already held it changes nothing.
 1. **Mid-pass lock pivot check.** When the user's reaction changes the brief's direction ("actually, make it sharper"), re-screen the NEW direction against locked.md (already in context from the Fit Check) before editing. If it crosses a lock the brief didn't: say ONE ignorable line - "that crosses the [X] lock; trying it anyway - we'll settle the lock if this is what you accept" - and proceed. No question, no AUQ, and NO locked.md write mid-pass; the lock settles once, at the Acceptance reconcile. Direction unchanged, or no lock crossed → silence.
 2. **Change.** Make the edits with Edit/Write. Increment `attempts`, update `files_changed` / `lines_changed`.
-3. **Validate.** Run the project's tests/build. For anything visual, use the tweak's browser: `playwright-cli reload -s=<BROWSER>` (or `goto` the surface), take the after screenshot, Read it, and confirm the change landed as the fit check intended. Run `python3 ${CLAUDE_PLUGIN_ROOT}/hooks/scripts/check-craft-vocab.py --scan <files you changed>` and resolve any reported citation. Record it in the attempt's Validation. Write each path in that scan command in single quotes (a `'` inside written `'\''`), because a file name can hold a space or `$(`.
+3. **Validate.** Run the project's tests/build. For anything visual, use the tweak's browser: `playwright-cli reload -s=<BROWSER>` (or `goto` the surface), take the after screenshot, Read it, and confirm the change landed as the fit check intended. Run `python3 "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/check-craft-vocab.py" --scan <files you changed>` and resolve any reported citation. Record it in the attempt's Validation. Write each path in that scan command in single quotes (a `'` inside written `'\''`), because a file name can hold a space or `$(`.
 4. **Commit.** Hand back to the shell's commit step (manifest staging, `tweak:` prefix). Every validated attempt commits - the custody chain holds even if the record stays open.
 5. **Close-out ask.** When the browser check was skipped, the question's own text starts with that line. When the `## Fit Check` carries a pending todo match, the question line names BOTH effects - append to it: "Accepting also closes todo '[todo-slug]' - this work satisfies it." One consent covers both (the graduate-flow precedent, commands/craft-notebook.md); never add a second AskUserQuestion for the close. Only an accepting answer closes the todo - "Not quite", explicit decline, abandonment, and bare validation never do. Use **AskUserQuestion**:
 

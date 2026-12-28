@@ -237,7 +237,7 @@ The safety gate runs every time, on every path - it cannot be skipped. The user 
 # 4th arg is the project root; 5th arg is comma-separated planning doc paths (empty string for no source)
 # 6th-9th args are the tracker source, stage, Go author and Go date (all empty for a freeform cycle)
 # The braces hand the here-document to the call inside $( ): written inside $( ), an apostrophe in a value breaks older bash
-{ cycle_dir=$(${CLAUDE_PLUGIN_ROOT}/hooks/scripts/create-cycle.sh --values - "[cycle-slug]" "" "" "${CRAFT_PROJECT_ROOT:-.}" "[source-concept-paths]" "[source-issue]" "[authorized-stage]" "[go-author]" "[go-date]"); } <<'VALUES_[random]'
+{ cycle_dir=$("${CLAUDE_PLUGIN_ROOT}/hooks/scripts/create-cycle.sh" --values - "[cycle-slug]" "" "" "${CRAFT_PROJECT_ROOT:-.}" "[source-concept-paths]" "[source-issue]" "[authorized-stage]" "[go-author]" "[go-date]"); } <<'VALUES_[random]'
 title: [cycle name]
 target: [goal]
 VALUES_[random]
