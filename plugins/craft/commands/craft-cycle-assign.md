@@ -85,7 +85,7 @@ options:
 
 Run the move script:
 ```bash
-${CLAUDE_PLUGIN_ROOT}/hooks/scripts/move-story.sh .craft/backlog/[story].md "${CRAFT_PROJECT_ROOT:-.}/.craft/cycles/[folder]"
+"${CLAUDE_PLUGIN_ROOT}/hooks/scripts/move-story.sh" .craft/backlog/[story].md "${CRAFT_PROJECT_ROOT:-.}/.craft/cycles/[folder]"
 ```
 
 This handles:
@@ -211,7 +211,7 @@ options:
 
 Run the move script:
 ```bash
-${CLAUDE_PLUGIN_ROOT}/hooks/scripts/move-story.sh .craft/cycles/[cycle]/stories/[story].md backlog
+"${CLAUDE_PLUGIN_ROOT}/hooks/scripts/move-story.sh" .craft/cycles/[cycle]/stories/[story].md backlog
 ```
 
 This handles moving the file and updating status/counts. When it exits 1, nothing moved (a story another session holds prints its held line and the take-over line): say what it printed and stop.

@@ -146,14 +146,14 @@ Only runs when the readiness lines show no build or planning work. This is the "
 
 ```
 # The open cycles (deterministic - a script, not an inline glob/loop)
-Bash: ${CLAUDE_PLUGIN_ROOT}/hooks/scripts/open-cycles.sh → its row lines; the first `row open` line gives the cycle Step 4 names, with its done and total
+Bash: "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/open-cycles.sh" → its row lines; the first `row open` line gives the cycle Step 4 names, with its done and total
 
 # Count backlog (also .md files)
 # Count the waiting backlog stories (a finished one stays in the backlog, not counted)
-Bash: ${CLAUDE_PLUGIN_ROOT}/hooks/scripts/backlog-waiting.sh count "$PROJECT" → backlog_count
+Bash: "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/backlog-waiting.sh" count "$PROJECT" → backlog_count
 
 # Check the most recent cycle (deterministic — runs a script, not inline glob/loop)
-Bash: ${CLAUDE_PLUGIN_ROOT}/hooks/scripts/get-latest-cycle.sh "$PROJECT"
+Bash: "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/get-latest-cycle.sh" "$PROJECT"
 Parse the output key=value pairs → LATEST_CYCLE, CYCLE_TITLE, CYCLE_STATUS, STORIES_TOTAL, STORIES_READY, STORIES_COMPLETE, STORIES_PLANNING
 # If the latest cycle is not complete, it needs attention — use it in Step 4
 
@@ -349,7 +349,7 @@ Show only 3-4 options — the recommended option replaces its duplicate in the l
 **Before invoking any downstream skill, process the request file immediately.** The user has already decided how to route it — move it to processed now so it doesn't stay pending if the downstream skill is long or gets interrupted. The file is preserved in `processed/`, not deleted.
 
 ```bash
-${CLAUDE_PLUGIN_ROOT}/hooks/scripts/process-request.sh \
+"${CLAUDE_PLUGIN_ROOT}/hooks/scripts/process-request.sh" \
   ".craft/requests/[filename]" \
   "[story|cycle]" \
   "[request title]" \

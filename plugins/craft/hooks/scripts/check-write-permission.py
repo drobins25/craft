@@ -19,6 +19,7 @@ Fail open on ANY unexpected error — never crash a write gate.
 import json
 import os
 import re
+import shlex
 import subprocess
 import sys
 
@@ -28,6 +29,11 @@ def _fwd(path):
     written. Windows hands folders over with backslashes. On a system whose own
     separator is the forward slash, the path comes back as it went in."""
     return path.replace("\\", "/") if os.sep == "\\" else path
+
+
+def _plugin_path(path):
+    """`path` with ${CLAUDE_PLUGIN_ROOT} filled in, quoted for a shell command."""
+    return shlex.quote(os.path.expandvars(path))
 
 
 def _git_repo_root():
@@ -260,9 +266,9 @@ def main():
                         "BLOCKED: .craft/design/tokens.yaml already exists - it is a "
                         "merge target, never regenerated. For a keyed merge "
                         "(init extraction or inspiration Lock): run "
-                        "python3 ${CLAUDE_PLUGIN_ROOT}/hooks/scripts/merge-tokens.py "
+                        f"python3 {_plugin_path('${CLAUDE_PLUGIN_ROOT}/hooks/scripts/merge-tokens.py')} "
                         "merge .craft/design/tokens.yaml --template "
-                        "${CLAUDE_PLUGIN_ROOT}/templates/craft/design/tokens.yaml "
+                        f"{_plugin_path('${CLAUDE_PLUGIN_ROOT}/templates/craft/design/tokens.yaml')} "
                         "with values on stdin as section.key=value|comment lines "
                         "(--precedence incoming for inspiration; --resolve only for "
                         "user-chosen conflict keys). For a single accepted-value "

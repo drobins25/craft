@@ -241,7 +241,7 @@ Use the template for the expert agent file's structure and content. The template
 Before the write, open this session's write gate:
 
 ```bash
-${CLAUDE_PLUGIN_ROOT}/hooks/scripts/write-gate.sh open research
+"${CLAUDE_PLUGIN_ROOT}/hooks/scripts/write-gate.sh" open research
 ```
 
 If the open exits non-zero, stop this write step and show the gate script's message. Then end here, without 6.4, because nothing was saved.
@@ -253,7 +253,7 @@ Write to `.claude/agents/{topic-slug}-expert.md` following the template.
 First, before anything is shown, close the gate (this step asks nothing):
 
 ```bash
-${CLAUDE_PLUGIN_ROOT}/hooks/scripts/write-gate.sh close research
+"${CLAUDE_PLUGIN_ROOT}/hooks/scripts/write-gate.sh" close research
 ```
 
 > **Expert crystallized: {topic-slug}-expert**

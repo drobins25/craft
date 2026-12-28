@@ -18,8 +18,8 @@ The batch triage flow (BT-1 through BT-7): what runs after every story in a batc
 
 The progress band reads each story's planning stage, so keep it true through triage:
 
-- **BT-1:** `${CLAUDE_PLUGIN_ROOT}/hooks/scripts/planning-stage.sh [story-file] triage` for each planned story as triage begins.
-- **BT-5 Reject, and BT-5 Adjust:** `${CLAUDE_PLUGIN_ROOT}/hooks/scripts/planning-stage.sh [story-file] clear` for that story. An adjusted story's queued re-plan writes its stages again from S-1.
+- **BT-1:** `"${CLAUDE_PLUGIN_ROOT}/hooks/scripts/planning-stage.sh" [story-file] triage` for each planned story as triage begins.
+- **BT-5 Reject, and BT-5 Adjust:** `"${CLAUDE_PLUGIN_ROOT}/hooks/scripts/planning-stage.sh" [story-file] clear` for that story. An adjusted story's queued re-plan writes its stages again from S-1.
 - **BT-6 Approve:** `update-story-status.sh [story-file] ready` (see Status Script below), which also clears the stage.
 
 ---
@@ -307,7 +307,7 @@ If a cohesion issue has no clean resolution (e.g., two stories genuinely need to
 After writing each story file:
 
 ```bash
-${CLAUDE_PLUGIN_ROOT}/hooks/scripts/update-story-status.sh [story-file-path] ready
+"${CLAUDE_PLUGIN_ROOT}/hooks/scripts/update-story-status.sh" [story-file-path] ready
 ```
 
 This updates the story's status.

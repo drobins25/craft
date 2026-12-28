@@ -51,7 +51,7 @@ begin_test "shell section runs the notebook-list detection call"
 
 assert_contains_literal \
   "detection section invokes notebook-list.sh todos" \
-  "notebook-list.sh todos" \
+  "notebook-list.sh\" todos" \
   "$DETECTION"
 
 echo ""
@@ -106,7 +106,7 @@ begin_test "shell section specifies the notebook-done close call"
 
 assert_contains_literal \
   "close call uses todo-file + record-name" \
-  'notebook-done.sh "<todo-file>" "<record-name>"' \
+  'notebook-done.sh" "<todo-file>" "<record-name>"' \
   "$DETECTION"
 
 echo ""

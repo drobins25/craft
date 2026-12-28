@@ -65,7 +65,7 @@ These lines are the record of what was approved.
 
 Run via Bash:
 ```bash
-${CLAUDE_PLUGIN_ROOT}/hooks/scripts/write-gate.sh open approve
+"${CLAUDE_PLUGIN_ROOT}/hooks/scripts/write-gate.sh" open approve
 ```
 
 The write gate is now open. The agent can write files.
@@ -82,7 +82,7 @@ When the approved work is done, the caller MUST close the gate:
 
 1. Close the write gate:
 ```bash
-${CLAUDE_PLUGIN_ROOT}/hooks/scripts/write-gate.sh close approve
+"${CLAUDE_PLUGIN_ROOT}/hooks/scripts/write-gate.sh" close approve
 ```
 
 2. Print "Write gate closed." to the user.
@@ -94,6 +94,6 @@ ${CLAUDE_PLUGIN_ROOT}/hooks/scripts/write-gate.sh close approve
 3. **Gate closes explicitly.** The gate does not auto-close on a timer. The caller must close it. If the session ends with the gate open, the SessionEnd hook removes this session's gate file.
 4. **No nesting.** If the gate is already open (from a story or another approval), this skill is not needed. Check first:
 ```bash
-${CLAUDE_PLUGIN_ROOT}/hooks/scripts/write-gate.sh holder
+"${CLAUDE_PLUGIN_ROOT}/hooks/scripts/write-gate.sh" holder
 ```
 If it prints a holder (a line not starting `write-gate:`), this session already holds a gate: skip this skill.

@@ -214,7 +214,7 @@ This hands off to `plan-chunks` which produces detailed implementation plans. Do
 
 **Run the transition script:**
 ```bash
-${CLAUDE_PLUGIN_ROOT}/hooks/scripts/start-cycle.sh .craft/cycles/[cycle-name]
+"${CLAUDE_PLUGIN_ROOT}/hooks/scripts/start-cycle.sh" .craft/cycles/[cycle-name]
 ```
 
 **If a story is already chosen, do not re-ask.** A story is already chosen when you arrive here from one of two places: (a) the user clicked "Mark ready and start implementing now" or "Yes, implement now" in single-story plan-chunks - that story; (b) the user clicked "Start implementing" at the end of batch planning - batch's first ready story, the lowest-numbered ready one. Confirm activation in one line, and never fall back to the lowest-numbered default for a story you were handed. Go straight to Step 4's hand-off for that story.

@@ -111,7 +111,7 @@ This is render-only: read the cached verdict and print the line in the dashboard
 Render ONE line showing quality-gate coverage. Run the stack probe (sub-100ms, pure filesystem - the one exception to render-only, and it executes no toolchain commands):
 
 ```bash
-bash ${CLAUDE_PLUGIN_ROOT}/hooks/scripts/gate-signals.sh scan
+bash "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/gate-signals.sh" scan
 ```
 
 Each output line is `manifest <glob> <count>` (undecided) or `manifest <glob> <count> <state> <date>` (recorded decision). Render:

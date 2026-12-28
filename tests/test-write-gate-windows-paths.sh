@@ -46,7 +46,7 @@ def win(r):
 
 path = types.SimpleNamespace(
     join=ntpath.join, dirname=ntpath.dirname, normpath=ntpath.normpath,
-    normcase=ntpath.normcase, isabs=ntpath.isabs,
+    normcase=ntpath.normcase, isabs=ntpath.isabs, expandvars=ntpath.expandvars,
     isfile=lambda p: posixpath.isfile(real(p)),
     isdir=lambda p: posixpath.isdir(real(p)),
     islink=lambda p: posixpath.islink(real(p)),

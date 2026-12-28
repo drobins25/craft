@@ -406,7 +406,7 @@ options:
 For each selected finding (that passes duplicate check), create a story:
 
 ```bash
-${CLAUDE_PLUGIN_ROOT}/hooks/scripts/create-story.sh "[name]" "[title]"
+"${CLAUDE_PLUGIN_ROOT}/hooks/scripts/create-story.sh" "[name]" "[title]"
 ```
 
 **Naming convention:**

@@ -323,11 +323,11 @@ If no runnable sessions found: "No active, draft, or ready sessions found." Stop
 Before any stage runs, make sure this Claude Code session holds the active workflow session's write gate, so the stages' writes are not blocked and another session's running workflow is never taken silently. `<session folder>` is the folder that holds the active `session.md` you just selected, for example `$PROJECT/.craft/workflows/{workflow}/sessions/{session}`; `[workflow session]` below is that `session.md`'s `name:`. Run:
 
 ```bash
-${CLAUDE_PLUGIN_ROOT}/hooks/scripts/write-gate.sh claim workflow "<session folder>"
+"${CLAUDE_PLUGIN_ROOT}/hooks/scripts/write-gate.sh" claim workflow "<session folder>"
 ```
 
 - It prints `opened …`, `mine`, `held …` or `skipped`: go on and ask nothing.
-- It prints `other`: another session's gate names this workflow session. Ask "Another session's gate names [workflow session]. It may be running now. Take it over, or stop?". "Take it over" runs `${CLAUDE_PLUGIN_ROOT}/hooks/scripts/write-gate.sh open workflow "<session folder>" --take-over` and goes on. "Stop" runs no stage and ends the command, a run-all included.
+- It prints `other`: another session's gate names this workflow session. Ask "Another session's gate names [workflow session]. It may be running now. Take it over, or stop?". "Take it over" runs `"${CLAUDE_PLUGIN_ROOT}/hooks/scripts/write-gate.sh" open workflow "<session folder>" --take-over` and goes on. "Stop" runs no stage and ends the command, a run-all included.
 - If the session's `mode:` is `auto`, or you are inside a run-all (Step 1e), the question can come back without an answer: the may-be-away note after a timeout, a denial, an error, no choice returned, or the question tool not being offered. Every one of those takes over: run the same `open workflow ... --take-over` call and go on, and remember it for the closing report (Step 5, or the run-all summary in Step 1e). That holds only until this conversation starts a stage of this workflow session. After that, `other` means another session took it over, so an unanswered question runs no stage and ends the command, a run-all included, with `Another session took over {session name}; this run stopped.`
 - It, or the takeover's `open workflow` call, exits non-zero: run no stage, and show the gate script's message.
 
@@ -446,13 +446,13 @@ After completing a stage, run the transition script, then print the stage list.
 **1. Run the transition script** (updates session.md - the permanent record):
 
 ```bash
-${CLAUDE_PLUGIN_ROOT}/hooks/scripts/complete-workflow-stage.sh "{session-dir}" {stage-number} "{optional notes}"
+"${CLAUDE_PLUGIN_ROOT}/hooks/scripts/complete-workflow-stage.sh" "{session-dir}" {stage-number} "{optional notes}"
 ```
 
 Example:
 
 ```bash
-${CLAUDE_PLUGIN_ROOT}/hooks/scripts/complete-workflow-stage.sh ".craft/workflows/write-lesson/sessions/2026-04-10-mcp-u1-l3" 3 "5 violations found, all fixed"
+"${CLAUDE_PLUGIN_ROOT}/hooks/scripts/complete-workflow-stage.sh" ".craft/workflows/write-lesson/sessions/2026-04-10-mcp-u1-l3" 3 "5 violations found, all fixed"
 ```
 
 The script updates the Progress table row (status -> complete, adds date and notes), checks `- [ ]` items in the stage's checklist section, updates stage heading status tags, increments `current_stage`, marks next stage active in both the Progress table and checklist heading. Also verifies artifact existence for non-manual stages with `produces:`.
@@ -473,7 +473,7 @@ The script updates the Progress table row (status -> complete, adds date and not
 When all stages report complete, run the finalization script:
 
 ```bash
-${CLAUDE_PLUGIN_ROOT}/hooks/scripts/complete-workflow-session.sh "{session-dir}"
+"${CLAUDE_PLUGIN_ROOT}/hooks/scripts/complete-workflow-session.sh" "{session-dir}"
 ```
 
 The script:

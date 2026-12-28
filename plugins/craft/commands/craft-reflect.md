@@ -131,7 +131,7 @@ options:
 Before the first write, open this session's write gate:
 
 ```bash
-${CLAUDE_PLUGIN_ROOT}/hooks/scripts/write-gate.sh open reflect
+"${CLAUDE_PLUGIN_ROOT}/hooks/scripts/write-gate.sh" open reflect
 ```
 
 If the open exits non-zero, stop this write step and show the gate script's message. Then end reflect here, without Step 4, which would mark as written learnings that were never written. This step asks the user nothing, so the gate is never open while a question waits.
@@ -312,7 +312,7 @@ argument-hint: [component-name]
 **Close the gate now, before Step 4 or anything else:**
 
 ```bash
-${CLAUDE_PLUGIN_ROOT}/hooks/scripts/write-gate.sh close reflect
+"${CLAUDE_PLUGIN_ROOT}/hooks/scripts/write-gate.sh" close reflect
 ```
 
 ### Step 4: Mark as Written

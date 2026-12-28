@@ -80,7 +80,7 @@ assert_contains_literal "answers stay answers" 'Your partner just wants the answ
 assert_contains_literal "unwanted game named as a wall" 'A game nobody asked for is a wall with extra steps' "$BODY"
 
 begin_test "bare invocation seeds via the notebook list helper"
-assert_contains_literal "helper invocation present" 'notebook-list.sh ideas' "$BODY"
+assert_contains_literal "helper invocation present" 'notebook-list.sh" ideas' "$BODY"
 assert_contains_literal "first record block is the seed" 'FIRST emitted record block' "$BODY"
 assert_contains_literal "riff never writes idea files" 'never writes' "$BODY"
 assert_contains_literal "seeding is bare-only" 'fires ONLY on bare invocation' "$BODY"
