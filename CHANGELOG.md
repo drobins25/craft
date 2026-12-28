@@ -2,7 +2,7 @@
 
 Notable, user-facing changes per version. Internal changes (tests, refactors, contributor tooling) bump the version without an entry, so version numbers here may skip.
 
-## 3.4.0 - 2026-12-27
+## 3.4.0 - 2026-12-28
 
 Annotate's bar is now one small circle you can put anywhere, so it stops sitting on the page you're judging.
 
