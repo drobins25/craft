@@ -959,9 +959,71 @@ try {
     const pinned = await rectOf('.ca-pin');
     const box = await boxed();
     const inside = await evaluate(`Array.from(document.querySelectorAll('.ca-box button')).filter(b => b.getClientRects().length).map(b => b.getBoundingClientRect().height)`);
-    return { ok: shut.circle.w === 56 && shut.circle.h === 56 && !shut.card && near(shut.W - shut.circle.r, 20) && open.card.w === 244 && send_.h === 44
-        && pinned.w === 44 && pinned.h === 44 && !!box && box.w === 292 && JSON.stringify(inside) === '[44,44,44]',
+    return { ok: shut.circle.w === 56 && shut.circle.h === 56 && !shut.card && near(shut.W - shut.circle.r, 20) && open.card.w === 244 && send_.h === 40
+        && pinned.w === 44 && pinned.h === 44 && !!box && box.w === 292 && JSON.stringify(inside) === '[40,40,40]',
       detail: `closed ${JSON.stringify(shut)}; open ${JSON.stringify(open.card)}; send ${JSON.stringify(send_)}; pin ${JSON.stringify(pinned)}; box ${JSON.stringify(box)}; its buttons ${JSON.stringify(inside)}` };
+  });
+
+  await step(87, 'every button is 40px tall by mouse in a wide window and 44px in a phone-sized one and by touch, its words sit in its middle, and what ends a button lines up', async () => {
+    // One line of words: the button's height, how far the words sit from its middle, and the room right of what ends it.
+    const grab = () => evaluate(`Array.from(document.querySelectorAll('#ca-strip .ca-btn, .ca-box .ca-btn')).filter(b => b.getClientRects().length).map(b => {
+      const r = b.getBoundingClientRect(), words = document.createTreeWalker(b, NodeFilter.SHOW_TEXT).nextNode(), range = document.createRange();
+      range.selectNodeContents(words);
+      const w = range.getBoundingClientRect(), end = Array.from(b.querySelectorAll('.ca-due, i, svg')).find(e => e.getClientRects().length);
+      return { name: words.textContent, h: r.height, off: Math.abs((w.top + w.bottom) / 2 - (r.top + r.bottom) / 2),
+        room: end ? r.right - end.getBoundingClientRect().right : null };
+    })`);
+    const walk = async (width, height) => {
+      await viewport(width, height, false);
+      await blank();
+      const seen = { first: await grab() };
+      await makePin('.lede', null, 'sent');
+      if (!(await sendPins())) return null;
+      await clickEl('.ca-pin[title="sent"]');
+      seen.read = await grab();
+      await clickText('.ca-box', 'Edit');
+      seen.edit = await grab();
+      await clickText('.ca-box', 'Cancel');
+      if (await boxed()) await clickText('.ca-box', 'Close');
+      await pinBox('sent', 'Undo');
+      await extra('leaving', 'position:fixed;left:20px;top:300px;width:200px');
+      await makePin('#leaving', [4, 4], 'gone');
+      await evaluate('window.__extra.remove()');
+      await setComment(false);
+      await sleep(150);
+      seen.beside = await grab();
+      await openWindow();
+      seen.off = await grab();
+      await clickEl('#ca-toggle');
+      await openWindow();
+      seen.on = await grab();
+      return seen;
+    };
+    const wide = await walk(WIDTH, HEIGHT);
+    const phone = await walk(390, 844);
+    // A tablet: a wide window, worked by touch.
+    await viewport(1024, 768, true);
+    await blank();
+    const tablet = { first: await grab() };
+    await openWindow();
+    tablet.off = await grab();
+    await desktop();
+    if (!wide || !phone) return { ok: false, detail: 'the send was never confirmed' };
+    const wrong = [];
+    const names = new Set();
+    for (const [size, seen] of [[40, wide], [44, phone], [44, tablet]]) {
+      for (const [state, list] of Object.entries(seen)) {
+        if (!list.length) wrong.push([size, state, 'no buttons']);
+        for (const b of list) {
+          names.add(b.name);
+          const lines = b.name.startsWith('Drop a pin') && b.h > size;
+          if ((b.h !== size && !lines) || b.off > 0.5 || (b.room !== null && (Math.abs(b.room - (size - 22) / 2) > 0.5 || b.room !== list.find(x => x.room !== null).room))) wrong.push([size, state, b]);
+        }
+      }
+    }
+    const want = ['Comment', 'Send to Claude', 'Clear undos', 'Hide pins', 'Tuck away', 'Undo', 'Edit', 'Close', 'Cancel', 'Save', 'Detached 1: gone', 'Drop a pin for your first change'];
+    const missing = want.filter(n => !names.has(n));
+    return { ok: !wrong.length && !missing.length, detail: `wrong ${JSON.stringify(wrong)}; not seen ${JSON.stringify(missing)}; seen ${JSON.stringify([...names])}` };
   });
 
   await still(false);

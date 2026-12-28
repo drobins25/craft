@@ -58,7 +58,7 @@ The whole block is one self-invoking expression: served or baked, it runs as is.
 
   // The circle, its window, the pins and the comment box: every size and distance in px, written once. The style sheet and
   // the script both read these.
-  const SIZE = { circle: 56, thin: 1, thick: 7, space: 9, edge: 20, tuck: 42, pad: 16, gap: 8, line: 1.5, tap: 44, round: 22, count: 22, pin: 28, box: 292 };
+  const SIZE = { circle: 56, thin: 1, thick: 7, space: 9, edge: 20, tuck: 42, pad: 16, gap: 8, line: 1.5, btn: 40, tap: 44, round: 22, count: 22, pin: 28, box: 292 };
   // Under every other layer of the overlay's own: the circle sits above the pins, the comment box above the circle.
   const Z = 2147482999;
   const SERIF = 'ui-serif,"Iowan Old Style",Georgia,serif';
@@ -81,7 +81,10 @@ The whole block is one self-invoking expression: served or baked, it runs as is.
   // Every rule starts at one of the overlay's own nodes, so the first ones can take back whatever the app styles on
   // bare elements and the rules after them still win. :is(#ca-strip,.ca-box) is what the window and the box share.
   const css = [
-    '#ca-strip,#ca-sheet,.ca-pin,.ca-box{' + Object.keys(SIZE).map(k => '--ca-' + k + ':' + SIZE[k] + 'px;').join('') + '--ca-inpad:calc(var(--ca-pad) - var(--ca-line));--ca-inset:calc((var(--ca-tap) - var(--ca-count))/2 - var(--ca-line));--ca-ink:#0B0B0C;--ca-soft:#5B5B60;--ca-hair:#E2E2DE;--ca-sig:#D2451F;--ca-glow:198,97,63;--ca-ease:cubic-bezier(.25,1,.5,1);--ca-lift:0 0 0 1px var(--ca-hair),0 3px 0 rgba(52,66,86,.12),0 20px 40px rgba(0,0,0,.10),0 3px 10px rgba(0,0,0,.14);--ca-serif:' + SERIF + '}',
+    '#ca-strip,#ca-sheet,.ca-pin,.ca-box{' + Object.keys(SIZE).map(k => '--ca-' + k + ':' + SIZE[k] + 'px;').join('') + '--ca-inpad:calc(var(--ca-pad) - var(--ca-line));--ca-inset:calc((var(--ca-btn) - var(--ca-count))/2 - var(--ca-line));--ca-ink:#0B0B0C;--ca-soft:#5B5B60;--ca-hair:#E2E2DE;--ca-sig:#D2451F;--ca-glow:198,97,63;--ca-ease:cubic-bezier(.25,1,.5,1);--ca-lift:0 0 0 1px var(--ca-hair),0 3px 0 rgba(52,66,86,.12),0 20px 40px rgba(0,0,0,.10),0 3px 10px rgba(0,0,0,.14);--ca-serif:' + SERIF + '}',
+    // Buttons are 40px where a mouse points and as tall as a pin's touch area where a thumb does.
+    '#ca-strip.ca-phone,.ca-box.ca-phone{--ca-btn:var(--ca-tap)}',
+    '@media (pointer:coarse){#ca-strip,.ca-box{--ca-btn:var(--ca-tap)}}',
     '#ca-strip,#ca-strip :not(svg *),#ca-sheet,.ca-pin,.ca-pin :not(svg *),.ca-box,.ca-box :not(svg *){all:revert}',
     '#ca-strip,#ca-strip :not(svg *),.ca-pin,.ca-pin :not(svg *),.ca-box,.ca-box :not(svg *){box-sizing:border-box}',
     '#ca-sheet{position:fixed;top:0;left:0;right:0;bottom:0;box-sizing:border-box;pointer-events:none;display:none;z-index:2147482990;box-shadow:inset 0 0 0 4px rgb(var(--ca-glow))}',
@@ -129,14 +132,14 @@ The whole block is one self-invoking expression: served or baked, it runs as is.
     '#ca-strip.ca-right .ca-card,#ca-strip.ca-right .ca-pill{right:var(--ca-beside)}',
     '#ca-strip.ca-left .ca-card,#ca-strip.ca-left .ca-pill{left:var(--ca-beside)}',
     '#ca-strip .ca-name{margin:0 0 2px;font:400 18px/18px var(--ca-serif)}',
-    ':is(#ca-strip,.ca-box) .ca-btn{position:relative;box-sizing:border-box;min-height:var(--ca-tap);padding:0 var(--ca-pad);border:var(--ca-line) solid var(--ca-ink);border-radius:var(--ca-round);background:#fff;color:var(--ca-ink);font-weight:600;white-space:nowrap}',
+    ':is(#ca-strip,.ca-box) .ca-btn{position:relative;box-sizing:border-box;min-height:var(--ca-btn);line-height:20px;padding:0 var(--ca-pad);border:var(--ca-line) solid var(--ca-ink);border-radius:var(--ca-round);background:#fff;color:var(--ca-ink);font-weight:600;white-space:nowrap}',
     ':is(#ca-strip,.ca-box) .ca-btn.ca-main,#ca-strip .ca-btn[aria-pressed="true"]{background:var(--ca-ink);color:#fff}',
     ':is(#ca-strip,.ca-box) .ca-btn:disabled{background:var(--ca-hair);border-color:var(--ca-hair);color:var(--ca-soft)}',
     '#ca-strip .ca-due{position:absolute;right:var(--ca-inset);top:50%;transform:translateY(-50%);box-sizing:border-box;min-width:var(--ca-count);height:var(--ca-count);padding:0 6px;border-radius:var(--ca-round);background:var(--ca-ink);color:#fff;font-size:13px;font-weight:600;line-height:var(--ca-count);text-align:center}',
     '#ca-strip .ca-main .ca-due{background:#fff;color:var(--ca-ink)}',
     '#ca-strip .ca-btn:disabled .ca-due{background:var(--ca-soft);color:#fff}',
     '@media (max-width:359px){#ca-strip .ca-card #ca-send.ca-tens{padding-right:42px}}',
-    '#ca-strip .ca-toggle{display:flex;align-items:center;justify-content:space-between}',
+    '#ca-strip .ca-toggle{display:flex;align-items:center;justify-content:space-between;padding-right:var(--ca-inset)}',
     '#ca-strip .ca-toggle i{width:40px;height:24px;border-radius:12px;background:var(--ca-hair);position:relative}',
     '#ca-strip .ca-toggle i::after{content:"";position:absolute;top:3px;left:3px;width:18px;height:18px;border-radius:50%;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.3);transition:transform 200ms var(--ca-ease)}',
     '#ca-strip .ca-toggle[aria-pressed="true"] i{background:#fff}',
@@ -160,7 +163,7 @@ The whole block is one self-invoking expression: served or baked, it runs as is.
     '#ca-strip .ca-sendnow:disabled{justify-content:center;padding:0}',
     '#ca-strip .ca-pill:not(.ca-only-go) .ca-sendnow{width:100%}',
     '#ca-strip .ca-pill.ca-only-go{padding:0}',
-    '#ca-strip .ca-first{display:flex;align-items:center;padding:10px var(--ca-pad);line-height:18px;text-align:left;white-space:normal;text-wrap:balance}',
+    '#ca-strip .ca-first{display:flex;align-items:center;padding:var(--ca-gap) var(--ca-pad);text-align:left;white-space:normal;text-wrap:balance}',
     ':is(#ca-strip,.ca-box) [hidden]{display:none !important}',
     '#ca-strip.ca-yield{display:none !important}',
     '.ca-pin{position:absolute;z-index:' + Z + ';width:var(--ca-tap);height:var(--ca-tap);margin:calc(var(--ca-tap)/-2) 0 0 calc(var(--ca-tap)/-2);padding:0;border:0;background:none;display:grid;place-items:center;cursor:pointer;-webkit-tap-highlight-color:transparent;' + TEXT + '}',

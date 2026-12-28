@@ -112,6 +112,7 @@
 #   84. a refresh, an announce and a re-bake with --same-version leave a mockup page's circle on Sent
 #   85. on a mockup page, apply --done without a new version checks the pin
 #   86. with reduced motion the line does not turn and the phases still pass
+#   87. every button has one height, words in its middle, and what ends a button on one line
 #
 # scripts/ci/annotate-probe.mjs drives Chrome over its DevTools protocol with
 # node's built-in WebSocket (no packages), in real time.
@@ -201,7 +202,7 @@ echo "using node: $NODE ($NODE_VERSION)"
 TMP="$(mktemp -d)"
 SESSION_ID="annotate-check"
 # How many asserts the probe makes; the verdict below must report each of 1..ASSERT_COUNT.
-ASSERT_COUNT=86
+ASSERT_COUNT=87
 SESSION_DIR="$TMP/.craft/annotations/$SESSION_ID"
 # The external-page boundary pointer lives under the user's cache by default; keep this run's inside its root.
 export CRAFT_ANNOTATE_BOUNDARY_DIR="$TMP/boundary"
