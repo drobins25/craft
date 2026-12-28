@@ -8,7 +8,7 @@
 ![license](https://img.shields.io/badge/license-MIT-green)
 ![status](https://img.shields.io/badge/status-actively%20developed-brightgreen)
 ![requires](https://img.shields.io/badge/requires-Claude%20Code%202.1%2B-orange)
-[![Listed on ClaudePluginHub](https://www.claudepluginhub.com/badge/drobins25-craft)](https://www.claudepluginhub.com/plugins/drobins25-craft?ref=badge)
+[![Listed on ClaudePluginHub](https://www.claudepluginhub.com/badge/drobins25-craft-plugins-craft)](https://www.claudepluginhub.com/plugins/drobins25-craft-plugins-craft?ref=badge)
 
 **[Install](#install)** · [Getting Started](#getting-started) · [Commands](#commands) · [How it works](#how-craft-work-flows) · [What's New](https://github.com/drobins25/craft/blob/main/CHANGELOG.md)
 
