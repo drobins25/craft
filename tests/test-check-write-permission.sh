@@ -465,8 +465,8 @@ assert_contains "deny fires" "deny" "$RESULT"
 assert_contains "redirect names merge-tokens.py" "merge-tokens.py" "$RESULT"
 assert_contains "redirect offers Edit for single keys" "Edit tool" "$RESULT"
 
-# The command the message names runs as written when craft sits under a path with a space
-SPACED="$TOK_RESOLVED/plugin root"
+# The command the message names runs as written when craft's path has a space and a $ in it
+SPACED="$TOK_RESOLVED/plugin \$unset_name root"
 ln -s "$PLUGIN_ROOT" "$SPACED"
 CMD=$(cd "$TOK_DIR" && export CLAUDE_PLUGIN_ROOT="$SPACED" && run_check_write "$JSON" \
   | jq -r '.hookSpecificOutput.permissionDecisionReason' | sed -E 's/.*: run (.*) with values on stdin.*/\1/')
