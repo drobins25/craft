@@ -24,6 +24,7 @@ description: "Sets up a separate git worktree and branch for new work, with the 
   bash "${CLAUDE_SKILL_DIR}/scripts/make-worktree.sh" "<name>" "<start branch>"
   ```
 
+- Claude can give the branch its own name, slashes included, by adding it as a third argument, `"<branch>"`; without it, the branch gets the worktree's name.
 - "Make sure the worktree has what's needed for the work it was created for."
 - "Before you start, check that this worktree is set up for the work you're about to do. If anything looks off, tell the user and ask."
 - The work and its commits happen in the worktree, and this session does them from where it is. The user doesn't need to open a new session: the worktree shares the project's `.craft`, so stories, approvals and the write gate work the same there.

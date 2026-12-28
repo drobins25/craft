@@ -2,6 +2,10 @@
 
 Notable, user-facing changes per version. Internal changes (tests, refactors, contributor tooling) bump the version without an entry, so version numbers here may skip.
 
+## 3.3.5 - 2026-12-28
+
+- Fixed worktree branches always being named after the folder. The branch can now have any name you like, slashes included, so there's nothing to rename afterwards.
+
 ## 3.3.4 - 2026-12-27
 
 - Improved story builds: you wait less for tests. Builders now run the ones for the code they touched and stop repeating ones that already passed. The full run at the end of the story still checks the rest.
