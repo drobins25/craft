@@ -1095,6 +1095,31 @@ assert_eq "only the winner's branch is there" "feature/$won main " "$(branches "
 assert_eq "the worktree is on it" "feature/$won" "$(g "$R-worktrees/one" branch --show-current 2>/dev/null || true)"
 is_link_to "winner" "$R-worktrees/one/.craft" "$R/.craft"
 
+begin_test "a branch folder already there in other letter case: refused where the disk ignores case, made as asked where it does not"
+R="$TMP/spelling"
+new_project "$R" gitignore
+g "$R" branch Team/one main
+# The disk is asked, not the system's name: does "team" find the folder "Team"?
+folds=no
+[ ! -e "$R/.git/refs/heads/team" ] || folds=yes
+run_make "$R" login main team/two
+if [ "$folds" = yes ]; then
+  assert_refused "another spelling"
+  assert_contains_literal "it says why and what to do" \
+    "git stored the branch 'team/two' under another spelling" "$(last_err)"
+  assert_contains_literal "and names the way out" "(use that folder's spelling in the branch name)" "$(last_err)"
+  assert_eq "no branch is left" "Team/one main " "$(branches "$R")"
+  assert_eq "no folder, no entry" "no/1" "$([ -e "$R-worktrees" ] && echo yes || echo no)/$(entries "$R")"
+else
+  assert_eq "exit 0" "0" "$RC"
+  assert_contains_literal "the branch as asked" "branch: team/two from main" "$OUT"
+  assert_eq "git lists it as asked" "1" \
+    "$(g "$R" for-each-ref --format='%(refname)' refs/heads | grep -cxF refs/heads/team/two)"
+fi
+run_make "$R" same main Team/three
+assert_eq "the folder's own spelling: exit 0" "0" "$RC"
+assert_contains_literal "the folder's own spelling: the branch" "branch: Team/three from main" "$OUT"
+
 begin_test "a story started in a worktree whose branch has a slash carries the folder's name and commits on that branch"
 R="$TMP/slash story"
 new_project "$R" commit

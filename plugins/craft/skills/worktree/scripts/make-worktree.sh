@@ -140,6 +140,9 @@ CRAFT_PATH="${PREFIX}.craft"
 git -C "$MAIN" branch --no-track "$BRANCH" "$START_COMMIT" \
   || die "the branch '$(shown "$BRANCH")' could not be created (is there one already?)"
 MADE_BRANCH=1
+# A disk that ignores letter case files the branch under an existing folder's spelling.
+git -C "$MAIN" for-each-ref --format='%(refname)' refs/heads | grep -xF "refs/heads/$BRANCH" >/dev/null \
+  || die "git stored the branch '$(shown "$BRANCH")' under another spelling, because a branch folder that differs only in letter case is already there (use that folder's spelling in the branch name)"
 stop_here
 if [ ! -d "${DEST%/*}" ]; then
   mkdir -p "${DEST%/*}" || die "$(shown "${DEST%/*}") could not be made"
