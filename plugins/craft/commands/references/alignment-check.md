@@ -205,7 +205,7 @@ This is the most important step, and the gate's whole quality lives here. A ques
 
 **The removal test:** for each candidate, ask "if I delete this question, is the plan actually worse?" If not, it was overhead - cut it. (After the third or fourth question a user stops reading and starts clicking; every needless one spends that budget.)
 
-**A finding already ruled in the story's `## Alignment` section is settled; it is never asked again.** A re-run after a dead session skips what the user already answered.
+**A finding already ruled in the story's `## Alignment` section is settled; it is never asked again.** A re-run after a dead session skips what the user already answered. A `STILL OPEN` line isn't a ruling: when the user comes back, ask that question from its line.
 
 **Collapse before you surface.** Two findings that share one underlying decision are ONE question. "warn already exists" and "the CLI it names doesn't" are not two forks - they are one: "your premise is already built; what is this story now?" Fold the second into the first's options; never ask it twice.
 
@@ -217,9 +217,9 @@ This is the most important step, and the gate's whole quality lives here. A ques
 
 **Settled list.** Before Question 1, print the findings Step 2 decided without asking under the heading `Settled without asking - say which to reopen`, as the reference describes. If none, omit it.
 
-**One finding per card, sequenced.** Ask one card and write its answer before the next card renders - an answer often changes what the next question should be (that reassessment is Step 4). Never stack multiple decisions into one card.
+**One finding per card, sequenced.** Ask one card and write its answer before the next card renders - an answer often changes what the next question should be (that reassessment is Step 4). Never stack multiple decisions into one card. With four or more findings ready, `Four or more at once` in `question-card.md` wins over one at a time: every finding goes on one page, still one decision per card.
 
-**Answer-time write.** After each answered card, append that ruling's receipt line (type, the finding in one line, the ruling) to the story's `## Alignment` section under this run's `_Checked: <date>_` block, apply any `## Scope` or `## Decisions` edit the ruling implies, then print the read-back. The run's first write creates the section or block; later writes and Step 6 append to the same block, so one run makes one block. The ruling survives a session that dies mid-check, and `alignment: complete` is still set only at Step 6.
+**Answer-time write.** After each answered card, append that ruling's receipt line (type, the finding in one line, the ruling) to the story's `## Alignment` section under this run's `_Checked: <date>_` block, apply any `## Scope` or `## Decisions` edit the ruling implies, then print the read-back. The run's first write creates the section or block; later writes and Step 6 append to the same block, so one run makes one block. The ruling survives a session that dies mid-check, and `alignment: complete` is still set only at Step 6. With a page, `Four or more at once` sets when: the answers are written after the paste, not one card at a time.
 
 ### Step 4: Reassess After Answers
 
@@ -274,6 +274,8 @@ The loop exits when:
 - No new findings emerged from the latest round
 - Scope changes (if any) have been confirmed
 
+A question left as `STILL OPEN` (`Four or more at once` in `question-card.md`) also lets the loop exit, without asking it again.
+
 **You do NOT need explicit confirmation from the user that alignment is complete.** The loop is complete when you have no more product questions to ask. The confidence is earned through the dialogue, not declared.
 
 ### Step 6: Update Story
@@ -287,7 +289,7 @@ After the loop completes:
    - A fact settled in the research step: `- OUTSIDE FACT: <fact> - <source>`
    - On a re-run, append a new `_Checked: <date>_` block under the existing `## Alignment` section instead of adding a second section
    Keep it a receipt, not a transcript - detailed outcomes belong in the sections below.
-2. Update the story's frontmatter: `alignment: complete`
+2. Update the story's frontmatter: `alignment: complete`. Not with a `STILL OPEN` line: leave `alignment: pending`, finish the other updates here, and stop before planning
 3. Update `## Scope` section if the user's answers changed what's included/excluded
 4. Update `## Decisions` if new decisions were made during the dialogue - unless the decision's reasoning already lives in the section it affects (Scope, Content Direction, a chunk). Then a one-line pointer in `## Decisions` is enough; don't duplicate the reasoning, and never demote it to an HTML comment
 5. Update `## Likely Files` if the investigation revealed additional files
@@ -308,6 +310,8 @@ The plan-chunks orchestrator should flag these during triage:
 Ask it on a question card (Read `question-card.md`, a sibling of this file) with two outcomes:
 - Run the alignment check first - the orchestrator runs the alignment loop per story before launching agents
 - Proceed with best judgment - agents plan without alignment check, but flag assumptions in their output for the user to review during triage
+
+Neither outcome covers a story with a `STILL OPEN` line: that story waits.
 
 The outside-world check runs only inside the interactive loop; "Proceed with best judgment" skips it with the rest, and the planner's research request is the backstop.
 

@@ -83,7 +83,8 @@ plugins/craft/
 │       ├── story-from-craft-designs.md ← Story source: search, list, pick and hand-off for the mockups and annotate runs waiting to be built (read by story-new and cycle-design)
 │       ├── story-from-annotate.md ← Story ramp: pre-fill a story from an annotate record (the look carries verbatim, content becomes scope; selector and component are anchors)
 │       └── story-from-mockup.md   ← Story ramp: pre-fill a story from a converged mockup (CSS normative)
-├── skills/                    ← Orchestrator-context skills (10 skills)
+├── skills/                    ← Orchestrator-context skills (11 skills)
+│   ├── artifact/              ← `/craft:artifact`: questions or a big draft on one page to answer and paste back; `references/` holds the look (tokens.css) and the document page (document.md)
 │   ├── approve/               ← Scoped write permission gate (AskUserQuestion + printed approval line)
 │   ├── content-spark/         ← Surface content assumptions before creative/planning
 │   ├── creative-spark/        ← Generate creative options; supports muse/alchemist drivers
@@ -243,7 +244,7 @@ See `plugins/craft/docs/workflow-reference.md` for the full format spec and exam
 
 Write access restricted to `.craft/` and `.claude/`. Used for story creation, design, planning, and locking decisions - no source-code edits.
 
-**Included skills:** content-spark, creative-spark, design-vibe, lock-decision, plan-chunks, adhoc, approve, story-implement, story-build, worktree
+**Included skills:** content-spark, creative-spark, design-vibe, lock-decision, plan-chunks, adhoc, approve, story-implement, story-build, worktree, artifact
 **Included agents:** plan-chunks-agent, project-scanner, muse, riff, alchemist, conductor, doc-writer, product-anthropologist, pr-reviewer-expert, maze-architect, researcher, research-synthesizer, verifier, practitioner-reviewer, become-researcher, crystallizer, guide
 **Included commands:** craft, craft:init, craft:cycle-design, craft:cycle-start, craft:cycle-complete, craft:cycle-assign, craft:story-new, craft:story-archive, craft:story-delete, craft:status, craft:update-docs, craft:docs, craft:review, craft:become, craft:ask, craft:workflow, craft:workflow-run, craft:workflow-design, craft:research, craft:research-verify, craft:adhoc, craft:mockup, craft:dial, craft:annotate, craft:bugs, craft:dashboard, craft:decisions, craft:guide, craft:notebook, craft:planning, craft:reflect, craft:riff
 
@@ -452,6 +453,7 @@ project-root/
 │   │       └── rounds/        ← Archived outgoing rounds (never rendered)
 │   ├── annotations/           ← Annotate records (created by /craft:annotate): <date>-<slug>/ with record.md + session.css; live session folders sit beside them and are swept
 │   ├── dials/                 ← Dial session records (created by /craft:dial, born closed - no lifecycle)
+│   ├── artifacts/             ← Pages made by /craft:artifact, named by date and topic
 │   ├── decisions/             ← Decision records (created by /craft:decisions)
 │   │   ├── YYYY-MM-DD-slug.md ← Pending: waiting on a ruling
 │   │   ├── approved/          ← Ruled decisions (law); claimed and shipped ones stay here

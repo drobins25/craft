@@ -822,6 +822,7 @@ flowchart LR
 | `worktree` | new work that should stay apart from what's in the folder, parallel work, or the user's ask | Sets up a separate git worktree and branch with the project's `.craft` linked in |
 | `story-implement` | the user's ask | Builds stories in the background while the conversation stays free, and reports when each is done. |
 | `story-build` | Wright, launched by story-implement | The builder's own flow, hidden from the slash menu. Runs a story's chunks and Story Final. |
+| `artifact` | four or more questions, a big draft to check, or the user's ask for a page | Puts it on one page the user answers and pastes back |
 
 ## Agents Reference
 
@@ -897,6 +898,7 @@ See `docs/agent-catalog.md` for full descriptions, model assignments, and usage 
 | `.craft/notebook/` | Low-ceremony captured ideas and todos | idea / todo entries |
 | `.craft/bugs/` | Bug records from /craft:bugs, the QA analyzer, and the walkthrough. Closed ones move to `closed/` | status, verdict, hits |
 | `.craft/dials/` | Dial session records from /craft:dial (born closed) | record per session |
+| `.craft/artifacts/` | Pages from /craft:artifact | `YYYY-MM-DD-<topic>.html` |
 | `.craft/decisions/` | Decision records from /craft:decisions: pending at the top, `approved/` for ruled, `archive/` for declined or retired | status, created, source, tags (the Shelf groups by tag) |
 | `.craft/research/` | Research and become branch files | `{slug}/_plan.md`, `NN-branch.md` |
 | `.craft/annotations/[date]-[slug]/` | Annotate records from /craft:annotate: `record.md` (pins, pin data, sheet) with `session.css` beside it. Live session folders sit beside them and are swept | status, outcome, graduated_to, pin_count |
@@ -922,6 +924,7 @@ See `docs/agent-catalog.md` for full descriptions, model assignments, and usage 
 ├── notebook/                    ← Low-ceremony idea/todo capture
 ├── bugs/                        ← Bug records (closed/ holds fixed and won't-fix)
 ├── dials/                       ← Dial session records
+├── artifacts/                   ← Pages from /craft:artifact
 ├── decisions/                   ← Decision records (approved/, archive/)
 ├── research/                    ← Research + become branch files
 ├── annotations/                 ← Annotate records: [date]-[slug]/ (record.md, session.css)

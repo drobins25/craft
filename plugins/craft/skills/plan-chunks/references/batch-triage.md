@@ -2,7 +2,7 @@
 
 The batch triage flow (BT-1 through BT-7): what runs after every story in a batch has a plan. The planning skill hands off here at the end of Batch Planning; this file owns the flow, its cards and its edge cases.
 
-**Every item that is asked gets its own card.** Never fold items into one list with a single "All good?", because a folded list gets approved without being read. Five items across three stories is five cards.
+**Every item that is asked gets its own card.** Never fold items into one list with a single "All good?", because a folded list gets approved without being read. Five items across three stories is five cards. With four or more, those cards share one page (`Four or more at once` in `question-card.md`): BT-2, BT-3 and BT-4 items counted together and grouped by story. BT-5 approvals stay in chat, one story at a time, because each plan is read fresh.
 
 ## The flow
 
@@ -66,6 +66,8 @@ informational_count = settled-list items (mention-tier rows, high-confidence con
 
 **Answer-time write (same rule as S-3):** after each answered BT-2/BT-3/BT-4 card, apply that answer's edit to the affected story file immediately (per "Story File Writing" below) and print the read-back the reference gives before the next card renders; a no-op answer reads "kept as planned". A reopened settled item is written the same way. A BT-4 cohesion answer writes BOTH stories' coordination notes at answer time - the second-side note is a one-line append to the other story's chunk, not a plan load, so the never-hold-two-plans rule is not violated. Per-answer writes touch one story file at a time. Answers must survive a session that dies mid-triage.
 
+With a page (`Four or more at once` in `question-card.md`), these writes and read-backs come after the paste, in page order. A BT-4 answer still writes both stories, and a blank one holds both.
+
 **Under a Go run** (only when `${CLAUDE_PLUGIN_ROOT}/commands/references/go-run.md` is in force for this conversation; otherwise the cards below apply unchanged): items that are not product forks are applied and logged as go-run.md's `## Planning` says, with no card. Critical Blockers and any item that passes the fork test are asked as below, so a decision only the user can make is never made for them.
 
 ### BT-2: Needs Review (per item)
@@ -87,6 +89,8 @@ One card per issue. The first words of the question paragraph name the stories a
 A resolved BT-4 answer lands in BOTH story files at answer time (see the answer-time write rule above) — never defer the second side to BT-6.
 
 ### BT-5: Per-Story Approval
+
+A story with a `STILL OPEN` line, or blocked by one that has it, gets no approval, here or in the fast path, and isn't marked ready: clear its stage and go on to the others.
 
 ```yaml
 question: "[Story Name] — [N] chunks, [M] files. Approve?"

@@ -55,7 +55,7 @@ confirms the write: `Ruled: <behavior>. In the story.` after the edit has
 landed in the story file, or `Ruled: <behavior> - kept as planned.` when
 the answer changes nothing in the file. The read-back prints only after the
 write lands, and the next card renders only after that, so an answer survives
-a session that dies mid-flow.
+a session that dies mid-flow. With a page, `Four or more at once` says when the writes and read-backs happen instead.
 
 A card closes only on the user's explicit answer: a letter, a yes, or words
 that pick an outcome. It is never withdrawn, never moved to the settled list,
@@ -72,6 +72,18 @@ card comes back unchanged, word for word.
 A card is redrawn only on a fact, the user's or the agent's own finding, and
 the redrawn card names that fact. A clarifying question is not a fact, and
 neither is confusion.
+
+## Four or more at once
+
+When four or more question cards are known and unanswered, put them all on one page instead of asking one at a time. A card that another answer might change still goes on; if it does change, it comes back after the paste. Read `../../skills/artifact/SKILL.md`, resolved against the path you just Read this file from, and follow it. Read it, never invoke it with the Skill tool, because a skill started inside a flow doesn't hand control back. Story check findings count, because each one is a decision about the story. Settled items and plan approvals don't.
+
+Never in a Go run: while `go-run.md` is in force there is no page, and each question goes where that file sends it.
+
+The user sees the whole card on the page, in its own words and order, settled list included. Don't print it in chat too.
+
+After the paste, write each answer into the story in page order, exactly as you would an answer in chat, then read them back, one line each. `Go with all picks` is an explicit yes to every pick. An answered card is closed. A reopened item with no words, a question typed as an answer, and a card that another answer changed are still owed, and so are new questions the answers raise: three or fewer are asked in chat, one at a time; four or more go on the same page, at the same link.
+
+A blank card stays open, and so does "I'm not ready", from a page or from chat. Write `STILL OPEN: <the question> - <what's riding on it>` into the story (with no story, just leave it open), naming what would shift underneath and how hard that is to undo. Say it once and stop asking: never take your pick, and never put the card back up unasked. That story waits: nothing is planned on a guess, it isn't approved or marked ready, and no best-judgment choice covers it. If it was already `ready`, set it back to `planning` with `hooks/scripts/update-story-status.sh`, or it could still be built. A story blocked by it waits too; the others go on. When the user comes back to it, ask only that question; its answer replaces the line.
 
 ## What makes the pick
 
@@ -231,6 +243,6 @@ Ruled: the digest sends at a fixed 8am UTC for everyone. In the story.
 </example>
 </examples>
 
-The card above is your own thinking, and the user never sees it. This is the user's project, and they've already told you what they want: work the card out for yourself, then use **AskUserQuestion** to ask them straight up. Say the one thing standing between them and what they want, then ask about that same thing, in the names the project uses. Literally say the thing, don't just point at it, the way you'd say it to them out loud, once. If they didn't ask for it, say who added it. If what they did ask for can't be done, or you haven't proven it can, say so, and offer to take it out and keep the story moving, or to save it for later. Each option says only what they'd get. Say the question literally. The user has to answer this in one question, and should not have to ask for clarity.
+When `Four or more at once` applies, it wins over this paragraph: the user sees the cards themselves, on the page. The card above is your own thinking, and the user never sees it. This is the user's project, and they've already told you what they want: work the card out for yourself, then use **AskUserQuestion** to ask them straight up. Say the one thing standing between them and what they want, then ask about that same thing, in the names the project uses. Literally say the thing, don't just point at it, the way you'd say it to them out loud, once. If they didn't ask for it, say who added it. If what they did ask for can't be done, or you haven't proven it can, say so, and offer to take it out and keep the story moving, or to save it for later. Each option says only what they'd get. Say the question literally. The user has to answer this in one question, and should not have to ask for clarity.
 
 Anywhere you can't use **AskUserQuestion**, render the question card instead.
