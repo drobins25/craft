@@ -17,7 +17,7 @@ argument-hint: "[address] [what you are pointing at]"
 
 # Annotate
 
-Open the user's app at an address craft gives them, with a comment-mode sheet on the page, let them click anything and leave notes, and read those notes the moment they press SEND TO CLAUDE. Every pin gets a live attempt on the page, tried first on a hidden copy, and the run is kept as a record when it ends. The page goes back to the app's own address, showing real code. This is the one flow that waits: standing by the page is the whole job.
+Open the user's app at an address craft gives them, with a comment-mode sheet on the page, let them click anything and leave notes, and read those notes the moment they press Send to Claude. Every pin gets a live attempt on the page, tried first on a hidden copy, and the run is kept as a record when it ends. The page goes back to the app's own address, showing real code. This is the one flow that waits: standing by the page is the whole job.
 
 This shell owns only routing. The flow lives in one reference file.
 

@@ -517,6 +517,14 @@ assert_eq "a typed playwright-cli command is held" "deny" "$(verdict "$(bash_cal
 prompt 'yes, open it' ppic >/dev/null
 assert_eq "a typed turn lets begin --page through" "silent" "$(verdict "$(bash_call "bash $RS begin --session x --page https://example.test/" ppic)")"
 
+begin_test "apply --done is allowed on an outside page while other commands wait"
+fake_session done1
+assert_eq "apply --done runs with nothing typed" "silent" "$(verdict "$(bash_call "bash $RS apply --session x --done 101 --done 102")")"
+assert_eq "with --no-run too" "silent" "$(verdict "$(bash_call "bash $RS apply --session x --no-run --done 101")")"
+assert_eq "with the send number on the name" "silent" "$(verdict "$(bash_call "bash $RS apply --session x --done \"101@4\"")")"
+assert_eq "a change that names its words runs too" "silent" "$(verdict "$(bash_call "bash $RS apply --session x --words \"101@4\"")")"
+assert_eq "another command still waits" "deny" "$(verdict "$(bash_call "bash $RS clear --session x")")"
+
 begin_test "grabbing a style from an external page still works"
 fake_session st1
 STYLE_CMD="bash \"\${CLAUDE_PLUGIN_ROOT}/hooks/scripts/annotate-run.sh\" style --session \"s1\" --selector \"header h1\" --props \"color,font-family\""

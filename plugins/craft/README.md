@@ -16,7 +16,7 @@
 
 Nothing touches your code until you like what you see.
 
-<img src="https://raw.githubusercontent.com/drobins25/craft/assets/readme/annotate-demo.gif" alt="Four pins on a hand-drawn homepage mockup. Each one zooms in as a comment is typed and sent to Claude, then pulls back as the page changes: the sketched sticky notes become taped paper, the Orders card catches a streak of light, evening falls into a starry indigo night, and the headline lights up as white neon." width="720">
+<img src="https://raw.githubusercontent.com/drobins25/craft/assets/readme/annotate-circle-demo.webp" alt="Four pins on a hand-drawn homepage mockup, with annotate's round button in the bottom right corner. Each one zooms in as a comment is typed and sent to Claude, then pulls back as the page changes and the pin gets its check: the sketched sticky notes become taped paper, the Orders card catches a streak of light, evening falls into a starry indigo night, and the headline lights up as white neon." width="720">
 
 <sub><code>/craft:annotate</code> on a real page, sped up. No file changes while you point.</sub>
 
@@ -188,7 +188,7 @@ The `alchemist` builds all three as live pages in your browser, at real scale, i
 
 **Point at what's off.** Pin a note right on the page, "Thicker brass on this frame, with bigger rivets", and the fix lands while you watch.
 
-<img src="https://raw.githubusercontent.com/drobins25/craft/assets/readme/mockup-pin.png" width="100%" alt="A craft comment pin on the reel frame of the Brassworks option, with the note &quot;Thicker brass on this frame, with bigger rivets&quot; typed into the comment box.">
+<img src="https://raw.githubusercontent.com/drobins25/craft/assets/readme/mockup-circle-pin.png" width="100%" alt="A craft comment pin on the reel frame of the Brassworks option, with the note &quot;Thicker brass on this frame, with bigger rivets&quot; typed into the comment box above Cancel and Save.">
 
 Hybrids are fair game: "B with C's cards."
 
@@ -214,21 +214,21 @@ And when the page is already in front of you, you don't describe anything. You p
 
 Craft opens your page in your own browser, at an address it gives you, with a comment sheet on it. Safari, Chrome or any other browser works.
 
-**1. Turn on COMMENT MODE.**
+**1. Turn on Comment.**
 
-<img src="https://raw.githubusercontent.com/drobins25/craft/assets/readme/annotate-1-sheet.png" width="100%" alt="The craft comment sheet bar on a live page, with a cursor clicking COMMENT MODE: ON.">
+<img src="https://raw.githubusercontent.com/drobins25/craft/assets/readme/annotate-circle-1-comment.png" width="100%" alt="The Craft Annotate window open beside its round button on a live page, with a cursor on the Comment switch, turned on.">
 
 **2. Click the thing and say what you want.** Your note is kept word for word.
 
-<img src="https://raw.githubusercontent.com/drobins25/craft/assets/readme/annotate-2-pin.png" width="100%" alt="A pin on the Paytable button with the note &quot;Make Paytable a riveted brass plate, like the controls&quot;.">
+<img src="https://raw.githubusercontent.com/drobins25/craft/assets/readme/annotate-circle-2-pin.png" width="100%" alt="A pin on the Paytable button with the note &quot;Make Paytable a riveted brass plate, like the controls&quot; typed into the comment box.">
 
-**3. Press SEND TO CLAUDE.**
+**3. Press Send to Claude.**
 
-<img src="https://raw.githubusercontent.com/drobins25/craft/assets/readme/annotate-3-send.png" width="100%" alt="A cursor clicking SEND TO CLAUDE; the bar shows 1 mark.">
+<img src="https://raw.githubusercontent.com/drobins25/craft/assets/readme/annotate-circle-3-send.png" width="100%" alt="A cursor clicking Send to Claude beside the round button; both show a count of 1.">
 
 **4. The change lands on the page while you watch.** Nothing in your project is written.
 
-<img src="https://raw.githubusercontent.com/drobins25/craft/assets/readme/annotate-4-before-after.png" width="100%" alt="Before and after: the plain Paytable button becomes a dark plate with a brass border and two rivets.">
+<img src="https://raw.githubusercontent.com/drobins25/craft/assets/readme/annotate-circle-4-before-after.png" width="100%" alt="Before and after: the plain Paytable button becomes a dark plate with a brass border and two rivets, and its pin has a check.">
 
 What makes it more than a comment box:
 

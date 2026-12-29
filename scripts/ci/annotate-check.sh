@@ -11,13 +11,13 @@
 #
 #   1.  the page holds /changes; announce's /events registry stays empty
 #   2.  a SEND carries the page's probe and the pin resolves on receipt
-#   3.  two quick SENDs give two changes, a resent SEND gives none
+#   3.  two quick SENDs give two changes; with nothing left to send Send is muted and sends none
 #   4.  a change sent while no watch ran arrives on restart (watch --once)
 #   5.  apply's numbers equal the page's own, and survive re-renders
 #   6.  a covered element reports covered
 #   7.  a container background reports its true height
 #   8.  a change below the fold is flagged out of view and the page never scrolls
-#   9.  DELETE then SEND undoes a change; CLEAR PINS undoes nothing
+#   9.  Undo then SEND undoes a change and no other
 #   10. a reload is restored by the loader line alone
 #   11. a stale sent pin drops, an unsent pin stays
 #   12. announce never reaches the annotate page
@@ -26,18 +26,19 @@
 #       stays attached after comment mode is turned off and after a reload
 #   15. a pin saved while a SEND is in flight is not marked sent
 #   16. the listener refuses a request without the session code (403, readable by the page), and a SEND
-#       holding a stale code shows NOT ARMED
-#   17. a page file baked by `bake`, opened straight from disk, holds its stream and a SEND returns RETURNED
+#       holding a stale code or none shows the failure words and keeps the pins
+#   17. a page file baked by `bake`, opened straight from disk, holds its stream and its SEND is confirmed
 #   18. an outside site (external.test, which Chrome's host-resolver map and a sitecustomize for this
 #       run's Python both send to this machine) opened at a door takes the sheet, its SEND reaches the
 #       listener and the watch prints EXTERNAL ADDED, and the door refuses a request that names it by
 #       that outside name (403)
-#   19. a page opened at a door (begin --page) rests with the sheet on, comment mode off, 0 marks, and
+#   19. a page opened at a door (begin --page) rests as the circle alone, comment mode off, no pins, and
 #       makes no request to 127.0.0.1
-#   20. SEND from a door page whose app sends a policy of default-src 'none' returns RETURNED
-#   21. SEND from a door page with a <base href> elsewhere returns RETURNED
+#   20. SEND from a door page whose app sends a policy of default-src 'none' is confirmed
+#   21. SEND from a door page with a <base href> elsewhere is confirmed
 #   22. an API on another local port that allows only the app's own address answers the door page
-#   23. a listener killed and restarted serves the same door address, and unsent pins are still there
+#   23. a stopped listener shows the failure words and keeps every pin; restarted it serves the same door
+#       address, and unsent pins are still there
 #   24. a cut-short run picked up with the page already open shows the saved changes, and the page's
 #       report answers apply
 #   25. clear returns the tab to the app's own address and the door stops answering
@@ -65,6 +66,53 @@
 #       worker's answer for an API on another port, and a page it framed has the sheet when opened by itself
 #   40. craft's line in a worker script runs ahead of a page-load handler added before it, where the
 #       browser puts capture listeners first (Firefox's module workers)
+#   41. a sent pin undone on a baked page is printed UNDONE by the watch
+#   42. a sent pin undone on a dial page is printed UNDONE by the watch
+#   43. a pin named with apply --done is stored done, and still is after a reload
+#   44. at 390 wide the circle is 56px and 20px from the right, and the window fits
+#   45. a page shows the circle and no window, also after a reload
+#   46. a mouse or touch drag settles at the nearest side and stays over a reload and a route
+#   47. dropped in a corner, the circle rests 20px from both edges
+#   48. a saved place stays on screen at a shorter window; a broken one gives the default
+#   49. a 5px move is a tap, a 6px move a drag
+#   50. a drag over a link in comment mode drops no pin and scrolls nothing
+#   51. the window's order and counts with an undo and a detached pin
+#   52. with nothing to send, Send is muted and there is no message
+#   53. what sits beside the circle is 9px from its ring, with Comment off and on
+#   54. the first-pin button shows once
+#   55. Tuck away slides the circle 42px over the edge and one tap brings it back
+#   56. Hide pins reads Show pins, and Comment brings the pins back
+#   57. Clear undos brings the pin back
+#   58. while a send is out the button reads Sending and the undos are muted
+#   59. the circle says Sent only once the listener confirms
+#   60. a comment being typed goes with the send
+#   61. a pin whose element goes becomes a Detached row, and returns with it
+#   62. 30 detached pins leave Send to Claude and Tuck away on screen
+#   63. a fifth tab cuts the oldest off, which says so
+#   64. a comment box at the bottom right is 20px clear and not covered
+#   65. an app's own element styles leave the circle and window alone
+#   66. reduced motion leaves nothing moving
+#   67. the hidden copy shows no overlay, and dial leaves it out of the page
+#   68. a clear and a second install leave one circle and one set of handlers
+#   69. no font is requested
+#   70. a pin near any edge of a phone-sized window opens its box on screen, and the page does not move
+#   71. with a keyboard up, the new-comment box and the tapped element are both above it
+#   72. a tap in a fixed bar opens the box in the top half and scrolls nothing
+#   73. Enter saves with a mouse and makes a new line by touch
+#   74. Enter while a word is being composed does not save
+#   75. saving keeps Comment on, and empty text adds no pin
+#   76. a sent pin's box says Undo, Edit, Close
+#   77. a comment holding markup shows as typed
+#   78. a very long comment scrolls inside its box
+#   79. a done pin shows its number and check after a reload
+#   80. a pin answered with apply --done gets the same check as one that changed the page, and the count plays down
+#   81. a pin whose change matched nothing stays unchecked, the circle stays on Sent, and later says Nothing back yet
+#   82. a reload in the middle of a count shows every finished pin checked, circle closed
+#   83. a new mockup version shows the check then C, sent pins gone, a pin dropped after Send still there
+#   84. a refresh, an announce and a re-bake with --same-version leave a mockup page's circle on Sent
+#   85. on a mockup page, apply --done without a new version checks the pin
+#   86. with reduced motion the line does not turn and the phases still pass
+#   87. every button has one height, words in its middle, and what ends a button on one line
 #
 # scripts/ci/annotate-probe.mjs drives Chrome over its DevTools protocol with
 # node's built-in WebSocket (no packages), in real time.
@@ -154,7 +202,7 @@ echo "using node: $NODE ($NODE_VERSION)"
 TMP="$(mktemp -d)"
 SESSION_ID="annotate-check"
 # How many asserts the probe makes; the verdict below must report each of 1..ASSERT_COUNT.
-ASSERT_COUNT=40
+ASSERT_COUNT=87
 SESSION_DIR="$TMP/.craft/annotations/$SESSION_ID"
 # The external-page boundary pointer lives under the user's cache by default; keep this run's inside its root.
 export CRAFT_ANNOTATE_BOUNDARY_DIR="$TMP/boundary"
@@ -206,6 +254,7 @@ body { margin: 0; font: 16px/1.4 sans-serif; background: #ffffff; }
 .md\:flex { display: flex; }
 .w-1\/2 { width: 50%; }
 .lede { margin: 0; padding: 6px; }
+@media (max-width: 599px) { .panel { width: auto; } }
 CSSEOF
 
 # The app rebuilds #app's children on a timer, as a framework re-render does,
@@ -215,6 +264,7 @@ cat > "$TMP/site/index.html" <<'HTMLEOF'
 <html>
 <head>
 <meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <title>annotate fixture</title>
 <link rel="stylesheet" href="app.css">
 </head>
