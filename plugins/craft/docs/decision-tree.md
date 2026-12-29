@@ -822,7 +822,7 @@ flowchart LR
 | `worktree` | new work that should stay apart from what's in the folder, parallel work, or the user's ask | Sets up a separate git worktree and branch with the project's `.craft` linked in |
 | `story-implement` | the user's ask | Builds stories in the background while the conversation stays free, and reports when each is done. |
 | `story-build` | Wright, launched by story-implement | The builder's own flow, hidden from the slash menu. Runs a story's chunks and Story Final. |
-| `artifact` | four or more questions, a big draft to check, or the user's ask for a page | Puts it on one page the user answers and pastes back |
+| `artifact` | three or more questions, a big draft to check, or the user's ask for a page | Puts it on one page the user answers and pastes back |
 
 ## Agents Reference
 

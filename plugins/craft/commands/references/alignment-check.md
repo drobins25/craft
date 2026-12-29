@@ -217,9 +217,9 @@ This is the most important step, and the gate's whole quality lives here. A ques
 
 **Settled list.** Before Question 1, print the findings Step 2 decided without asking under the heading `Settled without asking - say which to reopen`, as the reference describes. If none, omit it.
 
-**One finding per card, sequenced.** Ask one card and write its answer before the next card renders - an answer often changes what the next question should be (that reassessment is Step 4). Never stack multiple decisions into one card. With four or more findings ready, `Four or more at once` in `question-card.md` wins over one at a time: every finding goes on one page, still one decision per card.
+**One finding per card, sequenced.** Ask one card and write its answer before the next card renders - an answer often changes what the next question should be (that reassessment is Step 4). Never stack multiple decisions into one card. With three or more findings ready, `Three or more at once` in `question-card.md` wins over one at a time: every finding goes on one page, still one decision per card.
 
-**Answer-time write.** After each answered card, append that ruling's receipt line (type, the finding in one line, the ruling) to the story's `## Alignment` section under this run's `_Checked: <date>_` block, apply any `## Scope` or `## Decisions` edit the ruling implies, then print the read-back. The run's first write creates the section or block; later writes and Step 6 append to the same block, so one run makes one block. The ruling survives a session that dies mid-check, and `alignment: complete` is still set only at Step 6. With a page, `Four or more at once` sets when: the answers are written after the paste, not one card at a time.
+**Answer-time write.** After each answered card, append that ruling's receipt line (type, the finding in one line, the ruling) to the story's `## Alignment` section under this run's `_Checked: <date>_` block, apply any `## Scope` or `## Decisions` edit the ruling implies, then print the read-back. The run's first write creates the section or block; later writes and Step 6 append to the same block, so one run makes one block. The ruling survives a session that dies mid-check, and `alignment: complete` is still set only at Step 6. With a page, `Three or more at once` sets when: the answers are written after the paste, not one card at a time.
 
 ### Step 4: Reassess After Answers
 
@@ -274,7 +274,7 @@ The loop exits when:
 - No new findings emerged from the latest round
 - Scope changes (if any) have been confirmed
 
-A question left as `STILL OPEN` (`Four or more at once` in `question-card.md`) also lets the loop exit, without asking it again.
+A question left as `STILL OPEN` (`Three or more at once` in `question-card.md`) also lets the loop exit, without asking it again.
 
 **You do NOT need explicit confirmation from the user that alignment is complete.** The loop is complete when you have no more product questions to ask. The confidence is earned through the dialogue, not declared.
 

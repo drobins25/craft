@@ -688,7 +688,7 @@ Not for new features or for choosing between creative directions; adding somethi
 | `adhoc` | Any | Adhoc fix or tweak without story ceremony. Classifies bug vs tweak: fixes gate on root-cause confidence, tweaks on visual fit - your reaction closes them |
 | `approve` | Any | Request scoped write permission from the user. Opens the write gate only after explicit AskUserQuestion approval |
 | `worktree` | Any | New work gets its own folder and branch beside your project, with `.craft` right there. Say "worktree", and the folder you are in is left alone |
-| `artifact` | Any | Puts four or more questions, or a long draft, on one page. Click your answers, add notes, press Copy all answers and paste once |
+| `artifact` | Any | Puts three or more questions, or a long draft, on one page. Click your answers, add notes, press Copy all answers and paste once |
 
 ## Agents
 

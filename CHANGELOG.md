@@ -2,13 +2,13 @@
 
 Notable, user-facing changes per version. Internal changes (tests, refactors, contributor tooling) bump the version without an entry, so version numbers here may skip.
 
-## 3.5.0 - 2026-12-28
+## 3.5.0 - 2026-12-29
 
 Claude can now put its questions, or a long draft, on one page you answer in one go.
 
-- Added `/craft:artifact`. When Claude has four or more questions for you, or a long draft like a Jira epic to check, it puts them on a page. Click your answers, add notes, press Copy all answers and paste once.
+- Added `/craft:artifact`. When Claude has three or more questions for you, or a long draft like a Jira epic to check, it puts them on a page. Click your answers, add notes, press Copy all answers and paste once.
 - Added Approve buttons and a notes box on each section of a long draft, so one wrong part doesn't mean starting over. Claude fixes only what you noted.
-- Changed the alignment check and planning: four or more questions now come together on one page instead of one at a time. A question you leave blank stays open, and that story waits until you're ready to answer it.
+- Changed the alignment check and planning: three or more questions now come together on one page instead of one at a time. A question you leave blank stays open, and that story waits until you're ready to answer it.
 
 ## 3.4.0 - 2026-12-28
 

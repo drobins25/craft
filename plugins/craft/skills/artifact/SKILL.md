@@ -1,6 +1,6 @@
 ---
 name: artifact
-description: "Puts questions, decisions or a long draft on one page, where the user clicks, adds notes and pastes back. Use it instead of chat or a file when you're about to ask four or more questions, list four or more calls for them to make, or write a long draft that they'll check before it goes somewhere, like a Jira epic or a wiki page. Load it before you write any of it, and whenever they ask for a page. Never in the middle of a back-and-forth, for something short like a PR description or release notes, or when they said where they want it."
+description: "Puts questions, decisions or a long draft on one page, where the user clicks, adds notes and pastes back. Use it instead of chat or a file when you're about to ask three or more questions, list three or more calls for them to make, or write a long draft that they'll check before it goes somewhere, like a Jira epic or a wiki page. Load it before you write any of it, and whenever they ask for a page. Never in the middle of a back-and-forth, for something short like a PR description or release notes, or when they said where they want it."
 ---
 
 Make it an artifact and give the link without asking first.
