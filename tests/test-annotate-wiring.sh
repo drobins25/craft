@@ -825,7 +825,7 @@ assert_contains_literal "no Write or Edit call" "no Write or Edit call" "$FLOW_T
 begin_test "annotate shell and docs name the live change and the record"
 assert_contains_literal "description names the live change" "live" "$(grep -F 'description:' "$SHELL_FILE")"
 assert_contains_literal "when_to_use names the record" "record" "$SHELL_TEXT"
-assert_contains_literal "README carries the annotate row" '| `/craft:annotate` |' "$(cat "$REPO_ROOT/README.md")"
+assert_contains_literal "the commands page carries the annotate row" '| `/craft:annotate` |' "$(cat "$REPO_ROOT/plugins/craft/docs/commands.md")"
 assert_contains_literal "DESIGN names annotate-record.sh" "annotate-record.sh" "$(cat "$REPO_ROOT/DESIGN.md")"
 assert_contains_literal "DESIGN names story-from-annotate.md" "story-from-annotate.md" "$(cat "$REPO_ROOT/DESIGN.md")"
 assert_contains_literal "DESIGN names the annotations folder" ".craft/annotations/" "$(cat "$REPO_ROOT/DESIGN.md")"

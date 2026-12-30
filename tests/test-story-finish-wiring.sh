@@ -134,7 +134,7 @@ echo ""
 begin_test "no wire-up promise is left for a declined toolchain"
 WIRE="$(grep -rniE 'wire up <glob>|wire up the|wire it up any time|by just asking|reopens it any time' "$REPO" "$SCRIPT_DIR/../README.md" "$SCRIPT_DIR/../DESIGN.md" 2>/dev/null || true)"
 assert_eq "no file promises wire up on request" "" "$WIRE"
-has "the README points to quality.yaml" "$(cat "$SCRIPT_DIR/../README.md")" 'To measure it later, add a gate for it by hand in `.craft/quality.yaml`.'
+has "how-craft-works points to quality.yaml" "$(cat "$REPO/docs/how-craft-works.md")" 'To measure it later, add a gate for it by hand in `.craft/quality.yaml`.'
 echo ""
 
 begin_test "resume clears the stop record, and a start leaves it alone"
