@@ -600,7 +600,7 @@ Skill tool:
 
 This hands off to `design-vibe` which reviews visual cohesion. Do NOT replicate this work inline.
 
-**Before planning any story**, check `alignment` in frontmatter. If `alignment: pending`, run the alignment check first. Read `alignment-check.md` (one directory up from this file, in `commands/references/`) and follow the loop for each story before invoking plan-chunks. The alignment check surfaces product questions from codebase investigation - it must complete before chunking begins.
+**Before planning any story**, check `alignment` in frontmatter. If `alignment: pending`, run the alignment check first. Read `alignment-check.md` (one directory up from this file, in `commands/references/`) and follow the loop for each story before invoking plan-chunks. The alignment check surfaces product questions from codebase investigation - it must complete before chunking begins. A story it leaves with a `STILL OPEN` line isn't planned now: plan the others. A story that already holds a `STILL OPEN` line is skipped here too, unless the user named it or its question.
 
 **If user wants to plan all stories:**
 

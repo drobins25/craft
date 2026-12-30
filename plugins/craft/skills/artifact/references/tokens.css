@@ -1,0 +1,94 @@
+/* Craft design tokens: a white studio in window light. Paste into the page. Light only. */
+
+/* Load the fonts with exactly this link. A plain Fraunces link leaves out two settings the headings need:
+   https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght,SOFT@9..144,300..600,100&family=Inter:wght@400;500;600&display=swap */
+
+/* On every page: buttons are at least 44px tall, nothing is wider than a phone, and the pinned bar is the last thing in
+   the body, with position: sticky and bottom: 0, so it takes its own room and covers nothing. Everything works from the
+   keyboard with focus you can see, and a button that can't be used says why. */
+
+/* Question pages: the "Settled without asking" list goes on a torn sheet (.sheet) above the questions, each item with a
+   Reopen button that opens a notes box. */
+:root {
+  color-scheme: light;
+
+  --wall: #F4F4F1;      /* page */
+  --surface: #FFFFFF;   /* cards */
+  --ink: #0B0B0C;       /* text, main button */
+  --ink-hover: #2A2A2D;
+  --ink-soft: #5B5B60;  /* secondary text */
+  --hairline: #E2E2DE;
+  --signal: #D2451F;    /* needs you, or live: once per page */
+
+  --sky: #DBEDFE;         --sky-paper: #EDF6FF;   /* tint for edges and marks, paper for sheets */
+  --lilac: #E4DCFA;       --lilac-paper: #F1EDFD;
+  --mint: #CDEFDD;        --mint-paper: #EAF8F0;
+  --aqua: #C9ECF2;        --aqua-paper: #E7F7F9;
+  --periwinkle: #C9D4FA;  --periwinkle-paper: #E7ECFD;
+
+  --display: Fraunces, Georgia, serif;  /* headings: weight 380, 'SOFT' 100, 'opsz' 144 */
+  --text: Inter, system-ui, sans-serif; /* everything else: 400, 500, 600 */
+  --size-title: clamp(34px, 6vw, 60px);
+  --size-heading: 24px;
+  --size-body: 16px;
+  --size-small: 14px;
+
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-12: 48px;
+
+  --radius: 14px;       /* inside a card */
+  --radius-card: 18px;
+  --radius-pill: 999px;
+
+  --lift: 0 0 0 1px var(--hairline), 0 2px 6px rgba(20,20,25,.05), 0 18px 50px rgba(20,20,25,.10);
+  --settle: 200ms cubic-bezier(.25, 1, .5, 1); /* one-time moves only, nothing loops */
+}
+
+/* Materials. Set --tint and --paper on an element to color it. */
+
+/* the wall: a dotted studio wall behind the page */
+.wall { background: radial-gradient(rgba(60,70,85,.14) 1.6px, transparent 1.7px) 0 0/34px 34px, var(--wall); }
+
+/* light: the blue header, with hard-edged window light behind the title */
+.light { position: relative; overflow: hidden; background: var(--sky); box-shadow: inset 0 -10px 0 rgba(52,66,86,.08); }
+.light::before {
+  content: ""; position: absolute; inset: 0; pointer-events: none;
+  background: linear-gradient(112deg, transparent 54%, rgba(255,255,255,.85) 54% 68%, transparent 68% 71%, rgba(255,255,255,.6) 71% 77%, transparent 77%);
+}
+.light > * { position: relative; }
+
+/* glass: one panel per page, for the thing to look at first */
+.glass {
+  border-radius: 30px; padding: var(--space-4); background: rgba(255,255,255,.62); border: 1px solid #fff;
+  box-shadow: 0 0 0 6px rgba(219,237,254,.7), 0 0 0 7px rgba(120,176,236,.55), inset 0 -3px 0 rgba(150,200,245,.9), 0 16px 0 rgba(52,66,86,.13), 0 28px 40px rgba(52,66,86,.15);
+}
+
+/* card: white, with its tint along the bottom edge */
+.card { background: var(--surface); border-radius: var(--radius-card); padding: var(--space-6); box-shadow: inset 0 -4px 0 var(--tint, var(--sky)), var(--lift); }
+
+/* Anything inside .ruled adds up to a multiple of 24px, so it stays on the lines: a 44px button gets 2px above and below. */
+/* sheet: ruled paper with a tear-off strip, for what's settled or planned. <div class="sheet"><div><h2/><div class="ruled"/><footer/></div></div> */
+.sheet { filter: drop-shadow(5px 5px 0 rgba(52,66,86,.09)) drop-shadow(7px 14px 14px rgba(52,66,86,.14)); }
+.sheet > div {
+  --notch: calc(100% - 46px);
+  padding: 22px var(--space-6) 0; border-radius: 6px; border-top: 7px solid var(--tint, var(--sky)); background: var(--paper, var(--sky-paper));
+  mask: radial-gradient(circle 8px at 0 var(--notch), #0000 97%, #000) left/51% 100% no-repeat, radial-gradient(circle 8px at 100% var(--notch), #0000 97%, #000) right/51% 100% no-repeat;
+}
+.sheet h2 { margin: 0; padding-bottom: 6px; border-bottom: 2px solid rgba(70,100,160,.3); }
+.sheet .ruled { padding-bottom: 24px; line-height: 24px; background: repeating-linear-gradient(transparent 0 23px, rgba(70,100,160,.24) 23px 24px); }
+.sheet footer { display: flex; align-items: center; height: 46px; margin: 0 calc(-1 * var(--space-6)); padding: 0 var(--space-6); background: linear-gradient(90deg, rgba(60,80,110,.45) 55%, transparent 55%) 0 0/8px 1px repeat-x; }
+
+/* note: a post-it, for one short thought. Tilt it about a degree */
+.note { padding: var(--space-3); border-radius: 3px 3px 14px 3px; background: var(--tint, var(--sky)); box-shadow: 4px 5px 0 rgba(52,66,86,.14), 6px 18px 24px rgba(52,66,86,.14); }
+
+/* punched: a hole-punched index card, for each question or anything still open */
+.punched {
+  padding: 64px var(--space-6) var(--space-6); border-radius: 8px;
+  background: radial-gradient(circle at 50% 24px, var(--wall) 8px, rgba(52,66,86,.35) 8.5px 9.5px, transparent 10px) 50% 0/72px 46px space no-repeat, linear-gradient(rgba(70,100,160,.3), rgba(70,100,160,.3)) 0 46px/100% 2px no-repeat, var(--paper, var(--sky-paper));
+  box-shadow: inset 0 0 0 1px rgba(52,66,86,.12), 0 7px 0 -1px var(--tint, var(--sky)), 0 8px 0 -1px rgba(52,66,86,.25), 0 22px 34px rgba(52,66,86,.18);
+}
