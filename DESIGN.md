@@ -84,7 +84,7 @@ plugins/craft/
 │       ├── story-from-annotate.md ← Story ramp: pre-fill a story from an annotate record (the look carries verbatim, content becomes scope; selector and component are anchors)
 │       └── story-from-mockup.md   ← Story ramp: pre-fill a story from a converged mockup (CSS normative)
 ├── skills/                    ← Orchestrator-context skills (11 skills)
-│   ├── artifact/              ← `/craft:artifact`: questions or a big draft on one page to answer and paste back; `references/` holds the look (tokens.css) and the document page (document.md)
+│   ├── artifact/              ← `/craft:artifact`: questions or a big draft on one page to answer and paste back; `references/` holds the look (tokens.css), the document page (document.md) and the Settings piece every question page copies in (settings.html)
 │   ├── approve/               ← Scoped write permission gate (AskUserQuestion + printed approval line)
 │   ├── content-spark/         ← Surface content assumptions before creative/planning
 │   ├── creative-spark/        ← Generate creative options; supports muse/alchemist drivers
@@ -297,7 +297,7 @@ All hooks defined in `hooks/hooks.json`. Scripts in `hooks/scripts/`.
 - **`handle-tool-failure.py`** (async) - Logs tool failures to the cycle's `.failures` file
 
 ### UserPromptSubmit
-- **`inject-craft-context.sh`** - Finds the project and prints the routing index and the plugin root line into every prompt, or the cold-start index outside a set-up project. It prints no project state
+- **`inject-craft-context.sh`** - Finds the project and prints the routing index and the plugin root line into every prompt, or the cold-start index outside a set-up project. One more line follows when the user chose always or never for question pages, a single word in `~/.config/craft/question-pages`. It prints no project state
 - **`annotate-external-gate.sh prompt`** - Lifts the external-page boundary for one turn when the user types a message: records that turn's `prompt_id`, and a tool call is lifted only when its own `prompt_id` matches. Prompts that open with a task notification or another session's message, or carry an `EXTERNAL ADDED` / `EXTERNAL EDITED` line, never lift and remove any lift. Prints nothing. `annotate-run.sh` also removes the lift before it prints or sends any external pin, so a pin never rides an earlier yes.
 
 ### Stop

@@ -77,6 +77,8 @@ neither is confusion.
 
 When three or more question cards are known and unanswered, put them all on one page instead of asking one at a time. A card that another answer might change still goes on; if it does change, it comes back after the paste. Read `../../skills/artifact/SKILL.md`, resolved against the path you just Read this file from, and follow it. Read it, never invoke it with the Skill tool, because a skill started inside a flow doesn't hand control back. Story check findings count, because each one is a decision about the story. Settled items and plan approvals don't.
 
+The user's own setting beats the number, when Craft's note at the top of their message names one: Always puts even one card on a page, and Never keeps them all in chat, one at a time. That goes for every count here and in the flows that read this file, follow-up questions included.
+
 Never in a Go run: while `go-run.md` is in force there is no page, and each question goes where that file sends it.
 
 The user sees the whole card on the page, in its own words and order, settled list included. Don't print it in chat too.
