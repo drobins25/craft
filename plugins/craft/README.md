@@ -50,7 +50,7 @@ Then start a new Claude Code session and run `/craft` - [full install notes](#in
 
 ## Key Features
 
-Six highlights from a much larger plugin - [all commands](#commands).
+Seven highlights from a much larger plugin - [all commands](#commands).
 
 ### <picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/drobins25/craft/assets/readme/icon-lock-dark.svg"><img src="https://raw.githubusercontent.com/drobins25/craft/assets/readme/icon-lock-light.svg" width="28" height="28" align="absmiddle" alt=""></picture> Write Gate
 
@@ -59,6 +59,26 @@ Six highlights from a much larger plugin - [all commands](#commands).
 Your code stays read-only until you approve the work. Claude never edits behind your back.
 
 > Only projects you've initialized with craft are gated. Craft's own files and anything outside the project are never blocked. A worktree that shares the project's `.craft` is part of the project.
+
+### <picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/drobins25/craft/assets/readme/icon-check-dark.svg"><img src="https://raw.githubusercontent.com/drobins25/craft/assets/readme/icon-check-light.svg" width="28" height="28" align="absmiddle" alt=""></picture> Every Question on One Artifact
+
+**Making the calls is the fun part.**
+
+Does the whole room light up on a jackpot? Do the coins pour out or count up? How big does the pot get? Craft puts your story's questions on one artifact, so you see the whole idea before you answer the first one. Take them in any order, change your mind, and send everything back in one paste.
+
+<img src="https://raw.githubusercontent.com/drobins25/craft/assets/readme/artifact-1-page.png" width="400" alt="The top of an artifact named The jackpot: three questions. 3 questions need you: The big moment, The payout, and The size of the pot, all open."> <img src="https://raw.githubusercontent.com/drobins25/craft/assets/readme/artifact-2-pick.png" width="400" alt="Question 1 of 3, on a lilac card: When someone hits the jackpot, does the whole game room light up, or only their machine? The option Craft proposed, The whole room, is picked.">
+
+- **See every call at once.** Three or more questions about a story land together, with Craft's pick marked on each.
+- **Click what you love.** Want every pick? Go with all picks says yes to all of them.
+
+<img src="https://raw.githubusercontent.com/drobins25/craft/assets/readme/artifact-3-spark.png" width="400" alt="A page asking: What stands in the middle of the casino? Three drawings sit side by side: The Prize Wheel, marked My pick, The Carousel Bar, and Win the Car, a pink convertible on a turntable. Below them is a button, None of these, let's mock it up. Under Or say it your way, someone typed: The carousel, with the pink car on top."> <img src="https://raw.githubusercontent.com/drobins25/craft/assets/readme/artifact-4-settings.png" width="400" alt="Question 3 of 3, on an aqua card, left blank: the jackpot keeps growing, or starts fresh every night. Below it, Settings is open: When do questions come on a page? Always, Three or more, or Never. Three or more is picked, and it says: One or two questions stay in chat. By the Copy all answers button: Copied, with 1 left open. Paste it in our chat.">
+
+- **Say it your way.** Type your own idea and it goes into your story.
+- **Pick when pages show up.** Open Settings under the last question. Always puts even one question on a page. Three or more keeps one or two in chat. Never keeps them all in chat. Craft remembers your choice in every project.
+- **Sleep on the big ones.** Leave a question blank and it stays open. The story waits for you.
+- **Big drafts work the same way.** Approve the sections you love and leave a note on the rest. Only the ones you noted change.
+
+> Ask for a page any time with `/craft:artifact`. No artifacts in your Claude Code? The same page opens in your browser.
 
 ### <picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/drobins25/craft/assets/readme/icon-doc-dark.svg"><img src="https://raw.githubusercontent.com/drobins25/craft/assets/readme/icon-doc-light.svg" width="28" height="28" align="absmiddle" alt=""></picture> Decision Memory
 
