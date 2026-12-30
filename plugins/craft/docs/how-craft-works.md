@@ -199,6 +199,7 @@ After initialization, your project will have:
 ├── docs/                 # Documentation briefs (created by /craft:docs)
 ├── research/             # Ad-hoc research folders (created by /craft:research)
 ├── mockups/              # Mockup artifacts (created by /craft:mockup): [date]-[slug]/ with mockup.html + record.md
+├── artifacts/studio/     # Studio rooms and muse pages (created by /craft:studio), one dated page each
 ├── dials/                # Dial session records (created by /craft:dial, born closed - no lifecycle)
 ├── annotations/          # Annotate records (created by /craft:annotate): [date]-[slug]/ with record.md + session.css
 ├── notebook/             # Ideas, todos, and notes (created by /craft:notebook)
