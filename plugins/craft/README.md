@@ -860,7 +860,7 @@ At the end of every story, Story Final proves its Acceptance items and finishes 
 
 **The story's own commands.** The Run commands its chunks list. For a story planned without them, the project's lint, build and tests and its verified checks. Then the full test suite, when the plan names one.
 
-A failure is fixed on the spot and the full run goes again. If it fails a second time the build stops and keeps the work. A check that cannot start fails like any other, unless you set it not to block.
+A failure is fixed on the spot and the full run goes again, unless the only thing wrong was a test: then the corrected test is proved on its own, and the report says so. If it fails a second time the build stops and keeps the work. A check that cannot start fails like any other, unless you set it not to block.
 
 ### Beyond npm: verified command gates
 

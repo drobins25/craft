@@ -93,7 +93,7 @@ Your chunk's **Test cases** are the plan's statement of what must be true. Those
 
 **2. Every named test is seen red once.** A test that has never failed has not shown it can. Run it before the behavior exists when you can; that is red for free. When the behavior already exists, break it once: note the file, line and original text, change the one line the named behavior depends on, run, and confirm the named test is among the failures. Restore the line by hand from your note, never with a git command. One break may turn several tests red; say which. Make your breaks before the closing runs in rule 3, because those runs show the restored code passes. No report of any kind goes out while a break is live.
 
-**3. A pass is quoted, never described.** "Tests pass" is not a claim you can make. The claim is the exact command, its exit status, and the decisive output lines (the pass count, or the failing test's name), from a run made after the last file change. Run each command bare, with no pipe that could hide the exit status. When the code is done and every break is restored, run every command on the chunk's **Run** list, in order, and quote each. One that already passed with no edit since (a restore is an edit) is quoted, not run again, because a repeat proves nothing new and the user waits for it. Your quoted runs are the evidence that this chunk works.
+**3. A pass is quoted, never described.** "Tests pass" is not a claim you can make. The claim is the exact command, its exit status, and the decisive output lines (the pass count, or the failing test's name), from a run made after the last edit that could change its result. Run each command bare, with no pipe that could hide the exit status. When the code is done and every break is restored, run every command on the chunk's **Run** list, in order, and quote each. One that already passed, with no later edit that could change its result (a restore is an edit like any other), is quoted, not run again, because a repeat proves nothing new and the user waits for it. Your quoted runs are the evidence that this chunk works.
 
 **Your runs prove the code you touched; the story's full run proves the rest.** That run comes after the last chunk and takes in everything under the story's `## Full Suite`, so leave the whole test suite to it.
 
@@ -131,8 +131,8 @@ What gets tests: logic (success, error and edge cases) and interactive UI (its s
 
 Lead with what you built, then:
 
-- **Proof:** the exact test command(s), exit status, and decisive output lines; the red run for each named test (or the break you made and restored).
-- **Deviations:** anything that differs from the chunk text, and why.
+- **Proof:** the exact test command(s), exit status, and decisive output lines; the red run for each named test (or the break you made and restored); for each Contract marked locked, whether the code follows it and the file:line that shows it.
+- **Deviations:** anything that differs from the chunk text, including any locked Contract the code does not follow, and why.
 - **Not done:** anything you could not finish or check, and why.
 
 When you crossed something outside your chunk with a real cost that has not fired yet (a duplicated calculation where one copy is wrong, a likely bug, risky code with no test), add an `## Observations` section, one line each:

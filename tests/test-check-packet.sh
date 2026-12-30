@@ -1532,6 +1532,234 @@ fi
 chmod 644 "$P/locked.txt" 2>/dev/null
 echo ""
 
+# =====================================================================================
+# proved: a failed full run whose only failures were wrong tests is finished by
+# proving the corrected tests. One project serves the cases; settle puts its files
+# and the failed record back between them.
+P="$(new_project proved)"
+mkdir -p "$P/.craft" "$P/src" "$P/tests" "$P/pkg"
+S="$P/.craft/shelf.md"
+printf -- '---\nname: shelf\ntitle: "Shelf"\nstatus: active\n---\n\n# Story: Shelf\n\n## Acceptance\n- [ ] ok\n\n## Chunks\n\n### Chunk 1: Ok\n\n**Run:**\n- `sh tests/cart_test.sh`\n' > "$S"
+M="$ROOT/proved-list"; printf 'story: shelf\nsrc/cart.ts\ntests/cart_test.sh\n' > "$M"
+COUNT="$ROOT/proof-count"  # outside the project, so counting changes no file
+COUNTING="echo ran >> '$COUNT'; sh tests/cart_test.sh"
+FAILED_REC="$ROOT/proved-failed"
+
+settle() { # the project's files and record as the failed run left them
+  echo 'total=2' > "$P/src/cart.ts"
+  echo 'latest' > "$P/src/latest.ts"
+  echo 'grep -qx total=3 src/cart.ts' > "$P/tests/cart_test.sh"
+  echo 'grep -qx total=9 src/cart.ts' > "$P/tests/other_test.sh"
+  echo 'exit 1' > "$P/tests/with space test.sh"
+  echo 'package cart' > "$P/pkg/cart_test.go"
+  echo 'class FooTest {}' > "$P/FooTest.java"
+  rm -f "$P/stray.txt" "$P/tests/new_test.sh" "$COUNT"
+  [ ! -f "$FAILED_REC" ] || cp "$FAILED_REC" "$(record_of "$S")"
+}
+correct() { echo 'grep -qx total=2 src/cart.ts # corrected' > "$P/tests/cart_test.sh"; }
+correct_other() { echo 'grep -qx total=2 src/cart.ts # also corrected' > "$P/tests/other_test.sh"; }
+proved() { run bash "$CHECK_PACKET" proved "$S" "$P" "$@"; }
+proofs_run() { if [ -f "$COUNT" ]; then grep -c ran "$COUNT"; else echo 0; fi; }
+same_record() { # <desc> <copy the record must still equal, byte for byte>
+  if cmp -s "$2" "$(record_of "$S")"; then ok "$1"; else no "$1" "the record differs from $2"; fi
+}
+recorded_as() { # <old> <new>: the failed record with one piece of it replaced
+  python3 -c 'import sys; d = open(sys.argv[1], "rb").read(); open(sys.argv[2], "wb").write(d.replace(sys.argv[3].encode(), sys.argv[4].encode(), 1))' \
+    "$FAILED_REC" "$(record_of "$S")" "$1" "$2"
+  cp "$(record_of "$S")" "$ROOT/proved-variant"
+}
+NOT_NAMED="refused: changed since the full run, and not named as a corrected test:"
+NOT_CORRECTED="refused: named, but not a file the full run had that was corrected since:"
+PROVED_LINE="proved: the corrected tests pass, so the failed full run is finished"
+
+settle
+( cd "$P" && git add src tests pkg FooTest.java && git commit -q -m files ) > /dev/null 2>&1
+build "$S" "$P" "$ROOT/proved-out"
+assert_eq "set up: the full run fails on the wrong test" "1" "$RC"
+cp "$(record_of "$S")" "$FAILED_REC"
+
+begin_test "a product file changed since the run stops the proof before it runs"
+settle; correct; echo 'total=22' > "$P/src/cart.ts"
+proved "$COUNTING" tests/cart_test.sh
+assert_eq "exits 4" "4" "$RC"
+assert_has_line "says what changed" "$NOT_NAMED" "$OUT"
+assert_has_line "names the file" "  src/cart.ts" "$OUT"
+assert_eq "the proof never ran" "0" "$(proofs_run)"
+same_record "the record is as it was" "$FAILED_REC"
+
+begin_test "a changed file that no commit list names is refused too"
+settle; correct; echo stray > "$P/stray.txt"
+proved "$COUNTING" tests/cart_test.sh
+assert_eq "exits 4" "4" "$RC"
+assert_has_line "names the stray file" "  stray.txt" "$OUT"
+assert_eq "the proof never ran" "0" "$(proofs_run)"
+
+begin_test "two wrong tests are proved together, and leaving one out is refused"
+settle; correct; correct_other
+proved "$COUNTING" tests/cart_test.sh
+assert_eq "one left out: exits 4" "4" "$RC"
+assert_has_line "one left out: it is named" "  tests/other_test.sh" "$OUT"
+proved "$COUNTING && sh tests/other_test.sh" ./tests/cart_test.sh tests/other_test.sh
+assert_eq "both named, one with a leading ./: exits 0" "0" "$RC"
+assert_has_line "and says the run is finished" "$PROVED_LINE" "$OUT"
+assert_has_line "the record still says the run failed" "exit: 1" "$(head -5 "$(record_of "$S")")"
+assert_has_line "and that it was proved" "proved: yes" "$(head -5 "$(record_of "$S")")"
+fresh "$S" "$P" "$M"
+assert_eq "fresh accepts it" "0" "$RC"
+
+begin_test "naming a file that was not corrected since the run is refused"
+settle; correct
+for CASE in "unchanged tests/other_test.sh" "misspelled tests/crat_test.sh"; do
+  proved "$COUNTING" tests/cart_test.sh "${CASE#* }"
+  assert_eq "[${CASE%% *}] exits 4" "4" "$RC"
+  assert_has_line "[${CASE%% *}] says why" "$NOT_CORRECTED" "$OUT"
+  assert_has_line "[${CASE%% *}] names it" "  ${CASE#* }" "$OUT"
+done
+echo 'exit 0' > "$P/tests/new_test.sh"
+proved "$COUNTING" tests/cart_test.sh tests/new_test.sh
+assert_eq "[added] exits 4" "4" "$RC"
+assert_has_line "[added] says why" "$NOT_CORRECTED" "$OUT"
+rm "$P/tests/new_test.sh" "$P/tests/other_test.sh"
+proved "$COUNTING" tests/cart_test.sh tests/other_test.sh
+assert_eq "[deleted] exits 4" "4" "$RC"
+assert_has_line "[deleted] says why" "$NOT_CORRECTED" "$OUT"
+assert_has_line "[deleted] names it" "  tests/other_test.sh" "$OUT"
+assert_eq "no proof ran" "0" "$(proofs_run)"
+same_record "the record is as it was" "$FAILED_REC"
+
+begin_test "a file that does not look like a test cannot be named as one"
+settle; echo 'the newest' > "$P/src/latest.ts"
+proved "$COUNTING" src/latest.ts
+assert_eq "src/latest.ts: exits 4" "4" "$RC"
+assert_has_line "says why" "refused: not a test file, by its name or folder:" "$OUT"
+assert_has_line "names it" "  src/latest.ts" "$OUT"
+assert_eq "the proof never ran" "0" "$(proofs_run)"
+settle; echo 'package cart // corrected' > "$P/pkg/cart_test.go"; echo 'class FooTest { int corrected; }' > "$P/FooTest.java"
+proved true pkg/cart_test.go FooTest.java
+assert_eq "pkg/cart_test.go and FooTest.java are accepted" "0" "$RC"
+
+begin_test "a proof that fails leaves the failed run standing"
+settle; correct
+proved 'seq 1 30; exit 3' tests/cart_test.sh
+assert_eq "exits 1" "1" "$RC"
+assert_has_line "says so" "proof FAILED (exit 3): the failed full run still stands" "$OUT"
+assert_has_line "shows the proof's last lines" "11" "$OUT"
+assert_eq "and only the last 20" "" "$(grep -x 10 <<< "$OUT")"
+same_record "the record is as it was" "$FAILED_REC"
+fresh "$S" "$P" "$M"
+assert_eq "fresh still refuses" "4" "$RC"
+assert_has_line "because the run failed" "refused: the last full run failed" "$OUT"
+
+begin_test "a proof command that rewrites a file is refused"
+settle; correct
+proved 'echo "# by the proof" >> tests/cart_test.sh' tests/cart_test.sh
+assert_eq "exits 4" "4" "$RC"
+assert_has_line "says why" "refused: the proof command changed files:" "$OUT"
+assert_has_line "names the file" "  tests/cart_test.sh" "$OUT"
+same_record "the record is as it was" "$FAILED_REC"
+
+begin_test "a run that was cut short, took no fingerprint, could not tell what it changed, or left a cut-off record cannot be finished by a proof"
+settle; correct
+cannot_finish() { # <label> <exit> <fresh's line>: the record is already in place
+  proved "$COUNTING" tests/cart_test.sh
+  assert_eq "[$1] exits $2" "$2" "$RC"
+  assert_has_line "[$1] gives fresh's line" "$3" "$OUT"
+  assert_eq "[$1] the proof never ran" "0" "$(proofs_run)"
+  same_record "[$1] the record is as it was" "$ROOT/proved-variant"
+}
+printf 'story: shelf\nexit: running\nfingerprint: none (a full run started and did not finish)\nchanged: no\n' > "$(record_of "$S")"
+cp "$(record_of "$S")" "$ROOT/proved-variant"
+cannot_finish "cut short" 4 "refused: the last full run did not finish; run it again"
+recorded_as "fingerprint: taken" "fingerprint: none (not a git repository)"
+cannot_finish "no fingerprint" 5 "cannot verify: the full run took no fingerprint (not a git repository)"
+recorded_as "changed: no" "changed: unknown"
+cannot_finish "changed unknown" 4 "refused: the last full run could not tell whether it changed the files it checks; run it again"
+recorded_as "changed: no" "changed: yes"
+cannot_finish "changed with no list" 4 "refused: the last full run changed the files it checks; run it again, so the run checks the files as they are"
+recorded_as "end of record" ""
+cannot_finish "cut-off record" 4 "refused: the full run record is incomplete; run it again"
+
+begin_test "a passing run, a missing record and another story's record have nothing to prove"
+settle; correct
+for CODE in 0 3; do
+  recorded_as "exit: 1" "exit: $CODE"
+  cannot_finish "exit $CODE" 4 "refused: the last full run did not fail, so there is nothing to prove"
+done
+recorded_as "story: shelf" "story: another-shelf"
+cannot_finish "another story" 4 "refused: no full run of this story on record"
+rm "$(record_of "$S")"
+proved "$COUNTING" tests/cart_test.sh
+assert_eq "[missing] exits 4" "4" "$RC"
+assert_has_line "[missing] says so" "refused: no full run of this story on record" "$OUT"
+assert_eq "[missing] the proof never ran" "0" "$(proofs_run)"
+
+begin_test "fresh with an index file accepts a proved record, and refuses an index that holds other content"
+settle; correct
+proved "$COUNTING" tests/cart_test.sh
+assert_eq "the proof passes" "0" "$RC"
+( cd "$P" && GIT_INDEX_FILE="$ROOT/proved.index" git read-tree HEAD && GIT_INDEX_FILE="$ROOT/proved.index" git add -A -- src tests ) > /dev/null 2>&1
+run bash "$CHECK_PACKET" fresh "$S" "$P" "$M" "$ROOT/proved.index"
+assert_eq "an index holding the proved test passes" "0" "$RC"
+echo '# not what was proved' >> "$P/tests/cart_test.sh"
+( cd "$P" && GIT_INDEX_FILE="$ROOT/proved.index" git add -- tests/cart_test.sh ) > /dev/null 2>&1
+correct
+run bash "$CHECK_PACKET" fresh "$S" "$P" "$M" "$ROOT/proved.index"
+assert_eq "an index holding other content is refused" "4" "$RC"
+assert_has_line "and named" "  tests/cart_test.sh" "$OUT"
+
+begin_test "a full run that starts while the proof is running wins"
+settle; correct
+printf 'story: shelf\nexit: running\n' > "$ROOT/newer-record"
+proved "cp '$ROOT/newer-record' .craft/.full-run.shelf" tests/cart_test.sh
+assert_eq "exits 4" "4" "$RC"
+assert_has_line "says why" "refused: the full run record changed while the proof ran" "$OUT"
+same_record "the newer record is untouched" "$ROOT/newer-record"
+
+begin_test "a new failed run after a proof is refused again"
+settle; correct
+proved "$COUNTING" tests/cart_test.sh
+assert_eq "the proof passes" "0" "$RC"
+echo 'grep -qx total=3 src/cart.ts' > "$P/tests/cart_test.sh"
+build "$S" "$P" "$ROOT/proved-out"
+assert_eq "the new run fails" "1" "$RC"
+fresh "$S" "$P" "$M"
+assert_eq "fresh refuses it" "4" "$RC"
+assert_has_line "because the run failed" "refused: the last full run failed" "$OUT"
+
+begin_test "a blank proof command, or no test file, is a bad call"
+settle; correct
+for BLANK in "" "   "; do
+  proved "$BLANK" tests/cart_test.sh
+  assert_eq "[$BLANK] exits 2" "2" "$RC"
+  assert_has_line "[$BLANK] says why" "STOP: no proof command given" "$OUT"
+done
+proved true
+assert_eq "no test file: exits 2" "2" "$RC"
+assert_has_line "and prints the header, which describes proved" "  check-packet.sh proved <story-file> <project-dir> <proof-command> <test-file>..." "$OUT"
+
+begin_test "a corrected test with spaces in its name is proved"
+settle; echo 'exit 0' > "$P/tests/with space test.sh"
+proved "sh 'tests/with space test.sh'" "tests/with space test.sh"
+assert_eq "exits 0" "0" "$RC"
+
+begin_test "a failed run that rewrote a file the commit lists is still refused after a proof"
+P="$(new_project provedrewrite)"
+mkdir -p "$P/.craft" "$P/tests"
+S="$P/.craft/gen.md"
+printf -- '---\nname: gen\ntitle: "Gen"\nstatus: active\n---\n\n# Story: Gen\n\n## Acceptance\n- [ ] ok\n\n## Chunks\n\n### Chunk 1: Ok\n\n**Run:**\n- `echo generated >> gen.txt`\n- `sh tests/gen_test.sh`\n' > "$S"
+echo seed > "$P/gen.txt"; echo 'exit 1' > "$P/tests/gen_test.sh"
+M="$ROOT/provedrewrite-list"; printf 'story: gen\ngen.txt\ntests/gen_test.sh\n' > "$M"
+build "$S" "$P" "$ROOT/provedrewrite-out"
+assert_eq "the full run fails" "1" "$RC"
+echo 'exit 0 # corrected' > "$P/tests/gen_test.sh"
+proved 'sh tests/gen_test.sh' tests/gen_test.sh
+assert_eq "the proof passes" "0" "$RC"
+fresh "$S" "$P" "$M"
+assert_eq "fresh still refuses" "4" "$RC"
+assert_has_line "because the run rewrote a listed file" "refused: the last full run changed the files it checks; run it again, so the run checks the files as they are" "$OUT"
+assert_has_line "and names it" "  gen.txt" "$OUT"
+echo ""
+
 begin_test "a run that changes the files it checks is not a pass the commit can rest on"
 
 P="$(new_project rewrites)"

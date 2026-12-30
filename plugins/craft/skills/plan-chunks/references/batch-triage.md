@@ -280,7 +280,7 @@ If a cohesion issue has no clean resolution (e.g., two stories genuinely need to
 3. **Chunks** - **keep the agent's chunks exactly as written. Do NOT summarize.** Each chunk has what `chunk-format-guide.md` shows:
    - **Goal:** the one outcome the chunk delivers
    - **Files:** one line per file, `` `path` - create ``, `modify` or `read-only`
-   - **Contracts:** each with its source in a few words (`checked: ...`, `new`, or `from Chunk N`); a binding table row ends in its `[visual-source: ...]` receipt. The implementer matches these exactly.
+   - **Contracts:** each with its source in a few words (`checked: ...`, `new`, `from Chunk N`, or `locked: ...`); a binding table row ends in its `[visual-source: ...]` receipt. The implementer matches these exactly.
    - **Not covered:** optional; a risk the plan leaves open on purpose, with its reason
    - **Approach:** optional advice in prose
    - **Test cases:** each named for a behavior and what it proves

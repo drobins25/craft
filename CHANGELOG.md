@@ -2,6 +2,12 @@
 
 Notable, user-facing changes per version. Internal changes (tests, refactors, contributor tooling) bump the version without an entry, so version numbers here may skip.
 
+## 3.4.1 - 2026-12-29
+
+- Improved the end of a story build: when the full run fails only because a test was wrong, Claude corrects the test and proves it on its own, so you don't wait for every test twice. If anything else had to change, the full run still goes again.
+- Improved waiting during a build: a check that already passed runs again only when a later edit could change its result.
+- Fixed builds breaking a pattern you had locked without telling you. The plan now holds the builder to each one that applies, and the builder reports whether it followed it.
+
 ## 3.4.0 - 2026-12-28
 
 Annotate's bar is now one small circle you can put anywhere, so it stops sitting on the page you're judging.
