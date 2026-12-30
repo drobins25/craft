@@ -31,20 +31,21 @@
     never: ['All your questions come in chat. Tell Claude if you want pages back.', 'always in chat'],
   };
   const saved = says[box.dataset.saved] ? box.dataset.saved : 'three', key = 'craft-setting:' + location.pathname + document.title;
-  let now = saved;
+  let now = saved, changed = false;
   // Kept for a reload, and dropped once Claude has saved a new choice.
-  try { const [was, picked] = localStorage.getItem(key).split(' '); if (was === saved && says[picked]) now = picked; } catch {}
+  try { const [was, kept] = localStorage.getItem(key).split(' '); if (was === saved && says[kept]) { now = kept; changed = true; } } catch {}
   const show = () => { box.querySelector(`[value=${now}]`).checked = true; box.querySelector('p').textContent = says[now][0]; };
   const tell = () => window.dispatchEvent(new Event('craft-setting'));
-  window.craftSetting = () => now === saved ? '' : `From now on, my question lists: ${says[now][1]}.`;
+  // Once changed here, the choice always goes along, going back included: an earlier paste may have saved another one.
+  window.craftSetting = () => changed ? `From now on, my question lists: ${says[now][1]}.` : '';
   open.onclick = () => { panel.hidden = !panel.hidden; open.setAttribute('aria-expanded', !panel.hidden); };
   panel.onchange = e => {
-    now = e.target.value; show(); tell();
+    now = e.target.value; changed = true; show(); tell();
     try { localStorage.setItem(key, saved + ' ' + now); } catch {}
   };
   show();
   // A kept choice opens in view, so it never goes along with a copy unseen.
-  if (now !== saved) { open.click(); window.addEventListener('load', tell); }
+  if (changed) { open.click(); window.addEventListener('load', tell); }
 }
 </script>
 </div>

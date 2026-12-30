@@ -87,7 +87,7 @@ Nothing found: say so in one line and go on. Otherwise write stage `content-chec
 - **Plan it as written:** change no line. Record each finding in `## Story Check` as an open risk for the planner.
 - **Stop here:** clear the stage and stop.
 
-A `STILL OPEN` line in the story holds it, whether or not this check found anything. If the user named this story or that question, or it's the only story this run would plan, ask it first, on its own, as `Three or more at once` in `${CLAUDE_PLUGIN_ROOT}/commands/references/question-card.md` says; if the story already has its chunks, apply the answer and go to S-4. Otherwise, as in `Plan all`, leave the story out and say what it waits on.
+A `STILL OPEN` line in the story holds it, whether or not this check found anything. A story blocked by one that has it waits too: say what it waits on, clear the stage and stop. If the line is the story's own and the user named this story or that question, or it's the only story this run would plan, ask it first, on its own, as `Three or more at once` in `${CLAUDE_PLUGIN_ROOT}/commands/references/question-card.md` says; if the story already has its chunks, apply the answer and go to S-4. Otherwise, as in `Plan all`, leave the story out and say what it waits on.
 
 In batch, run it per story before the first launch.
 
@@ -164,7 +164,7 @@ Items that reach no card are printed before the first question under `Settled wi
 
 ## S-4: Approve
 
-A story with a `STILL OPEN` line is never offered for approval or marked ready: say it waits on that question, clear the stage and stop.
+A story with a `STILL OPEN` line, or blocked by one that has it, is never offered for approval or marked ready: say it waits on that question, clear the stage and stop.
 
 Read the story file fresh and present the plan: total chunks and files, the settled list if it wasn't shown yet, the File Impact table, then each chunk as written. Ask (AskUserQuestion) whether the plan looks complete: `Yes, mark ready` or `Mark ready and start implementing now`.
 
