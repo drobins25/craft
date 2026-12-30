@@ -83,7 +83,8 @@ plugins/craft/
 │       ├── story-from-craft-designs.md ← Story source: search, list, pick and hand-off for the mockups and annotate runs waiting to be built (read by story-new and cycle-design)
 │       ├── story-from-annotate.md ← Story ramp: pre-fill a story from an annotate record (the look carries verbatim, content becomes scope; selector and component are anchors)
 │       └── story-from-mockup.md   ← Story ramp: pre-fill a story from a converged mockup (CSS normative)
-├── skills/                    ← Orchestrator-context skills (10 skills)
+├── skills/                    ← Orchestrator-context skills (11 skills)
+│   ├── artifact/              ← `/craft:artifact`: questions or a big draft on one page to answer and paste back; `references/` holds the look (tokens.css), the document page (document.md) and the Settings piece every question page copies in (settings.html)
 │   ├── approve/               ← Scoped write permission gate (AskUserQuestion + printed approval line)
 │   ├── content-spark/         ← Surface content assumptions before creative/planning
 │   ├── creative-spark/        ← Generate creative options; supports muse/alchemist drivers
@@ -243,7 +244,7 @@ See `plugins/craft/docs/workflow-reference.md` for the full format spec and exam
 
 Write access restricted to `.craft/` and `.claude/`. Used for story creation, design, planning, and locking decisions - no source-code edits.
 
-**Included skills:** content-spark, creative-spark, design-vibe, lock-decision, plan-chunks, adhoc, approve, story-implement, story-build, worktree
+**Included skills:** content-spark, creative-spark, design-vibe, lock-decision, plan-chunks, adhoc, approve, story-implement, story-build, worktree, artifact
 **Included agents:** plan-chunks-agent, project-scanner, muse, riff, alchemist, conductor, doc-writer, product-anthropologist, pr-reviewer-expert, maze-architect, researcher, research-synthesizer, verifier, practitioner-reviewer, become-researcher, crystallizer, guide
 **Included commands:** craft, craft:init, craft:cycle-design, craft:cycle-start, craft:cycle-complete, craft:cycle-assign, craft:story-new, craft:story-archive, craft:story-delete, craft:status, craft:update-docs, craft:docs, craft:review, craft:become, craft:ask, craft:workflow, craft:workflow-run, craft:workflow-design, craft:research, craft:research-verify, craft:adhoc, craft:mockup, craft:dial, craft:annotate, craft:bugs, craft:dashboard, craft:decisions, craft:guide, craft:notebook, craft:planning, craft:reflect, craft:riff
 
@@ -296,7 +297,7 @@ All hooks defined in `hooks/hooks.json`. Scripts in `hooks/scripts/`.
 - **`handle-tool-failure.py`** (async) - Logs tool failures to the cycle's `.failures` file
 
 ### UserPromptSubmit
-- **`inject-craft-context.sh`** - Finds the project and prints the routing index and the plugin root line into every prompt, or the cold-start index outside a set-up project. It prints no project state
+- **`inject-craft-context.sh`** - Finds the project and prints the routing index and the plugin root line into every prompt, or the cold-start index outside a set-up project. One more line follows when the user chose always or never for question pages, a single word in `~/.config/craft/question-pages`. It prints no project state
 - **`annotate-external-gate.sh prompt`** - Lifts the external-page boundary for one turn when the user types a message: records that turn's `prompt_id`, and a tool call is lifted only when its own `prompt_id` matches. Prompts that open with a task notification or another session's message, or carry an `EXTERNAL ADDED` / `EXTERNAL EDITED` line, never lift and remove any lift. Prints nothing. `annotate-run.sh` also removes the lift before it prints or sends any external pin, so a pin never rides an earlier yes.
 
 ### Stop
@@ -452,6 +453,7 @@ project-root/
 │   │       └── rounds/        ← Archived outgoing rounds (never rendered)
 │   ├── annotations/           ← Annotate records (created by /craft:annotate): <date>-<slug>/ with record.md + session.css; live session folders sit beside them and are swept
 │   ├── dials/                 ← Dial session records (created by /craft:dial, born closed - no lifecycle)
+│   ├── artifacts/             ← Pages made by /craft:artifact, named by date and topic
 │   ├── decisions/             ← Decision records (created by /craft:decisions)
 │   │   ├── YYYY-MM-DD-slug.md ← Pending: waiting on a ruling
 │   │   ├── approved/          ← Ruled decisions (law); claimed and shipped ones stay here

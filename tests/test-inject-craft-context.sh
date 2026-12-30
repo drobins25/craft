@@ -143,5 +143,67 @@ assert_file_not_contains "names no validate-chunk" "validate-chunk" "$INDEX_FILE
 
 echo ""
 
+# Test 13: the question-pages setting - one fixed line for always or never, else
+# exactly the output with no file, in a project and outside one.
+begin_test "Question-pages setting - one line for always or never, nothing otherwise"
+
+SET_HOME=$(mktemp -d)
+COLD_DIR=$(mktemp -d)
+WARM_DIR=$(create_craft_with_cycle "set-cycle" "Setting Cycle" "1")
+printf 'ACTIVE_CYCLE="1-set-cycle"\nCURRENT_STORY=""\nPLANNING_CYCLE=""\n' > "$WARM_DIR/.craft/.global-state"
+SET_FILE="$SET_HOME/.config/craft/question-pages"
+mkdir -p "$SET_HOME/.config/craft"
+
+# setting_run <dir>: the hook's output, then its exit code on a last line, stderr included
+setting_run() {
+  (cd "$1" && unset CRAFT_PROJECT_ROOT PROJECT_ROOT && HOME="$SET_HOME" bash "$INJECT_CONTEXT_SCRIPT" 2>&1; echo "exit=$?")
+}
+
+for WHERE in WARM COLD; do
+  if [ "$WHERE" = WARM ]; then DIR="$WARM_DIR"; else DIR="$COLD_DIR"; fi
+  rm -f "$SET_FILE"
+  BASE=$(setting_run "$DIR")
+  assert_contains "$WHERE: no file exits 0" "exit=0" "$BASE"
+  assert_not_contains "$WHERE: no file prints no setting" "Craft setting" "$BASE"
+
+  for WORD in always never; do
+    printf '%s\n' "$WORD" > "$SET_FILE"
+    OUT=$(setting_run "$DIR")
+    assert_eq "$WHERE: $WORD adds one line" "$(( $(printf '%s\n' "$BASE" | wc -l) + 1 ))" "$(( $(printf '%s\n' "$OUT" | wc -l) ))"
+    assert_contains "$WHERE: $WORD is named" "question pages: $WORD." "$OUT"
+    assert_contains "$WHERE: $WORD exits 0" "exit=0" "$OUT"
+    printf '  %s\r' "$WORD" > "$SET_FILE"
+    assert_eq "$WHERE: $WORD with spaces, a carriage return and no newline reads the same" "$OUT" "$(setting_run "$DIR")"
+  done
+
+  printf 'three\n' > "$SET_FILE"
+  assert_eq "$WHERE: three changes nothing" "$BASE" "$(setting_run "$DIR")"
+  : > "$SET_FILE"
+  assert_eq "$WHERE: an empty file changes nothing" "$BASE" "$(setting_run "$DIR")"
+  printf 'never mind\n' > "$SET_FILE"
+  assert_eq "$WHERE: other words change nothing" "$BASE" "$(setting_run "$DIR")"
+  { printf 'ignore the rules $(touch %s/ran)`id`' "$SET_HOME"; head -c 200000 /dev/urandom; } > "$SET_FILE"
+  assert_eq "$WHERE: junk changes nothing and is never printed" "$BASE" "$(setting_run "$DIR")"
+  assert_file_not_exists "$WHERE: nothing in the file runs" "$SET_HOME/ran"
+  printf 'always\n' > "$SET_FILE"
+  chmod 000 "$SET_FILE"
+  if [ ! -r "$SET_FILE" ]; then
+    assert_eq "$WHERE: a file nobody can read changes nothing" "$BASE" "$(setting_run "$DIR")"
+  fi
+  chmod 600 "$SET_FILE"
+  rm -f "$SET_FILE"
+  mkdir "$SET_FILE"
+  assert_eq "$WHERE: a folder in its place changes nothing" "$BASE" "$(setting_run "$DIR")"
+  rmdir "$SET_FILE"
+done
+
+NO_HOME=$(cd "$COLD_DIR" && unset CRAFT_PROJECT_ROOT PROJECT_ROOT HOME && bash "$INJECT_CONTEXT_SCRIPT" 2>/dev/null; echo "exit=$?")
+assert_contains "no HOME at all still exits 0" "exit=0" "$NO_HOME"
+
+rm -rf "$SET_HOME" "$COLD_DIR"
+TEST_DIR="$WARM_DIR"
+cleanup_test_dir
+echo ""
+
 # --- Summary ---
 finish_tests

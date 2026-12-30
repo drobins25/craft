@@ -328,7 +328,7 @@ Before defining acceptance criteria or planning chunks, investigate the codebase
 
 **Summary:** Spawn an Explore agent to investigate the codebase. Process findings. Surface genuine product questions on question cards. If answers expand scope, use SendMessage to the same agent for follow-up investigation. Loop until zero unasked product questions remain. Then record the `## Alignment` receipt in the story and set `alignment: complete` in frontmatter.
 
-After the alignment loop completes, continue to Step 9.
+After the alignment loop completes, continue to Step 9. If it left a `STILL OPEN` line, `alignment` stays `pending`: write nothing that guesses the answer, and skip Step 11.
 
 ### Step 9: Full Design, Five Passes, One Question
 
@@ -573,7 +573,7 @@ Include the story file path AND a brief summary of what was discussed — decisi
 
 This hands off to `plan-chunks` which reads the story file (including wireframe, visual direction, decisions) and produces detailed chunk-by-chunk implementation plans. Do NOT replicate this work inline.
 
-When complete, update story: `status: ready`, add chunks, set `chunks_total`
+When complete, update story: `status: ready`, add chunks, set `chunks_total`. With a `STILL OPEN` line it isn't complete: leave the status alone
 
 When plan-chunks returns saying `"[title]" is ready, and the build comes next.` (the user chose to start implementing), skip Step 12 and invoke Skill `craft:story-implement` with the story's path: the coordinator builds it where it is. Otherwise Step 12 runs as today.
 

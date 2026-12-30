@@ -799,14 +799,15 @@ flowchart LR
 | `/craft:notebook` | Low-ceremony capture for ideas, todos, and notes (durable project facts) before they harden into stories |
 | `/craft:decisions` | The Shelf - what waits on you, what's ruled, what's claimed, what became real. Rule on a card, or graduate a selection into a cycle |
 | `/craft:bugs` | File a bug without fixing it, from a person or an agent, and close it with a verdict. Opens with the live open pile |
+| `/craft:artifact` | Puts three or more questions, or a long draft, on one page the user answers and pastes back |
 | `/craft:mockup` | Live HTML mockup funnel - 3 options, converge by reacting, graduate to tweak/story/todo |
 | `/craft:dial` | Live value calibration - 2-4 lettered candidates on the running app in the user's own browser, chosen by eye against real data |
 | `/craft:annotate` | Point at anything on your app's page, in any browser - each pin you send gets a live attempt on the page, the run is kept as a record, and it leaves as a tweak, story or todo. User-invoked only. See [Annotate Flow](#annotate-flow-craftannotate) |
 | `/craft:riff` | Two-player thinking game in the main loop - pass an idea in small beats until it's ready to build; bare invocation opens from the oldest open notebook idea |
 | `/craft:planning` | Feature roadmap and planning - initiatives, concepts, open questions |
 
-<!-- skill-commands: adhoc, story-implement -->
-<!-- Commands Reference contract: this table lists every command file (commands/craft.md as /craft, plus commands/craft-*.md as /craft:<name>) PLUS skills invoked as /craft: commands (the skill-commands marker above: adhoc, story-implement). The doc-integrity check (Story 26) parses the marker to treat those two as skill-backed entry points, not command files. -->
+<!-- skill-commands: adhoc, story-implement, artifact -->
+<!-- Commands Reference contract: this table lists every command file (commands/craft.md as /craft, plus commands/craft-*.md as /craft:<name>) PLUS skills invoked as /craft: commands (the skill-commands marker above: adhoc, story-implement, artifact). The doc-integrity check (Story 26) parses the marker to treat those three as skill-backed entry points, not command files. -->
 
 ## Skills Reference
 
@@ -822,6 +823,7 @@ flowchart LR
 | `worktree` | new work that should stay apart from what's in the folder, parallel work, or the user's ask | Sets up a separate git worktree and branch with the project's `.craft` linked in |
 | `story-implement` | the user's ask | Builds stories in the background while the conversation stays free, and reports when each is done. |
 | `story-build` | Wright, launched by story-implement | The builder's own flow, hidden from the slash menu. Runs a story's chunks and Story Final. |
+| `artifact` | three or more questions, a big draft to check, or the user's ask for a page | Puts it on one page the user answers and pastes back |
 
 ## Agents Reference
 
@@ -897,6 +899,7 @@ See `docs/agent-catalog.md` for full descriptions, model assignments, and usage 
 | `.craft/notebook/` | Low-ceremony captured ideas and todos | idea / todo entries |
 | `.craft/bugs/` | Bug records from /craft:bugs, the QA analyzer, and the walkthrough. Closed ones move to `closed/` | status, verdict, hits |
 | `.craft/dials/` | Dial session records from /craft:dial (born closed) | record per session |
+| `.craft/artifacts/` | Pages from /craft:artifact | `YYYY-MM-DD-<topic>.html` |
 | `.craft/decisions/` | Decision records from /craft:decisions: pending at the top, `approved/` for ruled, `archive/` for declined or retired | status, created, source, tags (the Shelf groups by tag) |
 | `.craft/research/` | Research and become branch files | `{slug}/_plan.md`, `NN-branch.md` |
 | `.craft/annotations/[date]-[slug]/` | Annotate records from /craft:annotate: `record.md` (pins, pin data, sheet) with `session.css` beside it. Live session folders sit beside them and are swept | status, outcome, graduated_to, pin_count |
@@ -922,6 +925,7 @@ See `docs/agent-catalog.md` for full descriptions, model assignments, and usage 
 ├── notebook/                    ← Low-ceremony idea/todo capture
 ├── bugs/                        ← Bug records (closed/ holds fixed and won't-fix)
 ├── dials/                       ← Dial session records
+├── artifacts/                   ← Pages from /craft:artifact
 ├── decisions/                   ← Decision records (approved/, archive/)
 ├── research/                    ← Research + become branch files
 ├── annotations/                 ← Annotate records: [date]-[slug]/ (record.md, session.css)

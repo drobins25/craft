@@ -81,11 +81,13 @@ Look for three things:
 - **Claims about the code that are no longer true.** Something the story calls missing has already landed; a file, function, step or line it cites has moved or gone; callers exist that it does not list.
 - **Lines that contradict each other,** where a builder would have to pick one.
 
-Nothing found: say so in one line and go on. Otherwise write stage `content-check` and ask one card per finding, headed `Story check`. Show the story's line, what you found in the code, and the wording you propose. Options: `Fix the story first (Recommended)`, `Plan it as written`, `Stop here`.
+Nothing found: say so in one line and go on. Otherwise write stage `content-check` and ask one card per finding, headed `Story check`. Show the story's line, what you found in the code, and the wording you propose. Options: `Fix the story first (Recommended)`, `Plan it as written`, `Stop here`. With three or more findings, Read `${CLAUDE_PLUGIN_ROOT}/commands/references/question-card.md` and put them on one page as its `Three or more at once` says.
 
 - **Fix:** reword only the words that are wrong, and keep everything else in the line. For handed-over code, that means the words that make the old code itself the product: the story keeps saying what the feature must look like and do, keeps citing the old code as the reference for that, and stops saying its code ships unchanged. Do not write what the code must handle; you have not done that research. Record it in a `## Story Check` section instead: the date, the old line, the new line, and the open question for the planner ("what must this code survive that the trial never met?"). For a stale claim, correct the claim and record the old line. For a contradiction the user has to settle, the card asks which line wins.
 - **Plan it as written:** change no line. Record each finding in `## Story Check` as an open risk for the planner.
 - **Stop here:** clear the stage and stop.
+
+A `STILL OPEN` line in the story holds it, whether or not this check found anything. A story blocked by one that has it waits too: say what it waits on, clear the stage and stop. If the line is the story's own and the user named this story or that question, or it's the only story this run would plan, ask it first, on its own, as `Three or more at once` in `${CLAUDE_PLUGIN_ROOT}/commands/references/question-card.md` says; if the story already has its chunks, apply the answer and go to S-4. If the answer changes what they were built on, tell the user "Your answer changes the plan, so the planner is updating it." and have the planner do it. It's an update, never a redo or a re-plan. Send it the answer as S-2 does for a plan fork, to keep every other answer and report only what changed, then go on from S-2. Otherwise, as in `Plan all`, leave the story out and say what it waits on.
 
 In batch, run it per story before the first launch.
 
@@ -95,7 +97,7 @@ In batch, run it per story before the first launch.
 
 ### Phase 0.45: Alignment
 
-Skip when the frontmatter says `alignment: complete` and the story has an `## Alignment` section. Otherwise write stage `alignment-check`, Read `${CLAUDE_PLUGIN_ROOT}/commands/references/alignment-check.md` and run its loop: it surfaces conflicts with existing code and product questions only the user can answer, records the `## Alignment` section and sets `alignment: complete`. In batch, list the stories that need it and ask whether to run them first or let the agents use their judgment.
+Skip when the frontmatter says `alignment: complete` and the story has an `## Alignment` section. Otherwise write stage `alignment-check`, Read `${CLAUDE_PLUGIN_ROOT}/commands/references/alignment-check.md` and run its loop: it surfaces conflicts with existing code and product questions only the user can answer, records the `## Alignment` section and sets `alignment: complete`. In batch, list the stories that need it and ask whether to run them first or let the agents use their judgment. A story left with a `STILL OPEN` line isn't planned: clear its stage and stop, or in batch, leave it out and plan the others. The judgment choice never covers it.
 
 ### Phase 0.46: Visual direction
 
@@ -127,7 +129,7 @@ Write stage `planner` (every launch, including re-launches). Invoke the Task too
 
 **A PLAN FORK** means the agent hit a decision that belongs to the user and splits the plan in two. Read `${CLAUDE_PLUGIN_ROOT}/commands/references/question-card.md` and ask it as one card. Send the answer back: SendMessage to the agent's ID if the launch result showed one; otherwise re-launch S-1 with the answer in the prompt. Never guess an address.
 
-**A RESEARCH REQUEST** means a load-bearing outside fact three searches did not settle. If the story already has a `planner door` run line, ask the user on a card what the plan should assume. Otherwise Read `${CLAUDE_PLUGIN_ROOT}/commands/references/research-inline.md` with `QUERY` = the request's Question, `STORY`, `DOOR=planner`; then write stage `alignment-check`, run `${CLAUDE_PLUGIN_ROOT}/commands/references/alignment-check.md` from Step 0 skipping its outside-world step; then re-launch S-1 with the answer in the prompt.
+**A RESEARCH REQUEST** means a load-bearing outside fact three searches did not settle. If the story already has a `planner door` run line, ask the user on a card what the plan should assume. Otherwise Read `${CLAUDE_PLUGIN_ROOT}/commands/references/research-inline.md` with `QUERY` = the request's Question, `STORY`, `DOOR=planner`; then write stage `alignment-check`, run `${CLAUDE_PLUGIN_ROOT}/commands/references/alignment-check.md` from Step 0 skipping its outside-world step; then re-launch S-1 with the answer in the prompt. A `STILL OPEN` line stops it here, as in Phase 0.45.
 
 **A concerns summary** means the plan is written. Write stage `plan-check` and read the story file. Check that:
 
@@ -145,7 +147,7 @@ If check 1 fails, the agent did not plan: plan inline yourself, following `${CLA
 
 ## S-3: Triage with the user
 
-Write stage `triage`. Read `${CLAUDE_PLUGIN_ROOT}/commands/references/question-card.md` once; it decides how every card reads. This step decides only which items reach a card. One card per item, never several concerns folded into one "all good?", because a folded list gets approved without being read.
+Write stage `triage`. Read `${CLAUDE_PLUGIN_ROOT}/commands/references/question-card.md` once; it decides how every card reads. This step decides only which items reach a card. One card per item, never several concerns folded into one "all good?", because a folded list gets approved without being read. Three or more ready at once go on one page, still one card per item (`Three or more at once` in that file).
 
 In order:
 
@@ -156,11 +158,13 @@ In order:
 5. **Decisions Made** - by Product-stake: `ask` gets a card whatever the confidence; `mention` goes on the settled list; `silent` stays in the table.
 6. **Cycle Impact** - one card per row that isn't "none": split the story or keep it whole; reorder the cycle or keep the order; extra work becomes its own story or stays out.
 
-After each answer, apply its edit to the story file right away and say in one line what changed ("kept as planned" for a no-op), so answers survive a session that dies mid-triage. Edit in place, change only what the answer changes, and never touch `## Reference Materials`.
+After each answer, apply its edit to the story file right away and say in one line what changed ("kept as planned" for a no-op), so answers survive a session that dies mid-triage. Edit in place, change only what the answer changes, and never touch `## Reference Materials`. With a page, the edits come after the paste (`Three or more at once`). A question left open is written as `STILL OPEN` instead, as that section says.
 
 Items that reach no card are printed before the first question under `Settled without asking - say which to reopen`. When nothing reaches a card, say "No risks or concerns flagged - plan looks clean." and go straight to approval with the settled list on top.
 
 ## S-4: Approve
+
+A story with a `STILL OPEN` line, or blocked by one that has it, is never offered for approval or marked ready: say it waits on that question, clear the stage and stop.
 
 Read the story file fresh and present the plan: total chunks and files, the settled list if it wasn't shown yet, the File Impact table, then each chunk as written. Ask (AskUserQuestion) whether the plan looks complete: `Yes, mark ready` or `Mark ready and start implementing now`.
 
@@ -182,10 +186,10 @@ With nothing waiting, a "start implementing" answer hands the story over whereve
 
 1. **Find the stories.** List `[cycle]/stories/*.md` with `status: planning`. None: say so and stop. One: plan it as a single story.
 2. **Story check and content direction.** Run the Phase 0 story-rules call on each story and follow what it prints. Run the story check on each (Phase 0.3). Then write stage `content-check` per story; if any lack `## Content Direction`, ask once for all of them (AskUserQuestion), with Phase 0.4's two options (run it inline, as in Phase 0.4).
-3. **Dependencies decide the order.** Every story needs a `## Dependencies` section with a `**Blocked by:**` line and a `## Likely Files` section; if one is missing, stop and ask (AskUserQuestion): `I'll fill it in`, `Scan Likely Files now` or `Cancel batch`, clearing every stage on cancel. A story that says "Blocked by: None" but shares a modify/create file with another batch story gets one card: which plans first, or truly independent (record that on its Blocked by line so it isn't asked again). Then group stories into levels: level 0 has no blockers in the batch; each later level depends only on earlier ones. A circular pair is excluded and reported.
+3. **Dependencies decide the order.** Every story needs a `## Dependencies` section with a `**Blocked by:**` line and a `## Likely Files` section; if one is missing, stop and ask (AskUserQuestion): `I'll fill it in`, `Scan Likely Files now` or `Cancel batch`, clearing every stage on cancel. A story that says "Blocked by: None" but shares a modify/create file with another batch story gets one card: which plans first, or truly independent (record that on its Blocked by line so it isn't asked again). Then group stories into levels: level 0 has no blockers in the batch; each later level depends only on earlier ones. A story blocked by one with a `STILL OPEN` line waits with it: leave it out and say what it waits on. A circular pair is excluded and reported.
 4. **Levels plan in order, never together.** Planners decide names, IDs, file ownership and formats; a planner that runs before its predecessor's plan exists invents its own versions, and the stories then disagree. Tell the user the levels and a rough time (about 8 minutes per level).
 5. **Launch each level.** Write stage `planner` per story. With `CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS=1`, spawn teammates (details: `${CLAUDE_PLUGIN_ROOT}/skills/plan-chunks/references/team-planning.md`); otherwise launch Task agents with `run_in_background: true` so each summary is saved to disk and survives compaction, and record each story's output file path. Each prompt carries what S-1 lists, plus the other stories' names, sparks and Likely Files, plus: "Batch mode: nobody can answer a PLAN FORK or a RESEARCH REQUEST during this run. Your instructions for batch mode say what to do instead." Wait for the whole level before launching the next.
 6. **Pass contracts forward.** For each story in the next level, read each blocker's finished story file and include its chunks' Goal, Files and Contracts only, with: "This plan comes first. Use its names and shapes, extend it rather than duplicating it, and note anything you need it to add."
 7. **Check each plan, one at a time.** Read each output file and story file in turn (stage `plan-check`), run the S-2 checks, and keep only the metadata: chunks, files, concerns, File Impact. Never hold two plans in context. Then compare File Impact tables across stories for shared files, duplicate components and conflicting decisions; each is a triage item.
 8. **Failures.** If any story failed, ask (AskUserQuestion): `Retry failed stories` (as single stories), `Skip them for now` or `Retry all` (clear stages accordingly).
-9. **Triage.** Read `${CLAUDE_PLUGIN_ROOT}/skills/plan-chunks/references/batch-triage.md` and run it (BT-1 to BT-7). One card per item, grouped by story; approval reads each story file fresh, one story at a time.
+9. **Triage.** Read `${CLAUDE_PLUGIN_ROOT}/skills/plan-chunks/references/batch-triage.md` and run it (BT-1 to BT-7). One card per item, grouped by story; approval reads each story file fresh, one story at a time. Three or more items share one page (`Three or more at once` in `question-card.md`); approvals stay in chat, and a story with a `STILL OPEN` line gets none.

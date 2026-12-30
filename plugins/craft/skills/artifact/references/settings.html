@@ -1,0 +1,51 @@
+<!-- Settings, for question pages. Insert this file as is, once, after the last question. Two things are yours:
+     1. data-saved below: the choice Craft's note at the top of the message names (always, three or never), or three when it names none.
+     2. In your script: both copy buttons add craftSetting() on its own line at the end when it isn't empty, and window's
+        "craft-setting" event updates Copy all answers, which a changed setting turns on. Go with all picks stays: a setting isn't an answer. -->
+<div class="craft-set" data-saved="three">
+<style>
+.craft-set{container-type:inline-size;width:100%;font:400 16px/1.5 var(--text);color:var(--ink)}
+.craft-set *{box-sizing:border-box;min-width:0}
+.craft-set [hidden]{display:none!important}
+.craft-set button{display:flex;align-items:center;gap:8px;min-height:44px;margin:0 auto;padding:0 16px;border:0;border-radius:999px;background:none;box-shadow:none;color:inherit;font:inherit;font-weight:500;cursor:pointer}
+.craft-set button:hover{background:rgba(52,66,86,.08)}
+.craft-set :focus-visible{outline:3px solid var(--ink);outline-offset:3px}
+.craft-set fieldset{margin:8px 0 0;padding:20px 24px 24px;border:0;border-radius:18px;background:#fff;box-shadow:inset 0 0 0 1px rgba(52,66,86,.16)}
+.craft-set legend{float:left;width:100%;margin:0 0 8px;padding:0;font:inherit;font-weight:600;text-wrap:balance}
+.craft-set legend+div{clear:both;display:flex;flex-wrap:wrap;gap:0 32px}
+.craft-set label{display:flex;align-items:center;gap:12px;min-height:48px;margin:0;font:inherit;cursor:pointer}
+.craft-set input{flex:none;width:20px;height:20px;margin:0;accent-color:var(--ink)}
+.craft-set p{margin:8px 0 0;color:var(--ink-soft);font:inherit;text-wrap:pretty}
+@container (max-width:560px){.craft-set fieldset{padding:20px 16px}.craft-set legend+div{flex-direction:column}.craft-set p{min-height:48px}}
+</style>
+<button type="button" aria-expanded="false" aria-controls="craft-set-panel"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg>Settings</button>
+<fieldset id="craft-set-panel" hidden><legend>When do questions come on a page?</legend>
+<div><label><input type="radio" name="craft-set" value="always" aria-describedby="craft-set-says">Always</label><label><input type="radio" name="craft-set" value="three" aria-describedby="craft-set-says">Three or more</label><label><input type="radio" name="craft-set" value="never" aria-describedby="craft-set-says">Never</label></div>
+<p id="craft-set-says"></p></fieldset>
+<script>
+{
+  const box = document.querySelector('.craft-set'), open = box.querySelector('button'), panel = box.querySelector('fieldset');
+  const says = {
+    always: ['Even one question comes on a page.', 'always on a page, even one or two'],
+    three: ['One or two questions stay in chat.', 'on a page for three or more, the rest in chat'],
+    never: ['All your questions come in chat. Tell Claude if you want pages back.', 'always in chat'],
+  };
+  const saved = says[box.dataset.saved] ? box.dataset.saved : 'three', key = 'craft-setting:' + location.pathname + document.title;
+  let now = saved, changed = false;
+  // Kept for a reload, and dropped once Claude has saved a new choice.
+  try { const [was, kept] = localStorage.getItem(key).split(' '); if (was === saved && says[kept]) { now = kept; changed = true; } else localStorage.removeItem(key); } catch {}
+  const show = () => { box.querySelector(`[value=${now}]`).checked = true; box.querySelector('p').textContent = says[now][0]; };
+  const tell = () => window.dispatchEvent(new Event('craft-setting'));
+  // Once changed here, the choice always goes along, going back included: an earlier paste may have saved another one.
+  window.craftSetting = () => changed ? `From now on, my question lists: ${says[now][1]}.` : '';
+  open.onclick = () => { panel.hidden = !panel.hidden; open.setAttribute('aria-expanded', !panel.hidden); };
+  panel.onchange = e => {
+    now = e.target.value; changed = true; show(); tell();
+    try { localStorage.setItem(key, saved + ' ' + now); } catch {}
+  };
+  show();
+  // A kept choice opens in view, so it never goes along with a copy unseen.
+  if (changed) { open.click(); window.addEventListener('load', tell); }
+}
+</script>
+</div>
