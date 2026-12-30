@@ -801,6 +801,7 @@ flowchart LR
 | `/craft:bugs` | File a bug without fixing it, from a person or an agent, and close it with a verdict. Opens with the live open pile |
 | `/craft:artifact` | Puts three or more questions, or a long draft, on one page the user answers and pastes back |
 | `/craft:mockup` | Live HTML mockup funnel - 3 options, converge by reacting, graduate to tweak/story/todo |
+| `/craft:studio` | See the project's looks live in a room made of its own design, and take what you decide back to the saved tokens |
 | `/craft:dial` | Live value calibration - 2-4 lettered candidates on the running app in the user's own browser, chosen by eye against real data |
 | `/craft:annotate` | Point at anything on your app's page, in any browser - each pin you send gets a live attempt on the page, the run is kept as a record, and it leaves as a tweak, story or todo. User-invoked only. See [Annotate Flow](#annotate-flow-craftannotate) |
 | `/craft:riff` | Two-player thinking game in the main loop - pass an idea in small beats until it's ready to build; bare invocation opens from the oldest open notebook idea |
@@ -930,6 +931,7 @@ See `docs/agent-catalog.md` for full descriptions, model assignments, and usage 
 ├── research/                    ← Research + become branch files
 ├── annotations/                 ← Annotate records: [date]-[slug]/ (record.md, session.css)
 ├── mockups/                     ← Mockup artifacts: [date]-[slug]/ (mockup.html, record.md, rounds/)
+├── artifacts/studio/            ← Saved studio rooms and muse pages, one dated page each
 ├── workflows/                   ← Workflow session state
 ├── analysis/
 │   └── pending/

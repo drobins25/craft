@@ -512,6 +512,7 @@ You rarely type these. Craft routes plain English to the right one - this table 
 | `/craft:adhoc` | Adhoc fix or tweak without story ceremony. Bugs record to `.craft/fixes/`, tweaks to `.craft/tweaks/`. See [Adhoc](#adhoc). |
 | `/craft:artifact` | Puts three or more questions, or a long draft, on one page. Click your answers, add notes, press Copy all answers and paste once |
 | `/craft:mockup` | Live HTML mockup funnel - 3 options, converge by reacting, graduate to tweak/story/todo |
+| `/craft:studio` | See your project's looks live in a room made of its own design, and let the muse in for a page you've never seen. Paste a changed color back and Claude asks before saving it to your tokens |
 | `/craft:dial` | Live value calibration in the running app - 2-4 lettered candidates injected on the real page, chosen by eye, nothing written to source |
 | `/craft:annotate` | Point at anything on a live tab - each pin you send lands as a live change on the page, the run is kept as a record, and it leaves as a tweak, story or todo. See [Annotate](https://github.com/drobins25/craft/blob/main/plugins/craft/docs/annotate.md). |
 | `/craft:init` | One-time project setup. Starts a git repository if the folder has no `.git` of its own, since craft commits each finished story |
@@ -830,6 +831,7 @@ After initialization, your project will have:
 ├── docs/                 # Documentation briefs (created by /craft:docs)
 ├── research/             # Ad-hoc research folders (created by /craft:research)
 ├── mockups/              # Mockup artifacts (created by /craft:mockup): [date]-[slug]/ with mockup.html + record.md
+├── artifacts/studio/     # Studio rooms and muse pages (created by /craft:studio), one dated page each
 ├── dials/                # Dial session records (created by /craft:dial, born closed - no lifecycle)
 ├── annotations/          # Annotate records (created by /craft:annotate): [date]-[slug]/ with record.md + session.css
 ├── notebook/             # Ideas, todos, and notes (created by /craft:notebook)

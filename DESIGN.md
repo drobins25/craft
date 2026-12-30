@@ -39,7 +39,7 @@ plugins/craft/
 │   ├── verifier.md            ← Adversarial claim checker (primary sources only)
 │   ├── walkthrough-analyzer.md ← First-time user simulation (playwright-cli)
 │   └── wright.md              ← Builds a story in the background and finishes it with Story Final
-├── commands/                  ← Slash command definitions (32 commands)
+├── commands/                  ← Slash command definitions (33 commands)
 │   ├── craft.md               ← Main entry point
 │   ├── craft-ask.md           ← Consult a workshop agent (intelligent routing)
 │   ├── craft-become.md        ← Agent crystallization (4-phase: research→checkpoint→crystallize→save)
@@ -51,6 +51,7 @@ plugins/craft/
 │   ├── craft-annotate.md      ← /craft:annotate - point at anything on your app's page, in any browser; each sent pin lands as a live change through the run's session.css, and the run is filed as a record (user-invoked only; the one flow that waits)
 │   ├── craft-dial.md          ← Live value calibration shell (candidates on the running app, in the user's own browser)
 │   ├── craft-mockup.md        ← Live mockup funnel shell (diverge→refine→polish, solidify at acceptance); the page opens from disk in the user's own browser, and polish tweaks go over the listener to the session's live.css
+│   ├── craft-studio.md        ← /craft:studio - the project's looks live in a room built from its own design; rooms and muse pages are saved, the last room reopens, and a paste goes back into the tokens after a yes
 │   ├── craft-notebook.md      ← Low-ceremony capture (ideas/todos/notes); conversational graduate/done
 │   ├── craft-bugs.md          ← /craft:bugs - file a bug without fixing it; opens by running the open-pile script as its first step (the one command with allowed-tools), reads commands/references/bugs-record.md
 │   ├── craft-riff.md          ← Riff: the game - two-player idea passing in the main loop; bare invocation seeds from the oldest open notebook idea
@@ -79,6 +80,7 @@ plugins/craft/
 │       ├── annotate-overlay.md    ← The comment-mode overlay source, canonical annotate clear, port stamp, channel protocol
 │       ├── dial-inject.md         ← Dial contract (the dial-source page script a dial door loads, its data, the handles, MEASURE/SHOW/LETTER/READ/COMMENTS/CLEAR over annotate-run.sh dial, canonical clear)
 │       ├── dial-inline.md         ← The dial flow logic (single source of truth, read inline)
+│       ├── let-the-muse-in.md     ← The muse's page for /craft:studio (launch, build, save), read only when someone asks
 │       ├── mockup-inline.md       ← The mockup funnel logic (single source of truth, read inline)
 │       ├── story-from-craft-designs.md ← Story source: search, list, pick and hand-off for the mockups and annotate runs waiting to be built (read by story-new and cycle-design)
 │       ├── story-from-annotate.md ← Story ramp: pre-fill a story from an annotate record (the look carries verbatim, content becomes scope; selector and component are anchors)
@@ -246,7 +248,7 @@ Write access restricted to `.craft/` and `.claude/`. Used for story creation, de
 
 **Included skills:** content-spark, creative-spark, design-vibe, lock-decision, plan-chunks, adhoc, approve, story-implement, story-build, worktree, artifact
 **Included agents:** plan-chunks-agent, project-scanner, muse, riff, alchemist, conductor, doc-writer, product-anthropologist, pr-reviewer-expert, maze-architect, researcher, research-synthesizer, verifier, practitioner-reviewer, become-researcher, crystallizer, guide
-**Included commands:** craft, craft:init, craft:cycle-design, craft:cycle-start, craft:cycle-complete, craft:cycle-assign, craft:story-new, craft:story-archive, craft:story-delete, craft:status, craft:update-docs, craft:docs, craft:review, craft:become, craft:ask, craft:workflow, craft:workflow-run, craft:workflow-design, craft:research, craft:research-verify, craft:adhoc, craft:mockup, craft:dial, craft:annotate, craft:bugs, craft:dashboard, craft:decisions, craft:guide, craft:notebook, craft:planning, craft:reflect, craft:riff
+**Included commands:** craft, craft:init, craft:cycle-design, craft:cycle-start, craft:cycle-complete, craft:cycle-assign, craft:story-new, craft:story-archive, craft:story-delete, craft:status, craft:update-docs, craft:docs, craft:review, craft:become, craft:ask, craft:workflow, craft:workflow-run, craft:workflow-design, craft:research, craft:research-verify, craft:adhoc, craft:mockup, craft:studio, craft:dial, craft:annotate, craft:bugs, craft:dashboard, craft:decisions, craft:guide, craft:notebook, craft:planning, craft:reflect, craft:riff
 
 ### Implement Phase
 
@@ -445,6 +447,7 @@ project-root/
 │   │       ├── _plan.md
 │   │       ├── 01-branch.md
 │   │       └── verification-{slug}.md
+│   ├── artifacts/studio/      ← Saved studio rooms and muse pages, one dated page each (created by /craft:studio)
 │   ├── mockups/               ← Mockup artifacts (created by /craft:mockup)
 │   │   └── {date}-{slug}/
 │   │       ├── mockup.html    ← The living page (replaced per round)

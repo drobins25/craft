@@ -2,6 +2,15 @@
 
 Notable, user-facing changes per version. Internal changes (tests, refactors, contributor tooling) bump the version without an entry, so version numbers here may skip.
 
+## 3.6.0 - 2026-12-29
+
+Craft Studio shows you your project's design live, on a page made out of it, so you can see what you've got and play with it.
+
+- Added `/craft:studio`. It opens straight onto your looks: click one to rewrite its words, try other colors or leave a note, then paste what you decided back to Claude. It asks before it saves anything to your design tokens.
+- Added rooms that stay: the studio opens the one you left, and a New room button gets you a fresh one when you want it.
+- Added Let the muse in, for a full page that looks like you and that you've never seen. Keep what you love, say where you want it, and it starts as a mockup.
+- Added a one-line offer to open the studio while a story builds, so the wait can be the fun part.
+
 ## 3.5.0 - 2026-12-29
 
 Craft 3.5 turns Claude's questions into an artifact. When Claude has a few questions for you, they arrive together on one page. Click your answers, add your own words where you want them, and paste it all back in one go.
