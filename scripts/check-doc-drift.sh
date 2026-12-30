@@ -118,14 +118,14 @@ done
 
 # 3. Agent parity x3: every agent appears in all three lists.
 agents_dt="$(section '## Agents Reference' docs/decision-tree.md)"
-agents_rm="$(section '## Agents' "$ROOT/README.md")"
+agents_hw="$(section '## Agents' docs/how-craft-works.md)"
 catalog="$(cat docs/agent-catalog.md)"
 for f in agents/*.md; do
   [ -e "$f" ] || continue
   a="$(basename "$f" .md)"
   has_token "$catalog"   "$a" || add "[agent] $a is missing from docs/agent-catalog.md"
   has_token "$agents_dt" "$a" || add "[agent] $a is missing from the decision-tree Agents Reference"
-  has_token "$agents_rm" "$a" || add "[agent] $a is missing from the README agents table"
+  has_token "$agents_hw" "$a" || add "[agent] $a is missing from the docs/how-craft-works.md agents table"
 done
 
 # 4. Count strings: every "<N> agents|skills|commands" must equal the live count.
@@ -136,7 +136,7 @@ check_count() { # $1=word $2=live
   local n
   while read -r n; do
     [ -n "$n" ] && [ "$n" != "$2" ] && add "[count] a doc says \"$n $1\" but the live count is $2"
-  done < <(grep -rhoE "[0-9]+ $1\b" "$ROOT/README.md" "$ROOT/DESIGN.md" docs/agent-catalog.md 2>/dev/null | grep -oE '^[0-9]+')
+  done < <(grep -rhoE "[0-9]+ $1\b" "$ROOT/README.md" "$ROOT/DESIGN.md" docs/agent-catalog.md docs/commands.md docs/how-craft-works.md docs/notebook-and-decisions.md docs/bugs-and-quick-fixes.md docs/glossary-and-help.md 2>/dev/null | grep -oE '^[0-9]+')
 }
 check_count agents   "$n_agents"
 check_count skills   "$n_skills"
