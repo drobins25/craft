@@ -153,7 +153,7 @@ FINISH="$(section "$IMPL" '## Finish')"
 
 begin_test "list on the project's checks makes no exception for a check that cannot start"
 TMPP="$(mktemp -d)"
-trap 'rm -rf "$TMP" "$TMPP"' EXIT
+trap 'rm -rf "$TMPP"' EXIT
 mkdir -p "$TMPP/.craft"
 printf '{"scripts":{"lint":"echo lint"}}\n' > "$TMPP/package.json"
 printf '%s\n' '---' 'name: s' '---' '' '## Acceptance' '- [ ] a' '' '## Chunks' '' '### Chunk 1: x' '' '**Done When:**' '- [ ] a' > "$TMPP/s.md"
