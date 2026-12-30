@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="340" height="309" viewBox="0 0 340 309">
+<defs><clipPath id="hc"><path d="M0 28 V8 a8 8 0 0 1 8 -8 H332 a8 8 0 0 1 8 8 V28 Z"/></clipPath><linearGradient id="cl"><stop offset="0" stop-color="#d97757" stop-opacity="0"/><stop offset=".25" stop-color="#d97757"/><stop offset=".75" stop-color="#d97757"/><stop offset="1" stop-color="#d97757" stop-opacity="0"/></linearGradient><linearGradient id="bd"><stop offset="0" stop-color="#2c333e"/><stop offset="1" stop-color="#21272f"/></linearGradient></defs>
+<rect width="340" height="309" rx="8" fill="#0f1218"/><rect width="340" height="28" fill="#141920" clip-path="url(#hc)"/><rect x="8" width="324" height="2" fill="url(#cl)" opacity=".8"/><rect x="1" y="38" width="338" height="21" fill="url(#bd)"/><rect x="1" y="58" width="338" height="21" fill="url(#bd)"/><rect x=".5" y=".5" width="339" height="308" rx="7.5" fill="none" stroke="#2f3744"/><line y1="28.5" x2="340" y2="28.5" stroke="#232a35"/>
+<circle cx="16.5" cy="14.5" r="4.5" fill="#3a4250"/><circle cx="31.5" cy="14.5" r="4.5" fill="#3a4250"/><circle cx="46.5" cy="14.5" r="4.5" fill="#3a4250"/>
+<g font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="11"><text x="61" y="18" fill="#7d8794">ask</text><text x="326" y="18" text-anchor="end" fill="#d97757" fill-opacity=".6">✻ craft</text></g>
+<g font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="13" xml:space="preserve" style="white-space:pre"><text x="14" y="53"><tspan fill="#79c0ff">❯ </tspan><tspan fill="#e6edf3">Ask a Craft agent: will anyone come</tspan></text>
+<text x="14" y="73"><tspan fill="#79c0ff">  </tspan><tspan fill="#e6edf3">back for a daily free spin?</tspan></text>
+<text x="14" y="103"><tspan fill="#7ee787">● </tspan><tspan fill="#e6edf3">Skill(craft:craft-ask)</tspan></text>
+<text x="14" y="123"><tspan fill="#7d8794">  ⎿ </tspan><tspan fill="#7d8794">Successfully loaded skill</tspan></text>
+<text x="14" y="153"><tspan fill="#d97757">✻ </tspan><tspan fill="#d7dde6">This sounds like a muse question - it</tspan></text>
+<text x="14" y="173"><tspan fill="#d97757">  </tspan><tspan fill="#d7dde6">knows why some features become part</tspan></text>
+<text x="14" y="193"><tspan fill="#d97757">  </tspan><tspan fill="#d7dde6">of your day and others get used once.</tspan></text>
+<text x="14" y="223"><tspan fill="#7d8794">  </tspan><tspan fill="#d7dde6">Who do you want to hear from?</tspan></text>
+<text x="14" y="253"><tspan fill="#79c0ff">  ❯ </tspan><tspan fill="#e6edf3">muse (Recommended)</tspan></text>
+<text x="14" y="273"><tspan fill="#7d8794">    </tspan><tspan fill="#7d8794">product-anthropologist</tspan></text>
+<text x="14" y="293"><tspan fill="#7d8794">    </tspan><tspan fill="#7d8794">Both</tspan></text></g></svg>
