@@ -87,7 +87,7 @@ Nothing found: say so in one line and go on. Otherwise write stage `content-chec
 - **Plan it as written:** change no line. Record each finding in `## Story Check` as an open risk for the planner.
 - **Stop here:** clear the stage and stop.
 
-A `STILL OPEN` line in the story holds it, whether or not this check found anything. A story blocked by one that has it waits too: say what it waits on, clear the stage and stop. If the line is the story's own and the user named this story or that question, or it's the only story this run would plan, ask it first, on its own, as `Three or more at once` in `${CLAUDE_PLUGIN_ROOT}/commands/references/question-card.md` says; if the story already has its chunks, apply the answer and go to S-4. Otherwise, as in `Plan all`, leave the story out and say what it waits on.
+A `STILL OPEN` line in the story holds it, whether or not this check found anything. A story blocked by one that has it waits too: say what it waits on, clear the stage and stop. If the line is the story's own and the user named this story or that question, or it's the only story this run would plan, ask it first, on its own, as `Three or more at once` in `${CLAUDE_PLUGIN_ROOT}/commands/references/question-card.md` says; if the story already has its chunks, apply the answer and go to S-4. If the answer changes what they were built on, tell the user "Your answer changes the plan, so the planner is updating it." and have the planner do it. It's an update, never a redo or a re-plan. Send it the answer as S-2 does for a plan fork, to keep every other answer and report only what changed, then go on from S-2. Otherwise, as in `Plan all`, leave the story out and say what it waits on.
 
 In batch, run it per story before the first launch.
 
