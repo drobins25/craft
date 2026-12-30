@@ -49,7 +49,7 @@ Kept looks hang here as "New, not used yet". The first room hangs each look mark
 
 **Always in reach:**
 - **Let the muse in** and **New room** each copy exactly their own name for the user to paste, because a page can't start Claude. Nothing else on the page changes.
-- **Take it to Claude** copies `From my studio:`, then one `- ` line per decision, each a plain sentence naming the look or color, like `- Go green is now #22C55E.` A decision is changed words, a changed color, a new or edited note, or a "Make me more from <look name>." from Keep making from this. Line breaks become spaces, so one decision is always one line. With no decision it says so and has nothing to copy. It never asks about places.
+- **Take it to Claude** copies `From my studio:`, then one `- ` line per decision, each a plain sentence naming the look or color, like `- Go green is now #22C55E.` A decision is changed words, a changed color, a new or edited note, or a "Make me more from <look name>." from Keep making from this, which is dropped once copied. Line breaks become spaces, so one decision is always one line. With no decision it says so and has nothing to copy. It never asks about places.
 
 If copying is blocked, put the text on the page, selected.
 
@@ -90,6 +90,6 @@ A `From the muse's page:` paste changes no tokens. Find each kept look's muse pa
 
 With no room yet, only mark. Pasting the same thing again adds nothing twice.
 
-**The way out.** For a saved look and a place, pasted or said, finish any marking, then find the saved page with that look by one search of the studio folder, the newest muse page before a room, and **INVOKE `craft:craft-mockup` using the Skill tool** with args `<the place>, using <look name> from <full path of the saved page>, built exactly like it`. Never pick or suggest a place.
+**The way out.** For a saved look and a place, pasted or said, finish any marking, then find the saved page with that look by one search of the studio folder, the newest muse page before a room, and **INVOKE `craft:craft-mockup` using the Skill tool** with args `<the place>, using <look name> from <full path of the saved page>, built exactly like it`. Add to the args any words, color or note they changed on it in the newest room. Never pick or suggest a place.
 
 If no saved page has a look they name, say so and ask which one they mean, and never make one up.

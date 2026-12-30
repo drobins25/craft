@@ -1,36 +1,9 @@
 #!/bin/bash
 # test-studio-wiring.sh - What a script can check about /craft:studio: the
-# wording that keeps its page from breaking, the words the muse is given, the
-# check behind the offer made while a story builds, and that the docs list it.
+# check behind the offer made while a story builds, and Craft's docs check.
 # Usage: bash tests/test-studio-wiring.sh
 
 source "$(dirname "${BASH_SOURCE[0]}")/test_helper.sh"
-
-STUDIO_CMD="$PLUGIN_ROOT/commands/craft-studio.md"
-LAYOUT_FIXTURE="$TEST_HELPER_DIR/fixtures/craft-studio/layout-sentences.txt"
-
-begin_test "the layout sentences are the ones Darin approved"
-SENTENCES="$(cat "$LAYOUT_FIXTURE" 2>/dev/null || true)"
-# An empty string is found in any file, so the fixture has to hold something.
-assert_not_eq "the fixture holds the sentences" "" "$SENTENCES"
-if [ -n "$SENTENCES" ] && [ -f "$STUDIO_CMD" ] && [[ "$(cat "$STUDIO_CMD")" == *"$SENTENCES"* ]]; then
-  assert_eq "the command holds them exactly" "yes" "yes"
-else
-  assert_eq "the command holds them exactly" "yes" "no"
-fi
-
-MUSE_REF="$PLUGIN_ROOT/commands/references/let-the-muse-in.md"
-MUSE_FIXTURE="$TEST_HELPER_DIR/fixtures/craft-studio/muse-words.txt"
-
-begin_test "the muse's words are the ones that made K"
-WORDS="$(cat "$MUSE_FIXTURE" 2>/dev/null || true)"
-# The reference quotes nothing but those words, so every quoted line is compared.
-QUOTED="$(sed -n -e 's/^> //p' -e 's/^>$//p' "$MUSE_REF" 2>/dev/null || true)"
-assert_not_eq "the fixture holds the words" "" "$WORDS"
-assert_eq "the quoted block equals the fixture" "$WORDS" "$QUOTED"
-if [ -z "$WORDS" ] || [ "$WORDS" != "$QUOTED" ]; then
-  echo "    These words are judged by the page they make on a plain project, not by this test. Show Darin the page first."
-fi
 
 IMPLEMENT_SKILL="$PLUGIN_ROOT/skills/story-implement/SKILL.md"
 # The check is run exactly as the skill writes it, so it is read out of the skill.

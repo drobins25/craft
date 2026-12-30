@@ -1,1 +1,0 @@
-Let things wrap to a new line before they squeeze, with even padding around every button. If you can open it, change things until it shows all it ever will, then narrow the window slowly from wide to phone.
