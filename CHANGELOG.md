@@ -4,12 +4,25 @@ Notable, user-facing changes per version. Internal changes (tests, refactors, co
 
 ## 3.5.0 - 2026-12-29
 
-Claude can now put its questions, or a long draft, on one page you answer in one go.
+Craft 3.5 turns Claude's questions into an artifact. When Claude has a few questions for you, they arrive together on one page. Click your answers, add your own words where you want them, and paste it all back in one go.
 
-- Added `/craft:artifact`. When Claude has three or more questions for you, or a long draft like a Jira epic to check, it puts them on a page. Click your answers, add notes, press Copy all answers and paste once.
-- Added Settings at the bottom of every question page. Pick whether your questions always come on a page, only when there are three or more, or never. Claude remembers it in every project on your computer.
-- Added Approve buttons and a notes box on each section of a long draft, so one wrong part doesn't mean starting over. Claude fixes only what you noted.
-- Changed the alignment check and planning: three or more questions now come together on one page instead of one at a time. A question you leave blank stays open, and that story waits until you're ready to answer it.
+Long drafts get a page too. Read a Jira epic or a wiki page section by section, approve the parts you like, and leave a note on the ones you'd change. Claude updates those and leaves the rest exactly as you approved it.
+
+### Your questions, on one page
+
+- Added `/craft:artifact`. Three or more questions come on one page, each with Claude's pick marked and room for your own words. Press Copy all answers and paste once.
+- Added Go with all picks. When you like every pick, one press says yes to all of them.
+- Added question pages to the alignment check and planning, so you see the whole story's questions side by side before you answer the first one.
+- Added room to think. Leave a question blank and it stays open. Claude tells you once what's riding on it, and that story waits until you're ready.
+
+### Long drafts, section by section
+
+- Added Approve and a notes box to every section of a long draft. Claude changes only the sections you left a note on.
+- Added Approve the rest, for when you've said everything you wanted to say.
+
+### Pages your way
+
+- Added Settings at the bottom of every question page. Choose whether your questions always come on a page, come on a page when there are three or more, or stay in chat. Claude remembers it in every project on your computer, and you can change it in chat any time.
 
 ## 3.4.0 - 2026-12-28
 
