@@ -222,7 +222,7 @@ Read "${CLAUDE_PLUGIN_ROOT}/commands/references/creative-spark-inline.md"
 Execute the steps described in that file against the current story.
 ```
 
-The creative-spark reference file reads its own sub-references (output-formats.md, cross-domain-patterns.md, animation-integration.md) from `${CLAUDE_PLUGIN_ROOT}/skills/creative-spark/references/`. After creative-spark logic completes, capture the user's chosen direction as the spark.
+The creative-spark reference file reads its own sub-references (output-formats.md, cross-domain-patterns.md, animation-integration.md) from `${CLAUDE_PLUGIN_ROOT}/skills/creative-spark/references/`. After creative-spark logic completes, capture the user's chosen direction as the spark. Then run `bash "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/story-rules.sh" "<story file>" maker` and follow what it prints; nothing printed means go on as usual, with 3e editing the file already saved, so the look stays in it.
 
 **3b. Spark (What & Why)**
 > "What's the spark? What problem does it solve?"

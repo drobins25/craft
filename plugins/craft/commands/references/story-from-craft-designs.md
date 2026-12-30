@@ -15,7 +15,12 @@ ROOT="${ROOT%/}"
 echo "ROOT $ROOT"
 for r in "$ROOT"/.craft/mockups/*/record.md; do
   [ -f "$r" ] || continue
-  if grep -qE '^status: (converged|parked)$' "$r"; then echo "MOCKUP $r"; fi
+  grep -qE '^status: (converged|parked)$' "$r" || continue
+  echo "MOCKUP $r"
+  # Only a record that names a story is asked about: for any other, the answer is this session's story.
+  if [ -n "$(bash -c 'source "$1"; mockup_record_story "$2"' _ "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/mockup-story.sh" "$r" 2>/dev/null)" ]; then
+    bash "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/session-story.sh" --for-mockup "$r"
+  fi
 done
 for r in "$ROOT"/.craft/annotations/*/record.md; do
   [ -f "$r" ] || continue
@@ -23,7 +28,7 @@ for r in "$ROOT"/.craft/annotations/*/record.md; do
 done
 ```
 
-The output is a `ROOT <folder>` line, then one `MOCKUP <record.md path>` line per waiting mockup, then one `ANNOTATE <record.md path>` line per waiting run. Nothing waiting prints only the ROOT line.
+The output is a `ROOT <folder>` line, then one `MOCKUP <record.md path>` line per waiting mockup (under one whose record names a story, that story's file path and any `linked:` lines, or a `note:` line), then one `ANNOTATE <record.md path>` line per waiting run. Nothing waiting prints only the ROOT line. Wherever a mockup with a story is listed, it goes under that story's name, and a `note:` line is said.
 
 What waits:
 
@@ -44,6 +49,8 @@ Read each waiting record's first lines so the list can say what it holds: a mock
 - **A no, or "none of these".** Return to the caller's freeform path.
 
 ## Hand-off
+
+When the search printed a story file under the chosen mockup, first ask in plain conversation whether it goes into that story or becomes a new one, naming that story first. When they choose that story, Read `${CLAUDE_PLUGIN_ROOT}/commands/references/mockup-into-story.md` and follow it with this record and that story file instead, then report that story's path. When cycle planning is the caller, stop after its step 4, because moving the story and the next one come next. A story already in a cycle stays there: say which cycle, and tell the caller there is nothing to move.
 
 The chosen record's `record.md` path goes to its graduation reference, read inline with the Read tool, never via the Skill tool (a Skill call breaks control flow back to the caller):
 

@@ -75,6 +75,7 @@ muse_session: [filled at muse spawn when the muse path runs - a completed one-sh
 solidify_outcome: [filled at the solidify beat]
 graduated_to: [filled at graduation - Step 6 says when for each destination]
 origin: [origin tweak name when launched from a taste-pass todo - empty otherwise]
+story: [the story this mockup is for, by its name - empty otherwise]
 ---
 
 ## Brief
@@ -99,11 +100,13 @@ origin: [origin tweak name when launched from a taste-pass todo - empty otherwis
 
 **`origin`:** stamp this at record creation when the mockup was launched from a taste-pass todo - set it to the origin tweak the todo points at (the todo's `source: "[[origin-tweak]]"` carries it into the launch context). Empty for any mockup started directly. This single stamp is what lets a taste-pass outcome trace home through BOTH graduation ramps below, however far the final design diverges from the seed.
 
+**story:** stamp this at record creation when the mockup was started from Creative Spark's options page: hand the paste, on a quoted heredoc, to `bash "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/options-page.sh" story` and write the name it prints after `STORY`, never one from memory. A `NOTE` line leaves it empty: say that line. At record creation `graduated_to` stays empty, and nothing goes into that story until the user picks "Use it in".
+
 Then assemble the brief:
 
 1. **Load the constraints** - `.craft/design/tokens.yaml` and `.craft/design/locked.md` (which carries any design-vibe soul statement). These are think-with, not bible: deliberate breaks are licensed, announced when crossed, and tracked toward `## New Values` for the solidify beat. **When either file is absent (the cold path), there are simply no constraints to load** - assemble the brief from the vibe beat's outcome (when the muse path ran, the full muse briefing verbatim - all 3 directions; otherwise the vibe answer) and the alchemist's own reading of the surrounding code. Never fabricate constraints or import template values; no default palette ever reaches a brief.
 2. **Detect mobile - never ask.** Breakpoints in tokens.yaml, media queries in existing components, project.md signals. When detected, every option in every round ships a mobile layout, and verification covers both viewports.
-3. **The vibe question** - the flow's first AskUserQuestion. **The design-empty fork runs first (the automatic door):** Step 1's brief-loading already established whether each constraint file exists. If NEITHER `.craft/design/tokens.yaml` NOR `.craft/design/locked.md` exists, the vibe question below does NOT render - with no design constraints on disk, the emotional job is the only compass the brief has. Read `${CLAUDE_PLUGIN_ROOT}/commands/references/mockup-muse-path.md` and follow it: its three directions build directly as the Diverge round - no vibe question renders. This determination reuses the file-presence facts from step 1; do not re-scan. If either file exists, the vibe question renders as written - the muse option stays unmarked, listed last, after the inferred directions:
+3. **The vibe question** - the flow's first AskUserQuestion. **The design-empty fork runs first (the automatic door):** Step 1's brief-loading already established whether each constraint file exists. If NEITHER `.craft/design/tokens.yaml` NOR `.craft/design/locked.md` exists, the vibe question below does NOT render - with no design constraints on disk, the emotional job is the only compass the brief has. Read `${CLAUDE_PLUGIN_ROOT}/commands/references/mockup-muse-path.md` and follow it: its three directions build directly as the Diverge round - no vibe question renders. This determination reuses the file-presence facts from step 1; do not re-scan. When a paste from Creative Spark's page started this mockup, the muse's Subject also carries what was off and the directions to stay away from, each with its sentence from that page. If either file exists and the paste has words after "What was off:", those words are the vibe answer and the question does not render; "(blank)" is not an answer. Otherwise, if either file exists, the vibe question renders as written - the muse option stays unmarked, listed last, after the inferred directions:
 
 ```
 question: "What should this feel like? Name a vibe, an inspiration, a mood - it seeds how different the three options dare to be."
@@ -117,7 +120,7 @@ options:
 
 **If "Let the muse drive" (the chosen door):** Read `${CLAUDE_PLUGIN_ROOT}/commands/references/mockup-muse-path.md` and follow it. The muse briefs and its three directions build directly - no second widget; the user sees and steers the muse's work; silent brief enrichment is not a path. The widget pick is the ONLY way into the muse path on a warm project: never infer muse intent from the invocation wording or session context.
 
-Write the brief into `## Brief` - the vibe answer (or, when the muse path ran, the full muse briefing with all 3 directions), the constraints, the mobile verdict. `## Brief` is the single source of truth for the alchemist: Step 2 passes this section whole, so anything not written here never reaches the builder.
+Write the brief into `## Brief` - the vibe answer (or, when the muse path ran, the full muse briefing with all 3 directions), the constraints, the mobile verdict, and, when a paste started this mockup, what was off, as typed, and its "Stay away from:" line, with each option's own sentence from the options page after its name, because the alchemist never sees that page. `## Brief` is the single source of truth for the alchemist: Step 2 passes this section whole, so anything not written here never reaches the builder.
 
 ## Step 2: The Alchemist (spawned once)
 
@@ -277,19 +280,19 @@ options:
     description: "A notebook todo holds the pointer; pick it up whenever"
 ```
 
-When a story is being built in this project, the card adds a fourth option as its first, because a mockup made in the middle of a story is almost always for that story. A story is being built when `bash "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/session-story.sh"` prints a story file (the story this session's own write gate holds), that file has `status: active`, and this record's `status` is not `parked`. [story title] is the title in that story's header:
+When `bash "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/session-story.sh" --for-mockup "<record.md>"`, run after the record is converged, prints a story file, the card adds a fourth option as its first, because a mockup made in the middle of a story is almost always for that story. Say any "note:" line it prints to the user. [story title] is the title in that story's header:
 
 ```
   - label: "Use it in [story title]"
-    description: "The story being built takes this look - the chunks still to build carry it over"
+    description: "The story takes this look - any chunks still to build carry it over"
 ```
 
 For Tweak and Park the fork records the graduation: it writes both backlinks - record.md `graduated_to:` + the destination artifact's `mockup:` field - and updates `status` (`graduated-tweak` / `parked`). For Story it writes no link or status, because no story exists yet; story-from-mockup.md marks the record once it has written the story file. Then the fork ends, and the destination flow (adhoc, story-new, notebook) runs as its own thread:
 
 - **Tweak:** the handoff brief states "direction pre-settled, converged mockup at [path]" so adhoc's classification doesn't re-open exploration. When the record carries an `origin`, the brief ALSO forwards it ("grew from [origin]") so the ported tweak can stamp its `grew_from` - the read side that keeps lineage alive on the tweak ramp. When `## Materials` is non-empty, the brief forwards the materials spec too: the direction uses real material the port must acquire through the project's idiom, never by porting the inlined base64.
-- **Into the story being built:** the one destination that does not hand off to a thread of its own. Read `${CLAUDE_PLUGIN_ROOT}/commands/references/mockup-into-story.md` inline with the Read tool (never via the Skill tool) and follow it with this record and the story file that call printed. It writes the links in its own order, adds the look to the story, and the build then resumes where it was.
+- **Into that story:** the one destination that does not hand off to a thread of its own. Read `${CLAUDE_PLUGIN_ROOT}/commands/references/mockup-into-story.md` inline with the Read tool (never via the Skill tool) and follow it with this record and the story file that call printed. It writes the links in its own order, adds the look to the story, and then carries on from where the user was.
 - **Story:** story-new's craft designs source (commands/references/story-from-mockup.md) does the pre-fill. The mockup's CSS is NORMATIVE there - ported, never reinterpreted. It also reads `## Materials` and forwards the material spec into the produced story.
-- **Park:** capture a notebook todo naming the mockup path. Pickup = todo done, then re-enter this destination choice against the parked record. Graduating a long-parked mockup first re-verifies the target surface still exists as mocked - structural drift is surfaced before porting.
+- **Park:** capture a notebook todo naming the mockup path, its record and, when the record has one, its story, and saying how to get back: ask Claude to pick up the mockup, and it asks where it goes (Step 6 of the mockup flow). Pickup = todo done, then re-enter this destination choice against the parked record. Graduating a long-parked mockup first re-verifies the target surface still exists as mocked - structural drift is surfaced before porting.
 
 **Cold path (project not onboarded):** all three destinations stay available. Say ONE ignorable line before the destination question resolves into action - "Heads-up: /craft:init hasn't run here, so this lands in the project's .craft/ and gets picked up by the harness once init wires it in" - plain prose, never an extra AskUserQuestion, said once. When invoking notebook-capture.sh or create-story.sh, pass the funnel's root explicitly as a command-scoped env var - `CRAFT_PROJECT_ROOT="<cold root>" ...` - so their root resolution never guesses. The Tweak destination needs the same anchoring by a different route: the handoff to adhoc is a skill session, not a single script call, and on the cold path no session-persistent `CRAFT_PROJECT_ROOT` exists for its later bash commands to fall back on. Include the resolved root in the handoff brief ("cold project, root: [<cold root>]") and instruct adhoc to prefix `CRAFT_PROJECT_ROOT="<cold root>"` on every bash command it runs for this invocation - otherwise its bare `${CRAFT_PROJECT_ROOT:-.}` expansions resolve to whatever directory it happens to run from. Each destination creates its own subdirectory on demand (`.craft/backlog/`, `.craft/notebook/`, `.craft/tweaks/`; the dashboard refresh may also add `.craft/graph/`) - still no `.global-state`, no `project.md`, no scaffold. A later `/craft:init` discovers these artifacts; it never deletes them.
 

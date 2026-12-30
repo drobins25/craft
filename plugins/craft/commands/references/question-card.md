@@ -75,7 +75,7 @@ neither is confusion.
 
 ## Three or more at once
 
-When three or more question cards are known and unanswered, put them all on one page instead of asking one at a time. A card that another answer might change still goes on; if it does change, it comes back after the paste. Read `../../skills/artifact/SKILL.md`, resolved against the path you just Read this file from, and follow it. Read it, never invoke it with the Skill tool, because a skill started inside a flow doesn't hand control back. Story check findings count, because each one is a decision about the story. Settled items and plan approvals don't.
+When three or more question cards are known and unanswered, put them all on one page instead of asking one at a time. A card that another answer might change still goes on; if it does change, it comes back after the paste. Read `../../skills/artifact/SKILL.md`, resolved against the path you just Read this file from, and follow it. Read it, never invoke it with the Skill tool, because a skill started inside a flow doesn't hand control back. Story check findings count, because each one is a decision about the story. Settled items and plan approvals don't. Unless they set Always, the only question that goes on a page by itself is Creative Spark's directions for something you can look at, all three or four on one card, as `skills/creative-spark/references/options-page.md` says.
 
 The user's own setting beats the number, when Craft's note at the top of their message names one: Always puts even one card on a page, and Never keeps them all in chat, one at a time. That goes for every count here and in the flows that read this file, follow-up questions included.
 

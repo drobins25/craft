@@ -187,7 +187,7 @@ Execute the steps described in that file against the current story.
 
 The creative-spark reference reads its own sub-references (output-formats.md, cross-domain-patterns.md, animation-integration.md) from `${CLAUDE_PLUGIN_ROOT}/skills/creative-spark/references/`.
 
-After creative-spark logic completes, it will have presented options and captured the user's choice.
+After creative-spark logic completes, it will have presented options and captured the user's choice. Then run `bash "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/story-rules.sh" "<story file>" maker` and follow what it prints; nothing printed means go on as usual.
 
 ### UI Placement Principle
 

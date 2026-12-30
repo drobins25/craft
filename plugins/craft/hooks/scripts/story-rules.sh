@@ -1,7 +1,7 @@
 #!/bin/bash
 # story-rules.sh - Print the extra rules a story's sources bring, for one reader.
 #
-# Usage: story-rules.sh <story-file> <planner|builder|orchestrator>
+# Usage: story-rules.sh <story-file> <planner|builder|orchestrator|maker>
 #
 # The planner and the builder each run this before they start. A story with no
 # special source prints nothing, so the common path costs one call and no
@@ -25,11 +25,18 @@
 # project, the other is the kind of story. They ride here because the same two
 # readers need them and most stories need neither.
 #
-# The orchestrator (the plan-chunks skill) is a third reader with one block of
-# its own. It runs this before it plans, and hears only about a story that is
-# not planned yet, whose look was settled in a mockup, an annotate run or a
-# dial, and whose binding table is missing (settled-look-story-rules.md). None
-# of the blocks above print for it.
+# The orchestrator (the plan-chunks skill) is a third reader with blocks of
+# its own. It runs this before it plans, and hears about a story that is not
+# planned yet, whose look was settled in a mockup, an annotate run or a dial,
+# and whose binding table is missing; and about a mockup naming the story that
+# has not been placed yet, planned or not.
+#
+# The maker (whoever is writing the story) is a fourth, and hears only about a
+# story whose look came from a mockup: that it is settled, and what the story
+# still needs.
+#
+# Both read settled-look-story-rules.md. None of the blocks above print for
+# either.
 #
 # To add one: a block function below, a rules file with a
 # "## planner" and/or "## builder" part, one call at the bottom.
@@ -67,8 +74,8 @@ block_failed() {
 }
 
 case "$ROLE" in
-  planner|builder|orchestrator) ;;
-  *) fatal "the reader must be planner, builder or orchestrator, got '${ROLE}'" ;;
+  planner|builder|orchestrator|maker) ;;
+  *) fatal "the reader must be planner, builder or orchestrator (or maker), got '${ROLE}'" ;;
 esac
 [ -n "$STORY" ] || fatal "no story file given"
 [ -f "$STORY" ] && [ -r "$STORY" ] || fatal "cannot read the story file $STORY"
@@ -689,6 +696,169 @@ EOF_ANN
   fi
 }
 
+# load_mockup_lookup - the lookup of which story a mockup's record names.
+load_mockup_lookup() {
+  . "$SCRIPT_DIR/mockup-story.sh" 2>/dev/null && command -v stories_named >/dev/null
+}
+
+# --- A mockup for this story that has not been placed yet -------------------
+# A block of its own, because it matters for a planned story too, which
+# settled_look_block says nothing about.
+open_mockup_block() {
+  [ -n "$ROOT" ] || return 0
+  [ "$(field status)" != "complete" ] || return 0
+  local record name state folder linked found line here count any="" facts="" shared="" rules
+  # Most projects have no mockup, and this runs for every story planned.
+  for record in "$ROOT"/.craft/mockups/*/record.md; do
+    [ -f "$record" ] && any=1 && break
+  done
+  [ -n "$any" ] || return 0
+  if ! load_mockup_lookup; then
+    block_failed "this project has mockups but whether one is still open for this story could not be checked: $SCRIPT_DIR/mockup-story.sh cannot be loaded"
+    return 0
+  fi
+  linked=$(mockup_names)
+  for record in "$ROOT"/.craft/mockups/*/record.md; do
+    # A record that names no story is dropped before any story file is read.
+    name=$(mockup_record_story "$record" 2>/dev/null) || continue
+    [ -n "$name" ] || continue
+    case "$(mockup_record_field "$record" status)" in
+      converging) state="still being made" ;;
+      converged) state="finished, not placed" ;;
+      parked) state="parked" ;;
+      *) continue ;;
+    esac
+    folder="${record%/record.md}"
+    folder="${folder##*/}"
+    # The header naming it means it is placed, whatever its record says yet.
+    printf '%s\n' "$linked" | grep -q -x -F -- "$folder" && continue
+    found=$(stories_named "$ROOT" "$name")
+    here=0
+    count=0
+    while IFS= read -r line; do
+      [ -n "$line" ] || continue
+      count=$((count + 1))
+      [ "$line" -ef "$STORY" ] && here=1
+    done <<EOF_FOUND
+$found
+EOF_FOUND
+    [ "$here" -eq 1 ] || continue
+    facts="${facts}- open mockup: $(_ms_clean "$record") ($state)
+"
+    if [ "$count" -gt 1 ]; then
+      line="- $count stories are named \"$(_ms_clean "$name")\", so this mockup may be for another one"
+      case "$shared" in
+        *"$line"*) ;;
+        *) shared="${shared}${line}
+" ;;
+      esac
+    fi
+  done
+  [ -n "$facts" ] || return 0
+
+  rules=$(part settled-look-story-rules.md "orchestrator, open mockup")
+  if [ -z "$rules" ]; then
+    block_failed "a mockup for this story is still open, but the rules for that could not be read from $REFS/settled-look-story-rules.md"
+    return 0
+  fi
+  open_block
+  echo "A mockup for this story is still open. Follow the rules below. Facts checked first:"
+  printf '%s' "$facts$shared"
+  echo ""
+  printf '%s\n' "$rules"
+}
+
+# --- A story being made, whose look came from a mockup ----------------------
+# missing_parts - what the story still lacks, comma-separated, or nothing.
+# A heading with only a comment, the template's own words or an empty fence
+# under it has not been filled in. A heading inside a fence is a quoted
+# example, not a section of the story. The whole file is read, because some
+# templates put sections below the plan.
+missing_parts() {
+  local have list=""
+  have=$(strip_comments < "$STORY" | tr -d '\r' | LC_ALL=C awk '
+    # filled - true when the line says something of the story\047s own.
+    function filled(l) {
+      sub(/^[[:space:]]+/, "", l); sub(/[[:space:]]+$/, "", l)
+      sub(/^([-*+]|[0-9]+\.)([[:space:]]+|$)/, "", l)
+      sub(/^\[[ xX]\][[:space:]]*/, "", l)
+      sub(/^\*\*(Included|Excluded|Blocked by|Blocks):?\*\*:?[[:space:]]*/, "", l)
+      gsub(/\*\*/, "", l)
+      if (l == "" || l ~ /^---+$/) return 0
+      if (l ~ /^\[[^]]*\]$/ || l ~ /^[{][{][A-Z0-9_]+[}][}]$/) return 0
+      return l !~ /^Given [{][{]CONTEXT_[0-9]+[}][}], when [{][{]ACTION_[0-9]+[}][}], then [{][{]OUTCOME_[0-9]+[}][}]$/
+    }
+    { line[NR] = $0 }
+    END {
+      # Only a fence that closes hides headings.
+      for (i = 1; i <= NR; i++) {
+        if (line[i] !~ /^[[:space:]]*```/) continue
+        if (!open) { open = i; continue }
+        mark[open] = mark[i] = 1
+        for (j = open + 1; j < i; j++) fenced[j] = 1
+        open = 0
+      }
+      for (i = 1; i <= NR; i++) {
+        l = line[i]
+        if (mark[i]) continue
+        if (!fenced[i]) {
+          if (l ~ /^### Chunk [0-9]/) print "a plan"
+          if (l ~ /^## /) { section = l; sub(/^## +/, "", section); sub(/[[:space:]]+$/, "", section); continue }
+          if (l ~ /^#/) continue
+        }
+        if (filled(l)) print section
+      }
+    }
+  ')
+  has_line() { printf '%s\n' "$have" | grep -q -x -F -- "$1"; }
+  has_line "Content Direction" || list="$list, what goes in it"
+  [ "$(field alignment)" = "complete" ] || list="$list, the alignment check"
+  has_line "Acceptance" || list="$list, acceptance"
+  has_line "Scope" || list="$list, scope"
+  has_line "Dependencies" || list="$list, dependencies"
+  has_line "a plan" || list="$list, a plan"
+  printf '%s' "${list#, }"
+}
+
+maker_block() {
+  [ "$(field status)" != "complete" ] || return 0
+  if [ -z "$ROOT" ]; then
+    [ -z "$MOCKUP_RAW" ] || block_failed "the story names a mockup but is not under a .craft folder, so the mockup cannot be found: $STORY_ABS"
+    return 0
+  fi
+  local dirs dir rules missing
+  # An open mockup only names the story in its story: line, so it is neither
+  # in the header nor a record that points here.
+  if [ -n "$MOCKUP_RAW" ]; then
+    dirs=$(mockup_names | while IFS= read -r dir; do printf '%s\n' "$ROOT/.craft/mockups/$dir"; done)
+  else
+    dirs=$(mockup_dirs_pointing_here)
+  fi
+  [ -n "$dirs" ] || return 0
+  rules=$(part settled-look-story-rules.md "maker, mockup")
+  if [ -z "$rules" ]; then
+    block_failed "this story's look came from a mockup, but the rules for that could not be read from $REFS/settled-look-story-rules.md"
+    return 0
+  fi
+
+  open_block
+  echo "This story's look came from a mockup and is settled. Follow the rules below. Facts checked first:"
+  echo "- story: $STORY_ABS"
+  while IFS= read -r dir; do
+    if [ -f "$dir/mockup.html" ]; then
+      echo "- mockup file: $dir/mockup.html"
+    else
+      echo "- MOCKUP FILE MISSING: $dir/mockup.html"
+    fi
+  done <<EOF_MADE
+$dirs
+EOF_MADE
+  missing=$(missing_parts)
+  echo "- still missing: ${missing:-nothing}"
+  echo ""
+  printf '%s\n' "$rules"
+}
+
 # mockup_from_record - a story can be linked to its mockup from the record's
 # side only: the record says it graduated to this story and the story's header
 # names nothing. The planner and the builder then get what a named mockup gets.
@@ -711,6 +881,9 @@ EOF_RECORDS
 
 if [ "$ROLE" = "orchestrator" ]; then
   settled_look_block
+  open_mockup_block
+elif [ "$ROLE" = "maker" ]; then
+  maker_block
 else
   mockup_from_record
   mockup_block

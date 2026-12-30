@@ -280,33 +280,7 @@ Rail: recommend freely, but commit a direction to the story file only on an expl
 
 ## Present Options for Selection
 
-After generating options, present them via **AskUserQuestion** with `markdown` previews so the user sees a side-by-side comparison. The UI switches to a vertical option list on the left with a live preview pane on the right that updates as the user focuses each option.
-
-Use **AskUserQuestion**:
-```
-question: "Which direction speaks to you?"
-header: "Direction"
-options:
-  - label: "[Option A name]"
-    description: "[1-sentence summary of the approach]"
-    markdown: "[Full content block for this option — see below]"
-  - label: "[Option B name]"
-    description: "[1-sentence summary of the approach]"
-    markdown: "[Full content block for this option]"
-  - label: "[Option C name]"
-    description: "[1-sentence summary of the approach]"
-    markdown: "[Full content block for this option]"
-  - label: "[Option D name]" (if 4 options)
-    description: "[1-sentence summary of the approach]"
-    markdown: "[Full content block for this option]"
-```
-
-**What goes in the `markdown` field per option type:**
-- **UI/UX options:** ASCII wireframe + Visual Direction (Feel, Inspiration, Key Elements, Motion, Key token assignments) + trade-offs
-- **Technical options:** Architecture diagram + key rationale + trade-offs
-- **Copy/Voice options:** Tone description + sample copy examples + trade-offs
-
-**Constraints:** Markdown previews only work with single-select (not multiSelect). 3-4 options (AskUserQuestion shows at most 4). Keep each markdown block focused - the preview pane has limited width, so prefer vertical layouts over wide ASCII art.
+Read `${CLAUDE_PLUGIN_ROOT}/skills/creative-spark/references/options-page.md` and present the options as it says.
 
 ## Motion Refinement (UI Stories Only)
 

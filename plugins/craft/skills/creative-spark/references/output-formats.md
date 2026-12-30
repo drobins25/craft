@@ -2,7 +2,7 @@
 
 Output format templates for each type of creative option. Each option should follow the appropriate template.
 
-**Presentation:** Each option's full content (wireframe, visual direction, architecture, tone examples) maps to the `markdown` preview field in AskUserQuestion. The SKILL.md presentation section handles the AskUserQuestion structure — these templates define what goes inside each option's `markdown` block.
+**Presentation:** Each option's full content (wireframe, visual direction, architecture, tone examples) goes on the page, or in chat when there is none. The SKILL.md presentation section handles how it's presented — these templates define what goes inside each option.
 
 ---
 

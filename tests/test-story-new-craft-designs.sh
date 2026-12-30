@@ -139,6 +139,60 @@ for mode in setup before-init; do
   assert_eq "$mode: fixture lists an annotate run" "1" "$([ -n "$want_a" ] && echo 1 || echo 0)"
 done
 
+# --- Executed: a waiting mockup that names its story ---
+
+# mk_story <root> <name> <status> - write a backlog story
+mk_story() {
+  mkdir -p "$1/.craft/backlog"
+  printf -- '---\nname: %s\ntitle: "%s"\nstatus: %s\n---\n' "$2" "$2" "$3" > "$1/.craft/backlog/$2.md"
+}
+
+# counted <output> - the lines the counts phrase counts
+counted() { printf '%s\n' "$1" | grep -cE '^(MOCKUP|ANNOTATE) ' || true; }
+
+begin_test "a waiting mockup that names a story"
+bi_dir; root="$BI_DIR/my project"
+mkdir -p "$root/.craft"; : > "$root/.craft/.global-state"
+mk_story "$root" hero planning
+mk_record "$root" mockups a-hero "status: converged" "story: hero"
+out=$(run_fence "$root" "$SEARCH")
+assert_eq "its MOCKUP line, then the story's path" \
+  "ROOT $root
+MOCKUP $root/.craft/mockups/a-hero/record.md
+$root/.craft/backlog/hero.md" "$out"
+assert_eq "one design counted" "1" "$(counted "$out")"
+
+begin_test "one whose story is gone"
+bi_dir; root="$BI_DIR"
+mkdir -p "$root/.craft"; : > "$root/.craft/.global-state"
+mk_record "$root" mockups a-gone "status: parked" "story: gone"
+out=$(run_fence "$root" "$SEARCH")
+assert_eq "its MOCKUP line, then the note" \
+  "ROOT $root
+MOCKUP $root/.craft/mockups/a-gone/record.md
+note: The story this mockup was made for, \"gone\", wasn't found. It may have been renamed or deleted." "$out"
+assert_eq "one design counted" "1" "$(counted "$out")"
+
+begin_test "records that name no story, while this session is building one"
+bi_dir; root="$BI_DIR"
+mkdir -p "$root/.craft/.gate"; : > "$root/.craft/.global-state"
+mk_story "$root" built active
+printf '%s\n' "$root/.craft/backlog/built.md" > "$root/.craft/.gate/sessA"
+mk_record "$root" mockups a-none "status: converged"
+mk_record "$root" mockups b-empty "status: converged" "story:"
+mk_record "$root" mockups c-template "status: converged" "story: [the story this mockup is for, by its name - empty otherwise]"
+printf '\nstory: built\n' >> "$root/.craft/mockups/a-none/record.md"
+# The fixture really is building: asked directly, the script offers that story.
+direct=$(CLAUDE_CODE_SESSION_ID=sessA bi_env "$root" bash "$PLUGIN_ROOT/hooks/scripts/session-story.sh" --for-mockup "$root/.craft/mockups/a-none/record.md")
+assert_eq "this session is building a story" "$root/.craft/backlog/built.md" "$direct"
+out=$(CLAUDE_CODE_SESSION_ID=sessA run_fence "$root" "$SEARCH")
+assert_eq "the same output as before" \
+  "ROOT $root
+MOCKUP $root/.craft/mockups/a-none/record.md
+MOCKUP $root/.craft/mockups/b-empty/record.md
+MOCKUP $root/.craft/mockups/c-template/record.md" "$out"
+assert_eq "three designs counted" "3" "$(counted "$out")"
+
 # --- Text: the reference ---
 
 REF_TEXT=$(cat "$REF" 2>/dev/null || true)

@@ -2,6 +2,15 @@
 
 Notable, user-facing changes per version. Internal changes (tests, refactors, contributor tooling) bump the version without an entry, so version numbers here may skip.
 
+## 3.7.0 - 2026-12-29
+
+When you explore how a story could look, the options now come on one page, each drawn in your project's own colors and fonts.
+
+- Added a page for Creative Spark's options. See all the directions side by side, pick one, mix two in your own words, and paste it back once.
+- Added None of these, let's mock it up. When no direction is right, say what was off and Claude starts a live mockup that stays away from all of them.
+- Improved mockups that belong to a story. When you're done, Claude offers to put the look into that story, even days later, and carries on from there.
+- Fixed Creative Spark asking for your pick twice.
+
 ## 3.6.0 - 2026-12-29
 
 Craft Studio shows you your project's design live, on a page made out of it, so you can see what you've got and play with it.
