@@ -11,6 +11,12 @@ Craft Studio shows you your project's design live, on a page made out of it, so 
 - Added Let the muse in, for a full page that looks like you and that you've never seen. Keep what you love, say where you want it, and it starts as a mockup.
 - Added a one-line offer to open the studio while a story builds, so the wait can be the fun part.
 
+## 3.5.2 - 2026-12-29
+
+- Improved the end of a story build: when the full run fails only because a test was wrong, Claude corrects the test and proves it on its own, so you don't wait for every test twice. If anything else had to change, the full run still goes again.
+- Improved waiting during a build: a check that already passed runs again only when a later edit could change its result.
+- Fixed builds breaking a pattern you had locked without telling you. The plan now holds the builder to each one that applies, and the builder reports whether it followed it.
+
 ## 3.5.0 - 2026-12-29
 
 Craft 3.5 turns Claude's questions into an artifact. When Claude has a few questions for you, they arrive together on one page. Click your answers, add your own words where you want them, and paste it all back in one go.

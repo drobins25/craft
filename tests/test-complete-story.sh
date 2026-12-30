@@ -1637,5 +1637,67 @@ assert_not_contains "nothing is skipped as behind a link" "behind a link" "$OUT"
 cleanup_test_dir
 echo ""
 
+# A failed full run whose only failure was a wrong test: proving the corrected
+# test finishes the run, and both of the commit's checks judge what it left.
+wrong_test_case() { # sets TEST_DIR and STORY_FILE: the story's change, a wrong test, the failed full run
+  TEST_DIR=$(create_craft_with_story "test-cycle" "login-form" "Login Form" "3" "active")
+  STORY_FILE="$TEST_DIR/.craft/cycles/1-test-cycle/stories/1-login-form.md"
+  git_init_repo "$TEST_DIR"
+  echo "story work" >> "$TEST_DIR/f1.txt"
+  mkdir -p "$TEST_DIR/tests"
+  echo "grep -qx 'no such line' f1.txt" > "$TEST_DIR/tests/feature_test.sh"
+  printf 'story: 1-login-form\nf1.txt\ntests/feature_test.sh\n' > "$(list_file)"
+  printf '\n**Run:**\n- `sh tests/feature_test.sh`\n' >> "$STORY_FILE"
+  record_full_run "$TEST_DIR" "$STORY_FILE"
+}
+CORRECTED="grep -qx 'story work' f1.txt"
+correct_test() { echo "$CORRECTED" > "$TEST_DIR/tests/feature_test.sh"; }
+prove_test() {
+  set +e
+  PROVED_OUT=$(bash "$CHECK_PACKET_SCRIPT" proved "$STORY_FILE" "$TEST_DIR" 'sh tests/feature_test.sh' tests/feature_test.sh 2>&1); PROVED_RC=$?
+  set -e
+}
+try_complete() {
+  set +e
+  OUT=$(cd "$TEST_DIR" && complete_story "$STORY_FILE" 2>&1); EXIT_CODE=$?
+  set -e
+}
+
+begin_test "a wrong test, corrected and proved, is committed with no second full run"
+wrong_test_case; correct_test; prove_test
+assert_eq "the proof exits 0" "0" "$PROVED_RC"
+try_complete
+assert_eq "exits 0" "0" "$EXIT_CODE"
+assert_eq "the commit holds the corrected test" "$CORRECTED" "$(cd "$TEST_DIR" && git show HEAD:tests/feature_test.sh 2>/dev/null)"
+cleanup_test_dir
+echo ""
+
+begin_test "the same story with no proof is refused"
+wrong_test_case; correct_test
+try_complete
+assert_eq "exits 4" "4" "$EXIT_CODE"
+assert_contains_literal "because the run failed" "refused: the last full run failed" "$OUT"
+assert_still_active "no proof" "$TEST_DIR" "$STORY_FILE" "1"
+cleanup_test_dir
+echo ""
+
+begin_test "a product file edited after the proof is refused"
+wrong_test_case; correct_test; prove_test
+assert_eq "the proof exits 0" "0" "$PROVED_RC"
+cp "$TEST_DIR/f1.txt" "$LIST_DIR/f1.proved"
+echo "edited after the proof" >> "$TEST_DIR/f1.txt"
+try_complete
+assert_eq "a product edit: exits 4" "4" "$EXIT_CODE"
+assert_contains_literal "and names the file" "  f1.txt" "$OUT"
+assert_still_active "product edit after the proof" "$TEST_DIR" "$STORY_FILE" "1"
+cp "$LIST_DIR/f1.proved" "$TEST_DIR/f1.txt"
+echo "# a second edit" >> "$TEST_DIR/tests/feature_test.sh"
+try_complete
+assert_eq "a second edit to the corrected test: exits 4" "4" "$EXIT_CODE"
+assert_contains_literal "and names the test" "  tests/feature_test.sh" "$OUT"
+assert_still_active "test edited again" "$TEST_DIR" "$STORY_FILE" "1"
+cleanup_test_dir
+echo ""
+
 # --- Summary ---
 finish_tests
