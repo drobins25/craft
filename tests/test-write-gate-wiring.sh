@@ -218,7 +218,7 @@ assert_eq "no doc names the old shared value or the fix marker" "" "$DOCS_HITS"
 has_text "DESIGN names the gate folder" "$REPO_ROOT/DESIGN.md" '.craft/.gate/<session id>'
 has_text "DESIGN names write-gate.sh" "$REPO_ROOT/DESIGN.md" 'write-gate.sh'
 has_text "DESIGN names session-end.sh" "$REPO_ROOT/DESIGN.md" 'session-end.sh'
-has_text "README names SessionEnd" "$REPO_ROOT/README.md" 'SessionEnd'
+has_text "how-craft-works names SessionEnd" "$REPO/docs/how-craft-works.md" 'SessionEnd'
 has_text "decision-tree names the gate file" "$REPO/docs/decision-tree.md" '.craft/.gate/<session id>'
 has_text "agent catalog says Smith writes while its caller holds the gate" "$REPO/docs/agent-catalog.md" 'its caller'
 echo ""

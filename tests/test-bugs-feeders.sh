@@ -106,13 +106,13 @@ assert_not_contains "layer no longer bans the capture flags" 'Never pass `--laye
 QA_AGENT_TEXT="$(cat "$REPO/agents/qa-analyzer.md")"
 assert_not_contains "qa-analyzer output rules match the layer (files-too)" 'Needs Verification findings are filed too' "$QA_AGENT_TEXT"
 assert_not_contains "qa-analyzer output rules match the layer (every finding)" 'Every finding is filed as a bug record' "$QA_AGENT_TEXT"
-README_TEXT="$(cat "$REPO_ROOT/README.md")"
-assert_not_contains "README no longer promises unverified findings file" 'Needs Verification included' "$README_TEXT"
+DOCS_TEXT="$(cat "$REPO_ROOT/README.md" "$REPO/docs/bugs-and-quick-fixes.md")"
+assert_not_contains "the docs no longer promise unverified findings file" 'Needs Verification included' "$DOCS_TEXT"
 
 begin_test "a Needs Verification QA finding is named, never filed"
 assert_contains_literal "layer says an unverified finding files nothing" 'A `Needs Verification` finding files nothing' "$REF_TEXT"
 assert_contains_literal "report back names each unfiled finding" 'not filed, needs verification' "$REF_TEXT"
-assert_contains_literal "README says unverified findings are named, not filed" "A QA finding the analyzer couldn't verify is named in the report and not filed." "$README_TEXT"
+assert_contains_literal "the bugs page says unverified findings are named, not filed" "A QA finding the analyzer couldn't verify is named in the report and not filed." "$DOCS_TEXT"
 
 begin_test "the layer's flags and body sections match the bug reference"
 assert_contains_literal "layer says when --layer is passed" 'Pass `--layer` only when' "$REF_TEXT"

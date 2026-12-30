@@ -174,8 +174,8 @@ for f in "$REPO"/commands/craft*.md; do
 done
 assert_eq "two commands carry allowed-tools" " craft-bugs.md craft.md" "$CARRIERS"
 
-begin_test "README, DESIGN, and the decision tree name /craft:bugs"
-assert_file_contains "README command table" '| `/craft:bugs` |' "$REPO_ROOT/README.md"
+begin_test "the commands page, DESIGN, and the decision tree name /craft:bugs"
+assert_file_contains "commands page table" '| `/craft:bugs` |' "$REPO_ROOT/plugins/craft/docs/commands.md"
 assert_file_contains "decision tree commands reference" '| `/craft:bugs` |' "$REPO/docs/decision-tree.md"
 assert_file_contains "DESIGN commands tree" 'craft-bugs.md' "$REPO_ROOT/DESIGN.md"
 LIVE_CMDS="$(ls -1 "$REPO"/commands/craft*.md 2>/dev/null | wc -l | tr -d ' ')"
