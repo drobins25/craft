@@ -16,7 +16,7 @@
 
 Nothing touches your code until you like what you see.
 
-<img src="https://raw.githubusercontent.com/drobins25/craft/assets/readme/annotate-circle-demo.webp" alt="Four pins on a hand-drawn homepage mockup, with annotate's round button in the bottom right corner. Each one zooms in as a comment is typed and sent to Claude, then pulls back as the page changes and the pin gets its check: the sketched sticky notes become taped paper, the Orders card catches a streak of light, evening falls into a starry indigo night, and the headline lights up as white neon." width="720">
+<img src="https://raw.githubusercontent.com/drobins25/craft/assets/readme/annotate-circle-demo.webp" alt="Four pins on a hand-drawn homepage mockup, with annotate's round button in the bottom right corner. Each one zooms in as a comment is typed and sent to Claude, then pulls back as the page changes and the pin gets its check: the sketched sticky notes become taped paper, the Orders card catches a streak of light, evening falls into a starry indigo night, and the headline lights up as white neon." width="600">
 
 <sub><code>/craft:annotate</code> on a real page, sped up. No file changes while you point.</sub>
 
