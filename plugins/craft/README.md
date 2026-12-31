@@ -10,7 +10,7 @@
 ![requires](https://img.shields.io/badge/requires-Claude%20Code%202.1%2B-orange)
 [![Listed on ClaudePluginHub](https://www.claudepluginhub.com/badge/drobins25-craft-plugins-craft)](https://www.claudepluginhub.com/plugins/drobins25-craft-plugins-craft?ref=badge)
 
-**[Install](#install)** · [Getting Started](#getting-started) · [Commands](#commands) · [How it works](https://github.com/drobins25/craft/blob/main/plugins/craft/docs/how-craft-works.md) · [What's New](https://github.com/drobins25/craft/blob/main/CHANGELOG.md)
+**[Install](#install-in-about-a-minute)** · [Getting Started](#getting-started) · [Commands](#commands) · [How it works](https://github.com/drobins25/craft/blob/main/plugins/craft/docs/how-craft-works.md) · [What's New](https://github.com/drobins25/craft/blob/main/CHANGELOG.md)
 
 ### Point at your running app. Watch it change.
 
@@ -46,7 +46,7 @@ Or inside Claude Code:
 /plugin install craft@craft
 ```
 
-Then start a new Claude Code session and run `/craft` - [full install notes](#install).
+Then start a new Claude Code session and run `/craft` - [full install notes](https://github.com/drobins25/craft/blob/main/plugins/craft/docs/install-and-update.md).
 
 ## Key Features
 
@@ -304,6 +304,54 @@ Capture syntax, lifecycle, and where files live: [Notebook](https://github.com/d
 
 **Not a demo - this ships with the plugin.** Run `/craft:dashboard` and it's your own project in here: every story, fix, riff, and idea you've worked through, linked and alive. Your second brain, filling itself in while you build.
 
+## Getting Started
+
+**Just say what you want. Craft takes it from there.**
+
+<picture><source media="(max-width: 600px)" srcset="https://raw.githubusercontent.com/drobins25/craft/assets/readme/getting-started/steps-phone.svg"><img src="https://raw.githubusercontent.com/drobins25/craft/assets/readme/getting-started/steps-wide.svg" width="100%" alt="Three steps. Say it: Create a craft story for a daily free spin, and Craft asks whether a free spin can win the jackpot. Say yes to the plan. Go see it: a slot machine page says Your free spin is ready."></picture>
+
+There's no right way in. Start with whatever you've got:
+
+- **A page that's bugging you.** *"Annotate this page."*
+- **A picture in your head.** *"Mock up a slot machine."*
+- **Half an idea.** *"Riff with me on a daily free spin."*
+- **A ticket.** *"Grab SLOT-42 from Jira."*
+- **One small thing.** *"Swap the Spin button's arrow for a lever."*
+
+When it's ready to build, it becomes a [**story**](https://github.com/drobins25/craft/blob/main/plugins/craft/docs/glossary-and-help.md#story). Say yes to the plan, and Wright builds it in the background while you keep talking.
+
+<div align="center">
+
+<picture><source media="(max-width: 600px)" srcset="https://raw.githubusercontent.com/drobins25/craft/assets/readme/getting-started/build-phone.svg" width="100%"><img src="https://raw.githubusercontent.com/drobins25/craft/assets/readme/getting-started/build-wide.svg" width="57.2%" alt="You say: Build the card story. The story-implement skill fires on its own, and Craft builds it in the background while you riff on the footer. Then it says: Done, The Build it card is built and committed. You can now see the card live on your page. Wright fixed one thing on the way: the button covered the headline on a phone."></picture><picture><source media="(max-width: 600px)" srcset="https://raw.githubusercontent.com/drobins25/craft/assets/readme/getting-started/wright.webp" width="100%"><img src="https://raw.githubusercontent.com/drobins25/craft/assets/readme/getting-started/wright.webp" width="42.7%" alt="Wright checks its own work on a phone. The button covers the last word of the headline, so Wright says: Buttons overlapped on a phone. The button moves down, Wright says Fixed, and the card goes live."></picture>
+
+<sub>Wright checks its own work on a phone.</sub>
+
+</div>
+
+## Work straight from a ticket
+
+**Your team writes the ticket. Craft builds it.**
+
+<picture><source media="(max-width: 600px)" srcset="https://raw.githubusercontent.com/drobins25/craft/assets/readme/getting-started/ticket-phone.svg"><img src="https://raw.githubusercontent.com/drobins25/craft/assets/readme/getting-started/ticket-wide.svg" width="100%" alt="A Jira ticket, SLOT-42, Daily free spin, in progress, with a description and what done means. In Claude Code you say: Grab SLOT-42 from Jira. Craft reads the ticket, writes the story, and shows the plan for your yes."></picture>
+
+<sub>What your team wrote, and what you see.</sub>
+
+- **Jira, Linear, or whatever your team uses.** Just name the ticket.
+- **Nothing to copy over.** Craft reads the whole ticket and plans from it.
+- **Pushing stays yours.** Craft never pushes on its own.
+
+[More on working from a ticket](https://github.com/drobins25/craft/blob/main/plugins/craft/docs/working-from-a-ticket.md)
+
+## Hand over the whole batch
+
+**Plan it once. Go do something else.**
+
+<picture><source media="(max-width: 600px)" srcset="https://raw.githubusercontent.com/drobins25/craft/assets/readme/getting-started/batch-phone.svg"><img src="https://raw.githubusercontent.com/drobins25/craft/assets/readme/getting-started/batch-wide.svg" width="100%" alt="You say: Build the game room cycle. The story-implement skill fires on its own. One after another, a wheel, a claw and a pinball machine get built, checked by Wright and committed, and land in the game room beside the slot."></picture>
+
+- **Plan a few stories as one [cycle](https://github.com/drobins25/craft/blob/main/plugins/craft/docs/glossary-and-help.md#cycle).** You make the calls and say yes to each plan.
+- **Then it goes round.** A builder builds one, Wright checks it, it gets committed, and the next one starts.
+- **It stops when it needs you.**
+
 ## Why we built it this way
 
 Most agent frameworks treat the model as fixed and harden the harness around it: prompt scaffolding, retry logic, validation chains, every guardrail imaginable. Craft makes the opposite bet. Claude keeps getting smarter; we build around the capability curve instead of fighting it. The harness checkpoints for safety, not for control.
@@ -314,191 +362,13 @@ Craft is built with craft. This plugin and the projects shipped with it went thr
 
 **Creativity as default. Smart execution follows.**
 
-## How Craft compares
-
-Most tools in this space are a different shape than Craft. Here's the lay of the land:
-
-| Tool | What it is | Reach for it when |
-|------|-----------|-------------------|
-| CrewAI, LangGraph, claude-flow | SDKs - you write the code that assembles agents and wires up orchestration | You want to build an agent system from parts |
-| OpenHands, Aider | Standalone agents that bring their own runtime to drive your repo | You want an agent that owns the terminal |
-| Cursor | An AI-native editor | You want AI woven into where you type |
-| Agent OS | A tool-agnostic spec layer you drop into any assistant | You want portable specs across tools |
-| **Craft** | **A plugin inside Claude Code that paves the workflow and gates the writes - changes land only through channels you open** | **You want agent speed without handing over custody of your codebase** |
-
-Craft doesn't compete with LangGraph at the SDK layer - it adds creative ideation, locked decisions, checkpointed execution, and crystallized expert agents on top of the Claude Code session you already have.
-
-**Closer to home:** the comparison people actually ask about is other Claude Code workflow plugins - Superpowers, or spec-driven tools like Kiro. The honest answer: the planning discipline overlaps. Plan first, implement against the plan, review after - several tools deliver that loop, and it's good discipline wherever you get it.
-
-What the others don't have is the part that compounds across sessions:
+### What the others don't have
 
 - **A workshop for your own expert agents** (`/craft:become`) - minds that argue from scar tissue, not a system prompt.
 - **A mockup funnel whose accepted designs solidify into enforced tokens** - the taste you approved, enforced from then on.
 - **A notebook that records what you loved** - votes for what "good" means in your project.
 
-And a harness that doesn't just work with you, it pries at you - pulling the creativity out of your head and onto the page. Every time that works, it pries further: what you loved last session is where the next one starts. A bare Claude session can do any one of these things once, then forgets the moment it ends. Craft keeps the record and enforces it - which is why week four feels nothing like day one. None of it is frontend-only: the same loop ships legacy C# as comfortably as greenfield Next.js.
-
-## How Craft fits with what you already use
-
-Craft is a Claude Code plugin - it runs inside `claude` CLI sessions and adds opinionated workflow on top. What that means in practice:
-
-- **Your editor stays.** Cursor, VS Code, JetBrains, a bare terminal - whatever you write code in is untouched. Craft doesn't replace it.
-- **Other Claude Code plugins coexist.** Craft layers on; it doesn't take over the session.
-- **Your existing prompts still work.** Craft replaces the ad-hoc planning and validation prompts you've been hand-rolling - but only if you adopt the full loop.
-- **No Claude Code, no Craft.** It's a layer on Claude Code, not a standalone tool. If you're not using Claude Code, this isn't for you.
-
-## Core Principles
-
-1. **Quality is Pristine by Default** - Stripe, Linear, Vercel level. Not "good enough."
-2. **Nothing Happens Without Approval** - Claude advises, you decide.
-3. **Claude Always Offers Suggestions with Reasoning** - Not just options, recommendations.
-4. **Perfection Gets Locked** - Approved patterns become enforced standards.
-5. **Quality Only Evolves Upward** - Can add requirements, never remove.
-6. **Claude Self-Critiques Before Complete** - Compares against your standards.
-7. **The Harness Evolves** - Gets smarter with every cycle.
-
-## Install
-
-> Requires Claude Code 2.1 or later. Tested on macOS and Linux; on Windows, WSL is recommended (native + Git Bash should work but is untested).
->
-> The progress band above the prompt and its `/craft-progress` toggle need Claude Code 2.1.287 or later (the ready row's button needs 2.1.295); everything else in craft works on 2.1.
->
-> The progress band never runs a command for you: when you press start on a ready story in its chooser, it puts `/craft:story-implement` for that story in your prompt box, and you press Enter to run it. Its `/craft-progress` command shows or hides the band.
-
-Two commands from your terminal, then launch Claude Code - about a minute, start to finish.
-
-```
-claude plugin marketplace add drobins25/craft
-claude plugin install craft@craft
-```
-
-The first command registers the **craft** marketplace by cloning this repo to `~/.claude/plugins/marketplaces/craft/`. The second installs the plugin from it.
-
-Then start Claude Code - the plugin loads on launch. (Already in a session? Run `/reload-plugins` instead.)
-
-Verify it worked:
-
-```
-/craft
-```
-
-You should see the Craft entry-point prompt. If you don't, run `/plugin` and check that the **craft** marketplace (drobins25/craft) is listed with the plugin installed.
-
-One thing to expect once craft is enabled: Claude starts hinting when a craft feature fits the moment - most visibly at session start, when a story or cycle completes, and when you make small tweaks and fixes. Say "don't let me forget..." mid-session and the orchestrator offers to drop it in your notebook - one ignorable line, never a popup. You don't need to memorize the command table; the harness surfaces the right door.
-
-### Updating craft
-
-Craft keeps itself current. Once a day, shortly after a session starts, it runs in the background the same command you could run yourself:
-
-```
-claude plugin update craft@craft
-```
-
-The new version loads in your next session. The first time this runs you see a one-line notice; after that it is silent unless a new version landed. Nothing about you or your project is sent anywhere: the only network call is a `git fetch` of this repository, and the only files touched are craft's own under `~/.claude/plugins/`.
-
-To turn self-update off, use any one of these:
-
-- `CRAFT_AUTO_UPDATE=0` in your environment
-- a marker file at `~/.claude/plugins/data/craft-craft/no-auto-update`, for launches that do not load your shell profile
-- Claude Code's own `DISABLE_AUTOUPDATER` or `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC`
-
-With it off, run the command above to update by hand.
-
-**Test and debugging variables.** Craft's tests use these. All are unset by default and stay on your machine.
-
-- `CRAFT_ANNOTATE_BOUNDARY_DIR` - moves annotate's marker files
-- `CRAFT_ANNOTATE_GATE_LOG` - logs each annotate check, with the start of your prompt, to a file you name
-- `CRAFT_BROWSER_HOME` - moves craft's browser folder (`~/.cache/craft/browser`): the saved profile, sign-ins and the records of open browsers
-- `CRAFT_SELF_UPDATE_INTERVAL` - seconds between update checks
-- `CRAFT_SELF_UPDATE_SYNC` - runs self-update in the foreground
-
-### One setting worth knowing about
-
-In `/craft:mockup`, craft brings the alchemist back after each of your reactions. Claude Code keeps a subagent's context cached for 5 minutes, so if you take longer than that to react, the alchemist's whole context is sent again. If you often sit with a mockup that long, you can stretch the cache to an hour in `~/.claude/settings.json` (Claude Code 2.1.242+):
-
-```json
-{ "subagentPromptCacheTtl": "1h" }
-```
-
-It's a tradeoff, not a free win. An hour-long cache costs more to write than a 5-minute one, so if you rarely pause for more than five minutes, the default is usually cheaper.
-
-## Getting Started
-
-### New project or existing?
-
-Both paths start with `/craft:init` - and it's much more than scaffolding. Where you're starting decides what it does:
-
-**Empty folder, brand-new project.** This is by far the funnest route in craft. Full setup walks you through:
-
-- **Your intent, in your words.** Two short questions about what you're building, then craft's muse distills them into the project's Emotional Core - the job, the killer moment, the share trigger. Every cycle you plan later reads it.
-- **Design pulled from inspiration.** Name the sites you admire and craft opens each one in a hidden browser (or, without `playwright-cli`, fetches the page) and extracts what you point at - colors from one site, typography from another, spacing from a third - then assembles them into one design language with a name ("Linear's restraint meets Stripe's confidence"). Can't name one? Craft suggests live, verified reference sites from what you told it about your project - deliberately different directions, starting points to react against. You riff in plain words - "more warmth," "less corporate" - until it feels right. Lock it, and those tokens are enforced from then on.
-
-It ends with a real first move, not a blank prompt: **mock up a screen**, **describe a feature**, or take it from here. On a blank canvas craft recommends the mockup - three live options in your browser before a line of code, and the one that clicks becomes your first story.
-
-**Existing project.** `/craft:init` scans your code instead of asking about it: project type, stack, conventions, and the visual patterns already in your files. A mature codebase gets its consistent patterns extracted and locked; an early one isn't guessed at - craft defers tokens and learns your visual language from what you build next. Then start small - ask Claude:
-
-> "Can we redesign this section of my page using a craft mockup?"
-
-or ship one targeted fix through `/craft:adhoc`. You'll see the whole loop without restructuring anything.
-
-*Curious how `/craft` decides what to invoke? See the [decision tree](https://github.com/drobins25/craft/blob/main/plugins/craft/docs/decision-tree.md).*
-
-### Capture an idea
-
-```
-/craft:story-new
-```
-
-This captures a focused unit of work - we call it a [**story**](https://github.com/drobins25/craft/blob/main/plugins/craft/docs/glossary-and-help.md#story) - and lands it in the backlog until you're ready to work on it. A story owns one outcome end-to-end: spark, design decisions, implementation plan, validation.
-
-### Plan and start a batch
-
-```
-/craft:cycle-design    # design a batch of work and its stories
-/craft:cycle-start     # activate the batch for implementation
-```
-
-A [**cycle**](https://github.com/drobins25/craft/blob/main/plugins/craft/docs/glossary-and-help.md#cycle) is a batch of related stories you ship together. Design it first (which stories, in what order), then activate it.
-
-**Planning-sourced cycles.** If `.craft/planning/` holds concept or initiative docs, `cycle-design` detects them. Name one in conversation before you invoke, and craft confirms it, records the source on the cycle, and draws each story's spark from the planning content. Cycles without a planning source work as before.
-
-**Planning alignment (`/craft:planning`).** A concept's strategic sub-decisions get settled before it becomes stories, one at a time, in conversation. Each lands in one of three places:
-
-- **Locked** only after craft asks "Want me to lock this as: [its read]?" and you say yes.
-- **Deferred** to `pending_decisions` in the concept's frontmatter, back next session.
-- **Blocked** into `## Open questions` with the owner named. It never nags you.
-
-A coverage gate at story creation stops if any decision closed without landing in one of the three. Planning stays strategic: implementation detail waits for story-new and plan-chunks.
-
-### Work straight from Jira, Linear, or whatever your team uses
-
-```
-grab ticket ABC-123 from Linear
-```
-
-Point craft at a ticket in Jira, Linear, or whatever tool your team uses, and it plans from the whole thread, reading the ticket and every comment. Add a Go comment and craft takes the work from there, inside the limits the Go sets:
-
-```
-## Go - build (Sam, March 3, 2027)
-Scope: the settings page only
-Workflow prompts: answer them yourself.
-Questions and decisions: comments on this issue
-```
-
-- **The header sets how far craft goes:** `plan`, `build`, `build and open the PR`, or `hold`. Craft opens by naming whose Go it's following and when.
-- **`Scope` keeps it on target.** Craft works inside it.
-- **`Workflow prompts` decides who answers craft's routine questions:** craft itself (`answer them yourself`) or you (`bring them to me`). Real product decisions always come to a person.
-- **`Questions and decisions` turns the ticket into the conversation.** With `comments on this issue`, craft posts each product decision to the ticket as a comment and keeps building: if it can wait, craft goes with its proposed option and picks up your team's answer at the next story or the next time you hand it the ticket; if it can't, craft pauses for an answer. You can always answer right in your session too.
-- **Pushing stays yours.** Craft never pushes or opens a PR on its own, and anything shared or destructive still waits for your yes.
-- **No Go, no handoff.** Without one, craft plans from the ticket and asks you every prompt, like any other cycle.
-
-### Implement
-
-```
-/craft:story-implement
-```
-
-This builds the story in the background while you keep working. Craft flows through four beats: a creative pass to flesh the idea out, [**chunk**](https://github.com/drobins25/craft/blob/main/plugins/craft/docs/glossary-and-help.md#chunk) planning (each chunk is an implementable unit, closed with a snapshot of what it changed), building the chunks, and a final check of the whole story. The builder settles what the story and the code settle, and you're asked only when something needs your call. When the story is done, Craft tells you what you can do now and offers one next step.
+[How Craft compares](https://github.com/drobins25/craft/blob/main/plugins/craft/docs/how-craft-compares.md)
 
 ## Commands
 
@@ -549,9 +419,13 @@ You rarely type these. Say it in your own words, and the right skill fires on it
 The rest of the good stuff, one click away.
 
 - **[All commands](https://github.com/drobins25/craft/blob/main/plugins/craft/docs/commands.md)** - every command and what it's for.
+- **[Setup and planning](https://github.com/drobins25/craft/blob/main/plugins/craft/docs/setup-and-planning.md)** - new project or existing, and how an idea becomes a plan.
+- **[Working from a ticket](https://github.com/drobins25/craft/blob/main/plugins/craft/docs/working-from-a-ticket.md)** - Jira, Linear, and letting your team answer on the ticket.
 - **[Notebook and decisions](https://github.com/drobins25/craft/blob/main/plugins/craft/docs/notebook-and-decisions.md)** - where your ideas wait, and how a ruling reaches a story.
 - **[Bugs and quick fixes](https://github.com/drobins25/craft/blob/main/plugins/craft/docs/bugs-and-quick-fixes.md)** - what goes in a bug record, and how a small change stays small.
 - **[How Craft works](https://github.com/drobins25/craft/blob/main/plugins/craft/docs/how-craft-works.md)** - the agents, the write gate, the quality checks and what's in your `.craft` folder.
+- **[How Craft compares](https://github.com/drobins25/craft/blob/main/plugins/craft/docs/how-craft-compares.md)** - other tools, and how it fits with what you already use.
+- **[Install and update](https://github.com/drobins25/craft/blob/main/plugins/craft/docs/install-and-update.md)** - full notes, settings and Windows.
 - **[Glossary and help](https://github.com/drobins25/craft/blob/main/plugins/craft/docs/glossary-and-help.md)** - cycle, story, chunk, spark. Plus what to do about too many permission prompts.
 
 ## Contributing

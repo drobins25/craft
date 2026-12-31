@@ -2,6 +2,16 @@
 
 [← Back to the README](https://github.com/drobins25/craft)
 
+## Core Principles
+
+1. **Quality is Pristine by Default** - Stripe, Linear, Vercel level. Not "good enough."
+2. **Nothing Happens Without Approval** - Claude advises, you decide.
+3. **Claude Always Offers Suggestions with Reasoning** - Not just options, recommendations.
+4. **Perfection Gets Locked** - Approved patterns become enforced standards.
+5. **Quality Only Evolves Upward** - Can add requirements, never remove.
+6. **Claude Self-Critiques Before Complete** - Compares against your standards.
+7. **The Harness Evolves** - Gets smarter with every cycle.
+
 ## How craft work flows
 
 > A kitchen has prep, line, and pass - three stations, same kitchen, different work as the dish comes together.
