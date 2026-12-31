@@ -118,7 +118,7 @@ assert_file_contains "at-most-three budget prose intact" 'At most three taste As
 
 INIT="$PLUGIN_ROOT/commands/craft-init.md"
 WORKSHOP="$PLUGIN_ROOT/docs/creative-workshop.md"
-README="$REPO_ROOT/README.md"
+SETUP_PAGE="$REPO_ROOT/plugins/craft/docs/setup-and-planning.md"
 
 # The Phase 0.5 intent AUQ block, extracted for scoped assertions (the Emotional Core
 # and muse legitimately appear elsewhere in craft-init.md - Phase 5b).
@@ -141,8 +141,8 @@ assert_file_contains "step-2 line quotes the muse first" "you see 2-3 verbatim l
 assert_file_contains "interrogators section surfaces both briefings" "Muse's take:" "$WORKSHOP"
 assert_file_contains "alchemist surfacing named in docs" "Alchemist's take:" "$WORKSHOP"
 
-begin_test "README intent line stays Emotional-Core consistent"
-assert_file_contains "README distill line intact" "muse distills them into the project's Emotional Core" "$README"
-assert_file_contains "README cycle-reads line intact" 'Every cycle you plan later reads it' "$README"
+begin_test "setup page intent line stays Emotional-Core consistent"
+assert_file_contains "setup page distill line intact" "muse distills them into the project's Emotional Core" "$SETUP_PAGE"
+assert_file_contains "setup page cycle-reads line intact" 'Every cycle you plan later reads it' "$SETUP_PAGE"
 
 finish_tests

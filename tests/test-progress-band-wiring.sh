@@ -11,7 +11,7 @@
 #      and reads the project-root setting by a literal name; the ready row's button opens the
 #      story chooser, whose start runs the chosen story's path once and whose only hotkeys are x and n
 #   7. the module names no agent type: the band reads building, validating and stopped from disk
-#   8. the README names the 2.1.287 requirement once and keeps its 2.1+ badge
+#   8. the install page names the 2.1.287 requirement once and the README keeps its 2.1+ badge
 
 set -euo pipefail
 
@@ -165,11 +165,12 @@ if grep -q "starting" "$MODULE" && grep -q "whyNotStart" "$MODULE" && grep -q 'p
 echo "=== the band watches no agent by name ==="
 if ! grep -nE "chunk-validator|claims-auditor|agent\.list" "$MODULE" >/dev/null; then pass "register.tsx names no agent type"; else fail "register.tsx names no agent type" "none" "$(grep -nE "chunk-validator|claims-auditor|agent\.list" "$MODULE" | head -3)"; fi
 
-echo "=== the README names the version the band needs ==="
+echo "=== the install page names the version the band needs ==="
 README="$REPO_ROOT/README.md"
+INSTALL_PAGE="$REPO_ROOT/plugins/craft/docs/install-and-update.md"
 NOTE="> The progress band above the prompt and its \`/craft-progress\` toggle need Claude Code 2.1.287 or later (the ready row's button needs 2.1.295); everything else in craft works on 2.1."
-NOTE_COUNT=$(grep -cF -- "$NOTE" "$README" || true)
-if [ "$NOTE_COUNT" -eq 1 ]; then pass "README carries the 2.1.287 sentence once"; else fail "README carries the 2.1.287 sentence once" "1 occurrence" "$NOTE_COUNT"; fi
+NOTE_COUNT=$(grep -cF -- "$NOTE" "$INSTALL_PAGE" || true)
+if [ "$NOTE_COUNT" -eq 1 ]; then pass "install page carries the 2.1.287 sentence once"; else fail "install page carries the 2.1.287 sentence once" "1 occurrence" "$NOTE_COUNT"; fi
 if grep -qF 'requires-Claude%20Code%202.1%2B' "$README"; then pass "README badge still says 2.1+"; else fail "README badge still says 2.1+"; fi
 
 echo ""
