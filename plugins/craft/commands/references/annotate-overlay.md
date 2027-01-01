@@ -669,6 +669,8 @@ The whole block is one self-invoking expression: served or baked, it runs as is.
       blocks: {},
       probes: []
     });
+    // A mockup's option bar moves some of the design's values; it steps back while they are read.
+    document.dispatchEvent(new Event('craft-measure'));
     if (error) body.error = error;
     else {
       const blocks = splitBlocks(text);
@@ -681,6 +683,7 @@ The whole block is one self-invoking expression: served or baked, it runs as is.
     try {
       body.probes = probeTargets((job.targets || []).map(t => ({ page: pageNow(), ts: t.ts, selector: t.selector, component: null })));
     } catch (e) { body.probes = []; }
+    document.dispatchEvent(new Event('craft-measured'));
     fetch(channelUrl('/applied'), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },

@@ -37,7 +37,7 @@ You rarely type these. Craft routes plain English to the right one - this table 
 | `/craft:research-verify` | Verify existing research findings against independent primary sources |
 | `/craft:adhoc` | Adhoc fix or tweak without story ceremony. Bugs record to `.craft/fixes/`, tweaks to `.craft/tweaks/`. See [Adhoc](https://github.com/drobins25/craft/blob/main/plugins/craft/docs/bugs-and-quick-fixes.md#adhoc). |
 | `/craft:artifact` | Puts three or more questions, or a long draft, on one page. Click your answers, add notes, press Copy all answers and paste once |
-| `/craft:mockup` | Live HTML mockup funnel - 3 options, converge by reacting, graduate to tweak/story/todo |
+| `/craft:mockup` | Live HTML mockup funnel - 3 options, converge by reacting, graduate to tweak/story/todo. From a cloud session or your phone, or when you ask, a round comes on a page you answer and paste back |
 | `/craft:studio` | See your project's looks live in a room made of its own design, and let the muse in for a page you've never seen. Paste a changed color back and Claude asks before saving it to your tokens |
 | `/craft:dial` | Live value calibration in the running app - 2-4 lettered candidates injected on the real page, chosen by eye, nothing written to source |
 | `/craft:annotate` | Point at anything on a live tab - each pin you send lands as a live change on the page, the run is kept as a record, and it leaves as a tweak, story or todo. See [Annotate](https://github.com/drobins25/craft/blob/main/plugins/craft/docs/annotate.md). |
