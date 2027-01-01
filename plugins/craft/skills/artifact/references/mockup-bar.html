@@ -455,8 +455,9 @@ html[data-craft-tab="answer"]::before,html[data-craft-tab="answer"]::after,html[
     };
 
     // ---- switching ---------------------------------------------------------------
-    // Kept per file and per set of names, so a new round starts on its first option.
-    const key = () => 'craft-bar:' + location.pathname + ':' + JSON.stringify(boxes.map(o => nameOf(o.v)));
+    // Kept per file, set of names and published round, so a new round starts on its first option.
+    const round = answer && answer.getAttribute('data-round');
+    const key = () => 'craft-bar:' + location.pathname + ':' + JSON.stringify(boxes.map(o => nameOf(o.v)).concat(round || []));
     const recall = () => { try { return sessionStorage.getItem(key()); } catch (e) { return null; } };
     const remember = v => { try { sessionStorage.setItem(key(), v); } catch (e) { /* a reload starts on the first */ } };
 

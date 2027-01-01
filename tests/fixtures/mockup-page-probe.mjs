@@ -863,6 +863,7 @@ await test('a reload keeps the pick and notes, and round 2 starts empty', async 
   check('and copy ready', 'false', await off('.copy'));
   writeFileSync(file, join3(page(three()), { round: 2 }));
   await reload();
+  check('round 2 opens on the new look', ['a', true], [await selected(), await shown('#option-a')]);
   await tab('answer');
   check('round 2 starts empty', [[], ['', '', '']], [await picked(), await notes()]);
   await openAnswers(page(one), { name: 'kept-one.html' });
