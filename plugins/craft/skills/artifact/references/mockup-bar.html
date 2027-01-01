@@ -291,7 +291,7 @@ html[data-craft-tab="answer"]::before,html[data-craft-tab="answer"]::after,html[
       stepped();
       stepped = null;
       if (host) host.removeAttribute('data-craft-annotate-injected');
-      later();
+      if (drawn) later();
     });
     // A style write matters only when it leaves something of the design pinned up under the bar.
     const under = el => {

@@ -1094,5 +1094,15 @@ await test('while the comment sheet measures, the bar steps back', async () => {
   check('then back under the bar', ['64px', false], await ev(seen));
 });
 
+await test('while the comment sheet measures a mockup with no bar, nothing moves', async () => {
+  const header = '<header id="head" style="position:fixed;top:0;height:50px;overflow:hidden">head</header>';
+  await open(page('<div id="option-a">a</div><div id="option-b">b</div>' + header));
+  await ev('document.dispatchEvent(new Event("craft-measure")); document.dispatchEvent(new Event("craft-measured"))');
+  await settle();
+  await sleep(300);
+  check('no room taken', { host: false, room: '0px' }, await bare());
+  check('the header keeps its place and its height', [0, 50], [await top('#head'), await ev('document.getElementById("head").offsetHeight')]);
+});
+
 await stopChrome();
 process.exit(0);

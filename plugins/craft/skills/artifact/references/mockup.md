@@ -17,7 +17,7 @@ mkdir -p "<root>/.craft/artifacts" && cp "<mockup folder>/mockup.html" "<page>" 
 The strip comes first, so there is only ever one bar.
 
 - Then fill in only the title and the round, on the `craft-answer` element the command added. The comment above it says how.
-- `mockup.html` is never edited for the page.
+- `mockup.html` is never edited for the page. A tweak still waiting in the Polish Ledger isn't in it, so add that CSS to the page in a `<style>` of its own.
 - If the page's viewport tag has `viewport-fit=cover`, take that out of the page, or the phone app draws over the bar.
 - Run the flow's page check on this page instead of `mockup.html`, at phone size too. Then publish it and give the link.
 
@@ -34,7 +34,7 @@ If they ask to see an accepted mockup on a page, it gets no answer part and no b
 - No pick, no `That's it` and no notes: say once what is waiting, choose nothing and start nothing.
 - `That's it`, or a yes in chat, is their acceptance. Go on to the flow's acceptance steps. With no listener, skip the watch stop, `announce` and `clear`; one left from an earlier live round is stopped and cleared as written there. The rest holds: take `hidden` off the accepted option and put it on the others, because without the bar only the one without it shows. Then the solidify beat.
 - A paste whose first line names an earlier round is about that round. Say so and ask before changing anything.
-- Small changes to the finalist are written into `mockup.html`, never into the page, and nothing goes in the Polish Ledger. Then make the page again with the same command and publish it. One they turn down is taken back out.
+- Small changes to the finalist are written into `mockup.html`, never into the page, and nothing goes in the Polish Ledger. Then make the page again with the same command and publish it. One they turn down is taken back out, and the page is made and published again without it.
 
 ## No artifact
 
