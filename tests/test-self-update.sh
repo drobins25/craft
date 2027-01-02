@@ -145,10 +145,10 @@ for e in h:
 assert_eq "matcher startup, 10s timeout" "startup 10" "$ENTRY"
 assert_eq "script is executable" "yes" "$([ -x "$SU" ] && echo yes || echo no)"
 
-begin_test "the README says what runs, when, and how to turn it off"
-README="$REPO_ROOT/README.md"
-assert_file_contains "names the daily check" "Once a day" "$README"
-assert_file_contains "names the off switch" "CRAFT_AUTO_UPDATE=0" "$README"
-assert_file_contains "names what is fetched" "claude plugin update craft@craft" "$README"
+begin_test "the install page says what runs, when, and how to turn it off"
+INSTALL_PAGE="$REPO_ROOT/plugins/craft/docs/install-and-update.md"
+assert_file_contains "names the daily check" "Once a day" "$INSTALL_PAGE"
+assert_file_contains "names the off switch" "CRAFT_AUTO_UPDATE=0" "$INSTALL_PAGE"
+assert_file_contains "names what is fetched" "claude plugin update craft@craft" "$INSTALL_PAGE"
 
 finish_tests

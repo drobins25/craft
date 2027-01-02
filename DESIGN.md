@@ -86,7 +86,7 @@ plugins/craft/
 │       ├── story-from-annotate.md ← Story ramp: pre-fill a story from an annotate record (the look carries verbatim, content becomes scope; selector and component are anchors)
 │       └── story-from-mockup.md   ← Story ramp: pre-fill a story from a converged mockup (CSS normative)
 ├── skills/                    ← Orchestrator-context skills (11 skills)
-│   ├── artifact/              ← `/craft:artifact`: questions or a big draft on one page to answer and paste back; `references/` holds the look (tokens.css), the document page (document.md) and the Settings piece every question page copies in (settings.html)
+│   ├── artifact/              ← `/craft:artifact`: questions or a big draft on one page to answer and paste back; `references/` holds the look (tokens.css), the document page (document.md), the mockup page (mockup.md, with its ready-made bar and answers) and the Settings piece every question page copies in (settings.html)
 │   ├── approve/               ← Scoped write permission gate (AskUserQuestion + printed approval line)
 │   ├── content-spark/         ← Surface content assumptions before creative/planning
 │   ├── creative-spark/        ← Generate creative options; supports muse/alchemist drivers

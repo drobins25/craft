@@ -101,4 +101,19 @@ assert_contains_literal "the listener holds a report for five seconds" "DEFAULT_
 begin_test "the measure rule states the wait"
 assert_contains_literal "rule text names the wait" "once the page's own fades and other finite animations have finished" "$(cat "$REF")"
 
+# A mockup's option bar undoes its own moves while the sheet reads, so the
+# readings have to sit between the two events.
+begin_test "a report tells the page before it measures and after"
+ORDER="$(node -e '
+const seen = [];
+const el = { scrollWidth: 1, scrollHeight: 1 };
+const document = { documentElement: el, body: el, dispatchEvent: e => seen.push(e.type) };
+const stubs = { document, window: { scrollX: 0, scrollY: 0 }, base: () => "x", runId: () => null, baked: true, tabFacts: () => ({}),
+  splitBlocks: () => ({ k: ".a{}" }), measureBlock: () => { seen.push("rules"); return []; }, probeTargets: () => { seen.push("targets"); return []; },
+  pageNow: () => "p", channelUrl: p => p, fetch: () => { seen.push("post"); return Promise.resolve(); } };
+new Function(...Object.keys(stubs), process.argv[1] + "\nreport({ id: 1, measure: [\"k\"] }, \"\");")(...Object.values(stubs));
+console.log(seen.join(" "));
+' "$(fn_body report)" 2>&1 || true)"
+assert_eq "every reading is between the two events" "craft-measure rules targets craft-measured post" "$ORDER"
+
 finish_tests "test-annotate-measure-settle"

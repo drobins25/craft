@@ -19,8 +19,8 @@
 #   annotate-run.sh look    [--root R] --session ID [--crop SELECTOR | --wide | --full | --open]   (one picture of the hidden copy, changing nothing; --open opens the hidden browser)
 #   annotate-run.sh kind    --page URL   (prints project or external; needs no session)
 #   annotate-run.sh loader  [--root R] --session ID --page URL [--run]   (--run: annotate only, also stamps the run id; project page: ONE line of page script that loads the served overlay; external page: EXTERNAL)
-#   annotate-run.sh bake    [--root R] --session ID --file PATH [--same-version] [--through SEND]   (mockup: splices the stamps and the overlay into the page file; every bake is a new version unless --same-version keeps the one the page holds; --through: the last send the version answers, else the kept version's number, else the newest send saved)
-#   annotate-run.sh strip   --file PATH   (mockup: removes every baked overlay element; needs no session)
+#   annotate-run.sh bake    [--root R] --session ID --file PATH [--same-version] [--through SEND]   (mockup: splices the stamps and the overlay into the page file, and the option bar ahead of them when the page has two or more option containers, before the session is checked; every bake is a new version unless --same-version keeps the one the page holds; --through: the last send the version answers, else the kept version's number, else the newest send saved)
+#   annotate-run.sh strip   --file PATH   (mockup: removes every baked overlay and option bar element; needs no session)
 #   annotate-run.sh show    --file PATH   (mockup: opens the page file in the default browser; needs no session)
 #   annotate-run.sh ensure  [--root R] --session ID   (read beat: OK PORT p | REARMED PORT p STREAK k | GONE | FAILED; restarts a dead or hung listener)
 #   annotate-run.sh style   [--root R] --session ID --selector CSS --props NAME[,NAME...]   (asks the user's page for the computed value of each named property on the first element the selector matches; prints one JSON line of values, null when nothing matches, or NO RECEIPT style <reason>; writes nothing)
@@ -92,6 +92,11 @@
 # listener, so a page can be re-baked right after the listener died. Any
 # existing overlay element is removed first; strip removes them and nothing
 # else, so bake then strip restores the original bytes.
+#
+# A page with two or more option containers (#option-a, -b, -c), or one that is
+# still marked hidden, also gets the bar that switches between them: <script id="craft-bar">, the file in the
+# artifact skill, right before the overlay. It needs no session, so it goes in
+# first and a mockup whose listener never came up can still be switched.
 #
 # wait prints UNREACHABLE (exit 0) when the listener process is gone and no SEND
 # arrived. ensure counts consecutive re-arms in <session-dir>/rearm.streak and a
@@ -2569,17 +2574,25 @@ PYEOF
 }
 
 # strip_overlay_py - Python source shared by bake and strip: removes every
-# <script id="ca-overlay"> ... </script> element plus one following newline, and
-# writes the page; it rides after BOUNDARY_PY, whose write_text it calls
+# <script id="ca-overlay"> ... </script> element (and, for strip, every
+# <script id="craft-bar"> one) plus one following newline, and writes the page;
+# it rides after BOUNDARY_PY, whose write_text it calls
 read -r -d '' STRIP_PY <<'PYEOF' || true
 import os
 import re
 
 OVERLAY_ELEMENT = re.compile(r'<script id="ca-overlay">.*?</script>\n?', re.DOTALL)
+# The bar's opening tag is always a line's end, so a page's own script that only
+# quotes the tag is never cut.
+BAR_ELEMENT = re.compile(r'<script id="craft-bar">\r?\n.*?</script>\n?', re.DOTALL)
 
 
 def strip_overlay(text):
     return OVERLAY_ELEMENT.subn("", text)
+
+
+def strip_bar(text):
+    return BAR_ELEMENT.subn("", text)
 
 
 def write_page(path, text):
@@ -2590,10 +2603,60 @@ def write_page(path, text):
     write_text(path, text, 0o666 & ~umask)
 PYEOF
 
+# bake_bar - puts the bar in a page with two or more option containers, or with
+# one still marked hidden (the bar shows it), in place of one already there, and
+# takes a left-over one out of any other page. A container counts only as a real
+# element, never one a comment or script quotes.
+bake_bar() {
+  python3 -c "$BOUNDARY_PY
+$STRIP_PY
+import sys
+from html.parser import HTMLParser
+
+
+class Options(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.found = set()
+        self.hidden = set()
+
+    def handle_starttag(self, tag, attrs):
+        name = dict(attrs).get('id')
+        if name in ('option-a', 'option-b', 'option-c'):
+            self.found.add(name)
+            if 'hidden' in dict(attrs):
+                self.hidden.add(name)
+
+
+path, script_dir = sys.argv[1:3]
+# The plugin root is two folders above this script's own.
+bar_path = os.path.join(os.path.dirname(os.path.dirname(script_dir)), 'skills', 'artifact', 'references', 'mockup-bar.html')
+with open(path, encoding='utf-8', newline='') as handle:
+    text = handle.read()
+options = Options()
+options.feed(text)
+page, _ = strip_bar(text)
+if len(options.found) > 1 or options.hidden:
+    try:
+        with open(bar_path, encoding='utf-8', newline='') as handle:
+            bar = handle.read().rstrip() + '\\n'
+    except OSError:
+        sys.stderr.write('annotate-run: bar source not found\\n')
+        sys.exit(1)
+    sheet = OVERLAY_ELEMENT.search(page)
+    at = sheet.start() if sheet else page.rfind('</body>')
+    if at >= 0:
+        page = page[:at] + bar + page[at:]
+if page != text:
+    write_page(path, page)
+" "$FILE" "$SCRIPT_DIR"
+}
+
 cmd_bake() {
   local dir port fence_file out
   [ -n "$FILE" ] || die "--file <path> is required"
   [ -f "$FILE" ] || die "no such file: $FILE"
+  bake_bar || die "could not put the bar in $FILE"
   dir="$(session_dir)"
   port="$(read_file "$dir/port")"
   is_number "$port" || die "session $SESSION has no port"
@@ -2654,7 +2717,9 @@ import sys
 path = sys.argv[1]
 with open(path, encoding='utf-8', newline='') as handle:
     text = handle.read()
-text, count = strip_overlay(text)
+text, sheets = strip_overlay(text)
+text, bars = strip_bar(text)
+count = sheets + bars
 if count:
     write_page(path, text)
 print(count)

@@ -2,7 +2,7 @@
 
 Notable, user-facing changes per version. Internal changes (tests, refactors, contributor tooling) bump the version without an entry, so version numbers here may skip.
 
-## 3.7.0 - 2026-12-29
+## 3.8.0 - 2027-01-02
 
 When you explore how a story could look, the options now come on one page, each drawn in your project's own colors and fonts.
 
@@ -10,6 +10,13 @@ When you explore how a story could look, the options now come on one page, each 
 - Added None of these, let's mock it up. When no direction is right, say what was off and Claude starts a live mockup that stays away from all of them.
 - Improved mockups that belong to a story. When you're done, Claude offers to put the look into that story, even days later, and carries on from there.
 - Fixed Creative Spark asking for your pick twice.
+
+## 3.7.0 - 2026-12-31
+
+You can now see a mockup and answer it when you're not at your computer.
+
+- Added mockups on a page. From a cloud session or your phone, or whenever you ask, a round comes as one link with every option at full size. Pick one, leave notes, press Copy all answers and paste it back.
+- Changed the bar that switches between A, B and C to Craft's own look. It stays at the top, takes its own room, and you only ever see one.
 
 ## 3.6.0 - 2026-12-29
 
