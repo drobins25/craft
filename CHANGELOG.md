@@ -2,6 +2,13 @@
 
 Notable, user-facing changes per version. Internal changes (tests, refactors, contributor tooling) bump the version without an entry, so version numbers here may skip.
 
+## 3.7.0 - 2026-12-31
+
+You can now see a mockup and answer it when you're not at your computer.
+
+- Added mockups on a page. From a cloud session or your phone, or whenever you ask, a round comes as one link with every option at full size. Pick one, leave notes, press Copy all answers and paste it back.
+- Changed the bar that switches between A, B and C to Craft's own look. It stays at the top, takes its own room, and you only ever see one.
+
 ## 3.6.0 - 2026-12-29
 
 Craft Studio shows you your project's design live, on a page made out of it, so you can see what you've got and play with it.

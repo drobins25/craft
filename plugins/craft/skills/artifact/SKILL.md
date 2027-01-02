@@ -9,6 +9,7 @@ Paste `${CLAUDE_SKILL_DIR}/references/tokens.css` into the page and follow its c
 
 - **Craft question cards:** all at once, in the words and order of `${CLAUDE_SKILL_DIR}/../../commands/references/question-card.md`: options as buttons, your pick marked, room for their words, and **Reopen** on each settled item.
 - **A big draft to check, or a page that explains:** read `${CLAUDE_SKILL_DIR}/references/document.md` first. Nobody can read all of a big draft in one go and trust it, and one wrong part shouldn't mean starting over.
+- **A mockup round to answer:** read `${CLAUDE_SKILL_DIR}/references/mockup.md` first. The page is the mockup itself, with the answer part ready-made.
 
 If a path still starts with `${`: `references/` is beside this file, and the card is the plugin's `commands/references/question-card.md`, two folders up from this one.
 

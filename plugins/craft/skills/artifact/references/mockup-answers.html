@@ -1,0 +1,188 @@
+<!-- The "Your answer" side of a mockup page. Add it after the mockup and before mockup-bar.html.
+     Two things are yours, both on the craft-answer element below: data-title, what this mockup is called (write " as &quot;),
+     and data-round, one higher every time the page is published. Change nothing else. The options and their names are read
+     from the mockup's containers. -->
+<div id="craft-answer" data-title="TITLE" data-round="1"></div>
+<script id="craft-answer-script">
+(() => {
+  'use strict';
+  const host = document.getElementById('craft-answer');
+  if (!host || host.shadowRoot) return;
+  const root = host.attachShadow({ mode: 'open' }), page = document.documentElement;
+  const make = (tag, attrs = {}, ...kids) => {
+    const el = document.createElement(tag);
+    Object.entries(attrs).forEach(([k, v]) => el.setAttribute(k, v));
+    el.append(...kids);
+    return el;
+  };
+
+  // A font is loaded only when the mockup never names it, or the mockup's own text would change.
+  const mockup = page.cloneNode(true);
+  mockup.querySelectorAll('#craft-answer, #craft-answer-script, #craft-bar').forEach(el => el.remove());
+  Object.entries({ Fraunces: 'Fraunces:opsz,wght,SOFT@9..144,300..600,100', Inter: 'Inter:wght@400;500;600' }).forEach(([name, query]) => {
+    if (!new RegExp('\\b' + name + '\\b', 'i').test(mockup.outerHTML))
+      document.head.append(make('link', { id: 'craft-answer-font-' + name.toLowerCase(), rel: 'stylesheet', href: 'https://fonts.googleapis.com/css2?family=' + query + '&display=swap' }));
+  });
+
+  // Only while the answers show: the mockup's rules for its page and for every div must not shape them.
+  const on = 'html[data-craft-tab="answer"]';
+  document.head.append(make('style', { id: 'craft-answer-page' },
+    `${on} #craft-answer#craft-answer{all:initial !important;display:block !important}
+${on}{scroll-padding-bottom:140px !important}
+${on},${on} body{position:static !important;width:auto !important;min-width:0 !important;min-height:0 !important;max-width:none !important;margin:0 !important;padding:0 !important;border-width:0 !important;zoom:1 !important;opacity:1 !important;filter:none !important;visibility:visible !important;touch-action:auto !important}`));
+
+  // Keys pressed here, or anywhere while the answers show, never set off the mockup's shortcuts. The bar keeps its own.
+  ['keydown', 'keyup', 'keypress'].forEach(type => window.addEventListener(type, e => {
+    const path = e.composedPath();
+    if (path.includes(host) || (page.getAttribute('data-craft-tab') === 'answer' && !path.includes(document.getElementById('craft-bar-host')))) e.stopImmediatePropagation();
+  }, true));
+  ['click', 'mousedown', 'mouseup', 'pointerdown', 'pointerup', 'touchstart', 'touchmove', 'touchend', 'wheel']
+    .forEach(type => host.addEventListener(type, e => e.stopPropagation()));
+
+  const CSS = `
+:host{color-scheme:light !important;--wall:#F4F4F1 !important;--ink:#0B0B0C !important;--ink-hover:#2A2A2D !important;--ink-soft:#5B5B60 !important;--hairline:#E2E2DE !important;
+  --sky:#DBEDFE !important;--display:Fraunces,Georgia,serif !important;--text:Inter,system-ui,sans-serif !important;--radius:14px !important;--radius-pill:999px !important}
+:host::before,:host::after{display:none !important}
+*{box-sizing:border-box;margin:0;min-width:0;overflow-wrap:anywhere}
+::before{box-sizing:border-box}
+[hidden]{display:none !important}
+.wrap{min-height:calc(100vh - 64px);display:flex;flex-direction:column;direction:ltr;user-select:text;-webkit-user-select:text;font:400 16px/1.5 var(--text);color:var(--ink);background:radial-gradient(rgba(60,70,85,.14) 1.6px,transparent 1.7px) 0 0/34px 34px,var(--wall)}
+h1,h2{font-family:var(--display);font-weight:380;font-variation-settings:'SOFT' 100,'opsz' 144;text-wrap:balance}
+h1{font-size:clamp(32px,6vw,48px);line-height:1.1}
+h2{font-size:22px;line-height:1.25;margin:4px 0 12px}
+.light{position:relative;overflow:hidden;padding:36px 20px 40px;background:var(--sky);box-shadow:inset 0 -10px 0 rgba(52,66,86,.08)}
+.light::before{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(112deg,transparent 54%,rgba(255,255,255,.85) 54% 68%,transparent 68% 71%,rgba(255,255,255,.6) 71% 77%,transparent 77%)}
+.in{position:relative;max-width:720px;width:100%;margin:0 auto}
+main{flex:1;padding:32px 16px 48px}
+.punched{--tint:#C9D4FA;--paper:#fff;padding:64px 24px 24px;border-radius:8px;
+  background:radial-gradient(circle at 50% 24px,var(--wall) 8px,rgba(52,66,86,.35) 8.5px 9.5px,transparent 10px) 50% 0/72px 46px space no-repeat,linear-gradient(rgba(70,100,160,.3),rgba(70,100,160,.3)) 0 46px/100% 2px no-repeat,var(--paper);
+  box-shadow:inset 0 0 0 1px rgba(52,66,86,.12),0 7px 0 -1px var(--tint),0 8px 0 -1px rgba(52,66,86,.25),0 22px 34px rgba(52,66,86,.18)}
+.choices{display:grid;gap:10px;margin-top:18px}
+.choice{display:grid;grid-template-columns:1fr auto;background:#fff;border-radius:var(--radius);box-shadow:0 0 0 1px rgba(52,66,86,.2)}
+.choice.on{box-shadow:0 0 0 3px var(--ink)}
+.choice .own{grid-column:1/-1;padding:0 14px 14px}
+button,textarea{font:inherit;color:inherit}
+button{border:0;background:none;cursor:pointer}
+.pick{display:grid;grid-template-columns:24px 1fr;gap:12px;min-height:44px;padding:14px 4px 14px 14px;border-radius:var(--radius);text-align:left;align-content:start;font-weight:600}
+.pick::before{content:"";width:20px;height:20px;margin-top:2px;border-radius:50%;border:2px solid #5B6B80}
+.on .pick::before{border:6px solid var(--ink)}
+.see{align-self:start;min-height:44px;padding:0 14px;margin:6px 4px;font-weight:600;font-size:14px;text-decoration:underline;text-underline-offset:4px}
+label{display:block;font-weight:600;font-size:14px}
+textarea{display:block;width:100%;margin-top:6px;min-height:76px;padding:12px;background:#fff;border:1px solid #6F86A0;border-radius:10px;font:400 16px/1.5 var(--text);resize:vertical}
+.btn{min-height:44px;padding:0 18px;border-radius:var(--radius-pill);font-weight:500;border:1px solid #8AA4BF;background:#fff}
+.btn:hover{background:#EEF4FB}
+.btn.main{background:var(--ink);color:#fff;border-color:var(--ink)}
+.btn.main:hover{background:var(--ink-hover)}
+.btn[aria-pressed=true]{box-shadow:0 0 0 3px var(--ink);border-color:var(--ink)}
+.btn[aria-disabled=true]{background:#C9CCD1;border-color:#C9CCD1;color:#3b4048;cursor:default}
+.why{margin-top:8px;font-size:14px;color:var(--ink-soft)}
+.that{margin:6px 0 0}
+.one .own{margin-top:18px}
+.bar{position:sticky;bottom:0;z-index:5;background:#fff;border-top:1px solid var(--hairline);padding:10px 16px calc(10px + env(safe-area-inset-bottom))}
+.bar .in{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;justify-content:flex-end}
+.bar p{flex:1 1 150px;font-size:14px;color:var(--ink-soft)}
+.byhand{flex:1 1 100%;height:150px;margin:0}
+:focus-visible{outline:3px solid #0B4F94;outline-offset:3px}
+@media(max-width:480px){.punched{padding-left:14px;padding-right:14px}.bar .btn{flex:1 1 auto}.bar p{flex-basis:100%}.choice{grid-template-columns:1fr}.see{justify-self:start;margin:-8px 0 4px 36px}}`;
+
+  // The bar says what is showing once it has put any missing names on the options, so the answers are drawn then.
+  document.addEventListener('craft-option', () => {
+    const oneLine = text => (text || '').replace(/\s*[\r\n]+\s*/g, ' ').trim();
+    const title = oneLine(host.dataset.title) || document.title || 'Mockup', round = oneLine(host.dataset.round) || '1';
+    const letters = ['a', 'b', 'c'].filter(l => document.getElementById('option-' + l));
+    const names = Object.fromEntries(letters.map(l => [l, oneLine(document.getElementById('option-' + l).getAttribute('data-name'))]));
+    const named = l => l.toUpperCase() + (names[l] ? '. ' + names[l] : '');
+    const many = letters.length > 1;
+    const state = { pick: '', done: false, notes: { a: '', b: '', c: '', one: '' } };
+    const key = 'craft-answers:' + location.pathname + ':' + JSON.stringify([title, round]);
+    try {
+      const kept = JSON.parse(localStorage.getItem(key));
+      if (letters.includes(kept.pick)) state.pick = kept.pick;
+      state.done = kept.done === true;
+      Object.keys(state.notes).forEach(k => { if (typeof kept.notes?.[k] === 'string') state.notes[k] = kept.notes[k]; });
+    } catch { /* nothing kept, or nothing that can be read: the answers start empty */ }
+
+    const note = k => state.notes[k].trim() ? state.notes[k] : '(blank)';
+    const answered = () => many ? !!state.pick || letters.some(l => state.notes[l].trim()) : state.done || !!state.notes.one.trim();
+    const words = () => [title + ', round ' + round, '', ...(many
+      ? ['Which one do we keep going from?', state.pick ? named(state.pick) : '(blank)', ...letters.flatMap(l => ['', 'Notes on ' + named(l), note(l)])]
+      : ['Is this the one?', !state.done ? '(blank)' : "That's it" + (names[letters[0]] ? ': ' + named(letters[0]) : ''), '', 'What would you change?', note('one')])].join('\n');
+
+    const status = make('p', { role: 'status', id: 'craft-answer-status' });
+    const copy = make('button', { type: 'button', class: 'copy btn main', 'aria-describedby': status.id }, 'Copy all answers');
+    const byhand = make('textarea', { class: 'byhand', readonly: '', hidden: '', 'aria-label': 'Your answers' });
+    let said = '', marks = () => {};
+    const draw = () => {
+      if (!many && state.notes.one.trim()) state.done = false;
+      marks();
+      copy.setAttribute('aria-disabled', String(!answered()));
+      status.textContent = said || (answered() ? '' : (many ? 'Pick one' : "Press That's it") + ' or leave a note first.');
+    };
+    const changed = () => {
+      said = '';
+      byhand.hidden = true;
+      draw();
+      try { localStorage.setItem(key, JSON.stringify(state)); } catch { /* a reload starts empty */ }
+    };
+    const box = (k, label) => {
+      const id = 'craft-answer-note-' + k, area = make('textarea', { id: id, rows: '2', 'data-note': k });
+      area.value = state.notes[k];
+      // A mockup that cancels mousedown for its own drags would keep the cursor out.
+      area.addEventListener('click', () => area.focus());
+      area.addEventListener('input', () => { state.notes[k] = area.value; changed(); });
+      return make('div', { class: 'own' }, make('label', { for: id }, label), area);
+    };
+
+    const section = make('section', { class: many ? 'punched' : 'punched one' }, make('h2', {}, many ? 'Which one do we keep going from?' : 'Is this the one?'));
+    if (many) {
+      const cards = letters.map(l => {
+        const pick = make('button', { type: 'button', class: 'pick', 'data-k': l }, named(l));
+        const see = make('button', { type: 'button', class: 'see', 'data-k': l }, 'See ' + l.toUpperCase());
+        pick.addEventListener('click', () => { state.pick = state.pick === l ? '' : l; changed(); });
+        see.addEventListener('click', () => document.dispatchEvent(new CustomEvent('craft-show', { detail: l })));
+        return { l, pick, card: make('div', { class: 'choice' }, pick, see, box(l, 'Notes on ' + l.toUpperCase() + ', or a mix')) };
+      });
+      section.append(make('div', { class: 'choices' }, ...cards.map(c => c.card)));
+      marks = () => cards.forEach(c => { c.card.classList.toggle('on', state.pick === c.l); c.pick.setAttribute('aria-pressed', String(state.pick === c.l)); });
+    } else {
+      const that = make('button', { type: 'button', class: 'that btn' }, "That's it");
+      const why = make('p', { class: 'why', id: 'craft-answer-why' }, 'Clear your note to press this.');
+      that.addEventListener('click', () => { if (!state.notes.one.trim()) { state.done = !state.done; changed(); } });
+      section.append(that, why, box('one', 'What would you change?'));
+      marks = () => {
+        const held = !!state.notes.one.trim();
+        that.setAttribute('aria-pressed', String(state.done));
+        that.setAttribute('aria-disabled', String(held));
+        if (held) that.setAttribute('aria-describedby', why.id);
+        else that.removeAttribute('aria-describedby');
+        why.hidden = !held;
+      };
+    }
+
+    copy.addEventListener('click', async () => {
+      if (!answered()) return;
+      const text = words();
+      let ok = false;
+      try { await navigator.clipboard.writeText(text); ok = true; } catch { /* refused or missing: the old way next */ }
+      if (words() !== text) return;
+      if (!ok) {
+        byhand.value = text;
+        byhand.hidden = false;
+        byhand.focus();
+        byhand.select();
+        byhand.scrollTop = 0;
+        try { ok = document.execCommand('copy'); } catch { /* the text stays selected */ }
+        if (ok) { byhand.hidden = true; copy.focus(); }
+      }
+      said = ok ? 'Copied. Paste it in our chat.' : 'Copying is blocked here. The text is selected, so copy it by hand.';
+      draw();
+    });
+
+    root.append(make('style', {}, CSS), make('div', { class: 'wrap' },
+      make('header', { class: 'light' }, make('div', { class: 'in' }, make('h1', {}, title))),
+      make('main', {}, make('div', { class: 'in' }, section)),
+      make('div', { class: 'bar' }, make('div', { class: 'in' }, status, byhand, copy))));
+    draw();
+  }, { once: true });
+})();
+</script>

@@ -68,6 +68,14 @@ FENCE="$(fence_of_ref)"
 assert_not_eq "the fence is not empty" "" "$FENCE"
 assert_eq "no </script sequence in the fence" "0" "$(printf '%s\n' "$FENCE" | grep -ci '</script' || true)"
 
+begin_test "the option bar is one script element with no closing tag inside it"
+# strip cuts from the bar's opening tag to the first closing one.
+BAR_FILE_PATH="$REPO/skills/artifact/references/mockup-bar.html"
+assert_eq "it opens on its first line" '<script id="craft-bar">' "$(sed -n 1p "$BAR_FILE_PATH")"
+assert_eq "one opening tag" "1" "$(grep -o '<script' "$BAR_FILE_PATH" | wc -l | tr -d ' ')"
+assert_eq "one closing tag" "1" "$(grep -o '</script' "$BAR_FILE_PATH" | wc -l | tr -d ' ')"
+assert_eq "which ends the file" '</script>' "$(tail -1 "$BAR_FILE_PATH")"
+
 PAGE_HTML='<html><body><p>x</p></body></html>'
 new_root; ROOT="$NEW_ROOT"
 arm_session "$ROOT" --session bk1
@@ -314,6 +322,102 @@ done
 assert_eq "no strip failed" "0 of 40" "$STRIP_FAILED of 40"
 assert_eq "the page holds no overlay" "$PAGE_HTML" "$(cat "$P5")"
 assert_eq "no temp file is left beside the page after the strips" "page.html" "$(cd "$ROOT5" && ls | tr '\n' ' ' | sed 's/ $//')"
+
+# ---------------------------------------------------------------- the option bar
+# A page with two or more option containers gets Craft's bar with the sheet.
+BAR_SRC="$REPO/skills/artifact/references/mockup-bar.html"
+TWO_HTML='<html><body><div id="option-a">a</div><div id="option-b" hidden>b</div></body></html>'
+ONE_HTML='<html><body><div id="option-a">a</div></body></html>'
+bars_in() { grep -c '<script id="craft-bar">' "$1" || true; }
+sheets_in() { grep -c '<script id="ca-overlay">' "$1" || true; }
+new_root; ROOT6="$NEW_ROOT"
+arm_session "$ROOT6" --session bk6
+P7="$ROOT6/mockup.html"
+
+begin_test "bake adds one bar to a page with two options, none to a page with one, and one after three bakes"
+printf '%s' "$TWO_HTML" > "$P7"
+OUT="$(run_in "$ROOT6" bake --session bk6 --file "$P7")"
+assert_eq "it prints what it always has" "BAKED $P7 PORT $PORT" "$OUT"
+assert_eq "one bar" "1" "$(bars_in "$P7")"
+assert_eq "one sheet" "1" "$(sheets_in "$P7")"
+BAR_AT="$(grep -n '<script id="craft-bar">' "$P7" | cut -d: -f1)"
+SHEET_AT="$(grep -n '<script id="ca-overlay">' "$P7" | cut -d: -f1)"
+BAR_LINES="$(wc -l < "$BAR_SRC" 2>/dev/null | tr -d ' ')"
+assert_eq "the bar sits right before the sheet" "$SHEET_AT" "$((${BAR_AT:-0} + ${BAR_LINES:-0}))"
+rc=0; sed -n "${BAR_AT:-1},$((${SHEET_AT:-2} - 1))p" "$P7" | sed '1s/^.*\(<script id="craft-bar">\)/\1/' | cmp -s - "$BAR_SRC" || rc=$?
+assert_eq "it is the bar file, byte for byte" "0" "$rc"
+run_in "$ROOT6" bake --session bk6 --file "$P7" >/dev/null
+run_in "$ROOT6" bake --session bk6 --file "$P7" --same-version >/dev/null
+assert_eq "one bar after three bakes" "1" "$(bars_in "$P7")"
+assert_eq "one sheet after three bakes" "1" "$(sheets_in "$P7")"
+printf '%s\n' '<html><body><div id="option-a">a</div><div id="option-b" hidden>b</div>' '<script id="craft-bar">' 'an older bar' '</script>' '</body></html>' > "$P7"
+run_in "$ROOT6" bake --session bk6 --file "$P7" >/dev/null
+assert_eq "an older bar is replaced" "0 1" "$(grep -c 'an older bar' "$P7" || true) $(bars_in "$P7")"
+printf '%s' "$ONE_HTML" > "$P7"
+run_in "$ROOT6" bake --session bk6 --file "$P7" >/dev/null
+assert_eq "one option: no bar" "0 1" "$(bars_in "$P7") $(sheets_in "$P7")"
+printf '%s' '<html><body><div id="option-a">a</div><!-- <div id="option-b"> --><style>/* id="option-c" */</style><script>const s = "<div id=\"option-b\">";</script></body></html>' > "$P7"
+run_in "$ROOT6" bake --session bk6 --file "$P7" >/dev/null
+assert_eq "a container only quoted in a comment, style or script is not one" "0" "$(bars_in "$P7")"
+printf '%s' "<html><body><div id='option-a'>a</div><section class=x id=option-c>c</section></body></html>" > "$P7"
+run_in "$ROOT6" bake --session bk6 --file "$P7" >/dev/null
+assert_eq "any way of writing the ids counts" "1" "$(bars_in "$P7")"
+printf '%s' '<html><body><div id="option-b" hidden>b</div></body></html>' > "$P7"
+run_in "$ROOT6" bake --session bk6 --file "$P7" >/dev/null
+assert_eq "one option still marked hidden gets the bar, which shows it" "1" "$(bars_in "$P7")"
+
+begin_test "bake with a session that has no port still leaves the bar in"
+printf '%s' "$TWO_HTML" > "$P7"
+PORT_WAS="$(cat "$ROOT6/.craft/annotations/bk6/port")"
+echo "nope" > "$ROOT6/.craft/annotations/bk6/port"
+set +e
+CRAFT_PROJECT_ROOT="$ROOT6" bash "$RUN" bake --session bk6 --file "$P7" >/dev/null 2>&1
+RC=$?
+set -e
+assert_exit_code "it still exits 1" "1" "$RC"
+assert_eq "the bar is in, without the sheet" "1 0" "$(bars_in "$P7") $(sheets_in "$P7")"
+echo "$PORT_WAS" > "$ROOT6/.craft/annotations/bk6/port"
+printf '%s' "$TWO_HTML" > "$P7"
+set +e
+CRAFT_PROJECT_ROOT="$ROOT6" bash "$RUN" bake --session never-armed --file "$P7" >/dev/null 2>&1
+RC=$?
+set -e
+assert_exit_code "a session that never came up exits 1" "1" "$RC"
+assert_eq "and the bar is in" "1" "$(bars_in "$P7")"
+printf '%s' '<html><div id="option-a">a</div><div id="option-b" hidden>b</div></html>' > "$P7"
+cp "$P7" "$ROOT6/orig.html"
+set +e
+CRAFT_PROJECT_ROOT="$ROOT6" bash "$RUN" bake --session bk6 --file "$P7" >/dev/null 2>&1
+RC=$?
+set -e
+rc=0; cmp -s "$P7" "$ROOT6/orig.html" || rc=$?
+assert_eq "a page with no </body> is refused and left untouched" "1 0" "$RC $rc"
+
+begin_test "bake then strip gives back the original bytes with a bar"
+for ORIGINAL in "$TWO_HTML" $'<html>\n<body>\n<div id="option-a">a</div>\n<div id="option-b" hidden>b</div>\n</body>\n</html>' $'<html>\r\n<body>\r\n<div id="option-a">a</div>\r\n<div id="option-b" hidden>b</div>\r\n</body>\r\n</html>'; do
+  printf '%s' "$ORIGINAL" > "$P7"
+  cp "$P7" "$ROOT6/orig.html"
+  run_in "$ROOT6" bake --session bk6 --file "$P7" >/dev/null
+  run_in "$ROOT6" bake --session bk6 --file "$P7" >/dev/null
+  assert_eq "the bar went in" "1" "$(bars_in "$P7")"
+  run_in "$ROOT6" strip --file "$P7" >/dev/null
+  rc=0; cmp -s "$P7" "$ROOT6/orig.html" || rc=$?
+  assert_eq "bytes restored exactly" "0" "$rc"
+done
+
+begin_test "strip counts the bar and the sheet"
+printf '%s' "$TWO_HTML" > "$P7"
+run_in "$ROOT6" bake --session bk6 --file "$P7" >/dev/null
+assert_eq "two elements stripped" "STRIPPED 2" "$(run_in "$ROOT6" strip --file "$P7")"
+assert_eq "none left" "0 0" "$(bars_in "$P7") $(sheets_in "$P7")"
+printf '%s' '<body><p>x</p><script>const tag = "<script id=\"craft-bar\">";</script><p>kept</p></body>' > "$P7"
+cp "$P7" "$ROOT6/orig.html"
+assert_eq "a page that only quotes the bar's tag has nothing to strip" "STRIPPED 0" "$(run_in "$ROOT6" strip --file "$P7")"
+printf '%s\n' '<body><script>const tag = `<script id="craft-bar">`;' 'const keep = 1;</script></body>' > "$P7"
+cp "$P7" "$ROOT6/orig.html"
+assert_eq "nor one that quotes it in a template string" "STRIPPED 0" "$(run_in "$ROOT6" strip --file "$P7")"
+rc=0; cmp -s "$P7" "$ROOT6/orig.html" || rc=$?
+assert_eq "and keeps every byte" "0" "$rc"
 
 # ---------------------------------------------------------------- mockup live tweaks
 # A mockup's polish tweaks go to <session>/live.css through apply --no-run, never

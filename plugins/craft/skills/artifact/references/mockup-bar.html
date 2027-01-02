@@ -1,0 +1,524 @@
+<script id="craft-bar">
+/* The bar at the top of a mockup: the options, and "Your answer" when the page has one.
+   It is added to a mockup by a command and taken out by one, so it needs nothing from
+   the design and leaves no names behind.
+   The letters A, B and C are Fraunces (The Fraunces Project Authors, SIL Open Font
+   License), cut down to those three and carried here so the page asks for nothing. */
+(() => {
+  'use strict';
+  const root = document.documentElement;
+  if (root.hasAttribute('data-craft-bar')) return;
+  root.setAttribute('data-craft-bar', '');
+
+  const LETTERS = ['a', 'b', 'c'];
+  const ROOM = 64;
+  const PENCIL = 'M2.5 13.5l.8-3.2 7.6-7.6a1.4 1.4 0 012 0l.4.4a1.4 1.4 0 010 2l-7.6 7.6zM9.6 4l2.4 2.4';
+  const FONT = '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';
+  // The bar's own nodes and the comment sheet's are never the design's.
+  const NOT_DESIGN = '#craft-bar-host, #craft-bar-style, #craft-answer, [data-craft-annotate-injected], [id^="ca-"], [class^="ca-"]';
+
+  const CSS = `
+:host{all:initial !important;display:block !important;position:fixed !important;top:0 !important;left:0 !important;right:0 !important;z-index:2147482900 !important;
+  color-scheme:light !important;--wall:#F4F4F1 !important;--surface:#FFFFFF !important;--ink:#0B0B0C !important;--ink-soft:#5B5B60 !important;--hairline:#E2E2DE !important;
+  --lilac:#E4DCFA !important;--periwinkle:#C9D4FA !important;--display:craft-bar-letters,Georgia,serif !important;--text:Inter,system-ui,sans-serif !important;
+  --size-body:16px !important;--size-small:14px !important;--space-1:4px !important;--space-2:8px !important;--space-3:12px !important;--radius:14px !important;
+  --lift:0 0 0 1px var(--hairline),0 2px 6px rgba(20,20,25,.05),0 18px 50px rgba(20,20,25,.10) !important;--settle:200ms cubic-bezier(.25,1,.5,1) !important}
+:host::before,:host::after{display:none !important}
+*{box-sizing:border-box;margin:0;padding:0}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.bar{color:var(--ink);font:400 var(--size-body)/1.5 var(--text);display:flex;align-items:center;white-space:nowrap}
+.opt,.ans{min-height:44px;min-width:44px;display:flex;align-items:center;justify-content:center;gap:var(--space-2);font-size:var(--size-small);font-weight:600}
+.ans{flex:none;margin-left:auto}
+.opt{flex:0 0 auto}
+.opt[aria-selected=true]{flex:0 1 auto;min-width:0}
+.nm{overflow:hidden;text-overflow:ellipsis;min-width:0;max-width:220px;font-weight:500}
+b{flex:none;font-weight:600}
+@media(max-width:599px){.opt[aria-selected=false]:not(.solo) .nm{display:none} .nm{max-width:none}}
+.bar{gap:var(--space-2);padding:var(--space-2) var(--space-3) var(--space-3) var(--space-2);background:radial-gradient(rgba(60,70,85,.14) 1.6px,transparent 1.7px) 0 0/34px 34px,var(--wall);box-shadow:0 4px 0 rgba(52,66,86,.14),0 10px 18px rgba(52,66,86,.15)}
+.set{display:flex;gap:var(--space-1);min-width:0}
+.opt{padding:0 var(--space-3);border-radius:var(--radius);color:var(--ink-soft);transition:transform var(--settle),background-color var(--settle)}
+b{font:380 20px/1 var(--display);font-variation-settings:'SOFT' 100,'opsz' 144}
+.opt .nm{color:var(--ink)}
+.opt[aria-selected=false] .nm{color:var(--ink-soft)}
+.opt[aria-selected=true]{background:var(--surface);color:var(--ink);box-shadow:inset 0 -4px 0 var(--periwinkle),var(--lift);transform:translateY(-1px)}
+@media(hover:hover){.opt[aria-selected=false]:hover{background:var(--surface)}}
+.solo{font-size:var(--size-body)}
+.ans{padding:0 var(--space-3);border-radius:3px 3px 14px 3px;background:var(--lilac);box-shadow:4px 5px 0 rgba(52,66,86,.14);transform:rotate(1.6deg);transition:transform var(--settle),box-shadow var(--settle)}
+@media(hover:hover){.ans:hover{transform:rotate(0)}}
+.ans[aria-selected=true]{transform:rotate(0) translateY(-1px);box-shadow:inset 0 0 0 2px var(--ink),4px 6px 0 rgba(52,66,86,.14)}
+:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
+@media(max-width:429px){.bar:not(.one) .ans svg{display:none}}
+@media(prefers-reduced-motion:reduce){
+  .opt,.ans{transition:background-color var(--settle)}
+  .ans,.ans:hover{transform:none}
+  .opt[aria-selected=true]{transform:none}
+}
+/* Three long names on a narrow computer window: the names not showing give way too. */
+.tight .opt{flex:0 1 auto}
+.tight .opt[aria-selected=true]{min-width:44px}`;
+
+  const PAGE_CSS = `
+html{box-sizing:border-box !important;scroll-padding-top:${ROOM}px !important}
+[data-craft-bar-old]{display:none !important}
+html:not([data-craft-tab="answer"]) #craft-answer{display:none !important}
+html[data-craft-tab="answer"],html[data-craft-tab="answer"] body{display:block !important;height:auto !important;max-height:none !important;overflow:visible !important}
+html[data-craft-tab="answer"] body{margin:0 !important;padding:0 !important;position:static !important;transform:none !important}
+html[data-craft-tab="answer"] body>:not(#craft-answer){display:none !important}
+html[data-craft-tab="answer"]::before,html[data-craft-tab="answer"]::after,html[data-craft-tab="answer"] body::before,html[data-craft-tab="answer"] body::after{display:none !important}`;
+  const HIDDEN_CSS = '\n#option-a[hidden],#option-b[hidden],#option-c[hidden]{display:none !important}';
+
+  const start = () => {
+    const boxes = LETTERS.map(v => ({ v: v, el: document.getElementById('option-' + v) })).filter(o => o.el);
+    const answer = document.getElementById('craft-answer');
+    // Invisibility inherited from a wrapper (a guard while loading) is not the option being hidden.
+    const invisible = el => el.hidden || getComputedStyle(el).display === 'none' ||
+      (getComputedStyle(el).visibility === 'hidden' && getComputedStyle(el.parentElement).visibility !== 'hidden');
+    // A lone option has no tab to bring it back, so one still marked hidden from an earlier round is shown.
+    if (boxes.length === 1) boxes[0].el.hidden = false;
+    const tabbed = boxes.length > 1 && boxes.some(o => invisible(o.el));
+    // What the tabs choose between: the options, or the mockup as one thing.
+    const views = (tabbed ? boxes.map(o => o.v) : ['mockup']).concat(answer ? ['answer'] : []);
+    const drawn = views.length > 1;
+
+    let current = views[0];
+    let old = {};
+    let buttons = [];
+    let bar = null;
+    let savedScroll = 0;
+
+    // ---- the mockup's own switcher -------------------------------------------
+    // A control's words as a tab: its letter, then whatever name follows it.
+    const readTab = el => {
+      const text = (el.textContent || '').replace(/\s+/g, ' ').trim();
+      const first = el.firstElementChild;
+      if (first) {
+        const letter = first.textContent.trim();
+        if (/^[ABC]$/.test(letter) && text.indexOf(letter) === 0) return { letter: letter, name: tidy(text.slice(1)) };
+      }
+      const found = /^(?:[Oo]ption\s+)?([ABC])(?![^\s.:·|)/\-\u2013\u2014])(.*)$/.exec(text);
+      return found ? { letter: found[1], name: tidy(found[2]) } : null;
+    };
+    const tidy = text => text.replace(/^[\s.:·|)/\-\u2013\u2014]+/, '').trim();
+
+    const findSwitcher = () => {
+      const controls = [...document.body.querySelectorAll('button, a, label, [role="tab"], [role="button"], input[type="button"]')]
+        .filter(el => !el.closest(NOT_DESIGN) && !boxes.some(o => o.el.contains(el)))
+        .map(el => {
+          const read = el.tagName === 'INPUT' ? readTab({ textContent: el.value, firstElementChild: null }) : readTab(el);
+          return read ? { el: el, letter: read.letter, name: read.name } : null;
+        })
+        .filter(Boolean);
+      const wanted = boxes.map(o => o.v.toUpperCase());
+      // Tabs of one switcher are the same kind of control, side by side or each in a wrapper of its own.
+      const together = (x, y) => x.tagName === y.tagName &&
+        (x.parentElement === y.parentElement || x.parentElement.parentElement === y.parentElement.parentElement);
+      for (let i = 0; i < controls.length; i++) {
+        if (controls[i].letter !== wanted[0]) continue;
+        const group = [controls[i]];
+        for (let j = i + 1; j < controls.length && group.length < wanted.length; j++) {
+          if (controls[j].letter === wanted[group.length] && together(group[group.length - 1].el, controls[j].el)) group.push(controls[j]);
+        }
+        if (group.length === wanted.length) return group;
+      }
+      return null;
+    };
+
+    // Whether anything a person would see is left in a box once the old tabs are gone.
+    const bare = box => ![...box.childNodes].some(node => {
+      if (node.nodeType === 3) return node.textContent.trim() !== '';
+      if (node.nodeType !== 1 || node.hasAttribute('data-craft-bar-old') || node.matches('script, style, br')) return false;
+      if (node.matches('input, select, textarea, img, svg, canvas, video, iframe, button, a')) return true;
+      return !bare(node);
+    });
+
+    // The height the old switcher held at the top, when all of it goes away.
+    let oldRoom = 0;
+    const takeOver = () => {
+      const group = findSwitcher();
+      if (!group) return;
+      let pinned = null;
+      for (let el = group[0].el; el && el !== document.body; el = el.parentElement) {
+        if (/^(fixed|sticky)$/.test(getComputedStyle(el).position)) { pinned = el; break; }
+      }
+      const pinnedHeight = pinned && pinned.getBoundingClientRect().top < ROOM ? pinned.getBoundingClientRect().height : 0;
+      group.forEach(t => {
+        const v = t.letter.toLowerCase();
+        const box = boxes.find(o => o.v === v).el;
+        if (!box.getAttribute('data-name') && t.name) box.setAttribute('data-name', t.name);
+        old[v] = t.el;
+        t.el.setAttribute('data-craft-bar-old', '');
+      });
+      group.forEach(t => {
+        for (let el = t.el.parentElement; el && el !== document.body && !boxes.some(o => el.contains(o.el)) && bare(el); el = el.parentElement) {
+          el.setAttribute('data-craft-bar-old', '');
+        }
+      });
+      if (pinned && pinned.hasAttribute('data-craft-bar-old')) oldRoom = pinnedHeight;
+    };
+
+    // The old tab is pressed so the old script still runs; a link or a submit button must not leave the page.
+    const press = el => {
+      const stay = e => e.preventDefault();
+      const address = location.href;
+      if (el.closest('a[href]') || (el.form && el.type === 'submit')) el.addEventListener('click', stay);
+      el.click();
+      el.removeEventListener('click', stay);
+      if (location.href !== address) { try { history.replaceState(history.state, '', address); } catch (e) { /* a sandboxed page keeps its address */ } }
+    };
+
+    // ---- the room at the top --------------------------------------------------
+    let moved = [];
+    const keep = (el, prop, value) => {
+      moved.push({ el: el, prop: prop, was: el.style.getPropertyValue(prop), rank: el.style.getPropertyPriority(prop) });
+      el.style.setProperty(prop, value, 'important');
+      moved[moved.length - 1].set = el.style.getPropertyValue(prop);
+    };
+    const putBack = () => {
+      for (let i = moved.length - 1; i >= 0; i--) {
+        const m = moved[i];
+        // A value the design has written since is the design's.
+        if (m.el.style.getPropertyValue(m.prop) === m.set) m.el.style.setProperty(m.prop, m.was, m.rank);
+      }
+      moved = [];
+    };
+    const scrolls = el => /(auto|scroll|hidden)/.test(getComputedStyle(el).overflowX + getComputedStyle(el).overflowY);
+    // Whether a sticky element sticks to the window rather than to a panel around it.
+    const sticksToWindow = el => {
+      for (let up = el.parentElement; up && up !== document.body && up !== root; up = up.parentElement) if (scrolls(up)) return false;
+      return true;
+    };
+    const traps = s => s.transform !== 'none' || s.perspective !== 'none' || s.filter !== 'none' || /paint|layout|strict|content/.test(s.contain);
+    // Whether a fixed element is measured from the window rather than from a box that traps it.
+    const fixedToWindow = el => {
+      for (let up = el.parentElement; up && up !== root; up = up.parentElement) if (traps(getComputedStyle(up))) return false;
+      return true;
+    };
+    // Whether an absolute element is measured from the page itself, which the room at the top does not move.
+    const placedFromPage = el => {
+      for (let up = el.parentElement; up && up !== root; up = up.parentElement) {
+        const s = getComputedStyle(up);
+        if (s.position !== 'static' || traps(s)) return false;
+      }
+      return getComputedStyle(root).position === 'static';
+    };
+    const isAuto = (el, side) => !!el.computedStyleMap && String(el.computedStyleMap().get(side)) === 'auto';
+
+    const sliding = el => !!window.CSSTransition && el.getAnimations().some(a => a instanceof window.CSSTransition && a.playState === 'running');
+
+    // gently: the design changed something by itself, so a slide of its own is left to finish first.
+    const lift = gently => {
+      const pins = [...document.body.querySelectorAll('*')].filter(el => {
+        const position = getComputedStyle(el).position;
+        if (position !== 'fixed' && position !== 'sticky' && position !== 'absolute') return false;
+        if (el.closest(NOT_DESIGN) || el.closest('[data-craft-bar-old]')) return false;
+        if (position === 'absolute') return placedFromPage(el);
+        return position === 'fixed' ? fixedToWindow(el) : sticksToWindow(el);
+      });
+      // Only a transition that could move or size them matters; a fade or a transform plays on.
+      const could = el => /\b(all|top|height|max-height|min-height)\b/.test(getComputedStyle(el).transitionProperty);
+      if (gently && pins.some(el => could(el) && sliding(el))) { later(); return; }
+      // A design's own transition on top would be read half way.
+      const release = still([...new Set(pins.concat(moved.map(m => m.el)))].filter(could));
+      putBack();
+      const view = drawn ? window.innerHeight : 0;
+      root.style.setProperty('border-top', '0', 'important');
+      // Room the design still holds for a switcher that is gone counts toward the bar's.
+      let reserved = 0;
+      const showing = boxes.find(o => !invisible(o.el));
+      if (oldRoom && showing && current !== 'answer') {
+        const at = showing.el.getBoundingClientRect().top + window.scrollY;
+        const padded = at + parseFloat(getComputedStyle(showing.el).paddingTop || '0');
+        reserved = padded >= oldRoom - 1 ? oldRoom : Math.max(0, Math.min(oldRoom, at));
+      }
+      root.style.setProperty('border-top', (ROOM - reserved) + 'px solid transparent', 'important');
+      if (current !== 'answer') {
+        const found = pins.map(el => {
+          const style = getComputedStyle(el);
+          let at = parseFloat(style.top);
+          if (style.top.indexOf('%') > 0) at = at / 100 * window.innerHeight;
+          return { el: el, at: at, fixed: style.position === 'fixed', box: el.getBoundingClientRect() };
+        }).filter(p => !isNaN(p.at) && !isAuto(p.el, 'top')).sort((x, y) => x.at - y.at);
+        // Held by the window's foot and reaching up behind the bar: shorter, and still on the foot.
+        pins.forEach(el => {
+          if (getComputedStyle(el).position !== 'fixed' || !isAuto(el, 'top') || isAuto(el, 'bottom')) return;
+          const box = el.getBoundingClientRect();
+          if (box.height <= 0 || box.top >= ROOM - 0.5 || box.bottom <= ROOM) return;
+          keep(el, 'box-sizing', 'border-box');
+          keep(el, 'min-height', '0');
+          keep(el, 'max-height', (box.bottom - ROOM) + 'px');
+        });
+        // Pinned to the top: above the line, or stacked right under something that is.
+        let line = ROOM - 0.5;
+        found.forEach(p => {
+          if (p.at > line) return;
+          const to = p.at >= reserved ? p.at - reserved + ROOM : p.at + ROOM;
+          keep(p.el, 'top', to + 'px');
+          if (p.box.width >= window.innerWidth / 2 && p.box.height <= 200) line = Math.max(line, p.at + p.box.height);
+          if (p.fixed && p.box.height > 0 && p.el.getBoundingClientRect().bottom > view + 0.5 && p.box.height >= view - p.at - 1) {
+            keep(p.el, 'box-sizing', 'border-box');
+            keep(p.el, 'min-height', '0');
+            keep(p.el, 'max-height', Math.max(0, view - to) + 'px');
+          }
+        });
+        fit();
+      }
+      void root.offsetHeight;
+      release();
+      float();
+      // The bar's own writes are not the design's.
+      if (watcher) watcher.takeRecords();
+    };
+
+    // Holds transitions off while values are read or written; the returned function gives them back.
+    const still = els => {
+      const held = els.map(el => {
+        const h = { el: el, was: el.style.getPropertyValue('transition'), rank: el.style.getPropertyPriority('transition') };
+        el.style.setProperty('transition', 'none', 'important');
+        return h;
+      });
+      return () => held.forEach(h => h.el.style.setProperty('transition', h.was, h.rank));
+    };
+    // The comment sheet reads the design's own values back after a live tweak, so the bar steps back
+    // while it reads: its moves undone, and its bar not counted as something on top of the design.
+    let stepped = null;
+    document.addEventListener('craft-measure', () => {
+      stepped = still(moved.map(m => m.el));
+      putBack();
+      if (host) host.setAttribute('data-craft-annotate-injected', '');
+    });
+    document.addEventListener('craft-measured', () => {
+      if (!stepped) return;
+      stepped();
+      stepped = null;
+      if (host) host.removeAttribute('data-craft-annotate-injected');
+      if (drawn) later();
+    });
+    // A style write matters only when it leaves something of the design pinned up under the bar.
+    const under = el => {
+      if (el.closest(NOT_DESIGN)) return false;
+      const s = getComputedStyle(el);
+      if (!(s.position === 'fixed' || s.position === 'sticky' || (s.position === 'absolute' && placedFromPage(el)))) return false;
+      return parseFloat(s.top) < ROOM - 0.5;
+    };
+
+    // Anything one window tall would lose its foot under the fold: on a page that cannot scroll,
+    // or on one that scrolls only by the room the bar took.
+    const fit = () => {
+      const locked = getComputedStyle(root).overflowY === 'hidden' || getComputedStyle(document.body).overflowY === 'hidden';
+      if (!locked && root.scrollHeight - window.innerHeight > ROOM + 1) return;
+      const tall = [document.body];
+      boxes.forEach(o => {
+        for (let el = o.el; el && el !== document.body; el = el.parentElement) tall.push(el);
+        tall.push(...o.el.children);
+      });
+      tall.forEach(el => {
+        const box = el.getBoundingClientRect();
+        if (getComputedStyle(el).position === 'fixed' || Math.abs(box.height - window.innerHeight) > 1 || box.bottom <= window.innerHeight + 1) return;
+        const to = (window.innerHeight - ROOM) + 'px';
+        keep(el, 'box-sizing', 'border-box');
+        keep(el, 'min-height', to);
+        keep(el, 'height', to);
+      });
+    };
+
+    // A modal dialog locks everything outside itself, so the bar goes inside it while it is open.
+    let host = null;
+    let watcher = null;
+    const float = () => {
+      const modal = [...document.querySelectorAll('dialog:modal')].pop();
+      if (!host || host.parentNode === (modal || root)) return;
+      if (modal) {
+        modal.appendChild(host);
+        host.setAttribute('popover', 'manual');
+        host.showPopover();
+      } else {
+        host.removeAttribute('popover');
+        root.insertBefore(host, document.body);
+      }
+    };
+    // A dialog left open in what is being hidden would keep the page locked: closed until its view is back.
+    let parked = [];
+    const park = (from, to) => {
+      document.querySelectorAll('dialog:modal').forEach(d => {
+        const box = boxes.find(o => o.el.contains(d));
+        if (to !== 'answer' && !(tabbed && box && box.v !== to)) return;
+        parked.push({ d: d, view: from });
+        d.close();
+      });
+    };
+    const unpark = view => {
+      parked.filter(p => p.view === view && !p.d.open && p.d.isConnected).forEach(p => p.d.showModal());
+      parked = parked.filter(p => p.view !== view);
+    };
+
+    let waiting = null;
+    let last = 0;
+    const later = () => {
+      if (waiting !== null) return;
+      waiting = setTimeout(() => { waiting = null; last = Date.now(); lift(true); }, Math.max(0, 100 - (Date.now() - last)));
+    };
+
+    // ---- the tabs ---------------------------------------------------------------
+    const make = (tag, attrs, text) => {
+      const el = document.createElement(tag);
+      Object.keys(attrs || {}).forEach(k => el.setAttribute(k, attrs[k]));
+      if (text !== undefined) el.textContent = text;
+      return el;
+    };
+    const nameOf = v => {
+      const box = boxes.find(o => o.v === v);
+      return box ? (box.el.getAttribute('data-name') || '').trim() : '';
+    };
+    const tabFor = v => {
+      const tab = make('button', { type: 'button', role: 'tab', 'data-v': v, class: v === 'answer' ? 'ans' : 'opt' });
+      if (v === 'answer') {
+        const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+        const at = { width: '16', height: '16', viewBox: '0 0 16 16', 'aria-hidden': 'true', fill: 'none', stroke: 'currentColor', 'stroke-width': '1.6', 'stroke-linejoin': 'round' };
+        Object.keys(at).forEach(k => svg.setAttribute(k, at[k]));
+        const line = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+        line.setAttribute('d', PENCIL);
+        svg.appendChild(line);
+        tab.append(svg, make('span', {}, 'Your answer'));
+        return tab;
+      }
+      const name = nameOf(v);
+      const label = v === 'mockup' ? 'The mockup' : v.toUpperCase() + (name ? ', ' + name : '');
+      tab.setAttribute('aria-label', label);
+      tab.setAttribute('title', label);
+      if (v === 'mockup') {
+        tab.classList.add('solo');
+        tab.append(make('span', { class: 'nm' }, label));
+      } else {
+        tab.append(make('b', { 'aria-hidden': 'true' }, v.toUpperCase()));
+        if (name) tab.append(make('span', { class: 'nm' }, name));
+      }
+      return tab;
+    };
+    const crowd = () => {
+      bar.classList.remove('tight');
+      const showing = bar.querySelector('.opt[aria-selected="true"]');
+      if (bar.scrollWidth > bar.clientWidth || (showing && showing.offsetWidth < 44)) bar.classList.add('tight');
+    };
+    const mark = () => {
+      buttons.forEach(b => {
+        const on = b.getAttribute('data-v') === current;
+        b.setAttribute('aria-selected', String(on));
+        b.tabIndex = on ? 0 : -1;
+      });
+      if (bar) crowd();
+    };
+
+    const draw = () => {
+      const font = new FontFace('craft-bar-letters', Uint8Array.from(atob(FONT), c => c.charCodeAt(0)), { weight: '380' });
+      document.fonts.add(font);
+      font.load().catch(() => { /* the letters fall back to Georgia */ });
+      const style = make('style', { id: 'craft-bar-style' }, PAGE_CSS + (tabbed ? HIDDEN_CSS : ''));
+      (document.head || root).appendChild(style);
+      host = make('div', { id: 'craft-bar-host' });
+      const shadow = host.attachShadow({ mode: 'open' });
+      bar = make('div', { class: 'bar' + (answer && !tabbed ? ' one' : ''), role: 'tablist', 'aria-label': 'Mockup options' });
+      const set = make('div', { class: 'set', role: 'presentation' });
+      buttons = views.map(tabFor);
+      buttons.forEach(b => (b.classList.contains('ans') ? bar : set).appendChild(b));
+      bar.prepend(set);
+      shadow.append(make('style', {}, CSS), bar);
+      // Outside the body, so the design's body rules never reach it, and ahead of it, so Tab starts here.
+      root.insertBefore(host, document.body);
+      // The answers must be the body's own child to stay when the rest is hidden.
+      if (answer && answer.parentElement !== document.body) document.body.appendChild(answer);
+
+      buttons.forEach(b => b.addEventListener('click', () => show(b.getAttribute('data-v'))));
+      // Caught at the window, before the mockup's own key and click handlers.
+      const ours = e => e.composedPath().indexOf(host) >= 0;
+      ['keydown', 'keyup', 'keypress'].forEach(type => window.addEventListener(type, e => {
+        if (!ours(e)) return;
+        e.stopImmediatePropagation();
+        if (type !== 'keydown') return;
+        const i = buttons.indexOf(e.composedPath()[0]);
+        const to = { ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: buttons.length - 1 }[e.key];
+        if (i < 0 || to === undefined) return;
+        e.preventDefault();
+        const next = buttons[(to + buttons.length) % buttons.length];
+        show(next.getAttribute('data-v'));
+        next.focus();
+      }, true));
+      host.addEventListener('click', e => e.stopPropagation());
+      window.addEventListener('resize', () => { crowd(); later(); });
+      window.addEventListener('load', later);
+      watcher = new MutationObserver(records => {
+        if (records.every(r => r.attributeName === 'style' && !under(r.target))) return;
+        float();
+        later();
+      });
+      watcher.observe(root, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'hidden', 'open', 'style'] });
+      document.fonts.ready.then(crowd);
+    };
+
+    // ---- switching ---------------------------------------------------------------
+    // Kept per file, set of names and published round, so a new round starts on its first option.
+    const round = answer && answer.getAttribute('data-round');
+    const key = () => 'craft-bar:' + location.pathname + ':' + JSON.stringify(boxes.map(o => nameOf(o.v)).concat(round || []));
+    const recall = () => { try { return sessionStorage.getItem(key()); } catch (e) { return null; } };
+    const remember = v => { try { sessionStorage.setItem(key(), v); } catch (e) { /* a reload starts on the first */ } };
+
+    const tell = () => document.dispatchEvent(new CustomEvent('craft-option', { detail: current }));
+
+    let forced = [];
+    const force = (el, prop, value) => {
+      forced.push({ el: el, prop: prop, was: el.style.getPropertyValue(prop), rank: el.style.getPropertyPriority(prop) });
+      el.style.setProperty(prop, value, 'important');
+    };
+    const reveal = v => {
+      forced.forEach(f => f.el.style.setProperty(f.prop, f.was, f.rank));
+      forced = [];
+      if (old[v]) press(old[v]);
+      boxes.forEach(o => {
+        o.el.hidden = o.v !== v;
+        if (o.v !== v) return;
+        // An older mockup may hide its options by a class of its own that nothing here presses.
+        if (getComputedStyle(o.el).display === 'none') force(o.el, 'display', 'revert');
+        if (getComputedStyle(o.el).visibility === 'hidden') force(o.el, 'visibility', 'visible');
+      });
+    };
+
+    const apply = v => {
+      const before = current;
+      if (v === 'answer' && before !== 'answer') savedScroll = window.scrollY;
+      current = v;
+      if (before !== v) park(before, v);
+      if (tabbed && v !== 'answer') reveal(v);
+      unpark(v);
+      if (drawn) {
+        root.setAttribute('data-craft-tab', v);
+        mark();
+        lift();
+        if (v === 'answer') window.scrollTo({ top: 0, behavior: 'instant' });
+        else if (before === 'answer') window.scrollTo({ top: savedScroll, behavior: 'instant' });
+        remember(v);
+      }
+      tell();
+    };
+    const show = v => {
+      // With the options stacked, asking for one shows the mockup and goes to it.
+      const box = !tabbed && boxes.find(o => o.v === v);
+      const to = box ? 'mockup' : v;
+      if (views.indexOf(to) < 0) return;
+      if (to !== current) apply(to);
+      if (box) box.el.scrollIntoView({ behavior: 'instant', block: 'start' });
+    };
+    document.addEventListener('craft-show', e => show(e.detail));
+
+    if (drawn) {
+      if (tabbed) takeOver();
+      draw();
+      const held = recall();
+      apply(views.indexOf(held) >= 0 ? held : views[0]);
+    } else {
+      tell();
+    }
+  };
+
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start);
+  else start();
+})();
+</script>
