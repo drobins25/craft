@@ -597,15 +597,343 @@ done
 assert_file_contains "the mockup rules have a builder part" '^## builder$' "$REFS/mockup-story-rules.md"
 assert_file_contains "the motion rules have a builder part" '^## builder$' "$REFS/motion-story-rules.md"
 assert_file_contains "the interface rules have a builder part" '^## builder$' "$REFS/ui-story-rules.md"
-for part in mockup annotate dial; do
+for part in mockup annotate dial "open mockup"; do
   assert_file_contains "the settled-look rules have an orchestrator part for $part" "^## orchestrator, $part\$" "$REFS/settled-look-story-rules.md"
 done
+assert_file_contains "the settled-look rules have a maker part" '^## maker, mockup$' "$REFS/settled-look-story-rules.md"
 
 begin_test "the planner, the builder, the orchestrator and the build launch still reach the script"
 assert_file_contains "the planner names the script" 'hooks/scripts/story-rules.sh' "$PLUGIN_ROOT/agents/plan-chunks-agent.md"
 assert_file_contains "the builder names the script" 'hooks/scripts/story-rules.sh' "$PLUGIN_ROOT/agents/implementer.md"
 assert_file_contains "the plan-chunks skill runs the script as the orchestrator" 'hooks/scripts/story-rules.sh.* orchestrator' "$PLUGIN_ROOT/skills/plan-chunks/SKILL.md"
 assert_file_contains "the build launch still hands the builder the plugin root as a fallback" 'PLUGIN_ROOT:.*the implementer cannot resolve' "$PLUGIN_ROOT/skills/story-build/SKILL.md"
+
+# --- A mockup for the story is still open, and the story-maker's reader ------
+# Each group below gets a project of its own, so one group's records never
+# reach another's stories.
+
+# new_project <name> - sets P to a fresh project folder
+new_project() {
+  P="$TEST_DIR/p-$1"
+  mkdir -p "$P/.craft/backlog" "$P/.craft/mockups"
+  echo "{}" > "$P/package.json"
+}
+
+# named_story <file stem> <name> <extra frontmatter or empty> <body> - sets S
+named_story() {
+  S="$P/.craft/backlog/$1.md"
+  {
+    echo "---"
+    echo "name: $2"
+    [ -n "$3" ] && printf '%s\n' "$3"
+    echo "status: planning"
+    echo "---"
+    echo ""
+    echo "# Story: $2"
+    echo ""
+    printf '%s\n' "$4"
+  } > "$S"
+}
+
+# mockup_rec <folder> <status> <story> [graduated_to] - a record and its file
+mockup_rec() {
+  mkdir -p "$P/.craft/mockups/$1"
+  echo "<html></html>" > "$P/.craft/mockups/$1/mockup.html"
+  printf '%s\n' "---" "name: $1" "status: $2" "graduated_to: ${4:-}" "story: $3" "---" \
+    > "$P/.craft/mockups/$1/record.md"
+}
+
+OPEN_LINE="A mockup for this story is still open. Follow the rules below. Facts checked first:"
+MAKER_LINE="This story's look came from a mockup and is settled. Follow the rules below. Facts checked first:"
+NO_OPTIONS="^Offer this story no visual options"
+open_fact() { echo "- open mockup: $P/.craft/mockups/$1/record.md ($2)"; }
+
+begin_test "a mockup still being made, one finished and one parked, each naming the story"
+new_project states
+named_story pricing pricing "" "## Spark"
+mockup_rec a converging pricing
+mockup_rec b converged pricing
+mockup_rec c parked pricing
+run_rules "$S" orchestrator
+assert_eq "exit code is 0" "0" "$RC"
+assert_eq "the block opens with its first line" "$OPEN_LINE" "$(printf '%s\n' "$OUT" | head -1)"
+assert_contains_literal "one still being made" "$(open_fact a 'still being made')" "$OUT"
+assert_contains_literal "one finished" "$(open_fact b 'finished, not placed')" "$OUT"
+assert_contains_literal "one parked" "$(open_fact c 'parked')" "$OUT"
+assert_eq "one first line for all three" "1" "$(printf '%s\n' "$OUT" | grep -c -x -F -- "$OPEN_LINE")"
+assert_contains_literal "carries the open-mockup rules" "$(rules_part settled-look-story-rules.md 'orchestrator, open mockup' | grep -m1 '^- ' || echo NO-SUCH-PART)" "$OUT"
+assert_not_contains "never says to offer no visual options" "$NO_OPTIONS" "$OUT"
+assert_not_contains "a name one story has is not called shared" "^- [0-9]* stories are named" "$OUT"
+
+begin_test "a mockup thrown away, or already placed"
+new_project closed
+named_story pricing pricing "" "## Spark"
+mockup_rec a abandoned pricing
+mockup_rec b graduated-story pricing
+mockup_rec c graduated-tweak pricing
+run_rules "$S" orchestrator
+assert_eq "exit code is 0" "0" "$RC"
+assert_eq "nothing is printed" "" "$OUT"
+
+begin_test "a story with chunks, and one with a filled table"
+new_project planned
+named_story chunked chunked "" "## Chunks
+
+### Chunk 1: First"
+mockup_rec a converging chunked
+run_rules "$S" orchestrator
+assert_contains_literal "a planned story still hears of the open mockup" "$(open_fact a 'still being made')" "$OUT"
+named_story tabled tabled "" "$TABLE"
+mockup_rec b converged tabled
+run_rules "$S" orchestrator
+assert_contains_literal "so does a story with its table filled" "$(open_fact b 'finished, not placed')" "$OUT"
+
+begin_test "a finished story, and a story no record names"
+new_project silent
+named_story done done-story "" "## Spark"
+perl -pi -e 's/^status: planning$/status: complete/' "$S"
+mockup_rec a converging done-story
+run_rules "$S" orchestrator
+assert_eq "a finished story: exit code is 0" "0" "$RC"
+assert_eq "a finished story: nothing is printed" "" "$OUT"
+named_story lonely lonely "" "## Spark"
+mockup_rec b converging ""
+mockup_rec c converging "[the story this mockup is for, by its name - empty otherwise]"
+mockup_rec d converging lonely-other
+run_rules "$S" orchestrator
+assert_eq "a story no record names: exit code is 0" "0" "$RC"
+assert_eq "a story no record names: nothing is printed" "" "$OUT"
+
+begin_test "a mockup the header already names, whose record wasn't updated yet"
+new_project named
+named_story pricing pricing "mockup: .craft/mockups/a" "$TABLE"
+mockup_rec a converged pricing
+run_rules "$S" orchestrator
+assert_eq "exit code is 0" "0" "$RC"
+assert_eq "it is not reported as open" "" "$OUT"
+
+begin_test "a story with one mockup linked and another open"
+new_project both
+named_story pricing pricing "mockup: a" "## Spark"
+mockup_rec a graduated-story pricing pricing
+mockup_rec b converging pricing
+run_rules "$S" orchestrator
+assert_eq "exit code is 0" "0" "$RC"
+assert_contains "the settled block printed" "^This story was built from a mockup and has no binding table" "$OUT"
+assert_contains_literal "the open block printed" "$(open_fact b 'still being made')" "$OUT"
+assert_not_contains "the linked one is not reported as open" "open mockup: .*/mockups/a/" "$OUT"
+assert_eq "no-visual-options is said once" "1" "$(printf '%s\n' "$OUT" | grep -c "$NO_OPTIONS")"
+assert_eq "and only the settled block says it" "0" "$(printf '%s\n' "$OUT" | sed -n "/^$OPEN_LINE\$/,\$p" | grep -c "$NO_OPTIONS" || true)"
+
+begin_test "two stories sharing the name"
+new_project shared
+named_story one twin "" "## Spark"
+FIRST="$S"
+named_story two twin "" "## Spark"
+mockup_rec a converging twin
+mockup_rec b parked twin
+for story in "$FIRST" "$S"; do
+  run_rules "$story" orchestrator
+  assert_contains_literal "$(basename "$story") hears of it" "$(open_fact a 'still being made')" "$OUT"
+  assert_contains "$(basename "$story") is told the name is shared" '^- 2 stories are named "twin", so this mockup may be for another one$' "$OUT"
+done
+
+begin_test "the planner and the builder of that story"
+new_project others
+named_story pricing pricing "" "## Spark"
+mockup_rec a converging pricing
+for role in planner builder; do
+  run_rules "$S" "$role"
+  assert_eq "$role: exit code is 0" "0" "$RC"
+  assert_eq "$role: hears nothing about an open mockup" "" "$OUT"
+done
+
+begin_test "maker, for a story with no mockup, a finished one, and one with only an open mockup"
+new_project quiet
+named_story plain plain "" "## Spark"
+run_rules "$S" maker
+assert_eq "no mockup: exit code is 0" "0" "$RC"
+assert_eq "no mockup: nothing is printed" "" "$OUT"
+named_story done done-story "mockup: a" "## Spark"
+perl -pi -e 's/^status: planning$/status: complete/' "$S"
+mockup_rec a graduated-story done-story done
+run_rules "$S" maker
+assert_eq "finished: exit code is 0" "0" "$RC"
+assert_eq "finished: nothing is printed" "" "$OUT"
+named_story waiting waiting "" "## Spark"
+mockup_rec b converging waiting
+run_rules "$S" maker
+assert_eq "only an open mockup: exit code is 0" "0" "$RC"
+assert_eq "only an open mockup: nothing is printed" "" "$OUT"
+
+# What the templates leave in a section nobody has filled.
+UNFILLED='## Content Direction
+<!-- Captured during content-spark -->
+
+## Scope
+**Included:**
+- [What we'"'"'re building]
+**Excluded:**
+- {{EXCLUDED_1}}
+
+## Dependencies
+**Blocked by:** [None, or list]
+**Blocks:**
+- {{BLOCKS_1}}
+
+## Visual Direction
+
+## Chunks
+<!-- Implementation chunks -->
+
+## Acceptance
+<!-- Given/When/Then format -->
+- [ ] Given {{CONTEXT_1}}, when {{ACTION_1}}, then {{OUTCOME_1}}
+[Given/When/Then criteria]
+
+## Notes
+An example, not a section of this story:
+```
+## Content Direction
+Words.
+### Chunk 1: Example
+```'
+ALL_MISSING='^- still missing: what goes in it, the alignment check, acceptance, scope, dependencies, a plan$'
+
+begin_test "maker, for a story with a spark and a look"
+new_project spark
+named_story pricing pricing "mockup: a
+alignment: pending" "## Spark
+A pricing page."
+mockup_rec a graduated-story pricing pricing
+run_rules "$S" maker
+assert_eq "exit code is 0" "0" "$RC"
+assert_eq "the block opens with its first line" "$MAKER_LINE" "$(printf '%s\n' "$OUT" | head -1)"
+assert_contains_literal "names the story" "- story: $S" "$OUT"
+assert_contains_literal "names the mockup file" "- mockup file: $P/.craft/mockups/a/mockup.html" "$OUT"
+assert_contains "lists everything missing, in order" "$ALL_MISSING" "$OUT"
+assert_contains_literal "carries the maker's rules" "$(rules_part settled-look-story-rules.md 'maker, mockup' | grep -m1 '^- ' || echo NO-SUCH-PART)" "$OUT"
+assert_not_contains "no other block prints" "$NO_OPTIONS" "$OUT"
+named_story templated templated "mockup: a" "$UNFILLED"
+run_rules "$S" maker
+assert_contains "comments, template words and a quoted example are all missing" "$ALL_MISSING" "$OUT"
+
+begin_test "maker, for an untouched story template"
+new_project templates
+S="$P/.craft/backlog/templated.md"
+for T in story-backlog.md story-full.md; do
+  awk 'NR == 1 { print; print "mockup: a"; next } { print }' "$PLUGIN_ROOT/templates/$T" > "$S"
+  run_rules "$S" maker
+  assert_contains "the untouched $T has everything missing" "$ALL_MISSING" "$OUT"
+done
+# template_from <file> <first line of its sections> <line that ends them>
+template_from() {
+  FIRST_LINE="$2" END_LINE="$3" awk '$0 == ENVIRON["FIRST_LINE"] { on = 1 } on && $0 == ENVIRON["END_LINE"] { exit } on' "$PLUGIN_ROOT/$1"
+}
+BLOCK=$(template_from commands/craft-story-new.md '## Scope' '[Any additional context]')
+assert_contains "craft-story-new.md has a template to read" '^## Acceptance$' "$BLOCK"
+named_story templated templated "mockup: a" "$BLOCK"
+run_rules "$S" maker
+assert_contains "the untouched template in craft-story-new.md has everything missing" "$ALL_MISSING" "$OUT"
+BLOCK=$(template_from commands/references/cycle-design/default-mode.md '## Spark' '```')
+assert_contains "default-mode.md has a template to read" '^## Acceptance$' "$BLOCK"
+named_story templated templated "mockup: a" "$BLOCK"
+run_rules "$S" maker
+assert_contains "the untouched template in default-mode.md has everything missing" "$ALL_MISSING" "$OUT"
+
+begin_test "maker, for a fully planned one"
+new_project full
+named_story pricing pricing "mockup: a
+alignment: complete" '## Content Direction
+Plain words.
+
+## Scope
+**Included:**
+- The pricing table
+
+## Dependencies
+**Blocked by:** None
+
+## Acceptance
+- [ ] Given a visitor, when they open the page, then three plans show
+
+## Chunks
+
+### Chunk 1: Table'
+mockup_rec a graduated-story pricing pricing
+run_rules "$S" maker
+assert_eq "exit code is 0" "0" "$RC"
+assert_contains "nothing is missing" '^- still missing: nothing$' "$OUT"
+perl -pi -e 's/\n/\r\n/' "$S"
+run_rules "$S" maker
+assert_contains "Windows line endings change nothing" '^- still missing: nothing.\{0,1\}$' "$OUT"
+
+begin_test "maker, when only the record points at the story"
+new_project record
+named_story pricing pricing "" "## Spark"
+mockup_rec a graduated-story "" pricing
+run_rules "$S" maker
+assert_eq "exit code is 0" "0" "$RC"
+assert_eq "prints the same first line" "$MAKER_LINE" "$(printf '%s\n' "$OUT" | head -1)"
+assert_contains_literal "names the mockup file" "- mockup file: $P/.craft/mockups/a/mockup.html" "$OUT"
+assert_contains "and what is missing" "$ALL_MISSING" "$OUT"
+
+begin_test "maker, when the mockup file is gone"
+new_project gone
+named_story pricing pricing "mockup: a" "## Spark"
+run_rules "$S" maker
+assert_eq "exit code is 0" "0" "$RC"
+assert_contains_literal "says the file is missing" "- MOCKUP FILE MISSING: $P/.craft/mockups/a/mockup.html" "$OUT"
+assert_contains_literal "and gives the same rules" "$(rules_part settled-look-story-rules.md 'maker, mockup' | grep -m1 '^- ' || echo NO-SUCH-PART)" "$OUT"
+
+begin_test "either part missing from the rules file"
+new_project broken
+named_story pricing pricing "mockup: a" "## Spark"
+mockup_rec a graduated-story pricing pricing
+mockup_rec b converging pricing
+CUT_REFS="$TEST_DIR/cut-refs"
+mkdir -p "$CUT_REFS"
+# run_cut <heading to remove> <role>
+run_cut() {
+  awk -v drop="## $1" '/^## / { skip = ($0 == drop) } !skip' "$REFS/settled-look-story-rules.md" > "$CUT_REFS/settled-look-story-rules.md"
+  set +e
+  OUT=$(STORY_RULES_DIR="$CUT_REFS" bash "$RULES_SCRIPT" "$S" "$2" 2>&1)
+  RC=$?
+  set -e
+}
+run_cut "orchestrator, open mockup" orchestrator
+assert_eq "open part missing: exit code is 1" "1" "$RC"
+assert_contains "open part missing: says so" "^STORY RULES UNAVAILABLE: .*still open" "$OUT"
+assert_contains "open part missing: the settled block still prints" "^This story was built from a mockup and has no binding table" "$OUT"
+run_cut "maker, mockup" maker
+assert_eq "maker part missing: exit code is 1" "1" "$RC"
+assert_contains "maker part missing: says so" "^STORY RULES UNAVAILABLE: .*settled-look-story-rules.md" "$OUT"
+run_cut "maker, mockup" orchestrator
+assert_eq "maker part missing: the orchestrator is unaffected" "0" "$RC"
+LONE="$TEST_DIR/lone-scripts"
+mkdir -p "$LONE"
+cp "$RULES_SCRIPT" "$LONE/"
+set +e
+OUT=$(STORY_RULES_DIR="$REFS" bash "$LONE/story-rules.sh" "$S" orchestrator 2>&1)
+RC=$?
+set -e
+assert_eq "lookup script missing: exit code is 1" "1" "$RC"
+assert_contains "lookup script missing: says so" "^STORY RULES UNAVAILABLE: .*mockup-story.sh" "$OUT"
+
+begin_test "a record cut off before its header closes"
+new_project cutoff
+named_story pricing pricing "" "## Spark"
+mockup_rec a converging pricing
+printf '%s\n' "---" "status: converging" "story: pricing" > "$P/.craft/mockups/a/record.md"
+mockup_rec b parked pricing
+run_rules "$S" orchestrator
+assert_eq "exit code is 0" "0" "$RC"
+assert_not_contains "the cut-off record is skipped" "mockups/a/record.md" "$OUT"
+assert_contains_literal "the next one is still read" "$(open_fact b 'parked')" "$OUT"
+mkdir -p "$P/.craft/mockups/0-dangling"
+ln -s "$P/nowhere" "$P/.craft/mockups/0-dangling/record.md"
+run_rules "$S" orchestrator
+assert_contains_literal "a record link that leads nowhere, read first, hides no other" "$(open_fact b 'parked')" "$OUT"
 
 cleanup_test_dir
 finish_tests

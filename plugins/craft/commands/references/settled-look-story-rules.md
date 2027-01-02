@@ -1,6 +1,6 @@
 # Rules for a story whose look is settled and whose binding table is missing
 
-`hooks/scripts/story-rules.sh` prints one part of this file to the orchestrator (the plan-chunks skill) before it plans, when a story that is not planned yet came from a mockup, an annotate run or a dial and its `## Visual Direction` has no binding table with a filled-in row. A story that has its table, and every story that already has chunks, prints nothing. Each part is printed without its heading, under the facts the script checked.
+`hooks/scripts/story-rules.sh` prints parts of this file. One goes to the orchestrator (the plan-chunks skill) before it plans, when a story that is not planned yet came from a mockup, an annotate run or a dial and its `## Visual Direction` has no binding table with a filled-in row. A story that has its table, and every story that already has chunks, gets none of those. The orchestrator also gets the open mockup part while a mockup naming the story has not been placed, and whoever is writing a story whose look came from a mockup gets the maker part. Each part is printed without its heading, under the facts the script checked.
 
 ## orchestrator, mockup
 
@@ -33,3 +33,18 @@ The user settled part of this story's look on a dial, on the live page. The dial
 
 - **Tell the user in one line** that part of this story's look came from a dial and the story has no table, so the only values planning has are the ones the story's own text states.
 - **Write no value of your own.** A value worked out from the letter or from the record would be a guess presented as their choice.
+
+## orchestrator, open mockup
+
+The mockup named above has not been placed yet, so a plan made now would go ahead without its look.
+
+- **Ask once, before anything else** (AskUserQuestion), headed `Mockup`: `Finish the mockup first (Recommended)` or `Plan without it`. In a batch, make this call on every story first, then ask one question that names every story that printed this.
+- **Finish the mockup first:** clear the story's planning stage and leave it out of this run, with any story it blocks. The others go on, in a Go run too. When it was the only story and this isn't a Go run, pick the mockup up by reading Craft's own files: one still being made as `commands/craft-mockup.md` says for a resume, one finished or parked at Step 6 of `commands/references/mockup-inline.md`.
+- **Plan without it:** go on as if this call had never mentioned the mockup. Anything else it printed still holds, and when it printed nothing else, ask about exploring the look as you would have.
+
+## maker, mockup
+
+- **Ask nothing more about how it looks** (layout, component, density, visibility, motion), and never offer to explore it creatively.
+- **Every later save edits this file in place** and keeps the `mockup:` line, `## Visual Direction` and its table. Never write it again from a template, and never put one of Creative Spark's directions or a wireframe over it.
+- **When this conversation was in the middle of making or planning the story,** carry on with that flow's next step, leaving out any that asks how it looks or asks for something the story already has. In a cycle taken one story at a time, the next story is the next one that holds only a spark.
+- **Otherwise,** say in one line what is still missing. When that includes a plan, offer to plan it; when it doesn't, the story carries on from where it was the next time it is continued.

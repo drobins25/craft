@@ -61,7 +61,7 @@ Write your output preamble:
 2. **Core Tension** (1 sentence) - the competing values your options take different stances on
 3. **Physics** (1 sentence, UI stories only) - "This interface has the weight of ___. It responds like ___."
 
-## Step 3: Generate Options (3-5)
+## Step 3: Generate Options (3-4)
 
 Read `${CLAUDE_PLUGIN_ROOT}/skills/creative-spark/references/output-formats.md` for UI/UX, Technical, and Copy/Voice option format templates.
 
@@ -78,26 +78,11 @@ Pick a winner and defend it with conviction. Don't hedge.
 
 ## Step 5: Present for Selection
 
-Present options via **AskUserQuestion** with previews:
-
-```
-question: "Which direction speaks to you?"
-header: "Direction"
-options:
-  - label: "[Option A name]"
-    description: "[1-sentence summary]"
-    preview: "[Full content block - wireframe + visual direction for UI, architecture for technical]"
-  - label: "[Option B name]"
-    description: "[1-sentence summary]"
-    preview: "[Full content block]"
-  - label: "[Option C name]"
-    description: "[1-sentence summary]"
-    preview: "[Full content block]"
-```
+Read `${CLAUDE_PLUGIN_ROOT}/skills/creative-spark/references/options-page.md` and present the options as it says.
 
 ## Handling the Selection Response
 
-Read the user's response to the selection AUQ and route:
+Read the user's answer and route:
 
 - **Picks an option** -> continue to Step 6 (motion, UI only) / After Selection.
 - **Wants more** ("none of these land") -> generate 3 more options with a narrower brief.

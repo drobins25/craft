@@ -87,8 +87,9 @@ flowchart TD
     CONTENT_CREATIVE --> CREATIVE["PATH A: With Creative-Spark"]
     CONTENT_SMART --> SMART["PATH B: Skip Creative-Spark"]
 
-    CREATIVE --> SPARK["Step 4: Execute creative-spark-inline.md<br/>(inline, NOT Skill tool - chain break)<br/>Generate 3-4 options + visual direction"]
-    SPARK --> USER_PICK["Step 5: User picks option<br/>Visual direction comes from option<br/>(no separate design-vibe per-story)"]
+    CREATIVE --> SPARK["Step 4: Execute creative-spark-inline.md<br/>(inline, NOT Skill tool - chain break)<br/>Generate 3-4 options + visual direction,<br/>shown on one artifact page (in chat where no page is made)"]
+    SPARK -->|"None of these, let's mock it up"| PAGE_MOCKUP["craft:mockup, starting from what was off<br/>(see Mockup Flow)"]
+    SPARK --> USER_PICK["Step 5: User pastes a pick<br/>Visual direction comes from option<br/>(no separate design-vibe per-story)"]
 
     USER_PICK --> DESIGN_DECISIONS["Step 6: Capture typed design decisions<br/>AskUserQuestion: layout / component /<br/>density / visibility"]
 
@@ -463,7 +464,7 @@ flowchart TD
     PREFLIGHT -->|Yes| SETUPQ["Pre-flight Setup AUQ:<br/>Init first (Recommended) /<br/>Go from what's on disk"]
     SETUPQ -->|"Init first"| TOINIT["Funnel stops -<br/>/craft:init takes over"]
     SETUPQ -->|"Go from disk"| BRIEF
-    PREFLIGHT -->|No| BRIEF["Brief: load tokens/locks,<br/>detect mobile<br/>(design-empty: muse authors 3 directions,<br/>no vibe AUQ - builds direct to Diverge;<br/>warm: vibe AUQ with 'Let the muse drive' option)"]
+    PREFLIGHT -->|No| BRIEF["Brief: load tokens/locks,<br/>detect mobile<br/>(design-empty: muse authors 3 directions,<br/>no vibe AUQ - builds direct to Diverge;<br/>warm: vibe AUQ with 'Let the muse drive' option;<br/>from the options page: what was off replaces the vibe AUQ,<br/>record.md story names the story)"]
 
     BRIEF --> SPAWN["Spawn alchemist ONCE (Agent tool)<br/>id → record.md agent_session"]
     SPAWN --> DIVERGE["Diverge: 3 stances<br/>on one living page<br/>(page check, then open once<br/>in the user's own browser)"]
@@ -474,6 +475,7 @@ flowchart TD
     SOLIDIFY --> SAVE["Save: status converged,<br/>artifact at .craft/mockups/"]
     SAVE --> DEST{"Destination AUQ"}
 
+    DEST -->|"Use it in the story<br/>(session-story.sh --for-mockup prints one)"| INTO["mockup-into-story.md<br/>the story takes the look,<br/>then carries on"]
     DEST -->|"Tweak"| TWEAK["craft:adhoc<br/>direction pre-settled, CSS ported"]
     DEST -->|"Story"| STORY["story-new 'craft designs'<br/>pre-filled, CSS normative"]
     DEST -->|"Park"| PARK["Notebook todo holds the pointer<br/>pickup re-enters this fork"]
@@ -904,7 +906,7 @@ See `docs/agent-catalog.md` for full descriptions, model assignments, and usage 
 | `.craft/decisions/` | Decision records from /craft:decisions: pending at the top, `approved/` for ruled, `archive/` for declined or retired | status, created, source, tags (the Shelf groups by tag) |
 | `.craft/research/` | Research and become branch files | `{slug}/_plan.md`, `NN-branch.md` |
 | `.craft/annotations/[date]-[slug]/` | Annotate records from /craft:annotate: `record.md` (pins, pin data, sheet) with `session.css` beside it. Live session folders sit beside them and are swept | status, outcome, graduated_to, pin_count |
-| `.craft/mockups/[date]-[slug]/record.md` | Mockup records - status is the ledger, open until graduated/abandoned | status, agent_session, muse_session, solidify_outcome, graduated_to |
+| `.craft/mockups/[date]-[slug]/record.md` | Mockup records - status is the ledger, open until graduated/abandoned | status, agent_session, muse_session, solidify_outcome, graduated_to, story |
 
 ## Directory Structure Check Points
 

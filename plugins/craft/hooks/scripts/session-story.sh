@@ -7,6 +7,15 @@
 #   session-story.sh [--root <dir>] --describe   file=, name=, cycle=, cycle_dir=,
 #                                 cycle_title=, build_dir=, done=, total= lines,
 #                                 or nothing
+#   session-story.sh [--root <dir>] --for-mockup <record.md>
+#                                 the story that mockup's look can go into: its
+#                                 path, then a "linked:" line for each other
+#                                 look it already carries; or a "note:" line and
+#                                 no path; or nothing. A record that names a
+#                                 story is answered from its own project, with
+#                                 no gate and no session id (mockup-story.sh);
+#                                 one that names none gets this session's story
+#                                 when it is active and the record isn't parked
 # --root names the project when the caller already found it.
 # The session id is CLAUDE_CODE_SESSION_ID, which Claude Code sets for a Bash call
 # and for a skill's or command's load-time ! line. A hook gets the id on stdin
@@ -184,7 +193,25 @@ if [ "${BASH_SOURCE[0]}" = "$0" ]; then
   if [ "${1:-}" = "--root" ] && [ -n "${2:-}" ]; then
     PROJECT_ROOT="${2%/}/"
     shift 2
-  else
+  fi
+  # Before the two quiet exits below: this mode answers with no project found
+  # from the folder and no gate. Its lookup is sourced only here, so the hooks
+  # that source this file start nothing more.
+  if [ "${1:-}" = "--for-mockup" ]; then
+    if [ -z "${2:-}" ]; then
+      echo "session-story: --for-mockup needs the mockup's record.md" >&2
+      exit 1
+    fi
+    # shellcheck source=mockup-story.sh
+    source "$SS_DIR/mockup-story.sh"
+    if [ -z "${PROJECT_ROOT:-}" ]; then
+      # shellcheck source=find-workshop.sh
+      source "$SS_DIR/find-workshop.sh" >/dev/null 2>&1 || true
+    fi
+    mockup_story_answer "$2"
+    exit 0
+  fi
+  if [ -z "${PROJECT_ROOT:-}" ]; then
     # shellcheck source=find-workshop.sh
     source "$SS_DIR/find-workshop.sh" >/dev/null 2>&1 || exit 0
   fi

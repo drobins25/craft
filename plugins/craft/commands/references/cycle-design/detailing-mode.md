@@ -157,7 +157,7 @@ options:
     description: "Don't prompt for creative-spark on remaining stories"
 ```
 
-If "Yes": Read and execute `${CLAUDE_PLUGIN_ROOT}/commands/references/creative-spark-inline.md` inline against this story. After it completes, update the story file with the chosen Visual Direction and Wireframe.
+If "Yes": Read and execute `${CLAUDE_PLUGIN_ROOT}/commands/references/creative-spark-inline.md` inline against this story. After it completes, run `bash "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/story-rules.sh" "<story file>" maker` and follow what it prints; when it prints nothing, update the story file with the chosen Visual Direction and Wireframe.
 
 **"Skip for all remaining"** sets a flag for the current detailing session — subsequent stories skip that check without prompting. The two checks are independent — skipping content-spark for all doesn't skip creative-spark.
 

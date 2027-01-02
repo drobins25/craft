@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>__CRAFT_TITLE__</title>
+<meta name="craft:options-page" content="__CRAFT_PAGE__">
+<meta name="craft:story" content="__CRAFT_STORY__">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght,SOFT@9..144,300..600,100&family=Inter:wght@400;500;600&display=swap">
+<style>__CRAFT_TOKENS__</style>
+<style>
+*{box-sizing:border-box;min-width:0}
+body{margin:0;font:400 var(--size-body)/1.55 var(--text);color:var(--ink)}
+h1,h2,h3{margin:0;font-family:var(--display);font-weight:380;font-variation-settings:'SOFT' 100,'opsz' 144;line-height:1.1;text-wrap:balance;overflow-wrap:anywhere}
+h1{font-size:var(--size-title)}h2{font-size:clamp(24px,3.4vw,32px)}h3{font-size:var(--size-heading)}
+p{margin:0;text-wrap:pretty}
+.wrap{width:min(1120px,100% - 32px);margin-inline:auto}
+.light{padding:40px 0 48px}
+main{padding:40px 0 48px;display:grid;gap:32px}
+.punched h2{margin-top:4px}
+.count{font-size:var(--size-small);font-weight:500;color:var(--ink-soft)}
+.today{max-width:68ch;margin-top:12px;overflow-wrap:anywhere}
+.opts{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr));gap:16px;margin-top:24px}
+.opt{display:flex;flex-direction:column;border-radius:var(--radius-card);background:var(--surface);box-shadow:0 0 0 1px var(--hairline);overflow:hidden}
+.opt.on{box-shadow:0 0 0 3px var(--ink)}
+.opt>.words{display:flex;flex-direction:column;gap:10px;padding:20px;flex:1;overflow-wrap:anywhere}
+.opt>.words>.top{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px}
+.opt>.words .mine{display:inline-block;justify-self:start;padding:3px 10px;border-radius:99px;background:var(--mint);font-size:var(--size-small);font-weight:500}
+.opt>.words>.but{color:var(--ink-soft);font-size:15px}
+button{font:500 16px/1.2 var(--text);min-height:48px;padding:10px 20px;border:0;border-radius:var(--radius-pill);cursor:pointer;background:var(--ink);color:#fff;overflow-wrap:anywhere}
+button:hover{background:var(--ink-hover)}
+button.quiet{background:var(--surface);color:var(--ink);box-shadow:inset 0 0 0 1.5px var(--ink)}
+button.quiet:hover{background:var(--wall)}
+.opt>.words>button{margin-top:auto;width:100%}
+.opt.on>.words>button{background:var(--mint);color:var(--ink);box-shadow:none}
+:focus-visible{outline:3px solid var(--ink);outline-offset:3px}
+.why{margin-top:24px;max-width:68ch;padding-left:16px;border-left:2px solid var(--ink);overflow-wrap:anywhere}
+.skip{display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px;margin-top:24px;padding-top:24px;border-top:2px solid rgba(70,100,160,.3)}
+.skip p{flex:1 1 280px;font-size:15px;color:var(--ink-soft)}
+.skip button[aria-pressed=true]{background:var(--mint);box-shadow:inset 0 0 0 3px var(--ink)}
+.skipped>.opt>.site{opacity:.45}.skipped>.opt{box-shadow:0 0 0 1px var(--hairline)}
+.punched>label{display:block;margin-top:24px;font-weight:500}
+#craft-note,#craft-out{display:block;width:100%;margin-top:8px;min-height:96px;padding:14px 16px;border:1px solid #8A8A86;border-radius:var(--radius);background:var(--surface);color:var(--ink);font:400 16px/1.5 var(--text);resize:vertical}
+.bar{position:sticky;bottom:0;z-index:2;background:var(--surface);box-shadow:0 -1px 0 var(--hairline),0 -8px 18px rgba(52,66,86,.06);padding:12px 0}
+.bar .wrap{display:flex;flex-wrap:wrap;align-items:center;gap:10px 12px}
+.bar p{flex:1 1 180px;font-size:var(--size-small);color:var(--ink-soft)}
+[hidden]{display:none!important}
+
+/* A drawing's window. It grows with what is in it, and is plain gray until the drawing's own styles say otherwise:
+   :where() weighs nothing, so a plain .site rule beats it. */
+.opt>.site{position:relative;min-height:330px;height:auto!important;max-height:none!important;overflow:hidden;overflow-wrap:anywhere;cursor:pointer}
+:where(.opt>.site){background:var(--hairline);color:var(--ink-soft);font:400 13px/1.5 var(--text)}
+.site *{margin:0;max-width:100%}
+.site :where(h1,h2,h3,h4,h5,h6){font-family:inherit;font-variation-settings:normal;font-weight:700;font-size:1.2em;line-height:1.3}
+.site pre{white-space:pre-wrap}
+
+/* Motion starts after the first paint, so nothing moves on load. */
+.ready .opt{transition:box-shadow var(--settle)}
+.ready .opt>.site{transition:opacity var(--settle)}
+@media(max-width:560px){.punched{padding-inline:16px}.bar button{flex:1 1 140px;padding-inline:12px}.bar p{flex-basis:100%}.skip button{width:100%}.skip p{flex-basis:100%}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+<!-- To fill in: the pull, three or four options, and the reason for the pick, between the craft: comments below.
+     Mark your pick by adding data-pick to its <article>. The letters, buttons and "My pick" are added by the page.
+     In the text you type, write & as &amp; and < as &lt;.
+     Drawings are still pictures: no buttons, links or scripts. Link their fonts here, and style them in the block below
+     with every selector starting .site and your class names starting d-. Left unstyled they come out plain gray.
+     When the answer is pasted back, follow "The pasted answer" in options-page.md, beside this frame in Craft's skills/creative-spark/references. The story is the one named in craft:story above. -->
+<style id="craft-drawings">
+</style>
+</head><body class="wall" data-round="1">
+<header class="light"><div class="wrap"><h1 id="craft-title">__CRAFT_TITLE__</h1></div></header>
+<main class="wrap"><section class="punched" style="--tint:var(--lilac);--paper:var(--lilac-paper)"><p class="count">Question 1 of 1</p><h2 id="craft-ask">Which direction speaks to you?</h2>
+<!-- craft:pull -->
+<p class="today">[[fill: one short paragraph, the pull between the options]]</p>
+<!-- /craft:pull -->
+<!-- craft:options -->
+<div class="opts">
+<article class="opt">
+<div class="site" role="img" aria-label="[[fill: what the drawing shows]]">[[fill: the drawing]]</div>
+<div class="words">
+<h3>[[fill: the name]]</h3>
+<p>[[fill: what it is, in a sentence or two]]</p>
+<p class="but">[[fill: its one real cost]]</p>
+</div>
+</article>
+<article class="opt">
+<div class="site" role="img" aria-label="[[fill: what the drawing shows]]">[[fill: the drawing]]</div>
+<div class="words">
+<h3>[[fill: the name]]</h3>
+<p>[[fill: what it is, in a sentence or two]]</p>
+<p class="but">[[fill: its one real cost]]</p>
+</div>
+</article>
+<article class="opt">
+<div class="site" role="img" aria-label="[[fill: what the drawing shows]]">[[fill: the drawing]]</div>
+<div class="words">
+<h3>[[fill: the name]]</h3>
+<p>[[fill: what it is, in a sentence or two]]</p>
+<p class="but">[[fill: its one real cost]]</p>
+</div>
+</article>
+</div>
+<!-- /craft:options -->
+<!-- craft:why -->
+<p class="why">[[fill: why this is your pick]]</p>
+<!-- /craft:why -->
+<div class="skip"><button type="button" class="quiet" id="craft-mock" aria-pressed="false" aria-describedby="craft-mocksay">None of these, let’s mock it up</button><p id="craft-mocksay"></p></div>
+<label for="craft-note" id="craft-noteis">Or say it your way</label><textarea id="craft-note" autocomplete="off"></textarea></section>
+__CRAFT_SETTINGS__
+</main>
+<div class="bar"><div class="wrap"><p id="craft-say" role="status"></p><button type="button" class="quiet" id="craft-all">Go with all picks</button><button type="button" id="craft-copy">Copy all answers</button><textarea id="craft-out" hidden readonly aria-label="Your answers, to copy by hand"></textarea></div></div>
+<script>
+{
+const $=i=>document.getElementById(i),MOCK='mock';
+const title=$('craft-title').textContent,ask=$('craft-ask').textContent;
+const list=document.querySelector('.opts');
+const opts=[...document.querySelectorAll('.opts > .opt')].map((el,i)=>{
+  const k=String.fromCharCode(65+i),words=el.querySelector(':scope > .words'),h3=words.querySelector('h3'),name=h3.textContent.replace(/\s+/g,' ').trim();
+  h3.prepend(k+'. ');
+  const top=document.createElement('div');top.className='top';h3.before(top);top.append(h3);
+  if(el.hasAttribute('data-pick'))top.insertAdjacentHTML('beforeend','<span class="mine">My pick</span>');
+  const button=document.createElement('button');button.type='button';words.append(button);
+  return{el,k,name,button,site:el.querySelector(':scope > .site'),mine:el.hasAttribute('data-pick')};
+});
+const mine=opts.find(o=>o.mine),chosen=()=>opts.find(o=>o.k===st.pick);
+// The label is the page's: one typed with the reason is replaced, and any other bold word stays.
+const why=document.querySelector('.why');
+if(why&&mine){
+  const first=why.firstElementChild;
+  if(first&&first.tagName==='B'&&/^\s*Why I/.test(first.textContent))first.remove();
+  const label=document.createElement('b');label.textContent="Why I'd pick "+mine.k+':';
+  why.prepend(label,' ');
+}
+const letters=opts.map(o=>o.k),either=letters.slice(0,-1).join(', ')+' or '+letters.at(-1);
+const count=['no','one','two','three','four'][opts.length]||opts.length;
+
+// Kept for this page and round, so a new round at the same link starts empty.
+const key='craft-options:'+document.querySelector('meta[name="craft:options-page"]').content+':'+document.body.dataset.round;
+let st={pick:null,note:''};
+try{st={...st,...JSON.parse(localStorage.getItem(key))}}catch{}
+const save=()=>{try{localStorage.setItem(key,JSON.stringify(st))}catch{}};
+
+const show=()=>{
+  for(const o of opts){const on=o.k===st.pick;o.el.classList.toggle('on',on);o.button.setAttribute('aria-pressed',on);o.button.textContent=(on?'Picked: ':'Pick ')+o.name}
+  const m=st.pick===MOCK;list.classList.toggle('skipped',m);
+  $('craft-mock').setAttribute('aria-pressed',m);$('craft-mock').textContent=m?'Going to a mockup. Press to undo':'None of these, let’s mock it up';
+  $('craft-mocksay').textContent=m?'This replaces picking '+either+'. Say what was off below, and the mockup stays away from these '+count+'.':'Press this instead of picking one, and Claude starts a mockup.';
+  $('craft-noteis').textContent=m?'What was off?':'Or say it your way';
+  $('craft-note').placeholder=m?'Too loud, too busy, not the feeling I am after':'Mix two of them, or tell me none of these land';
+  const any=m||chosen()||st.note.trim();
+  $('craft-all').hidden=!!any||!mine;$('craft-out').hidden=true;
+  $('craft-say').textContent=any?'Ready. Copy it and paste it back to Claude.':'Nothing answered yet.';
+};
+
+const setting=()=>{const s=window.craftSetting?.();return s?'\n\n'+s:''};
+const answer=()=>{
+  const head=title+'\n'+ask+'\n',words=st.note.trim(),o=chosen();
+  if(st.pick===MOCK)return head+'None of these, let’s mock it up with /craft:mockup.\nStay away from: '+opts.map(x=>x.k+'. '+x.name).join(', ')+'\nWhat was off: '+(words||'(blank)');
+  return head+([o&&o.k+'. '+o.name,words].filter(Boolean).join('\n')||'(blank)');
+};
+const copy=async(text,button,label)=>{
+  $('craft-out').hidden=true;
+  try{
+    await navigator.clipboard.writeText(text);
+    button.textContent='Copied';clearTimeout(button.back);button.back=setTimeout(()=>button.textContent=label,1600);
+  }catch{
+    const out=$('craft-out');out.hidden=false;out.value=text;out.focus();out.select();
+    $('craft-say').textContent='Copying is blocked here. The text is selected, so copy it by hand.';
+  }
+};
+
+for(const o of opts){
+  const go=()=>{st.pick=st.pick===o.k?null:o.k;save();show()};
+  o.button.onclick=go;o.site.onclick=go;
+}
+$('craft-note').value=st.note;
+$('craft-note').oninput=e=>{st.note=e.target.value;save();show()};
+$('craft-mock').onclick=()=>{st.pick=st.pick===MOCK?null:MOCK;save();show()};
+$('craft-copy').onclick=()=>copy(answer()+setting(),$('craft-copy'),'Copy all answers');
+$('craft-all').onclick=()=>copy(title+': go with all picks ('+mine.k+'. '+mine.name+').'+setting(),$('craft-all'),'Go with all picks');
+window.addEventListener('craft-setting',show);
+show();
+void document.body.offsetWidth;
+document.body.classList.add('ready');
+}
+</script></body></html>
